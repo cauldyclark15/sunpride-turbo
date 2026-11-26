@@ -501,6 +501,54 @@ describe("SP-0240 keeps full Customer Name and manual split-name mapping", () =>
       });
     },
   );
+  it.each(["admin", "approver"])(
+    "lets the %s save and reopen one full name without rewriting retained parts",
+    async (role) => {
+      state.permissions = role === "admin" ? null : ["outlet.enrol.approve"];
+      state.customer = {
+        ...customer(complete()),
+        customerName: "Doronila, Ruchie",
+        firstName: "Ruchie",
+        middleName: null,
+        lastName: null,
+        canEdit: true,
+      };
+      state.mutate.mockImplementation(async (_path, body) => ({
+        ...state.customer,
+        ...body.customer,
+      }));
+      const html = render();
+      expect(view().errors).toEqual({});
+      for (const key of ["firstName", "middleName", "lastName"])
+        expect(html).toContain(`id="cm-${key}"`);
+      (
+        state.inputs.get("cm-customerName")!.onChange as (e: {
+          target: { value: string };
+        }) => void
+      )({ target: { value: "Ruchie Doronila" } });
+      render();
+      await view().onSave?.();
+      const saved = state.mutate.mock.calls[0]?.[1].customer;
+      expect(saved).toMatchObject({
+        customerName: "Ruchie Doronila",
+        firstName: "Ruchie",
+        middleName: null,
+        lastName: null,
+      });
+      render();
+      expect(view().draft.values).toMatchObject({
+        customerName: "Ruchie Doronila",
+        firstName: "Ruchie",
+        middleName: "",
+        lastName: "",
+      });
+      state.customer = await state.mutate.mock.results[0]!.value;
+      state.values = [];
+      render();
+      expect(view().draft.values.customerName).toBe("Ruchie Doronila");
+      expect(view().errors).toEqual({});
+    },
+  );
   it.each([
     {
       firstName: "María José",
