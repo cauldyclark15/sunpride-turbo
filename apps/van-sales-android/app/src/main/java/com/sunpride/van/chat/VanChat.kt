@@ -60,7 +60,7 @@ object VanChat {
         AuthClient(AppEnvironment(BuildConfig.API_ORIGIN), v, deviceKey = {
             val key = KeystoreDeviceKey.loadOrCreate(app, KeystoreDeviceKey.DEFAULT_ALIAS)
             JSONObject().put("keyId", hex(sha256(key.publicKeySpki))).put("publicKeySpki", key.publicKeyBase64)
-        }).also { client ->
+        }, phoneReceipt = com.sunpride.van.auth.phoneReceipts(app)).also { client ->
             auth = client
             guard = AccountTokenGuard({ account() }, client::invalidateAccessToken)
         }

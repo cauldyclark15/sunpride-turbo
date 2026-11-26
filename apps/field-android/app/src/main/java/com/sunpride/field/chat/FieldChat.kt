@@ -45,7 +45,8 @@ object FieldChat {
         val app = context.applicationContext
         val v = SessionVaults.app(app)
         vault = v
-        AuthClient(AppEnvironment(BuildConfig.SUNPRIDE_API_ORIGIN), v, signer = { KeystoreDeviceKey.loadOrCreate(app) }).also { client ->
+        AuthClient(AppEnvironment(BuildConfig.SUNPRIDE_API_ORIGIN), v, signer = { KeystoreDeviceKey.loadOrCreate(app) },
+            phoneReceipt = SessionVaults.phoneReceipts(app)).also { client ->
             auth = client
             guard = AccountTokenGuard({ account() }, client::invalidateAccessToken)
         }

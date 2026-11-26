@@ -237,6 +237,46 @@ class AuthClientTest {
         } finally { AuthClient.sessionEndedSink = null }
     }
 
+    @Test fun officeSignOutStillConfirmsWhenAnOrdinaryRefreshNoticesItFirst() {
+        val receipts = InMemorySessionVault()
+        val signer = object : com.sunpride.field.device.DeviceSigner {
+            override val publicKeySpki = byteArrayOf(1)
+            override val protection = com.sunpride.field.device.KeyProtection.SOFTWARE
+            override fun signDer(message: ByteArray) = byteArrayOf()
+        }
+        val client = AuthClient(env, vault, clock = { now }, signer = { signer }, phoneReceipt = receipts)
+        vault.saveSession("sps_ended-sample")
+        server.enqueue(MockResponse().setResponseCode(401))
+        expect(AuthFailure.Kind.SESSION_EXPIRED) { client.accessToken() }
+        take()
+        assertFalse(client.isSignedIn)
+        assertTrue("The ended session needs a restricted completion retry", client.hasPhoneReceipts)
+        val id = java.util.UUID.randomUUID().toString()
+        server.enqueue(MockResponse().setBody("""{"version":2,"commands":[{"id":"$id","kind":"sign_out"}]}"""))
+        server.enqueue(MockResponse().setBody("""{"version":2,"commands":[]}"""))
+        assertFalse(client.phoneCommands({ fail("Detached work must not report a made-up zero"); 0 }, { fail("Already signed out") }))
+        val pickup = take()
+        assertEquals("/api/auth/phone-check", pickup.path)
+        assertEquals("Bearer sps_ended-sample", pickup.getHeader("Authorization"))
+        assertFalse(JSONObject(pickup.body.readUtf8()).getBoolean("reportStatus"))
+        assertEquals(id, JSONObject(take().body.readUtf8()).getJSONArray("acks").getString(0))
+        assertFalse(client.hasPhoneReceipts)
+        assertNull(vault.readSession())
+    }
+
+    @Test fun refusedReceiptStorageCannotKeepAnEndedSignInOpen() {
+        val receipts = object : SessionVault by InMemorySessionVault() {
+            override fun saveSession(token: String) { throw java.io.IOException("SAMPLE storage refusal") }
+        }
+        val client = AuthClient(env, vault, clock = { now }, phoneReceipt = receipts)
+        vault.saveSession("sps_ended-sample")
+        server.enqueue(MockResponse().setResponseCode(401))
+        expect(AuthFailure.Kind.SESSION_EXPIRED) { client.accessToken() }
+        assertFalse(client.isSignedIn)
+        assertNull(vault.readSession())
+        assertFalse(client.hasPhoneReceipts)
+    }
+
     @Test fun tokenExchangeServerErrorKeepsSession() {
         vault.saveSession("sps_fake-session")
         server.enqueue(MockResponse().setResponseCode(502))

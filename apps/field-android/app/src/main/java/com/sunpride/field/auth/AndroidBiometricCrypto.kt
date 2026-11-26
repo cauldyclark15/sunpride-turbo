@@ -36,6 +36,8 @@ class PrefsSealedTokenStore(context: Context, prefsName: String = PREFS) : Seale
 
 /** The one session vault the activity and background workers share (same process memory). */
 object SessionVaults {
+    fun phoneReceipts(context: Context): SessionVault = KeystoreSessionVault(context,
+        "field_phone_receipt", "sunpride-field-phone-receipt-aes-v1")
     fun app(context: Context): LockableSessionVault {
         val app = context.applicationContext
         return LockableSessionVault(KeystoreSessionVault(app), PrefsSealedTokenStore(app), SessionMemory.process,
