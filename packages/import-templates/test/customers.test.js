@@ -432,6 +432,27 @@ describe("SP-0170 values", () => {
       ]),
     );
   });
+  test("SP-0260 upload guidance and validation accept 3 to 5-digit TIN branches", () => {
+    expect(CUSTOMER_COLUMNS.find((c) => c.key === "tin")?.hint).toContain(
+      "3 to 5-digit branch code",
+    );
+    for (const tin of [
+      "001-002-003",
+      "001-002-003-001",
+      "001-002-003-0012",
+      "0010020030012",
+      "001-002-003-00123",
+      "00100200300123",
+    ]) {
+      const r = validateCustomerRows(
+        [{ rowNumber: 2, values: { ...EXAMPLE, tin } }],
+        index,
+      );
+      expect(r.errors).toEqual([]);
+      // The upload keeps the entered text; the canonical writer formats it on save.
+      expect(r.items.get(2)?.customer.tin).toBe(tin);
+    }
+  });
   test("SP-0255 marks Street 1 optional and accepts blank uploads", () => {
     expect(CUSTOMER_COLUMNS.find((c) => c.key === "street1")?.required).toBe(
       false,

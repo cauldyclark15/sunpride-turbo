@@ -128,7 +128,7 @@ sameAsCustomer }]`, one or more. `sameAsCustomer: true` copies Customer Name, Cu
   "same as customer" entry is made (`contactPerson` from top-level `contactPerson` if sent).
   Sending `shipTos` replaces the whole list.
 - Mobile numbers are stored as `09XXXXXXXXX` (`+639XXXXXXXXX` accepted). TIN is stored dashed
-  (`###-###-###` or `###-###-###-###`; digits only accepted). Email is stored lower-case.
+  (`###-###-###` with an optional 3 to 5-digit branch code, e.g. `###-###-###-#####`; digits only accepted). Branch digits and leading zeroes are preserved. Email is stored lower-case.
 - `typeOfBusiness` codes are the descriptions themselves ("Sole Proprietor", "Corporation", …).
 
 ## 2. Levels and conditional rules
@@ -330,7 +330,7 @@ Ship-to errors use `field: "shipTos[1].mobileNo"` and `index: 1`.
 | `not_for_group1`       | Customer Grp 2 not under Customer Grp 1                                                 |
 | `not_applicable`       | Grp 1 / Grp 2 sent where the chain has none                                             |
 | `choose_parent_first`  | a dependent value sent without its parent                                               |
-| `invalid_tin`          | not `###-###-###[-###]` / 9 or 12 digits                                                |
+| `invalid_tin`          | not a 9-digit TIN with an optional 3 to 5-digit branch code (9 or 12–14 digits)         |
 | `invalid_mobile`       | not `09XXXXXXXXX` / `+639XXXXXXXXX`                                                     |
 | `invalid_email`        | not an email                                                                            |
 | `invalid_coordinates`  | latitude/longitude out of range or 0,0                                                  |

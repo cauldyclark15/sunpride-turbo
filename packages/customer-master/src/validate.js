@@ -53,17 +53,21 @@ const blank = (v) => v == null || (typeof v === "string" && v.trim() === "");
 const text = (v) =>
   blank(v) ? null : typeof v === "number" ? String(v) : String(v).trim();
 
-/** TIN: ###-###-### or ###-###-###-### (branch code); digits-only accepted. Returns the dashed
- * form or null when invalid. @param {any} v */
+/** TIN: 9 digits with an optional 3 to 5-digit branch code; digits-only accepted.
+ * Returns the dashed form without changing branch digits or leading zeroes. @param {any} v */
 export function normalizeTin(v) {
   const s = text(v);
   if (!s) return null;
   if (!/^[0-9-\s]+$/.test(s)) return null;
   const d = s.replace(/[-\s]/g, "");
-  if (d.length !== 9 && d.length !== 12) return null;
-  if (/-/.test(s) && !/^\d{3}-\d{3}-\d{3}(-\d{3})?$/.test(s.replace(/\s/g, "")))
+  if (d.length !== 9 && (d.length < 12 || d.length > 14)) return null;
+  if (
+    /-/.test(s) &&
+    !/^\d{3}-\d{3}-\d{3}(-\d{3,5})?$/.test(s.replace(/\s/g, ""))
+  )
     return null;
-  return d.match(/.{3}/g)?.join("-") ?? null;
+  const base = `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6, 9)}`;
+  return d.length === 9 ? base : `${base}-${d.slice(9)}`;
 }
 
 /** PH mobile: 09XXXXXXXXX or +639XXXXXXXXX (spaces/dashes ignored). Stored as 09XXXXXXXXX.
@@ -255,7 +259,7 @@ export function validateCustomer(input, ctx) {
         fail(
           "invalid_tin",
           f,
-          `${f.label} must be ###-###-### or ###-###-###-### (digits only also accepted).`,
+          `${f.label} must be 9 digits with an optional 3 to 5-digit branch code (e.g. ###-###-###-#####; digits only also accepted).`,
           i,
         );
       return v;

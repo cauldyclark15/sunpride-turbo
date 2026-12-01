@@ -402,6 +402,45 @@ describe("formats (rule 10)", () => {
       ),
     ).toEqual(["tin:invalid_tin"]);
   });
+  test("SP-0260 preserves 3 to 5-digit TIN branches at every validation level", () => {
+    for (const branch of ["", "001", "0012", "00123"]) {
+      const dashed = `001-002-003${branch ? `-${branch}` : ""}`;
+      for (const raw of [dashed, dashed.replaceAll("-", ""), ` ${dashed} `]) {
+        expect(normalizeTin(raw)).toBe(dashed);
+        for (const level of /** @type {const} */ ([
+          "draft",
+          "field",
+          "complete",
+        ])) {
+          const r = validateCustomer(complete({ tin: raw }), {
+            level,
+            lists,
+            geography: cebu,
+          });
+          expect(r.errors).toEqual([]);
+          expect(r.value.tin).toBe(dashed);
+        }
+      }
+    }
+    for (const raw of [
+      "001-002-003-1",
+      "001-002-003-12",
+      "001-002-003-123456",
+      "0010020031",
+      "00100200312",
+      "001002003123456",
+      "001-002-003-001-23",
+      "001-002-003-00a23",
+      "001-002-003-0012.3",
+    ]) {
+      expect(normalizeTin(raw)).toBeNull();
+      expect(
+        codes(
+          validateCustomer(complete({ tin: raw }), { lists, geography: cebu }),
+        ),
+      ).toEqual(["tin:invalid_tin"]);
+    }
+  });
   test("PH mobile", () => {
     expect(normalizePhMobile("0917 123 4567")).toBe("09171234567");
     expect(normalizePhMobile("+639171234567")).toBe("09171234567");

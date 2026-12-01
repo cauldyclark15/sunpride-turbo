@@ -251,6 +251,22 @@ class CustomerCaptureTest {
         assertEquals("Contact Person is required.", blank.first { it.key == "contactPerson" }.message)
     }
 
+    @Test fun longerTinBranchesSurviveDraftPayloadAndOutbox() {
+        for (tin in listOf("001-002-003-0012", "0010020030012", "001-002-003-00123", "00100200300123")) {
+            val f = complete().copy(tin = tin)
+            val restored = CustomerCapture.parseDraft(CustomerCapture.draftJson(CustomerCapture.Draft(f, fix, null)))!!.form
+            assertEquals(tin, restored.tin)
+            assertTrue(CustomerCapture.draftErrors(restored, setup, geography, 10.3312, 123.9056).isEmpty())
+            val payload = CustomerCapture.payload(UUID.randomUUID().toString(), restored, geography, 5000L, fix, null)
+            CensusRules.validate(payload)
+            val intent = CensusRules.intent(StoreScope("account", "device", "scope"), payload, 5000L)
+            val queued = JSONObject(intent.serializedOperation).getJSONObject("payload").getJSONObject("customer")
+            assertEquals(tin, queued.getString("tin"))
+            assertEquals(if (tin.replace("-", "").length == 13) "001-002-003-0012" else "001-002-003-00123",
+                CustomerMaster.normalizeTin(queued.getString("tin")))
+        }
+    }
+
     @Test fun draftErrorsUseTheClientsLabels() {
         assertEquals(emptyList<Any>(), CustomerCapture.draftErrors(complete(), setup, geography, 10.33, 123.9))
         val bad = complete().copy(mobileNo = "12345", tin = "12-3", email = "x")

@@ -891,7 +891,7 @@ private fun CustomerSections(setup: CustomerCapture.Setup?, geography: CustomerC
             CmText("mobileNo", form.mobileNo, { onChange(form.copy(mobileNo = it)) }, marks, requester, 20, phone, "09XXXXXXXXX")
             CmText("telNo", form.telNo, { onChange(form.copy(telNo = it)) }, marks, requester, 40, phone)
             CmText("tin", form.tin, { onChange(form.copy(tin = it)) }, marks, requester, 20, androidx.compose.ui.text.input.KeyboardType.Number,
-                "Optional · ###-###-###")
+                "Optional · 9 digits + 3 to 5 branch digits")
             CustomerDetailFields(listOf("taxClassificationCode"), setup, form, onChange, marks, requester)
         }
     }

@@ -260,6 +260,32 @@ describe("SP-0170 customer upload — validation", () => {
     }
   });
 
+  test("SP-0260 longer TIN branch codes preview, import and reopen without losing zeroes", async () => {
+    const tins = [
+      "001-002-003-0012",
+      "0010020030012",
+      "001-002-003-00123",
+      "00100200300123",
+    ];
+    const rows = tins.map((tin, i) =>
+      row(i + 2, { code: `SP260-TIN-${i}`, tin }),
+    );
+    const preview = await call("boss", "/preview", file(rows));
+    expect(preview.status).toBe(200);
+    expect(preview.body.errors).toEqual([]);
+    expect(preview.body.validCount).toBe(4);
+    const imported = await call("boss", "/runs", file(rows, "SP260-TIN.xlsx"));
+    expect(imported.status).toBe(200);
+    const done = await finish(imported.body.id);
+    expect(done.succeeded_count).toBe(4);
+    expect(done.failed_count).toBe(0);
+    for (const [i, r] of rows.entries()) {
+      expect((await customerByCode(r.values.code))?.tin).toBe(
+        i < 2 ? "001-002-003-0012" : "001-002-003-00123",
+      );
+    }
+  });
+
   test("conditional and dependent rules: row + client label + value + message", async () => {
     const r = await call(
       "boss",

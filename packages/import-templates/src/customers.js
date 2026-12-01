@@ -90,7 +90,7 @@ const HINTS = /** @type {Record<string,string>} */ ({
   coordinates:
     "Latitude, longitude in decimal degrees, e.g. 10.3312, 123.9056. Saved as a pending pin; the field team verifies it.",
   mobile: "Philippine mobile: 09XXXXXXXXX or +639XXXXXXXXX.",
-  tin: "###-###-### or ###-###-###-### (digits only also accepted).",
+  tin: "9-digit TIN with an optional 3 to 5-digit branch code, e.g. ###-###-###-##### (digits only also accepted).",
   email: "e.g. owner@example.ph",
   money: "Amount in pesos, e.g. 15000.",
 });
@@ -1155,7 +1155,7 @@ export function instructionLines() {
     'Dropdown cells accept "Description (Code)" (e.g. "General Trade (30)"), the code alone ("30") or the description alone ("General Trade").',
     "Region, Province, Municipality and Barangay: the PSGC name (e.g. Cebu, City of Cebu, Apas) or the 10-digit PSGC code. Capitals and accents do not matter.",
     "Postal Code must be one of the Municipality's ZIP codes. Geographical Coordinates: latitude, longitude (e.g. 10.3312, 123.9056); saved as a pending pin for the field team to verify.",
-    "Mobile No.: 09XXXXXXXXX or +639XXXXXXXXX. TIN number: ###-###-### or ###-###-###-###.",
+    "Mobile No.: 09XXXXXXXXX or +639XXXXXXXXX. TIN number: 9 digits with an optional 3 to 5-digit branch code, e.g. ###-###-###-##### (digits only also accepted).",
     `Up to ${CUSTOMER_MAX_ROWS.toLocaleString("en-US")} customers per file. Save as .xlsx (or .csv with the same headings) and upload it from Customers → Upload customers.`,
     "",
     "Example row (a General Trade customer):",

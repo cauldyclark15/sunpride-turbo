@@ -150,14 +150,15 @@ object CustomerMaster {
     }
     private fun blank(v: Any?): Boolean = v == null || (v is String && v.trim().isEmpty())
 
-    /** TIN: ###-###-### or ###-###-###-### (branch code); digits-only accepted. Dashed form or null. */
+    /** TIN: 9 digits with an optional 3 to 5-digit branch code; preserve branch digits and leading zeroes. */
     fun normalizeTin(v: Any?): String? {
         val s = text(v) ?: return null
         if (!Regex("^[0-9-\\s]+$").matches(s)) return null
         val d = s.replace(Regex("[-\\s]"), "")
-        if (d.length != 9 && d.length != 12) return null
-        if (s.contains('-') && !Regex("^\\d{3}-\\d{3}-\\d{3}(-\\d{3})?$").matches(s.replace(Regex("\\s"), ""))) return null
-        return d.chunked(3).joinToString("-")
+        if (d.length != 9 && d.length !in 12..14) return null
+        if (s.contains('-') && !Regex("^\\d{3}-\\d{3}-\\d{3}(-\\d{3,5})?$").matches(s.replace(Regex("\\s"), ""))) return null
+        val base = d.take(9).chunked(3).joinToString("-")
+        return if (d.length == 9) base else "$base-${d.substring(9)}"
     }
     /** PH mobile: 09XXXXXXXXX or +639XXXXXXXXX (spaces/dashes ignored). Stored as 09XXXXXXXXX. */
     fun normalizePhMobile(v: Any?): String? {
@@ -225,7 +226,7 @@ object CustomerMaster {
                     return Math.round(n * 100) / 100.0
                 }
                 Kind.TIN -> return normalizeTin(raw).also { if (it == null)
-                    fail("invalid_tin", f, "${f.label} must be ###-###-### or ###-###-###-### (digits only also accepted).", i) }
+                    fail("invalid_tin", f, "${f.label} must be 9 digits with an optional 3 to 5-digit branch code (e.g. ###-###-###-#####; digits only also accepted).", i) }
                 Kind.MOBILE -> return normalizePhMobile(raw).also { if (it == null)
                     fail("invalid_mobile", f, "${f.label} must be a Philippine mobile number: 09XXXXXXXXX or +639XXXXXXXXX.", i) }
                 Kind.EMAIL -> return normalizeEmail(raw).also { if (it == null) fail("invalid_email", f, "${f.label} is not a valid email address.", i) }

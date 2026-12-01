@@ -266,6 +266,23 @@ export async function buildParity() {
       "field",
     ],
     ["field complete for CDM review", fieldInput, cebu, "field"],
+    ...[
+      "001-002-003-0012",
+      "0010020030012",
+      "001-002-003-00123",
+      "00100200300123",
+      "001-002-003-12",
+      "001-002-003-123456",
+      "001-002-003-001-23",
+    ].map(
+      (tin) =>
+        /** @type {typeof CASES[number]} */ ([
+          `SP-0260 branch code ${tin}`,
+          { ...fieldInput, tin },
+          cebu,
+          "field",
+        ]),
+    ),
     ...["field", "complete"].flatMap((level) =>
       [undefined, null, "", " \t ", "9999", "0123"].map(
         (postalCode) =>

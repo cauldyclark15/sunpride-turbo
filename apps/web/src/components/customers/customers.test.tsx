@@ -313,6 +313,23 @@ describe("customer form follows the client's sheet", () => {
     );
   });
 
+  it("SP-0260 accepts longer TIN branches without truncating the form or save payload", () => {
+    for (const tin of [
+      "001-002-003-0012",
+      "0010020030012",
+      "001-002-003-00123",
+      "00100200300123",
+    ]) {
+      const d = setField(completeDraft(), "tin", tin);
+      expect(checkDraft(index, d, "complete")).toEqual({});
+      expect(toPayload(d).tin).toBe(tin);
+      const control = form(d).match(/<input[^>]*id="cm-tin"[^>]*>/)?.[0] ?? "";
+      expect(control).toContain(`value="${tin}"`);
+      expect(control).not.toContain("maxLength");
+      expect(form(d)).toContain("optional 3 to 5-digit branch code");
+    }
+  });
+
   it("dropdowns show Description (Code) and wait for their parent", () => {
     const none = form(emptyDraft());
     expect(none).toContain("Choose Sales Organization first");

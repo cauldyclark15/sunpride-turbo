@@ -365,7 +365,7 @@ export function CustomerForm({
           f.kind === "mobile"
             ? "09XXXXXXXXX"
             : f.kind === "tin"
-              ? "###-###-###"
+              ? "###-###-###-#####"
               : f.key === "street1"
                 ? "Optional"
                 : isAddress
@@ -402,6 +402,11 @@ export function CustomerForm({
           required={Boolean(marks[f.key])}
         />
         {control(f)}
+        {f.key === "tin" ? (
+          <p className="text-[12px] text-muted">
+            9-digit TIN, with an optional 3 to 5-digit branch code.
+          </p>
+        ) : null}
         {f.key === "customerAddress" && !readOnly ? (
           <p className="text-[12px] text-muted">
             {draft.addressCustom

@@ -402,6 +402,51 @@ describe("SP-0170 customer writer", () => {
       },
     ]);
   });
+  test("SP-0260 creates, reopens and edits 4 and 5-digit TIN branches without losing zeroes", async () => {
+    const created = await call(
+      "admin",
+      "POST",
+      "/api/v1/customers",
+      {
+        custodianOrgUnitId: UNIT,
+        customer: customer({
+          customerName: "Branch TIN sample",
+          firstName: "Branch TIN",
+          lastName: "sample",
+          tin: "00100200300123",
+        }),
+      },
+      crypto.randomUUID(),
+    );
+    expect(created.status).toBe(200);
+    expect(created.body.tin).toBe("001-002-003-00123");
+    const customerId = created.body.id;
+    for (const [raw, expected] of [
+      ["00100200300123", "001-002-003-00123"],
+      ["001-002-003-0012", "001-002-003-0012"],
+      ["0010020030012", "001-002-003-0012"],
+      ["001-002-003-00123", "001-002-003-00123"],
+    ]) {
+      const saved = await call(
+        "admin",
+        "PUT",
+        `/api/v1/customers/${customerId}`,
+        { customer: { tin: raw } },
+      );
+      expect(saved.status).toBe(200);
+      expect(saved.body.tin).toBe(expected);
+      const reopened = await call(
+        "admin",
+        "GET",
+        `/api/v1/customers/${customerId}`,
+      );
+      expect(reopened.status).toBe(200);
+      expect(reopened.body.tin).toBe(expected);
+      const [stored] =
+        await h.db`select tin from customer_profiles where outlet_id=${customerId}`;
+      expect(stored.tin).toBe(expected);
+    }
+  });
   test("SP-0239 update keeps both records in step and preserves their assigned number", async () => {
     const original = await readCustomer(h.db, id);
     const r = await call("admin", "PUT", `/api/v1/customers/${id}`, {
@@ -1646,7 +1691,7 @@ describe("SP-0240 separate customer names", () => {
     });
     expect(saved.body.shipTos[0].shipToParty).toBe(name);
     expect((await accounting(id))[0].name).toBe(name);
-    await h.db`update customer_profiles set street1=null,completeness='draft' where outlet_id=${id}`;
+    await h.db`update customer_profiles set tax_classification_code=null,completeness='draft' where outlet_id=${id}`;
     const refused = await call(
       "admin",
       "POST",
@@ -1656,10 +1701,10 @@ describe("SP-0240 separate customer names", () => {
     expect(refused.status).toBe(422);
     expect(
       refused.body.error.details.errors.map((/** @type {any} */ e) => e.field),
-    ).toContain("street1");
+    ).toContain("taxClassificationCode");
     expect((await readCustomer(h.db, id)).status).toBe("prospect");
     const corrected = await call("admin", "PUT", `/api/v1/customers/${id}`, {
-      customer: { customerName: "Ana Reyes", street1: "Gorordo Ave" },
+      customer: { customerName: "Ana Reyes", taxClassificationCode: "1" },
     });
     expect(corrected.status, JSON.stringify(corrected.body)).toBe(200);
     expect(corrected.body).toMatchObject({
@@ -1727,7 +1772,10 @@ describe("SP-0240 separate customer names", () => {
         { field: "lastName", message: "Last Name is required." },
       ];
       if (extra)
-        errors.push({ field: "street1", message: "Street 1 is required." });
+        errors.push({
+          field: "taxClassificationCode",
+          message: "Tax Classification is required.",
+        });
       if (ids.length === 1)
         await h.db`update customer_profiles set completeness='draft',field_missing=${JSON.stringify(errors)}::text::jsonb where outlet_id=${made.body.id}`;
       else

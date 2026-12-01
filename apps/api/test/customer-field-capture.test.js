@@ -640,6 +640,28 @@ test("SP-0246 signed field captures keep a complete profile with blank or unlist
   }
 });
 
+test("SP-0260 signed Android captures preserve 4 and 5-digit TIN branch codes", async () => {
+  const own = await fieldRep();
+  for (const [tin, expected] of [
+    ["001-002-003-0012", "001-002-003-0012"],
+    ["0010020030012", "001-002-003-0012"],
+    ["001-002-003-00123", "001-002-003-00123"],
+    ["00100200300123", "001-002-003-00123"],
+  ]) {
+    const p = capture();
+    p.customer.tin = tin;
+    const op = crypto.randomUUID();
+    const result = await own.push(p, op);
+    expect(result.status).toBe("applied");
+    const stored = await readCustomer(h.db, result.ack.entityId);
+    expect(stored.tin).toBe(expected);
+    expect(stored.completeness).toBe("complete");
+    expect(stored.fieldMissing).toBeNull();
+    expect((await own.push(p, op)).status).toBe("duplicate");
+    expect((await readCustomer(h.db, stored.id)).tin).toBe(expected);
+  }
+});
+
 test("SP-0184 agents submit complete profiles directly for manager review, approval or rejection without Admin edits", async () => {
   const password = "sp184-reviewer-test-only-password";
   const email = `cdm-${crypto.randomUUID()}@example.com`;
