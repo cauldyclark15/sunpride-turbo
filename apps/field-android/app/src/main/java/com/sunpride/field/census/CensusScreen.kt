@@ -806,10 +806,11 @@ private fun KeyMark(key: String, marks: Map<String, String>, requester: (String)
 private fun CmText(key: String, value: String, onChange: (String) -> Unit, marks: Map<String, String>,
     requester: (String) -> BringIntoViewRequester, max: Int, keyboard: androidx.compose.ui.text.input.KeyboardType =
         androidx.compose.ui.text.input.KeyboardType.Text, hint: String? = null, enabled: Boolean = true,
-    normalizeOnBlur: Boolean = true, normalize: (String) -> String = { CustomerCapture.normalizeText(key, it) }) {
+    normalizeOnBlur: Boolean = true, normalize: (String) -> String = { CustomerCapture.normalizeText(key, it) },
+    label: String = CustomerCapture.formLabel(key)) {
     var wasFocused by remember(key) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        FieldTextField(value, { onChange(it.take(max)) }, label = { Text(CustomerCapture.formLabel(key)) }, singleLine = true,
+        FieldTextField(value, { onChange(it.take(max)) }, label = { Text(label) }, singleLine = true,
             isError = key in marks, placeholder = hint?.let { h -> { Text(h) } }, enabled = enabled,
             modifier = Modifier.fillMaxWidth().testTag("customer-$key").onFocusChanged { state ->
                 if (wasFocused && !state.isFocused && enabled && normalizeOnBlur) {
@@ -824,9 +825,10 @@ private fun CmText(key: String, value: String, onChange: (String) -> Unit, marks
 }
 @Composable
 private fun CmPicker(key: String, options: List<CustomerCapture.Option>, value: String, onChange: (String) -> Unit,
-    marks: Map<String, String>, requester: (String) -> BringIntoViewRequester, empty: String = "Choose…") {
+    marks: Map<String, String>, requester: (String) -> BringIntoViewRequester, empty: String = "Choose…",
+    label: String = CustomerCapture.formLabel(key)) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        CensusPicker(CustomerCapture.formLabel(key), options.map { it.code to it.label }, value, onChange, "customer-$key", empty)
+        CensusPicker(label, options.map { it.code to it.label }, value, onChange, "customer-$key", empty)
         KeyMark(key, marks, requester)
     }
 }
@@ -835,22 +837,24 @@ private fun geoOptions(rows: List<Pair<String, String>>) = rows.map { CustomerCa
 /** SP-0170/SP-0220: Region to Postal Code, shared by Add customer and Edit customer. */
 @Composable
 private fun AddressFields(geography: CustomerCapture.Geography?, form: CustomerCapture.Form,
-    onChange: (CustomerCapture.Form) -> Unit, marks: Map<String, String>, requester: (String) -> BringIntoViewRequester, geoNote: String?) {
+    onChange: (CustomerCapture.Form) -> Unit, marks: Map<String, String>, requester: (String) -> BringIntoViewRequester, geoNote: String?,
+    completionIndicators: Boolean = false) {
+    fun label(key: String) = if (completionIndicators) CustomerCapture.formLabel(key) else CustomerCapture.label(key)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         val g = geography
         geoNote?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.testTag("customer-geo-note")) }
         CmPicker("regionCode", geoOptions(g?.regions.orEmpty().map { it.code to it.name }), form.regionCode,
-            { onChange(form.withRegion(it)) }, marks, requester)
+            { onChange(form.withRegion(it)) }, marks, requester, label = label("regionCode"))
         CmPicker("provinceCode", geoOptions(g?.provincesOf(form.regionCode).orEmpty().map { it.code to it.name }), form.provinceCode,
-            { onChange(form.withProvince(it)) }, marks, requester, if (form.regionCode.isEmpty()) "Choose Region first" else "Choose…")
+            { onChange(form.withProvince(it)) }, marks, requester, if (form.regionCode.isEmpty()) "Choose Region first" else "Choose…", label("provinceCode"))
         CmPicker("municipalityCode", geoOptions(g?.municipalitiesOf(form.provinceCode).orEmpty().map { it.code to it.name }),
             form.municipalityCode, { onChange(form.withMunicipality(it, g)) }, marks, requester,
-            if (form.provinceCode.isEmpty()) "Choose Province first" else "Choose…")
+            if (form.provinceCode.isEmpty()) "Choose Province first" else "Choose…", label("municipalityCode"))
         val barangays = g?.barangaysOf(form.municipalityCode)
         CmPicker("barangayCode", geoOptions(barangays.orEmpty().map { it.code to it.name }), form.barangayCode,
             { onChange(form.withBarangay(it, g)) }, marks, requester,
-            when { form.municipalityCode.isEmpty() -> "Choose Municipality first"; barangays == null -> "Not on this phone yet"; else -> "Choose…" })
+            when { form.municipalityCode.isEmpty() -> "Choose Municipality first"; barangays == null -> "Not on this phone yet"; else -> "Choose…" }, label("barangayCode"))
         CmText("houseNo", form.houseNo, { onChange(form.copy(houseNo = it)) }, marks, requester, 60)
         CmText("street1", form.street1, { onChange(form.copy(street1 = it)) }, marks, requester, 200)
         CmText("street2", form.street2, { onChange(form.copy(street2 = it)) }, marks, requester, 200)
@@ -876,6 +880,9 @@ private fun CustomerSections(setup: CustomerCapture.Setup?, geography: CustomerC
     geoNote: String?, fix: JSONObject?, busy: Boolean, useMyLocation: () -> Unit, locationNote: String?) {
     val pad = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
     val phone = androidx.compose.ui.text.input.KeyboardType.Phone
+    Text("* Required to complete the customer profile. Save customer or Save as draft keeps unfinished details for later. Location is captured when available; Street 1, postal code and storefront photo are optional.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.testTag("customer-required-help"))
     SectionCard(CustomerMaster.GENERAL) {
         Column(pad, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             CmText("registeredName", form.registeredName, { onChange(form.copy(registeredName = it)) }, marks, requester, 200)
@@ -898,7 +905,7 @@ private fun CustomerSections(setup: CustomerCapture.Setup?, geography: CustomerC
     SectionCard(CustomerMaster.LOCATION) {
         Column(pad, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             CustomerDetailFields(listOf("countryCode"), setup, form, onChange, marks, requester)
-            AddressFields(geography, form, onChange, marks, requester, geoNote)
+            AddressFields(geography, form, onChange, marks, requester, geoNote, completionIndicators = true)
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(CustomerCapture.formLabel("coordinates"), style = MaterialTheme.typography.labelMedium)
                 if (fix == null) PrimaryBottomButton("Use my location", useMyLocation, Modifier.fillMaxWidth().testTag("census-gps"), !busy)
@@ -922,11 +929,13 @@ private fun CustomerSections(setup: CustomerCapture.Setup?, geography: CustomerC
                 CmPicker("distributionChannelCode", CustomerCapture.channels(setup, form), form.distributionChannelCode,
                     { onChange(form.withChannel(it)) }, marks, requester, if (form.salesOrgCode.isEmpty()) "Choose Sales Organization first" else "Choose…")
                 if (app.group1 != false) CmPicker("customerGroup1Code", CustomerCapture.group1s(setup, form), form.customerGroup1Code,
-                    { onChange(form.withGroup1(it)) }, marks, requester, if (form.distributionChannelCode.isEmpty()) "Choose Distribution Channel first" else "Choose…")
+                    { onChange(form.withGroup1(it)) }, marks, requester, if (form.distributionChannelCode.isEmpty()) "Choose Distribution Channel first" else "Choose…",
+                    CustomerCapture.formLabel("customerGroup1Code", setup, form))
                 else NotApplicable("customerGroup1Code")
                 if (app.group1 != false && app.group2 != false) CmPicker("customerGroup2Code", CustomerCapture.group2s(setup, form),
                     form.customerGroup2Code, { onChange(form.copy(customerGroup2Code = it)) }, marks, requester,
-                    if (form.customerGroup1Code.isEmpty()) "Choose Customer Grp 1 first" else "Choose…")
+                    if (form.customerGroup1Code.isEmpty()) "Choose Customer Grp 1 first" else "Choose…",
+                    CustomerCapture.formLabel("customerGroup2Code", setup, form))
                 else NotApplicable("customerGroup2Code")
                 CmPicker("customerGroupCode", CustomerCapture.customerGroups(setup), form.customerGroupCode,
                     { onChange(form.copy(customerGroupCode = it)) }, marks, requester)
@@ -982,9 +991,11 @@ private fun CustomerDetailFields(keys: List<String>, setup: CustomerCapture.Setu
             val rows = if (orgScoped && form.salesOrgCode.isEmpty()) emptyList() else
                 setup?.options(field.list!!, if (orgScoped) form.salesOrgCode else null).orEmpty()
             CmPicker(key, CustomerCapture.refOptions(rows), form.detail(key), { onChange(form.withDetail(key, it)) }, marks, requester,
-                if (orgScoped && form.salesOrgCode.isEmpty()) "Choose Sales Organization first" else "Choose…")
+                if (orgScoped && form.salesOrgCode.isEmpty()) "Choose Sales Organization first" else "Choose…",
+                CustomerCapture.formLabel(key, setup, form))
         } else CmText(key, form.detail(key), { onChange(form.withDetail(key, it)) }, marks, requester, field.max ?: 20,
-            if (field.kind == CustomerMaster.Kind.MONEY) androidx.compose.ui.text.input.KeyboardType.Decimal else androidx.compose.ui.text.input.KeyboardType.Text)
+            if (field.kind == CustomerMaster.Kind.MONEY) androidx.compose.ui.text.input.KeyboardType.Decimal else androidx.compose.ui.text.input.KeyboardType.Text,
+            label = CustomerCapture.formLabel(key, setup, form))
     }
 }
 @Composable

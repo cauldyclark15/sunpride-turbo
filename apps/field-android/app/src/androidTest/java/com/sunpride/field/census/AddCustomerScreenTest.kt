@@ -146,6 +146,30 @@ class AddCustomerScreenTest {
         shot("05-saved")
     }
 
+    @Test fun completionMarkersAppearOnTextAndDropdownLabelsBeforeSubmitting() {
+        val backend = Backend(config, geography); show(backend); waitTag("customer-firstName")
+        rule.onNodeWithTag("customer-required-help").assertTextContains("* Required to complete the customer profile.", substring = true)
+        for (key in listOf("registeredName", "firstName", "lastName", "mobileNo", "taxClassificationCode", "countryCode",
+            "regionCode", "provinceCode", "municipalityCode", "barangayCode", "salesOrgCode", "salesOfficeCode",
+            "distributionChannelCode", "customerGroupCode", "typeOfBusiness", "paymentTermsCode", "pricingProcedureCode",
+            "deliveringPlantCode", "shipToParty", "shipToAddress", "contactPerson", "shipToMobileNo"))
+            rule.onNodeWithTag("customer-$key").performScrollTo().assertTextContains("${CustomerCapture.label(key)} *")
+        for (key in listOf("tradeName", "middleName", "email", "telNo", "tin", "houseNo", "street1", "street2", "floor",
+            "roomStallNo", "postalCode", "creditLimit", "salesPartnerCode", "shipToEmail"))
+            rule.onNodeWithTag("customer-$key").performScrollTo().assertTextContains(CustomerCapture.label(key))
+        choose("customer-distributionChannelCode", "Route Sales (41)")
+        for (key in listOf("customerGroup1Code", "customerGroup2Code"))
+            rule.onNodeWithTag("customer-$key").performScrollTo().assertTextContains("${CustomerCapture.label(key)} *")
+        choose("customer-distributionChannelCode", "Services (50)")
+        for (key in listOf("customerGroup1Code", "customerGroup2Code")) rule.onNodeWithTag("customer-na-$key").assertExists()
+        choose("customer-distributionChannelCode", "Distributive Trade (40)")
+        for (field in CustomerMaster.CUSTOMER_FIELDS.filter { it.adp })
+            rule.onNodeWithTag("customer-${field.key}").performScrollTo().assertTextContains("${field.label} *")
+        rule.onNodeWithTag("customer-save-draft").assertExists()
+        rule.onNodeWithTag("customer-save-incomplete").assertExists()
+        assertTrue(backend.queued.isEmpty())
+    }
+
     @Test fun allFormerAdminControlsAndConditionalAdpAreVisible() {
         val backend = Backend(config, geography); show(backend); waitTag("customer-firstName")
         for (key in listOf("taxClassificationCode", "countryCode", "salesOfficeCode", "salesPartnerCode", "paymentTermsCode",

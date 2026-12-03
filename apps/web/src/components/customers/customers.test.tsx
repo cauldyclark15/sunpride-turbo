@@ -21,6 +21,8 @@ import { CustomerListView } from "./customer-list";
 import { CustomerEditorView, duplicateQuery } from "./customer-editor";
 import {
   ADP_KEYS,
+  FIELDS,
+  SHIP_TO_FIELDS,
   awaitsApproval,
   statusLabel,
   addShipTo,
@@ -476,6 +478,53 @@ describe("dependent dropdowns reset what was chosen under them", () => {
 });
 
 describe("conditional required (SPEC rules 5/6)", () => {
+  it("SP-0262 address, payment and delivery labels match current completion checks", () => {
+    const d = setShipTo(completeDraft(), 0, "sameAsCustomer", false);
+    const html = form(d);
+    const marks = requiredMarks(index, d);
+    const fields = FIELDS.filter((f) =>
+      [
+        "Customer Location",
+        "Payment Arrangement",
+        "Delivery Arrangement",
+      ].includes(f.section),
+    );
+    for (const f of fields) {
+      const path = f.shipTo ? `shipTos[0].${f.key}` : f.key;
+      const id = `cm-${path.replace(/[^a-zA-Z0-9]/g, "-")}${f.kind === "coordinates" ? "-lat" : ""}`;
+      const label = html.match(
+        new RegExp(`<label[^>]*for="${id}"[^>]*>(.*?)</label>`),
+      )?.[1];
+      expect(label, path).toBeDefined();
+      expect(label?.includes('title="Required"'), path).toBe(f.required);
+      expect(marks[f.key], path).toBe(f.required);
+      const blank = f.shipTo
+        ? setShipTo(d, 0, f.key as keyof Draft["shipTos"][number], "")
+        : f.kind === "coordinates"
+          ? { ...d, latitude: "", longitude: "" }
+          : setField(d, f.key, "");
+      expect(
+        checkDraft(index, blank, "complete")[path]?.includes("is required.") ??
+          false,
+        path,
+      ).toBe(f.required);
+    }
+    expect(SHIP_TO_FIELDS.filter((f) => !f.required).map((f) => f.key)).toEqual(
+      ["email"],
+    );
+    expect(marks.street1).toBe(false);
+    expect(marks.postalCode).toBe(false);
+    expect(marks.creditLimit).toBe(false);
+    // Saving an unfinished customer stays separate from completing it for approval.
+    expect(
+      checkDraft(
+        index,
+        setField(emptyDraft(), "customerName", "Sample Store"),
+        "pending",
+      ),
+    ).toEqual({});
+  });
+
   it("marks follow the chain", () => {
     const base = fill(emptyDraft(), [["salesOrgCode", "1000"]]);
     const gt = requiredMarks(

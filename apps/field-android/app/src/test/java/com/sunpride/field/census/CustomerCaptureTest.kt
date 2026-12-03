@@ -385,6 +385,42 @@ class CustomerCaptureTest {
         assertEquals("Street 2", CustomerCapture.formLabel("street2"))
     }
 
+    @Test fun completionIndicatorsMatchEveryApplicableValidationFieldWithoutChangingSave() {
+        val food = complete().withSalesOrg("2000").withChannel("20").copy(customerGroup1Code = "FSR")
+        val forms = listOf(complete(), complete().withChannel("50"), complete().withChannel("40"), food)
+        val fields = CustomerMaster.CUSTOMER_FIELDS.filter { it.key !in listOf("customerName", "customerAddress") } +
+            CustomerMaster.NAME_FIELDS + CustomerMaster.SHIP_TO_FIELDS
+        for (form in forms) for (field in fields) {
+            val key = when {
+                field.shipTo && field.key == "mobileNo" -> "shipToMobileNo"
+                field.shipTo && field.key == "email" -> "shipToEmail"
+                else -> field.key
+            }
+            val input = HashMap<String, Any?>(form.values())
+            input["customerName"] = CustomerCapture.customerName(form)
+            input["latitude"] = 10.3312; input["longitude"] = 123.9056
+            val ship = CustomerCapture.shipTo(form, geography).toMutableMap()
+            if (field.shipTo) ship[field.key] = "" else input[field.key] = ""
+            input["shipTos"] = listOf(ship)
+            val errors = if (field in CustomerMaster.NAME_FIELDS) CustomerMaster.nameErrors(input)
+                else CustomerMaster.validate(input, "complete", setup.index, geography.resolve(form)).errors
+            val path = if (field.shipTo) "shipTos[0].${field.key}" else field.key
+            // SP-0243 deliberately permits GPS later, even on Submit for approval.
+            val required = field.key != "coordinates" && errors.any { it.field == path && it.code == "required" }
+            assertEquals("${form.distributionChannelCode}: $key", required, CustomerCapture.requiredForCompletion(key, setup, form))
+            assertEquals(CustomerCapture.label(key) + if (required) " *" else "", CustomerCapture.formLabel(key, setup, form))
+        }
+        val partial = CustomerCapture.Form(registeredName = "Sample Store", firstName = "Ana")
+        assertEquals("Region *", CustomerCapture.formLabel("regionCode"))
+        assertEquals("Terms of payment *", CustomerCapture.formLabel("paymentTermsCode"))
+        assertTrue(CustomerCapture.saveMissing(partial).isEmpty())
+        assertTrue(CustomerCapture.saveErrors(partial, null, null).isEmpty())
+        CensusRules.validate(CustomerCapture.payload(UUID.randomUUID().toString(), partial, null, 5000L, null, null)
+            .put("allowIncomplete", true))
+        val draft = CustomerDrafts().save(CustomerCapture.Draft(CustomerCapture.Form(firstName = "A"), null, null))
+        assertEquals("A", CustomerDrafts.parse(draft.json()).saved.single().draft.form.firstName)
+    }
+
     @Test fun optionalStreetSurvivesDraftReopenFormSaveAndOutbox() {
         assertFalse(CustomerMaster.field("street1").required)
         for (street in listOf("", " \t ")) {

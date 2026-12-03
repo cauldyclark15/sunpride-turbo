@@ -310,13 +310,8 @@ object CustomerCapture {
      * Missing offline geography must be downloaded, not deferred to an Admin to complete. */
     fun missing(f: Form, s: Setup?, g: Geography?, hasFix: Boolean, hasPhoto: Boolean): List<Missing> = buildList {
         val values = f.values()
-        val app = s?.let { applicability(it, f) }
         for (key in CustomerMaster.FIELD_CAPTURE.flatMap { if (it == "customerName") listOf("firstName", "middleName", "lastName") else listOf(it) }) {
-            val field = CustomerMaster.field(key)
-            if (!field.required || key == "customerAddress" || (field.adp && f.distributionChannelCode != CustomerMaster.ADP_CHANNEL)) continue
-            if (key == "customerGroup1Code" && app?.group1 == false) continue
-            if (key == "customerGroup2Code" && (app?.group1 == false || app?.group2 == false)) continue
-            if (key == "coordinates") continue // SP-0243: best-effort location never blocks Save.
+            if (!requiredForCompletion(key, s, f)) continue
             if (values[key].isNullOrBlank()) {
                 val download = if (key == "barangayCode" && g?.barangaysOf(f.municipalityCode) == null)
                     " Connect once to download this province's barangays." else ""
@@ -359,15 +354,27 @@ object CustomerCapture {
         "shipToEmail" -> CustomerMaster.shipToField("email").label
         else -> CustomerMaster.field(key).label
     }
-    fun formLabel(key: String): String {
-        val field = when (key) {
-            "contactPerson", "shipToParty", "shipToAddress" -> CustomerMaster.shipToField(key)
-            "shipToMobileNo" -> CustomerMaster.shipToField("mobileNo")
-            "shipToEmail" -> CustomerMaster.shipToField("email")
-            else -> CustomerMaster.field(key)
-        }
-        return field.label + if (key in setOf("registeredName", "firstName", "lastName")) " *" else ""
+    private fun formField(key: String): CustomerMaster.Field = when (key) {
+        "contactPerson", "shipToParty", "shipToAddress" -> CustomerMaster.shipToField(key)
+        "shipToMobileNo" -> CustomerMaster.shipToField("mobileNo")
+        "shipToEmail" -> CustomerMaster.shipToField("email")
+        else -> CustomerMaster.field(key)
     }
+    /** SP-0262: completion guidance, not a new Save/save-as-draft restriction.
+     * GPS remains best effort (SP-0243); optional sheet fields keep no asterisk. */
+    fun requiredForCompletion(key: String, s: Setup? = null, f: Form = Form()): Boolean {
+        val field = formField(key)
+        if (!field.required || key == "coordinates") return false
+        if (field.adp) return f.distributionChannelCode == CustomerMaster.ADP_CHANNEL
+        val app = s?.let { applicability(it, f) }
+        return when (key) {
+            "customerGroup1Code" -> app?.group1 != false
+            "customerGroup2Code" -> app?.group1 != false && app?.group2 != false
+            else -> true
+        }
+    }
+    fun formLabel(key: String, s: Setup? = null, f: Form = Form()): String =
+        label(key) + if (requiredForCompletion(key, s, f)) " *" else ""
     fun shipTo(f: Form, g: Geography?): Map<String, Any?> = linkedMapOf(
         "sameAsCustomer" to f.sameAsCustomer,
         "shipToParty" to normalizeText("shipToParty", if (f.sameAsCustomer) customerName(f) else f.shipToParty.trim()),
