@@ -18,6 +18,7 @@ import {
 } from "./beta/beta-bar";
 import { OfflineDataBanner } from "./pwa/pwa-runtime";
 import { useDecideBadge } from "./ops/decide";
+import { WorkspaceHorizontalScroll } from "./workspace-horizontal-scroll";
 
 export function OperationsShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
@@ -132,6 +133,7 @@ export function OperationsShell({ children }: { children: ReactNode }) {
       <BetaBar pathname={pathname} canReport={canSeeIssues} />
       {needsAreaAssignment(current) ? <AreaPendingNotice /> : null}
       {children}
+      <WorkspaceHorizontalScroll />
     </WorkspaceShell>
   );
 }
