@@ -42,9 +42,14 @@ export function validatePin(b) {
   )
     rule("Invalid geofence radius");
 }
-/** @param {Row} b */
-function profileFields(b) {
-  /** @type {Row} */ const fields = { name: required(b.name, "Name", 200) };
+/** @param {Row} b @param {boolean} [allowBlankName] */
+function profileFields(b, allowBlankName = false) {
+  /** @type {Row} */ const fields = {
+    name:
+      allowBlankName && !String(b.name ?? "").trim()
+        ? ""
+        : required(b.name, "Name", 200),
+  };
   if (b.status !== undefined) {
     if (!["active", "prospect"].includes(b.status))
       rule("Invalid outlet status");
@@ -100,8 +105,8 @@ async function evidence(c, fileId) {
     rule("Attach a stored photo or customer information sheet owned by you");
   return file;
 }
-/** @param {Ctx} c @param {string} action @param {Row} b */
-export async function outletCommand(c, action, b) {
+/** @param {Ctx} c @param {string} action @param {Row} b @param {{enrollmentDraft?:boolean}} [opts] */
+export async function outletCommand(c, action, b, opts = {}) {
   const actor = await requireCapability(c, "outlet.manage");
   const reason = optionalReason(b.reason, "Reason");
   if (action === "create") {
@@ -116,7 +121,10 @@ export async function outletCommand(c, action, b) {
         `Store code ${storeCode} is already used by another store. Use a different code or leave it blank.`,
       );
     const row = await insert(c.db, "outlets", {
-      ...profileFields(b),
+      ...profileFields(
+        b,
+        opts.enrollmentDraft === true && b.status === "prospect",
+      ),
       organization_id: "sunpride",
       code: storeCode,
       custodian_org_unit_id: b.custodianOrgUnitId,

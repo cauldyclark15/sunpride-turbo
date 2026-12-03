@@ -247,6 +247,49 @@ test("SP-0229 customer upload saves all typed answers; list/detail and canonical
   );
 });
 
+test("SP-0263 missing additional required answers stay editable in an explicit draft, never approvable", async () => {
+  const made = await call("office", "customers", {
+    custodianOrgUnitId: unit,
+    saveAsDraft: true,
+    customer: {
+      customerName: "Sample unfinished enrollment",
+      typeOfBusiness: "Sole Proprietor",
+      customFields: {},
+    },
+  });
+  expect(made.status, JSON.stringify(made.body)).toBe(200);
+  expect(made.body.completeness).toBe("draft");
+  expect(made.body.customFields).toEqual({});
+  const id = made.body.id;
+  expect((await call("head", `customers/${id}/approve`, {})).status).toBe(422);
+  const bad = await call(
+    "office",
+    `customers/${id}`,
+    {
+      saveAsDraft: true,
+      customer: { customFields: { [key(2)]: "not a number" } },
+    },
+    "PUT",
+  );
+  expect(bad.status).toBe(422);
+  expect((await readCustomer(h.db, id)).customFields).toEqual({});
+  const partial = await call(
+    "office",
+    `customers/${id}`,
+    {
+      saveAsDraft: true,
+      customer: { customFields: { [key(2)]: "0" } },
+    },
+    "PUT",
+  );
+  expect(partial.status).toBe(200);
+  expect(partial.body).toMatchObject({
+    id,
+    completeness: "draft",
+    customFields: { [key(2)]: "0" },
+  });
+});
+
 test("SP-0229 required customers match any chosen channel or type, otherwise blank is allowed", async () => {
   const prior = await form();
   const optional = prior.fields.map((f) => ({

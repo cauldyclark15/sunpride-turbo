@@ -195,6 +195,93 @@ beforeEach(() => {
   state.mutate.mockReset().mockResolvedValue(customer(complete()));
 });
 
+it("SP-0263 saves an incomplete new customer only through Save as draft, then reopens and completes the same customer", async () => {
+  const draft = setField(emptyDraft(), "customerName", "Sample Draft Customer");
+  const saved = {
+    ...customer(draft),
+    completeness: "draft" as const,
+    updatedAt: 123,
+  };
+  state.mutate.mockResolvedValue(saved);
+  let html = render();
+  expect(html).toContain("Save as draft");
+  expect(html).toContain("Required for approval");
+  expect(html).toContain('noValidate=""');
+  view().onChange(draft);
+  render();
+  await view().onSave?.();
+  expect(state.mutate).not.toHaveBeenCalled();
+  expect(view().errors).toBeDefined();
+  await view().onSaveDraft?.();
+  html = render();
+  expect(state.mutate).toHaveBeenCalledTimes(1);
+  expect(state.mutate.mock.calls[0]?.[1]).toMatchObject({
+    saveAsDraft: true,
+    customer: {
+      customerName: "Sample Draft Customer",
+      registeredName: null,
+      mobileNo: null,
+    },
+  });
+  expect(html).toContain(
+    "Draft saved. Fill the starred fields before approval.",
+  );
+  expect(html).toContain("Incomplete (draft)");
+  // Simulate closing and reopening; the returned customer values, not retained form state, restore it.
+  state.values = [];
+  state.customer = saved;
+  render();
+  expect(view().draft.values.customerName).toBe("Sample Draft Customer");
+  expect(view().draft.values.registeredName).toBe("");
+  view().onChange(
+    setField(view().draft, "registeredName", "Sample Registration"),
+  );
+  render();
+  state.mutate.mockClear();
+  await view().onSaveDraft?.();
+  expect(state.mutate.mock.calls[0]?.[0]).toBe("/api/v1/customers/customer");
+  expect(state.mutate.mock.calls[0]?.[1]).toMatchObject({
+    saveAsDraft: true,
+    expectedUpdatedAt: 123,
+  });
+  view().onChange(complete());
+  render();
+  state.mutate.mockResolvedValue(customer(complete()));
+  state.mutate.mockClear();
+  await view().onSave?.();
+  expect(state.mutate).toHaveBeenCalledTimes(1);
+  expect(state.mutate.mock.calls[0]?.[1]).not.toHaveProperty("saveAsDraft");
+  expect(render()).toContain("All required fields filled");
+});
+
+it("SP-0263 saves and reopens an entirely blank draft without inventing a customer name", async () => {
+  const blank = emptyDraft();
+  state.mutate.mockResolvedValue({
+    ...customer(blank),
+    customerName: "",
+    completeness: "draft",
+  });
+  render();
+  view().onChange(blank);
+  render();
+  await view().onSaveDraft?.();
+  expect(state.mutate).toHaveBeenCalledTimes(1);
+  expect(state.mutate.mock.calls[0]?.[1]).toMatchObject({
+    saveAsDraft: true,
+    customer: { customerName: null },
+  });
+  render();
+  expect(view().draft.values.customerName).toBe("");
+  expect(view().errors.customerName || view().errors.firstName).toContain(
+    "required",
+  );
+});
+
+it("SP-0263 does not offer draft saving for an active customer", () => {
+  state.customer = customer(complete(), "active");
+  expect(render()).not.toContain(">Save as draft<");
+});
+
 it("SP-0250 the submitting salesman and CDM can save partial details while approval stays pending", async () => {
   state.permissions = [];
   state.customer = {
@@ -831,17 +918,21 @@ describe("SP-0239 automatic Customer Code", () => {
 
 it("a second save of the same open customer uses a new request key, so it is never refused as different details", async () => {
   state.customer = { ...customer(complete()), canEdit: true, updatedAt: 123 };
-  state.mutate.mockImplementation(async (_url: string, body: { expectedUpdatedAt?: number }) => ({
-    ...state.customer!,
-    updatedAt: (body.expectedUpdatedAt ?? 0) + 1,
-  }));
+  state.mutate.mockImplementation(
+    async (_url: string, body: { expectedUpdatedAt?: number }) => ({
+      ...state.customer!,
+      updatedAt: (body.expectedUpdatedAt ?? 0) + 1,
+    }),
+  );
   render();
   view().onChange(setField(complete(), "tradeName", "First"));
   render();
   await view().onSave?.();
   render();
   await view().onSave?.();
-  const keys = state.mutate.mock.calls.map((call) => (call[2] as { idempotencyKey: string }).idempotencyKey);
+  const keys = state.mutate.mock.calls.map(
+    (call) => (call[2] as { idempotencyKey: string }).idempotencyKey,
+  );
   expect(keys).toHaveLength(2);
   expect(keys[0]).not.toBe(keys[1]);
 });

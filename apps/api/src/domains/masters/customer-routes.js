@@ -341,12 +341,15 @@ export function installCustomers(router, platform) {
       "outlet.manage",
       uuid(b.custodianOrgUnitId ?? c.actor.orgUnitId, "Area"),
     );
-    return saveCustomer(c, b);
+    return saveCustomer(c, b, { saveAsDraft: b.saveAsDraft === true });
   });
   command("put", "/api/v1/customers/:id", "customers/update", async (c, b) => {
     const id = uuid(c.params.id);
     await customerEditAccess(c, id, true);
-    return saveCustomer(c, b, { outletId: id });
+    return saveCustomer(c, b, {
+      outletId: id,
+      saveAsDraft: b.saveAsDraft === true,
+    });
   });
   command(
     "post",

@@ -44,7 +44,8 @@ describe("SP-0229 enrollment form", () => {
     expect(required).toContain('type="file"');
     expect(required).toContain('accept="image/jpeg"');
     expect(required).toContain('value="false" selected=""');
-    expect(required).toContain("Sample text *");
+    expect(required).toContain('title="Required"> *</span>');
+    expect(required).toContain("Sample text<span");
     expect(render("41")).toContain("Sample text (optional)");
     expect(reorderEnrollment(fields, 5, 0).map((f) => f.key)).toEqual([
       key(5),
@@ -55,6 +56,44 @@ describe("SP-0229 enrollment form", () => {
       key(4),
     ]);
   });
+  it("SP-0263 marks all additional required types accessibly while allowing blank draft answers", () => {
+    const draft = {
+      ...emptyDraft(),
+      enrollmentFields: fields,
+      values: {
+        ...emptyDraft().values,
+        customerName: "Sample Draft",
+        distributionChannelCode: "10",
+      },
+    };
+    const html = renderToStaticMarkup(
+      <EnrollmentFields
+        fields={fields}
+        values={{}}
+        customer={draft.values}
+        onChange={() => undefined}
+      />,
+    );
+    for (const f of fields) {
+      const label = html.match(
+        new RegExp(`<label[^>]*for="enrollment-${f.key}"[^>]*>(.*?)</label>`),
+      )?.[1];
+      const control = html.match(
+        new RegExp(`<(?:input|select)[^>]*id="enrollment-${f.key}"[^>]*>`),
+      )?.[0];
+      expect(label).toContain('title="Required"');
+      expect(control).toContain('aria-required="true"');
+      expect(control).not.toMatch(/\srequired(?:=""|(?=[ >]))/);
+    }
+    const pending = checkDraft(indexReference([]), draft, "pending");
+    expect(
+      Object.keys(pending).filter((k) => k.startsWith("customFields.")),
+    ).toEqual([]);
+    const complete = checkDraft(indexReference([]), draft, "complete");
+    for (const f of fields)
+      expect(complete[`customFields.${f.key}`]).toContain("required");
+  });
+
   it("preserves answers through customer restore, edits and payload; checks the selected customer", () => {
     const draft = {
       ...emptyDraft(),

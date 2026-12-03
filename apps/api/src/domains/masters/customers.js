@@ -500,11 +500,11 @@ export async function derive(db, merged, input, existing) {
 }
 
 /**
- * Create (no `outletId`) or update a customer. Office saves require every applicable required
- * field (SP-0213). Field captures, when incomplete (SP-0188), are kept as a draft with the agent's
- * submitted values and the missing fields so the office can finish it in the same CDM review.
+ * Create (no `outletId`) or update a customer. Ordinary office saves require every applicable
+ * required field. Explicit office drafts and pending field edits keep unfinished details;
+ * approval always checks full completeness. Field captures also retain the submitted values.
  * Stores full completeness separately. Returns the customer id.
- * @param {any} c @param {Record<string, any>} b @param {{outletId?:string, fieldCapture?:boolean, importedCode?:string, fromUpload?:boolean}} [opts]
+ * @param {any} c @param {Record<string, any>} b @param {{outletId?:string, fieldCapture?:boolean, importedCode?:string, fromUpload?:boolean, saveAsDraft?:boolean}} [opts]
  */
 export async function saveCustomer(c, b, opts = {}) {
   const input = b.customer ?? b;
@@ -535,12 +535,16 @@ export async function saveCustomer(c, b, opts = {}) {
   const pendingEdit =
     existing?.enrolmentStatus === "provisional" && !opts.fieldCapture;
   if (existing?.status === "inactive") rule("This customer is inactive.");
+  // An explicit draft cannot make an approved customer incomplete.
+  const officeDraft =
+    opts.saveAsDraft === true && (!existing || existing.status === "prospect");
+  const partialSave = pendingEdit || officeDraft;
   /** @type {Record<string, any>} */ const merged = { ...(existing ?? {}) };
   for (const key of INPUT_KEYS) if (key in input) merged[key] = input[key];
   const partsCapture =
     (opts.fieldCapture || (c.app ?? c.session?.app) === "field-android") &&
     CUSTOMER_NAME_FIELDS.some((f) => f.key in input);
-  if (!partsCapture && existing)
+  if (!partsCapture && existing && !officeDraft)
     for (const key of [
       "customerName",
       ...CUSTOMER_NAME_FIELDS.map((f) => f.key),
@@ -551,7 +555,8 @@ export async function saveCustomer(c, b, opts = {}) {
         text(existing[key])
       )
         merged[key] = existing[key];
-  const requireNameParts = partsCapture || !text(merged.customerName);
+  const requireNameParts =
+    !officeDraft && (partsCapture || !text(merged.customerName));
   if (partsCapture) merged.customerName = formatCustomerName(merged);
   const [hadProfile] = opts.outletId
     ? await c.db`select 1 from customer_profiles where outlet_id=${opts.outletId} and deleted_at is null`
@@ -575,7 +580,7 @@ export async function saveCustomer(c, b, opts = {}) {
   );
   // Pending profiles may be completed a few fields at a time. Validate provided values,
   // but do not make unrelated missing required answers block saving progress.
-  const customErrors = pendingEdit
+  const customErrors = partialSave
     ? custom.errors.filter((e) =>
         text(merged.customFields?.[e.field.split(".")[1] ?? ""]),
       )
@@ -603,11 +608,19 @@ export async function saveCustomer(c, b, opts = {}) {
   }
   // Office saves retain Customer Name and all supplied optional name parts.
   let draft = validateCustomer(merged, {
-    level: opts.fieldCapture ? "field" : pendingEdit ? "draft" : "complete",
+    level: opts.fieldCapture ? "field" : partialSave ? "draft" : "complete",
     requireNameParts,
     lists,
     geography: geo,
   });
+  if (officeDraft) {
+    // A deliberately unfinished enrollment may even have no Customer Name yet.
+    // Keep it blank, never substitute an invented customer name.
+    draft.errors = draft.errors.filter(
+      (e) => !(e.field === "customerName" && e.code === "required"),
+    );
+    draft.ok = draft.errors.length === 0;
+  }
   /** SP-0188: what the field app left incomplete (null = nothing). @type {any[]|null} */
   let fieldMissing = null;
   /** @type {Record<string, any>|null} */ let fieldSubmitted = null;
@@ -664,8 +677,8 @@ export async function saveCustomer(c, b, opts = {}) {
           }));
   }
   if (!draft.ok) invalid(draft);
-  // A partial (draft-level) save may leave name parts blank but must still keep a name.
-  if (!text(draft.value.customerName))
+  // Only explicit office drafts may omit the name; ordinary and field saves keep their identity check.
+  if (!officeDraft && !text(draft.value.customerName))
     invalid({
       errors: [
         {
@@ -704,21 +717,26 @@ export async function saveCustomer(c, b, opts = {}) {
   if (!opts.outletId) {
     const unit = uuid(b.custodianOrgUnitId ?? actor.orgUnitId, "Area");
     outletId = /** @type {string} */ (
-      await outletCommand(c, "create", {
-        name: v.customerName,
-        // SP-0239: ordinary saves never accept a typed Customer Code. Only the
-        // customer-file importer may retain an existing external customer number.
-        code: opts.importedCode || (await allocate(c, "customer")),
-        custodianOrgUnitId: unit,
-        status: "prospect",
-        address: v.customerAddress ?? undefined,
-        ...(priceKey ? { channel: priceKey } : {}),
-        reason,
-      })
+      await outletCommand(
+        c,
+        "create",
+        {
+          name: v.customerName ?? "",
+          // SP-0239: only imports may retain an existing external customer number.
+          code: opts.importedCode || (await allocate(c, "customer")),
+          custodianOrgUnitId: unit,
+          status: "prospect",
+          address: v.customerAddress ?? undefined,
+          ...(priceKey ? { channel: priceKey } : {}),
+          reason,
+        },
+        { enrollmentDraft: officeDraft },
+      )
     );
   } else {
     const fields = /** @type {Record<string, any>} */ ({});
-    if (v.customerName !== existing?.customerName) fields.name = v.customerName;
+    if (v.customerName !== existing?.customerName)
+      fields.name = v.customerName ?? "";
     if ((v.customerAddress ?? null) !== (existing?.customerAddress ?? null))
       fields.address = v.customerAddress;
     if (priceKey && priceKey !== existing?.legacyChannel)
@@ -843,8 +861,9 @@ export async function saveCustomer(c, b, opts = {}) {
         await c.db`update outlet_enrolments set pin_id=${pinId} where outlet_id=${outletId} and status='pending' and deleted_at is null`;
     }
   }
-  // Field drafts get their accounting customer when the office approves them.
-  if (!opts.fieldCapture) await syncAccountingCustomer(c, outletId);
+  // Unfinished office drafts do not create an accounting customer before completion.
+  if (!opts.fieldCapture && !(officeDraft && row.completeness === "draft"))
+    await syncAccountingCustomer(c, outletId);
   const changes = existing
     ? customerChanges(existing, await readCustomer(c.db, outletId))
     : [];

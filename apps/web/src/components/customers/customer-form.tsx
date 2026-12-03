@@ -102,6 +102,7 @@ function Select({
   options,
   disabled,
   invalid,
+  required,
   placeholder,
   onChange,
 }: {
@@ -110,6 +111,7 @@ function Select({
   options: { code: string; label: string }[];
   disabled?: boolean;
   invalid?: boolean;
+  required?: boolean;
   placeholder: string;
   onChange: (code: string, label: string) => void;
 }) {
@@ -120,6 +122,7 @@ function Select({
       className={`${inputClass} ${invalid ? "border-[#b4101f]" : "border-border"}`}
       value={value}
       disabled={disabled}
+      aria-required={required || undefined}
       aria-invalid={invalid || undefined}
       aria-describedby={invalid ? `${id}-error` : undefined}
       onChange={(e) =>
@@ -242,6 +245,7 @@ export function CustomerForm({
           options={opts}
           disabled={disabled}
           invalid={invalid}
+          required={marks[f.key]}
           placeholder={placeholder}
           onChange={(code) => set(f.key, code)}
         />
@@ -295,6 +299,7 @@ export function CustomerForm({
           options={opts}
           disabled={readOnly || !parentChosen}
           invalid={invalid}
+          required={marks[f.key]}
           placeholder={parentChosen ? "Choose…" : `Choose ${parentLabel} first`}
           onChange={(code, label) =>
             set(f.key, code, f.key === "postalCode" ? undefined : label)
@@ -315,6 +320,7 @@ export function CustomerForm({
               className={`${inputClass} ${invalid ? "border-[#b4101f]" : "border-border"}`}
               value={draft.latitude}
               disabled={readOnly}
+              aria-required={marks[f.key] || undefined}
               aria-invalid={invalid || undefined}
               onChange={(e) => onChange({ ...draft, latitude: e.target.value })}
             />
@@ -325,6 +331,7 @@ export function CustomerForm({
               className={`${inputClass} ${invalid ? "border-[#b4101f]" : "border-border"}`}
               value={draft.longitude}
               disabled={readOnly}
+              aria-required={marks[f.key] || undefined}
               onChange={(e) =>
                 onChange({ ...draft, longitude: e.target.value })
               }
@@ -422,10 +429,17 @@ export function CustomerForm({
   return (
     <div className="grid gap-5" data-testid="customer-form">
       {!readOnly ? (
-        <p className="text-[12px] text-muted">
-          Names and addresses use Title Case when you leave a field. Email
-          addresses and codes stay as entered.
-        </p>
+        <div className="grid gap-1 text-[12px] text-muted">
+          <p>
+            <span className="text-[#b4101f]">*</span> Required for approval. You
+            can leave these fields blank when saving a new customer as a draft.
+            Complete the starred fields before saving it for approval.
+          </p>
+          <p>
+            Names and addresses use Title Case when you leave a field. Email
+            addresses and codes stay as entered.
+          </p>
+        </div>
       ) : null}
       <fieldset className="grid gap-1">
         <Label htmlFor="cm-code" label="Customer Code" required={false} />
@@ -559,6 +573,7 @@ function ShipToList({
                       value={String(s[f.key as keyof ShipTo] ?? "")}
                       disabled={readOnly || locked}
                       type={f.kind === "email" ? "email" : "text"}
+                      aria-required={marks[f.key] || undefined}
                       aria-invalid={Boolean(errors[key]) || undefined}
                       onBlur={(e) => {
                         const normalized = normalizeCustomerText(

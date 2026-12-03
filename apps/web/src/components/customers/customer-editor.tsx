@@ -437,12 +437,16 @@ function EditorBody({
   ]);
   const matches = !customer && dupName.length >= 2 ? candidates : [];
 
-  async function save(): Promise<Customer | null> {
+  async function save(asDraft = false): Promise<Customer | null> {
     if (readOnly) return null;
     const local = checkDraft(
       index,
       draft,
-      customer?.enrolmentStatus === "provisional" ? "pending" : "complete",
+      asDraft
+        ? "officeDraft"
+        : customer?.enrolmentStatus === "provisional"
+          ? "pending"
+          : "complete",
     );
     if (Object.keys(local).length) {
       setErrors(local);
@@ -466,6 +470,7 @@ function EditorBody({
             {
               customer: customerBody,
               expectedUpdatedAt: customer.updatedAt,
+              ...(asDraft ? { saveAsDraft: true } : {}),
             },
             {
               method: "PUT",
@@ -478,6 +483,7 @@ function EditorBody({
             {
               custodianOrgUnitId: custodian,
               customer: customerBody,
+              ...(asDraft ? { saveAsDraft: true } : {}),
             },
             {
               idempotencyKey: saveKey.current,
@@ -505,10 +511,10 @@ function EditorBody({
     }
   }
 
-  async function onSave() {
+  async function onSave(asDraft = false) {
     setBusy(true);
     setMessage(null);
-    const saved = await save();
+    const saved = await save(asDraft);
     setBusy(false);
     if (saved) {
       setErrors(
@@ -522,11 +528,13 @@ function EditorBody({
       );
       setMessage({
         tone: "ok",
-        text: customer
-          ? awaitsApproval(saved)
-            ? "Saved. Still waiting for approval."
-            : "Saved."
-          : `Customer ${saved.code} created as a prospect.`,
+        text: asDraft
+          ? "Draft saved. Fill the starred fields before approval."
+          : customer
+            ? awaitsApproval(saved)
+              ? "Saved. Still waiting for approval."
+              : "Saved."
+            : `Customer ${saved.code} created as a prospect.`,
       });
       onDone?.(saved);
     }
@@ -644,7 +652,8 @@ function EditorBody({
       }
       unitId={unitId || setup?.defaultUnitId || ""}
       onUnit={setUnitId}
-      onSave={onSave}
+      onSave={() => onSave()}
+      onSaveDraft={() => onSave(true)}
       onApprove={onApprove}
       onReject={onReject}
       deactivating={deactivating}
@@ -680,6 +689,7 @@ export function CustomerEditorView({
   unitId = "",
   onUnit,
   onSave,
+  onSaveDraft,
   onApprove,
   onReject,
   deactivating = false,
@@ -713,6 +723,7 @@ export function CustomerEditorView({
   unitId?: string;
   onUnit?: (id: string) => void;
   onSave?: () => void;
+  onSaveDraft?: () => void;
   onApprove?: () => void;
   /** Field "Add customer" waiting for approval: reject with a reason (approvers). */
   onReject?: (reason: string) => void;
@@ -847,6 +858,16 @@ export function CustomerEditorView({
           >
             Save
           </button>
+          {onSaveDraft && (!customer || customer.status === "prospect") ? (
+            <button
+              type="button"
+              className={buttonClass}
+              disabled={busy || dupBlocked || readOnly}
+              onClick={onSaveDraft}
+            >
+              Save as draft
+            </button>
+          ) : null}
           {dupBlocked ? (
             <span className="text-xs text-muted">
               Check the possible matches first.

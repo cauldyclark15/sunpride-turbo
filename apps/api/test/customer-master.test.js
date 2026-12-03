@@ -650,6 +650,150 @@ describe("SP-0170 customer writer", () => {
     expect(ok.status).toBe(200);
     expect(ok.body.status).toBe("active");
   });
+  test("SP-0263 explicit drafts can be reopened and completed, but cannot be approved while incomplete", async () => {
+    const body = {
+      custodianOrgUnitId: UNIT,
+      saveAsDraft: true,
+      customer: { customerName: "SP263 Sample Draft" },
+    };
+    const requestKey = crypto.randomUUID();
+    const made = await call(
+      "admin",
+      "POST",
+      "/api/v1/customers",
+      body,
+      requestKey,
+    );
+    expect(made.status, JSON.stringify(made.body)).toBe(200);
+    const draftId = made.body.id;
+    expect(made.body).toMatchObject({
+      customerName: "SP263 Sample Draft",
+      status: "prospect",
+      completeness: "draft",
+      registeredName: null,
+      mobileNo: null,
+    });
+    expect(await accounting(draftId)).toHaveLength(0);
+    const replay = await call(
+      "admin",
+      "POST",
+      "/api/v1/customers",
+      body,
+      requestKey,
+    );
+    expect(replay.body.id).toBe(draftId);
+    const reopened = await call("admin", "GET", `/api/v1/customers/${draftId}`);
+    expect(reopened.body).toMatchObject({ id: draftId, completeness: "draft" });
+    const before = await readCustomer(h.db, draftId);
+    const denied = await call(
+      "manager",
+      "POST",
+      `/api/v1/customers/${draftId}/approve`,
+      {},
+    );
+    expect(denied.status).toBe(422);
+    expect(await readCustomer(h.db, draftId)).toEqual(before);
+    const ordinary = await call(
+      "admin",
+      "PUT",
+      `/api/v1/customers/${draftId}`,
+      {
+        customer: { registeredName: "Sample Registration" },
+      },
+    );
+    expect(ordinary.status).toBe(422);
+    const partial = await call("admin", "PUT", `/api/v1/customers/${draftId}`, {
+      saveAsDraft: true,
+      expectedUpdatedAt: before.updatedAt,
+      customer: { registeredName: "Sample Registration" },
+    });
+    expect(partial.status, JSON.stringify(partial.body)).toBe(200);
+    expect(partial.body).toMatchObject({
+      id: draftId,
+      completeness: "draft",
+      registeredName: "Sample Registration",
+    });
+    const invalid = await call("admin", "PUT", `/api/v1/customers/${draftId}`, {
+      saveAsDraft: true,
+      customer: { mobileNo: "12345" },
+    });
+    expect(invalid.status).toBe(422);
+    const filled = await call("admin", "PUT", `/api/v1/customers/${draftId}`, {
+      customer: customer({
+        customerName: "SP263 Sample Draft",
+        shipTos: [{ sameAsCustomer: true, contactPerson: "Sample Owner" }],
+      }),
+    });
+    expect(filled.status, JSON.stringify(filled.body)).toBe(200);
+    expect(filled.body).toMatchObject({
+      id: draftId,
+      code: made.body.code,
+      status: "prospect",
+      completeness: "complete",
+    });
+    expect((await accounting(draftId))[0].code).toBe(made.body.code);
+    const approved = await call(
+      "manager",
+      "POST",
+      `/api/v1/customers/${draftId}/approve`,
+      {},
+    );
+    expect(approved.status, JSON.stringify(approved.body)).toBe(200);
+    expect(approved.body).toMatchObject({
+      id: draftId,
+      status: "active",
+      completeness: "complete",
+    });
+    const active = await readCustomer(h.db, draftId);
+    const cannotDowngrade = await call(
+      "admin",
+      "PUT",
+      `/api/v1/customers/${draftId}`,
+      {
+        saveAsDraft: true,
+        customer: { registeredName: null },
+      },
+    );
+    expect(cannotDowngrade.status).toBe(422);
+    expect(await readCustomer(h.db, draftId)).toEqual(active);
+    expect(
+      (await call("viewer", "POST", "/api/v1/customers", body)).status,
+    ).toBe(403);
+  });
+  test("SP-0263 a completely blank enrollment stays blank in its saved draft and still requires a name for approval", async () => {
+    const made = await call("admin", "POST", "/api/v1/customers", {
+      custodianOrgUnitId: UNIT,
+      saveAsDraft: true,
+      customer: {},
+    });
+    expect(made.status, JSON.stringify(made.body)).toBe(200);
+    expect(made.body).toMatchObject({
+      customerName: "",
+      completeness: "draft",
+      status: "prospect",
+    });
+    const id = made.body.id;
+    const reopened = await call("admin", "GET", `/api/v1/customers/${id}`);
+    expect(reopened.body.customerName).toBe("");
+    expect(
+      (await call("manager", "POST", `/api/v1/customers/${id}/approve`, {}))
+        .status,
+    ).toBe(422);
+    expect(await accounting(id)).toHaveLength(0);
+    const named = await call("admin", "PUT", `/api/v1/customers/${id}`, {
+      saveAsDraft: true,
+      customer: { customerName: "Sample named draft" },
+    });
+    expect(named.status, JSON.stringify(named.body)).toBe(200);
+    expect(named.body.customerName).toBe("Sample named draft");
+    const cleared = await call("admin", "PUT", `/api/v1/customers/${id}`, {
+      saveAsDraft: true,
+      customer: { customerName: " \t ", firstName: "", lastName: "" },
+    });
+    expect(cleared.status, JSON.stringify(cleared.body)).toBe(200);
+    expect(cleared.body.customerName).toBe("");
+    expect(cleared.body.code).toBe(made.body.code);
+  });
   test("ADP block only for Distributive Trade", async () => {
     const missing = await call("admin", "POST", "/api/v1/customers", {
       custodianOrgUnitId: UNIT,

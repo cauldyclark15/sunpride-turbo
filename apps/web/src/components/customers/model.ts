@@ -516,30 +516,39 @@ export function toPayload(d: Draft, a?: { adp: boolean }) {
 export function checkDraft(
   index: ReferenceIndex,
   d: Draft,
-  level: "draft" | "complete" | "pending",
+  level: "draft" | "complete" | "pending" | "officeDraft",
 ): FieldErrors {
   const input = toPayload(d, applies(index, d));
   // The generated address is what the server will store.
   input.customerAddress = d.values.customerAddress ?? "";
   const r = validateCustomer(input, {
-    level: level === "pending" ? "draft" : level,
+    level: level === "pending" || level === "officeDraft" ? "draft" : level,
     lists: index,
-    requireNameParts: !String(input.customerName ?? "").trim(),
+    requireNameParts:
+      level !== "officeDraft" && !String(input.customerName ?? "").trim(),
   });
   // A "same as customer" ship-to repeats the customer's own fields: report those once, there.
   const copied = new Set(["shipToParty", "shipToAddress", "mobileNo", "email"]);
-  const errors = r.errors.filter((e: { field: string; index?: number }) => {
-    if (e.index === undefined) return true;
-    const key = e.field.split(".").pop() ?? "";
-    return !(d.shipTos[e.index]?.sameAsCustomer && copied.has(key));
-  });
+  const errors = r.errors.filter(
+    (e: { field: string; index?: number; code?: string }) => {
+      if (
+        level === "officeDraft" &&
+        e.field === "customerName" &&
+        e.code === "required"
+      )
+        return false;
+      if (e.index === undefined) return true;
+      const key = e.field.split(".").pop() ?? "";
+      return !(d.shipTos[e.index]?.sameAsCustomer && copied.has(key));
+    },
+  );
   const custom = validateEnrollment(
     d.enrollmentFields ?? [],
     d.customFields,
     input,
   );
   const customErrors =
-    level === "pending"
+    level === "pending" || level === "officeDraft"
       ? custom.errors.filter((e) =>
           (d.customFields?.[e.field.split(".")[1] ?? ""] ?? "").trim(),
         )

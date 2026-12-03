@@ -35,14 +35,20 @@ export function EnrollmentFields({
           <div key={f.key} className="grid gap-1">
             <label htmlFor={`enrollment-${f.key}`}>
               {f.label}
-              {required ? " *" : " (optional)"}
+              {required ? (
+                <span className="text-[#b4101f]" title="Required">
+                  {" *"}
+                </span>
+              ) : (
+                " (optional)"
+              )}
             </label>
             {f.kind === "choice" || f.kind === "boolean" ? (
               <select
                 id={`enrollment-${f.key}`}
                 value={value}
                 disabled={readOnly}
-                required={required}
+                aria-required={required || undefined}
                 onChange={(e) => set(e.target.value)}
                 aria-invalid={Boolean(errors[`customFields.${f.key}`])}
               >
@@ -61,6 +67,7 @@ export function EnrollmentFields({
                   <input
                     id={`enrollment-${f.key}`}
                     type="file"
+                    aria-required={required || undefined}
                     accept="image/jpeg"
                     onChange={async (e) => {
                       const file = e.target.files?.[0];
@@ -110,7 +117,7 @@ export function EnrollmentFields({
                 }
                 step={f.kind === "number" ? "any" : undefined}
                 value={value}
-                required={required}
+                aria-required={required || undefined}
                 disabled={readOnly}
                 maxLength={500}
                 aria-invalid={Boolean(errors[`customFields.${f.key}`])}

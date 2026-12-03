@@ -478,6 +478,40 @@ describe("dependent dropdowns reset what was chosen under them", () => {
 });
 
 describe("conditional required (SPEC rules 5/6)", () => {
+  it("SP-0263 shows asterisks and accessible requirements throughout enrollment without browser draft blockers", () => {
+    const d = setShipTo(completeDraft(), 0, "sameAsCustomer", false);
+    const html = form(d);
+    expect(html).toContain("Required for approval");
+    for (const f of FIELDS.filter((f) => !f.hidden && !f.adp)) {
+      const path = f.shipTo ? `shipTos[0].${f.key}` : f.key;
+      const id = `cm-${path.replace(/[^a-zA-Z0-9]/g, "-")}${f.kind === "coordinates" ? "-lat" : ""}`;
+      const label = html.match(
+        new RegExp(`<label[^>]*for="${id}"[^>]*>(.*?)</label>`),
+      )?.[1];
+      const control = html.match(
+        new RegExp(`<(?:input|select)[^>]*id="${id}"[^>]*>`),
+      )?.[0];
+      expect(label, path).toBeDefined();
+      expect(label?.includes('title="Required"'), path).toBe(f.required);
+      if (f.key === "salesPartnerCode") continue; // Automatically assigned, not an editable control.
+      expect(control, path).toBeDefined();
+      expect(control?.includes('aria-required="true"'), path).toBe(f.required);
+      expect(control, path).not.toMatch(/\srequired(?:=""|(?=[ >]))/);
+    }
+    for (const key of [
+      "firstName",
+      "middleName",
+      "lastName",
+      "street1",
+      "postalCode",
+    ])
+      expect(
+        html.match(
+          new RegExp(`<label[^>]*for="cm-${key}"[^>]*>(.*?)</label>`),
+        )?.[1],
+      ).not.toContain('title="Required"');
+  });
+
   it("SP-0262 address, payment and delivery labels match current completion checks", () => {
     const d = setShipTo(completeDraft(), 0, "sameAsCustomer", false);
     const html = form(d);

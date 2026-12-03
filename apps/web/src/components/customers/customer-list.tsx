@@ -97,7 +97,8 @@ export function customerColumns(
       key: "registered",
       label: "Registered Name",
       primary: true,
-      render: (r) => r.registeredName || r.customerName,
+      render: (r) =>
+        r.registeredName || r.customerName || "Unnamed customer (draft)",
       text: (r) => r.registeredName || r.customerName,
     },
     {
@@ -503,7 +504,7 @@ export function CustomerListView({
                 <button
                   type="button"
                   className="inline-flex h-9 items-center rounded-lg border border-border px-3 text-[13px] font-medium text-foreground hover:bg-default-soft"
-                  aria-label={`${awaitsApproval(r) ? "Complete" : "Edit"} ${r.customerName}`}
+                  aria-label={`${awaitsApproval(r) ? "Complete" : "Edit"} ${r.customerName || r.code}`}
                   onClick={() => onEdit(r)}
                 >
                   {awaitsApproval(r) ? "Complete" : "Edit"}
