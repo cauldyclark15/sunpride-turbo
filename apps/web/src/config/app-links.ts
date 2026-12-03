@@ -9,7 +9,7 @@ export const FIELD_APP_LINKS = [
     name: "Google Play",
     label: "Field app on Google Play",
     url: "https://play.google.com/apps/internaltest/4701513704454726563",
-    hint: "Open on the phone, sign in with the invited Gmail, tap Accept invite, then Download it on Google Play.",
+    hint: "Open on the phone with the Google account approved for testing. Use that same account in the browser and Play Store, accept the invitation, then Download it on Google Play.",
   },
   {
     key: "drive",

@@ -102,7 +102,9 @@ export function CopyLinkButton({
     <Button
       size="sm"
       variant="outline"
-      aria-label={copied ? `${link.name} link copied` : `Copy ${link.name} link`}
+      aria-label={
+        copied ? `${link.name} link copied` : `Copy ${link.name} link`
+      }
       data-testid={`copy-${link.key}`}
       onPress={onCopy}
       className="min-w-24 shrink-0"
@@ -203,6 +205,17 @@ export function ShareFieldAppCard() {
       <h3 className="text-sm font-semibold text-foreground">
         Share the Field app
       </h3>
+      <p className="text-xs leading-5 text-muted">
+        Invitation accepted in Setup &gt; People confirms the Sunpride account
+        invitation only. It does not confirm Google Play testing access.
+      </p>
+      <p className="text-xs leading-5 text-muted">
+        If Google Play says App not available or that you have not been invited,
+        check the Google account in both the browser opening the link and Play
+        Store &gt; profile picture. Use the same account approved for testing in
+        both places. If access is still refused, send that exact email address
+        to the office.
+      </p>
       <AppLinkList />
     </section>
   );
