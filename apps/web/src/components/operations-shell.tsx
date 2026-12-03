@@ -59,7 +59,8 @@ export function OperationsShell({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (
-      current?.role === "distributor" && !agency &&
+      current?.role === "distributor" &&
+      !agency &&
       pathname !== "/distributor" &&
       pathname !== "/account"
     )
@@ -68,7 +69,10 @@ export function OperationsShell({ children }: { children: ReactNode }) {
 
   if (agency)
     return (
-      <div className="min-h-screen bg-background text-foreground">
+      <div
+        id="agency-scroll"
+        className="min-h-screen max-w-full overflow-x-auto bg-background text-foreground"
+      >
         <header className="flex min-h-16 items-center justify-between gap-4 border-b border-border px-5">
           <div>
             <span className="font-semibold">Sunpride</span>
@@ -89,6 +93,7 @@ export function OperationsShell({ children }: { children: ReactNode }) {
         ) : (
           <p className="p-6">Opening your organisation portal…</p>
         )}
+        <WorkspaceHorizontalScroll rootId="agency-scroll" />
       </div>
     );
 

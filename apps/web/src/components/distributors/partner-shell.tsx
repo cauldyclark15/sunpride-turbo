@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "../../lib/auth/session";
 import { buttonClass } from "./kit";
+import { WorkspaceHorizontalScroll } from "../workspace-horizontal-scroll";
 
 /** F-402/F-403: deliberately separate minimal partner chrome in the SAME web app. */
 export function PartnerShell({ children }: { children: ReactNode }) {
@@ -41,9 +42,13 @@ export function PartnerShell({ children }: { children: ReactNode }) {
           </button>
         </nav>
       </header>
-      <main className="mx-auto w-full max-w-7xl px-5 py-6 sm:px-8 sm:py-8">
+      <main
+        id="partner-scroll"
+        className="mx-auto w-full max-w-7xl overflow-x-auto px-5 py-6 sm:px-8 sm:py-8"
+      >
         {children}
       </main>
+      <WorkspaceHorizontalScroll rootId="partner-scroll" />
     </div>
   );
 }

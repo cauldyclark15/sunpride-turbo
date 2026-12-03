@@ -6,6 +6,18 @@ class ScrollElement {
   clientWidth = 800;
   scrollWidth = 800;
   scrollLeft = 0;
+  visibility = "visible";
+  name: string | null = null;
+  scrollIntoView = vi.fn();
+  hasAttribute(name: string) {
+    return name === "aria-label" && this.name !== null;
+  }
+  getAttribute(name: string) {
+    return name === "aria-label" ? this.name : null;
+  }
+  querySelector() {
+    return null;
+  }
   overflowX = "auto";
   top = 0;
   bottom = 700;
@@ -50,6 +62,7 @@ describe("workspace horizontal scrolling", () => {
   let resizeCallback: () => void;
   let mutationCallback: () => void;
   const disconnectResize = vi.fn();
+  const observeResize = vi.fn();
   const disconnectMutation = vi.fn();
   const windowRemove = vi.fn();
   const mutationObserve = vi.fn();
@@ -66,6 +79,7 @@ describe("workspace horizontal scrolling", () => {
     vi.stubGlobal("HTMLElement", ScrollElement);
     vi.stubGlobal("getComputedStyle", (element: ScrollElement) => ({
       overflowX: element.overflowX,
+      visibility: element.visibility,
     }));
     vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
       queued = callback;
@@ -80,7 +94,7 @@ describe("workspace horizontal scrolling", () => {
         constructor(callback: () => void) {
           resizeCallback = callback;
         }
-        observe = vi.fn();
+        observe = observeResize;
         unobserve = vi.fn();
         disconnect = disconnectResize;
       },
@@ -96,21 +110,24 @@ describe("workspace horizontal scrolling", () => {
       },
     );
     vi.stubGlobal("window", {
+      innerHeight: 700,
       addEventListener: vi.fn(),
       removeEventListener: windowRemove,
     });
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it("hides the control when content fits and ignores clipped/nonvisible overflow", () => {
+  it("hides the control when content fits and ignores decorative or hidden overflow", () => {
     const root = new ScrollElement();
     const clipped = root.append(new ScrollElement());
     clipped.scrollWidth = 1400;
     clipped.overflowX = "hidden";
-    const offscreen = root.append(new ScrollElement());
-    offscreen.scrollWidth = 1400;
-    offscreen.top = 900;
-    offscreen.bottom = 1100;
+    const hidden = root.append(new ScrollElement());
+    hidden.scrollWidth = 1400;
+    hidden.visibility = "hidden";
+    const collapsed = root.append(new ScrollElement());
+    collapsed.scrollWidth = 1400;
+    collapsed.clientWidth = 0;
     const publish = vi.fn();
     const watcher = watchHorizontalScroll(root.element(), publish);
     flush();
@@ -129,6 +146,8 @@ describe("workspace horizontal scrolling", () => {
       width: 800,
       position: 0,
       maximum: 900,
+      sourceId: 0,
+      sources: [{ id: 0, label: "Page" }],
     });
     watcher.scrollTo(600);
     flush();
@@ -183,6 +202,137 @@ describe("workspace horizontal scrolling", () => {
     watcher.scrollTo(700);
     expect(table.scrollLeft).toBe(700);
     expect(root.scrollLeft).toBe(100);
+    watcher.dispose();
+  });
+
+  it("offers a bottom slider before a wide section below the fold is visible", () => {
+    const root = new ScrollElement();
+    const table = root.append(new ScrollElement());
+    table.top = 1400;
+    table.bottom = 3000;
+    table.scrollWidth = 1800;
+    const publish = vi.fn();
+    const watcher = watchHorizontalScroll(root.element(), publish);
+    flush();
+    expect(publish).toHaveBeenLastCalledWith(
+      expect.objectContaining({ maximum: 1000 }),
+    );
+    watcher.scrollTo(1000);
+    expect(table.scrollLeft).toBe(1000);
+    expect(table.scrollIntoView).toHaveBeenCalledWith({
+      block: "nearest",
+      inline: "nearest",
+    });
+    watcher.dispose();
+  });
+
+  it("lets every wide section be selected, retaining its own position", () => {
+    const root = new ScrollElement();
+    const first = root.append(new ScrollElement());
+    first.scrollWidth = 1400;
+    first.name = "Sales by territory";
+    const second = root.append(new ScrollElement());
+    second.scrollWidth = 2200;
+    second.name = "Issue board";
+    second.top = 1000;
+    const publish = vi.fn();
+    const watcher = watchHorizontalScroll(root.element(), publish);
+    flush();
+    expect(publish).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        sourceId: 0,
+        sources: [
+          { id: 0, label: "Sales by territory" },
+          { id: 1, label: "Issue board" },
+        ],
+      }),
+    );
+    watcher.scrollTo(300);
+    watcher.select(1);
+    flush();
+    expect(publish).toHaveBeenLastCalledWith(
+      expect.objectContaining({ sourceId: 1, position: 0, maximum: 1400 }),
+    );
+    watcher.scrollTo(1000);
+    expect(second.scrollLeft).toBe(1000);
+    expect(first.scrollLeft).toBe(300);
+    watcher.select(0);
+    flush();
+    expect(publish).toHaveBeenLastCalledWith(
+      expect.objectContaining({ position: 300 }),
+    );
+    second.scrollWidth = 800;
+    watcher.select(1);
+    mutationCallback();
+    flush();
+    expect(publish).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        sourceId: 0,
+        sources: [{ id: 0, label: "Sales by territory" }],
+      }),
+    );
+    watcher.select(999);
+    watcher.dispose();
+  });
+
+  it("follows newly visible sections without requiring a click inside them", () => {
+    const root = new ScrollElement();
+    const first = root.append(new ScrollElement());
+    first.scrollWidth = 1500;
+    const second = root.append(new ScrollElement());
+    second.scrollWidth = 1900;
+    second.top = 900;
+    const publish = vi.fn();
+    const watcher = watchHorizontalScroll(root.element(), publish);
+    flush();
+    first.bottom = -50;
+    second.top = 100;
+    root.event("scroll");
+    flush();
+    expect(publish).toHaveBeenLastCalledWith(
+      expect.objectContaining({ sourceId: 1, maximum: 1100 }),
+    );
+    watcher.dispose();
+  });
+
+  it("tracks native scrolling in a second wide section without a pointer click", () => {
+    const root = new ScrollElement();
+    const first = root.append(new ScrollElement());
+    first.scrollWidth = 1500;
+    const second = root.append(new ScrollElement());
+    second.scrollWidth = 1900;
+    const publish = vi.fn();
+    const watcher = watchHorizontalScroll(root.element(), publish);
+    flush();
+    second.scrollLeft = 450;
+    root.event("scroll", second);
+    flush();
+    expect(publish).toHaveBeenLastCalledWith(
+      expect.objectContaining({ sourceId: 1, position: 450 }),
+    );
+    watcher.dispose();
+  });
+
+  it("observes deep fitting sections before font or image growth makes them wide", () => {
+    const root = new ScrollElement();
+    const wrapper = root.append(new ScrollElement());
+    wrapper.overflowX = "visible";
+    const section = wrapper.append(new ScrollElement());
+    const content = section.append(new ScrollElement());
+    content.overflowX = "visible";
+    const publish = vi.fn();
+    const watcher = watchHorizontalScroll(root.element(), publish);
+    flush();
+    expect(publish).toHaveBeenLastCalledWith(null);
+    const targets = observeResize.mock.calls.map(([element]) => element);
+    expect(targets.some((element) => element === section)).toBe(true);
+    expect(targets.some((element) => element === content)).toBe(true);
+    section.scrollWidth = 1600;
+    resizeCallback();
+    flush();
+    expect(publish).toHaveBeenLastCalledWith(
+      expect.objectContaining({ maximum: 800 }),
+    );
     watcher.dispose();
   });
 
