@@ -56,13 +56,22 @@ export async function locationTarget(c, p) {
       await c.db`select outlet_id from outlet_enrolments where client_request_id=${captureId} and proposed_by=${actor.subject}`;
     if (enrolment) outletId = enrolment.outlet_id;
     else {
-      const [capture] =
-        await c.db`select c.id,b.org_unit_id,r.outlet_id,r.decision from census_captures c join census_batches b on b.id=c.batch_id left join census_reviews r on r.capture_id=c.id where c.id=${captureId} and c.actor_profile_id=${actor.profileId} and c.kind='new'`;
-      if (!capture) rule("Saved store not found.");
-      await requireCapability(c, "outlet.enrol.propose", capture.org_unit_id);
-      if (capture.decision && capture.decision !== "accept")
-        rule("The office did not accept this store.");
-      outletId = capture.outlet_id;
+      // Repeat saves and edits of an older customer do not create another enrolment.
+      // Only this person's accepted capture on this device can identify its store;
+      // the mutable draft/revision row is not evidence that this capture was accepted.
+      const [receipt] = c.device?.id
+        ? await c.db`select o.id as outlet_id from op_receipts r join outlets o on o.id::text=r.ack->>'entityId' where r.subject=${actor.subject} and r.device_id=${c.device.id} and r.client_op_id=${captureId} and r.op_type='census.capture' and r.status='applied'`
+        : [];
+      if (receipt?.outlet_id) outletId = uuid(receipt.outlet_id);
+      else {
+        const [capture] =
+          await c.db`select c.id,b.org_unit_id,r.outlet_id,r.decision from census_captures c join census_batches b on b.id=c.batch_id left join census_reviews r on r.capture_id=c.id where c.id=${captureId} and c.actor_profile_id=${actor.profileId} and c.kind='new'`;
+        if (!capture) rule("Saved store not found.");
+        await requireCapability(c, "outlet.enrol.propose", capture.org_unit_id);
+        if (capture.decision && capture.decision !== "accept")
+          rule("The office did not accept this store.");
+        outletId = capture.outlet_id;
+      }
     }
   }
   if (outletId) {

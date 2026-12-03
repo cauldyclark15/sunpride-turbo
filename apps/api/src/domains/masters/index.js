@@ -118,9 +118,13 @@ export function install(router, platform) {
       /** @type {any} */ db,
       /** @type {any} */ actor,
       /** @type {any} */ op,
+      /** @type {any} */ device,
     ) => {
       try {
-        await locationTarget({ db, actor, now: Date.now() }, op.payload);
+        await locationTarget(
+          { db, actor, device, now: Date.now() },
+          op.payload,
+        );
       } catch (e) {
         if (e instanceof ApiError)
           throw new OpRejected(

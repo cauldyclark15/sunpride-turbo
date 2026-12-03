@@ -1,4 +1,5 @@
 import { observePush } from "../domains/integrity/detectors.js";
+import { actorFor } from "./context.js";
 import { ambient, tx } from "@sunpride/db/client";
 import {
   enforcePartnerOp,
@@ -76,7 +77,7 @@ const CHANGE_LOCK = 4310002;
 
 /** @type {Map<string, OpHandler>} */
 const ops = new Map();
-/** @type {Map<string,(db:any,actor:any,op:any)=>Promise<void>>} */
+/** @type {Map<string,(db:any,actor:any,op:any,device:any)=>Promise<void>>} */
 const opGuards = new Map();
 /** SP-0169: hooks that run in their own transaction after a permanent per-op refusal (e.g. fiscal: record the
  * refused document number as spoiled so the series has no gap). Keyed by name so a re-install replaces, never doubles.
@@ -104,7 +105,7 @@ export class OpRejected extends Error {
 }
 
 /** Optional domain guard runs inside the transaction before receipt replay (F-223/F-613).
- * @param {string} opType @param {OpHandler} handler @param {(db:any,actor:any,op:any)=>Promise<void>} [guard] */
+ * @param {string} opType @param {OpHandler} handler @param {(db:any,actor:any,op:any,device:any)=>Promise<void>} [guard] */
 export function registerOp(opType, handler, guard) {
   if (ops.has(opType)) throw new Error(`op ${opType} already registered`);
   ops.set(opType, handler);
@@ -293,7 +294,7 @@ async function findReceipt(t, actor, deviceId, clientOpId) {
 const asJson = (v) => (typeof v === "string" ? JSON.parse(v) : v);
 
 /**
- * @param {import('./context.js').Ctx} ctx @param {Operation} op @param {string} deviceId
+ * @param {{db:any, actor:Actor|null}} ctx @param {Operation} op @param {string} deviceId
  */
 async function applyOne(ctx, op, deviceId) {
   const handler = ops.get(op.opType);
@@ -317,7 +318,7 @@ async function applyOne(ctx, op, deviceId) {
         deviceId,
       );
       await enforcePartnerOp(t, actor, op);
-      await opGuards.get(op.opType)?.(t, actor, op);
+      await opGuards.get(op.opType)?.(t, actor, op, device);
       const existing = await findReceipt(t, actor, deviceId, op.clientOpId);
       if (existing) {
         if (existing.payload_hash !== hash)
@@ -400,6 +401,54 @@ async function applyOne(ctx, op, deviceId) {
   }
 }
 
+/** SP-0251 operator-only recovery of an already authenticated, durably kept location.
+ * No HTTP route: the support CLI must name each refusal explicitly. Run the original
+ * immutable operation through the same current-identity/device, target, dependency,
+ * GPS and receipt guards as a phone resend. Never recreate a customer or erase work.
+ * @param {any} db @param {string} refusalId */
+export async function recoverStoreLocationRefusal(db, refusalId) {
+  if (!isUuid(refusalId)) throw invalid("Choose a saved store location.");
+  return tx(db, async (t) => {
+    const [saved] =
+      await t`select * from op_refusals where id=${refusalId} for update`;
+    if (!saved)
+      throw new ApiError("not_found", 404, "Saved location not found.");
+    const op = asJson(saved.payload);
+    if (
+      saved.app !== "field-android" ||
+      saved.op_type !== "store.location" ||
+      saved.code !== "invalid_request" ||
+      !validOperation(op) ||
+      op.opType !== saved.op_type ||
+      op.clientOpId !== saved.client_op_id ||
+      !isUuid(op.payload.captureId) ||
+      op.payload.outletId !== undefined ||
+      !op.dependsOn.includes(op.payload.captureId)
+    )
+      throw invalid("This saved work is not a recoverable store location.");
+    const actor = await actorFor(t, saved.subject);
+    if (
+      !actor ||
+      actor.subject !== saved.subject ||
+      actor.profileId !== saved.profile_id
+    )
+      throw new ApiError(
+        "forbidden",
+        403,
+        "The saved location's owner is no longer available.",
+      );
+    const { device } = await reauthorizeDevice(t, actor, saved.device_id);
+    if (device.app !== saved.app) throw invalid("This phone has changed apps.");
+    const result = await applyOne({ db: t, actor }, op, saved.device_id);
+    if (result.status === "applied" || result.status === "duplicate") {
+      await t`update op_refusals set resolved_at=coalesce(resolved_at,now()),resolved_by=coalesce(resolved_by,${actor.userId}),note=coalesce(note,'Store location recovered from the saved phone reading') where id=${saved.id}`;
+      if (!saved.resolved_at)
+        await t`insert into audit_logs(subject,action,entity_type,entity_id,details) values(${actor.userId},'SP-0251.location.recover','op_refusal',${saved.id},'Kept phone location recovered with current access checks')`;
+    }
+    return { refusalId, ...result };
+  });
+}
+
 /**
  * SP-0188: store a full copy of a permanently refused op (as sent) for the office, in its own
  * transaction outside the rolled-back business one. One row per (subject, device, clientOpId):
@@ -425,7 +474,10 @@ export async function keepRefusal(ctx, actor, device, op, code) {
     });
     return true;
   } catch (err) {
-    console.error("keeping a refused op failed", String(/** @type {any} */ (err)?.message ?? err));
+    console.error(
+      "keeping a refused op failed",
+      String(/** @type {any} */ (err)?.message ?? err),
+    );
     return false;
   }
 }

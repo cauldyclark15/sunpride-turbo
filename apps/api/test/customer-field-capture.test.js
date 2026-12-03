@@ -17,6 +17,8 @@ import { install as org } from "../src/domains/org/index.js";
 import { install as masters } from "../src/domains/masters/index.js";
 import { install as visits } from "../src/domains/visits/index.js";
 import { readCustomer } from "../src/domains/masters/customers.js";
+import { actorFor } from "../src/core/context.js";
+import { keepRefusal, recoverStoreLocationRefusal } from "../src/core/sync.js";
 import { SAMPLE_IMAGE } from "../src/domains/masters/catalogue.js";
 import { seedDemo } from "../../../packages/db/seed/index.js";
 import { seedSpecMasters } from "../../../packages/db/seed/spec-masters.js";
@@ -408,6 +410,365 @@ test("SP-0251 save without signal, later GPS, best-reading replacement, replay a
   // A replay is not permission to read a store after its ownership is withdrawn.
   await h.db`update outlets set custodian_org_unit_id=${rowId("org_units", "territory-1")} where id=${enrolment.outlet_id}`;
   expect((await rep.push(tag, id, "store.location")).status).toBe("rejected");
+}, 120000);
+
+/** A new immutable capture ID can update an existing customer without creating an enrolment.
+ * @param {boolean} existing */
+async function revisedLocationCapture(existing) {
+  const own = await fieldRep();
+  const first = capture({
+    customerDraftId: existing ? undefined : crypto.randomUUID(),
+    draftRevision: existing ? undefined : 1,
+    location: null,
+    photoJpegBase64: null,
+    customer: {
+      registeredName: "Location revision fixture",
+      customerName: "Ana Cruz",
+    },
+  });
+  const created = await own.push(first, first.captureId);
+  expect(created.status).toBe("applied");
+  const outletId = created.ack.entityId;
+  const customer = await readCustomer(h.db, outletId);
+  const revised = capture({
+    customerDraftId: existing ? outletId : first.customerDraftId,
+    draftRevision: existing ? 1 : 2,
+    ...(existing
+      ? { existingCustomerId: outletId, expectedUpdatedAt: customer.updatedAt }
+      : {}),
+    location: null,
+    photoJpegBase64: null,
+    customer: { ...first.customer, mobileNo: "09175550101" },
+  });
+  expect((await own.push(revised, revised.captureId)).ack.entityId).toBe(
+    outletId,
+  );
+  expect(
+    (
+      await h.db`select 1 from outlet_enrolments where client_request_id=${revised.captureId}`
+    ).length,
+  ).toBe(0);
+  expect(
+    (await h.db`select 1 from census_captures where id=${revised.captureId}`)
+      .length,
+  ).toBe(0);
+  const at = Date.now();
+  const operation = {
+    clientOpId: crypto.randomUUID(),
+    opType: "store.location",
+    clientTime: at,
+    dependsOn: [revised.captureId],
+    payload: {
+      captureId: revised.captureId,
+      deviceTime: at,
+      location: { ...capture().location, fixTime: at, accuracyMeters: 21 },
+    },
+  };
+  return { own, first, revised, outletId, operation };
+}
+
+test("SP-0251 later GPS resolves both repeat saves and edits of older customers through the same device's accepted capture", async () => {
+  for (const existing of [false, true]) {
+    const { own, revised, outletId, operation } =
+      await revisedLocationCapture(existing);
+    const before =
+      await h.db`select * from customer_profiles where outlet_id=${outletId}`;
+    const stranger = await fieldRep();
+    expect((await stranger.pushOperation(operation)).status).toBe("rejected");
+    // A valid capture ID is not a grant through a different device's receipt.
+    const { locationTarget } =
+      await import("../src/domains/masters/location-tags.js");
+    const { actorFor } = await import("../src/core/context.js");
+    await expect(
+      locationTarget(
+        {
+          db: h.db,
+          actor: await actorFor(h.db, own.userId),
+          device: { id: stranger.deviceId },
+          now: Date.now(),
+        },
+        operation.payload,
+      ),
+    ).rejects.toThrow("Saved store not found.");
+    expect((await own.pushOperation(operation)).status).toBe("applied");
+    expect((await own.pushOperation(operation)).status).toBe("duplicate");
+    expect(
+      await h.db`select * from customer_profiles where outlet_id=${outletId}`,
+    ).toEqual(before);
+    expect(
+      (
+        await h.db`select count(*)::int n from outlet_enrolments where outlet_id=${outletId}`
+      )[0].n,
+    ).toBe(1);
+    expect(
+      await h.db`select * from store_location_tags where capture_id=${revised.captureId}`,
+    ).toHaveLength(1);
+    const [pin] =
+      await h.db`select * from outlet_pins where outlet_id=${outletId} and status='pending'`;
+    expect(pin.latitude).toBe(operation.payload.location.latitude);
+    for (const location of [
+      { ...operation.payload.location, provider: "network" },
+      { ...operation.payload.location, mockSignal: true },
+      {
+        ...operation.payload.location,
+        fixTime: operation.payload.deviceTime - 120001,
+      },
+    ])
+      expect(
+        (
+          await own.pushOperation({
+            ...operation,
+            clientOpId: crypto.randomUUID(),
+            payload: { ...operation.payload, location },
+          })
+        ).status,
+      ).toBe("rejected");
+    await h.db`update outlets set custodian_org_unit_id=${rowId("org_units", "territory-1")} where id=${outletId}`;
+    expect((await own.pushOperation(operation)).status).toBe("rejected");
+  }
+}, 120000);
+
+/** Fixture of a refusal retained by an older service, not a production recovery.
+ * @param {any} own @param {any} operation */
+async function keptLocation(own, operation) {
+  const actor = await actorFor(h.db, own.userId);
+  expect(actor).not.toBeNull();
+  expect(
+    await keepRefusal(
+      /** @type {any} */ ({ db: h.db }),
+      /** @type {any} */ (actor),
+      { id: own.deviceId, app: "field-android" },
+      operation,
+      "invalid_request",
+    ),
+  ).toBe(true);
+  return (
+    await h.db`select id from op_refusals where client_op_id=${operation.clientOpId}`
+  )[0].id;
+}
+
+/** Exercise the real operator executable against the disposable lane fixture.
+ * @param {string[]} ids */
+async function recoverLocationCli(ids) {
+  const proc = Bun.spawn(
+    [process.execPath, "scripts/recover-store-locations.js", "--apply", ...ids],
+    {
+      cwd: `${import.meta.dir}/..`,
+      env: { ...process.env, DATABASE_URL: h.dbUrl },
+      stdout: "pipe",
+      stderr: "pipe",
+    },
+  );
+  const [exit, stdout, stderr] = await Promise.all([
+    proc.exited,
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+  ]);
+  expect(stderr).toBe("");
+  expect(exit).toBe(0);
+  return stdout
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line));
+}
+
+test("SP-0251 recovery CLI replays two kept readings unchanged, keeps the best pin, and is safe to repeat or race with a phone resend", async () => {
+  const { own, outletId, operation } = await revisedLocationCapture(true);
+  const second = {
+    ...operation,
+    clientOpId: crypto.randomUUID(),
+    payload: {
+      ...operation.payload,
+      location: { ...operation.payload.location, accuracyMeters: 5.6 },
+    },
+  };
+  const ids = [
+    await keptLocation(own, operation),
+    await keptLocation(own, second),
+  ];
+  const before =
+    await h.db`select * from customer_profiles where outlet_id=${outletId}`;
+  const kept =
+    await h.db`select id,payload from op_refusals where id=any(${h.db.array(ids, "UUID")}) order by id`;
+  expect((await recoverLocationCli(ids)).map((r) => r.status)).toEqual([
+    "applied",
+    "applied",
+  ]);
+  const [best] =
+    await h.db`select * from outlet_pins where outlet_id=${outletId} and status='pending'`;
+  expect(best.source).toBe("field-gps");
+  expect(best.evidence_note).toContain("5.6");
+  expect(
+    (
+      await h.db`select pin_id from outlet_enrolments where outlet_id=${outletId}`
+    )[0].pin_id,
+  ).toBe(best.id);
+  expect(
+    await h.db`select * from customer_profiles where outlet_id=${outletId}`,
+  ).toEqual(before);
+  expect(
+    (
+      await h.db`select count(*)::int n from outlet_enrolments where outlet_id=${outletId}`
+    )[0].n,
+  ).toBe(1);
+  expect((await recoverLocationCli(ids)).map((r) => r.status)).toEqual([
+    "duplicate",
+    "duplicate",
+  ]);
+  expect((await own.pushOperation(operation)).status).toBe("duplicate");
+  expect(
+    await h.db`select id,payload from op_refusals where id=any(${h.db.array(ids, "UUID")}) order by id`,
+  ).toEqual(kept);
+  expect(
+    (
+      await h.db`select count(*)::int n from op_refusals where id=any(${h.db.array(ids, "UUID")}) and resolved_at is not null`
+    )[0].n,
+  ).toBe(2);
+  expect(
+    (
+      await h.db`select count(*)::int n from store_location_tags where outlet_id=${outletId}`
+    )[0].n,
+  ).toBe(2);
+  expect(
+    (
+      await h.db`select count(*)::int n from audit_logs where action='SP-0251.location.recover' and entity_id=any(${h.db.array(ids, "TEXT")})`
+    )[0].n,
+  ).toBe(2);
+  const raced = { ...second, clientOpId: crypto.randomUUID() };
+  const raceId = await keptLocation(own, raced);
+  const results = await Promise.all([
+    recoverStoreLocationRefusal(h.db, raceId),
+    own.pushOperation(raced),
+  ]);
+  expect(results.map((r) => r.status).sort()).toEqual(["applied", "duplicate"]);
+  expect(
+    (
+      await h.db`select count(*)::int n from store_location_tags where outlet_id=${outletId}`
+    )[0].n,
+  ).toBe(3);
+  expect(
+    (
+      await h.db`select count(*)::int n from outlet_pins where outlet_id=${outletId} and status='pending'`
+    )[0].n,
+  ).toBe(1);
+}, 120000);
+
+test("SP-0251 recovery retains invalid GPS and enforces current owner, phone, scope and office pin guards", async () => {
+  const { own, outletId, operation } = await revisedLocationCapture(true);
+  for (const location of [
+    { ...operation.payload.location, provider: "network" },
+    { ...operation.payload.location, mockSignal: true },
+    { ...operation.payload.location, accuracyMeters: 501 },
+    {
+      ...operation.payload.location,
+      fixTime: operation.payload.deviceTime - 120001,
+    },
+    { ...operation.payload.location, latitude: 91 },
+  ]) {
+    const bad = {
+      ...operation,
+      clientOpId: crypto.randomUUID(),
+      payload: { ...operation.payload, location },
+    };
+    const id = await keptLocation(own, bad);
+    expect((await recoverStoreLocationRefusal(h.db, id)).status).toBe(
+      "rejected",
+    );
+    expect(
+      (await h.db`select resolved_at from op_refusals where id=${id}`)[0]
+        .resolved_at,
+    ).toBeNull();
+  }
+  const expiredAt = Date.now() - 8 * 86400000;
+  const unknownCapture = crypto.randomUUID();
+  const invalidOperations = [
+    { ...operation, dependsOn: [...operation.dependsOn, crypto.randomUUID()] },
+    {
+      ...operation,
+      clientTime: expiredAt,
+      payload: {
+        ...operation.payload,
+        deviceTime: expiredAt,
+        location: { ...operation.payload.location, fixTime: expiredAt },
+      },
+    },
+    {
+      ...operation,
+      dependsOn: [unknownCapture],
+      payload: { ...operation.payload, captureId: unknownCapture },
+    },
+  ];
+  for (const invalid of invalidOperations) {
+    const bad = { ...invalid, clientOpId: crypto.randomUUID() };
+    const badId = await keptLocation(own, bad);
+    expect((await recoverStoreLocationRefusal(h.db, badId)).status).toBe(
+      "rejected",
+    );
+    expect(
+      (await h.db`select resolved_at from op_refusals where id=${badId}`)[0]
+        .resolved_at,
+    ).toBeNull();
+  }
+  const id = await keptLocation(own, operation);
+  const stranger = await fieldRep();
+  await h.db`update op_refusals set profile_id=${stranger.profileId} where id=${id}`;
+  await expect(recoverStoreLocationRefusal(h.db, id)).rejects.toThrow(
+    "owner is no longer available",
+  );
+  await h.db`update op_refusals set profile_id=${own.profileId},device_id=${stranger.deviceId} where id=${id}`;
+  await expect(recoverStoreLocationRefusal(h.db, id)).rejects.toThrow();
+  await h.db`update op_refusals set device_id=${own.deviceId} where id=${id}`;
+  for (const status of ["suspended", "revoked"]) {
+    await h.db`update registered_devices set status=${status} where id=${own.deviceId}`;
+    await expect(recoverStoreLocationRefusal(h.db, id)).rejects.toThrow();
+  }
+  await h.db`update registered_devices set status='active' where id=${own.deviceId}`;
+  await h.db`update profiles set status='disabled' where id=${own.profileId}`;
+  await expect(recoverStoreLocationRefusal(h.db, id)).rejects.toThrow();
+  await h.db`update profiles set status='active' where id=${own.profileId}`;
+  await h.db`update outlets set custodian_org_unit_id=${rowId("org_units", "territory-1")} where id=${outletId}`;
+  expect((await recoverStoreLocationRefusal(h.db, id)).status).toBe("rejected");
+  expect(
+    (
+      await h.db`select count(*)::int n from store_location_tags where outlet_id=${outletId}`
+    )[0].n,
+  ).toBe(0);
+  expect(
+    (await h.db`select resolved_at from op_refusals where id=${id}`)[0]
+      .resolved_at,
+  ).toBeNull();
+  await h.db`update outlets set custodian_org_unit_id=${rowId("org_units", "territory-0")} where id=${outletId}`;
+  expect(
+    (
+      await locationOffice("manager", "/api/v1/masters/stores/location", {
+        outletId,
+        latitude: 10.32,
+        longitude: 123.91,
+      })
+    ).status,
+  ).toBe(200);
+  expect((await recoverStoreLocationRefusal(h.db, id)).status).toBe("applied");
+  const confirmed =
+    await h.db`select latitude,longitude from outlet_pins where outlet_id=${outletId} and status='verified'`;
+  expect(confirmed).toHaveLength(1);
+  expect(confirmed[0]).toMatchObject({ latitude: 10.32, longitude: 123.91 });
+  expect(
+    (
+      await h.db`select count(*)::int n from store_location_tags where outlet_id=${outletId}`
+    )[0].n,
+  ).toBe(0);
+  // Same operation ID cannot acquire different bytes after recovery.
+  expect(
+    (
+      await own.pushOperation({
+        ...operation,
+        payload: {
+          ...operation.payload,
+          location: { ...operation.payload.location, latitude: 10.4 },
+        },
+      })
+    ).code,
+  ).toBe("idempotency_conflict");
 }, 120000);
 
 test("SP-0251 legacy Android capture keeps original bytes and receives its later reading before office approval", async () => {
