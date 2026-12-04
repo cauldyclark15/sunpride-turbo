@@ -395,8 +395,10 @@ export function PeopleAdmin() {
       key: "edit",
       label: "",
       align: "right",
+      // Room for two buttons per line, so the four row buttons stay visible.
+      width: "minmax(18rem,auto)",
       render: (row) => (
-        <span className="inline-flex justify-end gap-2">
+        <span className="inline-flex flex-wrap justify-end gap-2">
           {canResetPassword(canManage) ? (
             <ResetPasswordAction
               target={{
@@ -493,8 +495,9 @@ export function PeopleAdmin() {
       key: "remove",
       label: "",
       align: "right",
+      width: "minmax(18rem,auto)",
       render: (row) => (
-        <span className="inline-flex justify-end gap-2">
+        <span className="inline-flex flex-wrap justify-end gap-2">
           {canResetPassword(canManage) ? (
             <ResetPasswordAction
               target={{

@@ -16,7 +16,13 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { countLine, ListPage, toCsv, type ListColumn } from "./list-page";
+import {
+  countLine,
+  isActionColumn,
+  ListPage,
+  toCsv,
+  type ListColumn,
+} from "./list-page";
 
 type Thing = { id: string; name: string; note: string };
 const columns: ListColumn<Thing>[] = [
@@ -80,7 +86,82 @@ describe("ListPage", () => {
     expect(out).toContain("minmax(max-content,1fr)");
     expect(out).toContain("Edit Alpha");
     // Minimum table tracks apply only from sm up; phones retain stacked cards.
-    expect(out).toContain("sm:[grid-template-columns:var(--cols)]");
+    // Header and rows share one grid, so the table is as wide as its columns.
+    expect(out).toMatch(
+      /class="sm:grid sm:w-fit sm:min-w-full[^"]*"[^>]*data-testid="list-grid"|data-testid="list-grid"[^>]*class="sm:grid sm:w-fit sm:min-w-full/,
+    );
+    expect(out).toContain(
+      "sm:col-span-full sm:[grid-template-columns:subgrid]",
+    );
+  });
+  it("never clips row buttons: button columns size to their buttons", () => {
+    const out = html(
+      <ListPage
+        {...base}
+        columns={[
+          ...columns,
+          {
+            key: "actions",
+            label: "",
+            align: "right",
+            render: (r: { name: string }) => (
+              <span>
+                <button>Reset password {r.name}</button>
+                <button>Sign out all phones {r.name}</button>
+              </span>
+            ),
+          },
+        ]}
+        rows={[{ id: "a", name: "Alpha", note: "x" }]}
+        total={1}
+      />,
+    );
+    // The empty-label button column takes an auto track, not a squeezable one.
+    expect(out).toMatch(
+      /grid-template-columns:2\.5rem minmax\(12rem,2fr\)[^;"]* auto/,
+    );
+    // Its cell does not truncate (which would hide the last buttons).
+    const cell = out.match(
+      /<span class="([^"]*)"><span><button>Reset password Alpha/,
+    );
+    expect(cell?.[1]).toBeDefined();
+    expect(cell?.[1]).not.toContain("truncate");
+    expect(out).toContain("Sign out all phones Alpha");
+  });
+  it("lets a column choose its own track width", () => {
+    const out = html(
+      <ListPage
+        {...base}
+        columns={[
+          ...columns,
+          {
+            key: "go",
+            label: "",
+            width: "minmax(18rem,auto)",
+            render: () => "Go",
+          },
+        ]}
+        rows={[{ id: "a", name: "Alpha", note: "x" }]}
+        total={1}
+      />,
+    );
+    expect(out).toContain("minmax(9rem,1fr) minmax(18rem,auto)");
+  });
+  it("treats explicit action columns and empty labels as button columns", () => {
+    expect(isActionColumn({ key: "x", label: "", render: () => null })).toBe(
+      true,
+    );
+    expect(
+      isActionColumn({
+        key: "x",
+        label: "Do",
+        actions: true,
+        render: () => null,
+      }),
+    ).toBe(true);
+    expect(
+      isActionColumn({ key: "x", label: "Name", render: () => null }),
+    ).toBe(false);
   });
   it("empty search offers to add the typed name", () => {
     const out = html(

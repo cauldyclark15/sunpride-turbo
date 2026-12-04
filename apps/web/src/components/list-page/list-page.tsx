@@ -34,7 +34,20 @@ export type ListColumn<T> = {
   /** The row title (bold, first on a phone card). */
   primary?: boolean;
   align?: "left" | "right";
+  /**
+   * Row buttons. The column grows to fit its buttons (wrapping them only when
+   * the window is narrow) and is never cut off. Columns with an empty label
+   * are treated as button columns.
+   */
+  actions?: boolean;
+  /** Grid track for this column from sm up, e.g. "minmax(18rem,auto)". */
+  width?: string;
 };
+
+/** Button columns size to their buttons instead of clipping them. */
+export function isActionColumn<T>(column: ListColumn<T>) {
+  return column.actions ?? column.label === "";
+}
 
 export type ListFilter = { id: string; label: string; count?: number | null };
 
@@ -307,7 +320,12 @@ export function ListPage<T>({
   // Preserve readable columns from sm up. Zero-minimum tracks squeezed wide
   // lists into the viewport, so there was no overflow for the bottom slider to
   // discover even when labels and row actions obscured neighbouring columns.
-  const grid = `2.5rem minmax(12rem,2fr) ${rest.map(() => "minmax(9rem,1fr)").join(" ")}${rowEnd ? " minmax(max-content,1fr)" : ""}`;
+  // Button columns take an `auto` track: they get their full width first and
+  // are never clipped. Header and rows share one grid (subgrid), so every row
+  // lines up, and the table is as wide as its columns need: when that is wider
+  // than the window the table scrolls sideways with a normal scrollbar.
+  const grid = `2.5rem minmax(12rem,2fr) ${rest.map((c) => c.width ?? (isActionColumn(c) ? "auto" : "minmax(9rem,1fr)")).join(" ")}${rowEnd ? " minmax(max-content,1fr)" : ""}`;
+  const subgrid = "sm:col-span-full sm:[grid-template-columns:subgrid]";
 
   return (
     <div className="grid gap-4 pb-20 sm:pb-0">
@@ -455,79 +473,83 @@ export function ListPage<T>({
           aria-label={noun.many}
         >
           <div
-            role="row"
-            className="hidden items-center gap-x-4 border-b border-separator px-4 py-2 text-[12px] font-medium text-muted sm:grid"
+            data-testid="list-grid"
+            className="sm:grid sm:w-fit sm:min-w-full sm:gap-x-4"
             style={{ gridTemplateColumns: grid }}
           >
-            <span role="columnheader">
-              <input
-                type="checkbox"
-                aria-label={`Select all ${noun.many} on this page`}
-                checked={allPicked}
-                onChange={() =>
-                  setPicked(allPicked ? new Set() : new Set(keys))
-                }
-                className="size-4"
-              />
-            </span>
-            {[primary, ...rest].map((c) => (
-              <span
-                key={c.key}
-                role="columnheader"
-                className={c.align === "right" ? "text-right" : ""}
-              >
-                {c.label}
+            <div
+              role="row"
+              className={`hidden items-center gap-x-4 border-b border-separator px-4 py-2 text-[12px] font-medium text-muted sm:grid ${subgrid}`}
+            >
+              <span role="columnheader">
+                <input
+                  type="checkbox"
+                  aria-label={`Select all ${noun.many} on this page`}
+                  checked={allPicked}
+                  onChange={() =>
+                    setPicked(allPicked ? new Set() : new Set(keys))
+                  }
+                  className="size-4"
+                />
               </span>
-            ))}
-            {rowEnd ? <span role="columnheader" /> : null}
-          </div>
-          <ul className="divide-y divide-separator">
-            {rows.map((r) => {
-              const key = rowKey(r);
-              const body = (
-                <>
-                  <span className="min-w-0 truncate text-[15px] font-medium text-foreground">
-                    {primary.render(r)}
-                  </span>
-                  {rest.map((c) => (
-                    <span
-                      key={c.key}
-                      className={`min-w-0 truncate text-[13px] text-muted ${c.align === "right" ? "sm:text-right" : ""}`}
-                    >
-                      {c.render(r)}
-                    </span>
-                  ))}
-                </>
-              );
-              const cls = "grid min-w-0 grid-cols-1 gap-y-0.5 sm:contents";
-              return (
-                <li
-                  key={key}
-                  role="row"
-                  className={`grid ${rowEnd ? "grid-cols-[1.25rem_minmax(0,1fr)_auto]" : "grid-cols-[1.25rem_minmax(0,1fr)]"} items-center gap-x-3 sm:gap-x-4 px-4 py-3 hover:bg-default-soft sm:[grid-template-columns:var(--cols)]`}
-                  style={{ ["--cols" as string]: grid }}
+              {[primary, ...rest].map((c) => (
+                <span
+                  key={c.key}
+                  role="columnheader"
+                  className={c.align === "right" ? "text-right" : ""}
                 >
-                  <input
-                    type="checkbox"
-                    aria-label={`Select ${primary.text?.(r) ?? key}`}
-                    checked={picked.has(key)}
-                    onChange={() => toggle(key)}
-                    className="size-4"
-                  />
-                  {rowHref ? (
-                    <Link href={rowHref(r)} className={cls}>
-                      {body}
-                    </Link>
-                  ) : (
-                    <span className={cls}>{body}</span>
-                  )}
-                  {rowEnd ? (
-                    <span className="justify-self-end">{rowEnd(r)}</span>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
+                  {c.label}
+                </span>
+              ))}
+              {rowEnd ? <span role="columnheader" /> : null}
+            </div>
+            <ul className={`divide-y divide-separator sm:grid ${subgrid}`}>
+              {rows.map((r) => {
+                const key = rowKey(r);
+                const body = (
+                  <>
+                    <span className="min-w-0 truncate text-[15px] font-medium text-foreground">
+                      {primary.render(r)}
+                    </span>
+                    {rest.map((c) => (
+                      <span
+                        key={c.key}
+                        className={`min-w-0 text-[13px] text-muted ${isActionColumn(c) ? "" : "truncate"} ${c.align === "right" ? "sm:text-right" : ""}`}
+                      >
+                        {c.render(r)}
+                      </span>
+                    ))}
+                  </>
+                );
+                const cls = "grid min-w-0 grid-cols-1 gap-y-0.5 sm:contents";
+                return (
+                  <li
+                    key={key}
+                    role="row"
+                    className={`grid ${rowEnd ? "grid-cols-[1.25rem_minmax(0,1fr)_auto]" : "grid-cols-[1.25rem_minmax(0,1fr)]"} items-center gap-x-3 sm:gap-x-4 px-4 py-3 hover:bg-default-soft ${subgrid}`}
+                  >
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${primary.text?.(r) ?? key}`}
+                      checked={picked.has(key)}
+                      onChange={() => toggle(key)}
+                      className="size-4"
+                    />
+                    {rowHref ? (
+                      <Link href={rowHref(r)} className={cls}>
+                        {body}
+                      </Link>
+                    ) : (
+                      <span className={cls}>{body}</span>
+                    )}
+                    {rowEnd ? (
+                      <span className="justify-self-end">{rowEnd(r)}</span>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
         </div>
       ) : null}
 

@@ -43,11 +43,8 @@ export type PhoneControlData = {
   }>;
 };
 const button =
-  "rounded-lg border border-border px-3 py-2 text-sm disabled:opacity-50";
-const when = (s: string | null) =>
-  s
-    ? formatDateTime(s)
-    : "Not reported yet";
+  "whitespace-nowrap rounded-lg border border-border px-3 py-2 text-sm disabled:opacity-50";
+const when = (s: string | null) => (s ? formatDateTime(s) : "Not reported yet");
 export function phoneControlsHref(profileId: string) {
   return `/admin?section=devices&phonePerson=${encodeURIComponent(profileId)}#phone-controls`;
 }
@@ -75,7 +72,9 @@ export function PersonPhoneActions({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   return (
-    <span className="inline-flex flex-wrap items-center gap-2">
+    // `contents`: the buttons join the row's own button group, so they wrap
+    // together with Reset password and Edit instead of as a separate block.
+    <span className="contents">
       <Link className={button} href={phoneControlsHref(profileId)}>
         Phone controls
       </Link>
