@@ -138,15 +138,9 @@ export function startTelemetry(): () => void {
     if (document.visibilityState === "hidden") t.hidden();
     else t.visible();
   });
-  let lastScreen: string | null = null;
-  wire(cleanups, window, "pagehide", () => {
-    lastScreen = t.currentScreen();
-    t.pagehide();
-  });
+  wire(cleanups, window, "pagehide", () => t.pagehide());
   wire(cleanups, window, "pageshow", (event) => {
-    if (!(event as PageTransitionEvent).persisted) return;
-    t.begin();
-    if (lastScreen) t.setScreen(lastScreen);
+    if ((event as PageTransitionEvent).persisted) t.restored();
   });
   wire(cleanups, window, "popstate", () => noteNavigation("back"));
 

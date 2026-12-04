@@ -194,6 +194,7 @@ export class Telemetry {
   private readonly platformInfo: Record<string, string>;
   private installId = "";
   private session: SessionState | null = null;
+  private unloaded: SessionState | null = null;
   private screen: string | null = null;
   private screenSince = 0;
   private failures = 0;
@@ -261,7 +262,8 @@ export class Telemetry {
   }
 
   sessionId(): string {
-    return this.session?.id ?? this.begin();
+    // Late events of an unloading page (web vitals on hide) stay in the session that just ended.
+    return this.session?.id ?? this.unloaded?.id ?? this.begin();
   }
 
   /**
@@ -475,10 +477,24 @@ export class Telemetry {
             dwell_ms: this.now() - this.screenSince,
           });
         this.end(state, this.now());
+        this.unloaded = state;
       }
       this.session = null;
-      this.screen = null;
       this.beacon();
+    } catch {
+      // ignore
+    }
+  }
+
+  /** Page restored from the back/forward cache: a new session on the same screen. */
+  restored() {
+    if (!this.enabled) return;
+    try {
+      this.unloaded = null;
+      this.begin();
+      const screen = this.screen;
+      this.screen = null;
+      if (screen) this.setScreen(screen);
     } catch {
       // ignore
     }

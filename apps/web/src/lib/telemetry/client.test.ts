@@ -265,6 +265,38 @@ describe("telemetry client", () => {
     expect(t.queued()).toHaveLength(0);
   });
 
+  it("keeps late events of an unloading page in the ended session, and starts anew after a reload", () => {
+    const { t, local, session, types } = setup();
+    t.setScreen("sales");
+    t.pagehide();
+    const ended = JSON.parse(session.map.get("sp_tel_session")!) as {
+      id: string;
+      ended: boolean;
+    };
+    expect(ended.ended).toBe(true);
+    t.track("perf", { metric: "LCP", value: 900 });
+    const late = t.queued().at(-1)!;
+    expect(late).toMatchObject({
+      type: "perf",
+      screen: "sales",
+      session_id: ended.id,
+    });
+    expect(types()).not.toContain("session_start");
+
+    const reloaded = new Telemetry({
+      enabled: true,
+      local,
+      session,
+      now: () => Date.parse("2026-12-05T03:00:10Z"),
+      appVersion: "abc1234567",
+    });
+    reloaded.setScreen("sales");
+    const next = reloaded.queued().filter((e) => e.type === "session_start");
+    expect(next).toHaveLength(1);
+    expect(next[0]!.props).toEqual({ reason: "resume" });
+    expect(next[0]!.session_id).not.toBe(ended.id);
+  });
+
   it("starts a new session after 30 minutes hidden, and keeps it after a short break", () => {
     const { t, advance } = setup();
     t.setScreen("today");
