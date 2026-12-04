@@ -17,6 +17,7 @@ import org.json.JSONObject
 
 /** F-107: retains the POS screens, adding the same configured call lifecycle as field selling. */
 @Composable fun VanCallPanel(c: VanController) {
+    com.sunpride.van.telemetry.TrackedForm("call_record")
     val customer = c.selectedCustomer ?: return
     val flow = c.callFlow ?: return
     val context = LocalContext.current

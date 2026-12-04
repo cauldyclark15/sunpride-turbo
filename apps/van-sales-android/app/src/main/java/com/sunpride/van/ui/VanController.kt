@@ -417,9 +417,10 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
                 val fix=if (callLocationSource != null) callLocationSource.invoke() else com.sunpride.van.location.VanCallLocation.capture(context)
                 repository.recordCall(kind,selected.outletId,fix,options)
                 refreshCall(); message="Call saved on this phone. Sync sends it to the office."
+                Telemetry.formSubmit("call_record", FormResult.SUCCESS)
             } catch(e: CancellationException) { throw e }
-              catch(e: com.sunpride.callflow.CallFlowRefused) { message=UserMessages.forFailure(e,UserMessages.DEFAULT,passLocal=true) }
-              catch(_: Exception) { message="Could not save call. Check the required fields and sync for access." }
+              catch(e: com.sunpride.callflow.CallFlowRefused) { message=UserMessages.forFailure(e,UserMessages.DEFAULT,passLocal=true); formRefused("call_record", FormResult.VALIDATION_FAILED, "call" to "refused") }
+              catch(e: Exception) { Telemetry.caught(e); Telemetry.formSubmit("call_record", ErrorKinds.formResult(e)); message="Could not save call. Check the required fields and sync for access." }
             finally { busy=false }
         }
     }
@@ -439,10 +440,10 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
         if (busy) return
         scope?.launch {
             busy=true; message=null
-            try { repository.recordCall("call.step",selected.outletId,null,options); refreshCall(); message="Call activity saved on this phone." }
+            try { repository.recordCall("call.step",selected.outletId,null,options); refreshCall(); message="Call activity saved on this phone."; Telemetry.formSubmit("call_record", FormResult.SUCCESS) }
             catch(e: CancellationException) { throw e }
-            catch(e: com.sunpride.callflow.CallFlowRefused) { message=UserMessages.forFailure(e,UserMessages.DEFAULT,passLocal=true) }
-            catch(_: Exception) { message="Could not save stock check. Sync for access and try again." }
+            catch(e: com.sunpride.callflow.CallFlowRefused) { message=UserMessages.forFailure(e,UserMessages.DEFAULT,passLocal=true); formRefused("call_record", FormResult.VALIDATION_FAILED, "call" to "refused") }
+            catch(e: Exception) { Telemetry.caught(e); Telemetry.formSubmit("call_record", ErrorKinds.formResult(e)); message="Could not save stock check. Sync for access and try again." }
             finally { busy=false }
         }
     }

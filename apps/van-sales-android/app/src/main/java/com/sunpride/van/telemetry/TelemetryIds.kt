@@ -23,6 +23,8 @@ object TelemetryIds {
         "store_sale" to emptyList(),
         "walk_in_customer" to listOf("walk_in_name", "walk_in_reason"),
         "collection" to listOf("collection_amount"),
+        "call_record" to emptyList(),
+        "delivery_confirm" to listOf("delivery_receiver"),
         // receipts, voids, refunds, returns, bad orders
         "receipt_reprint" to emptyList(),
         "sale_void" to emptyList(),

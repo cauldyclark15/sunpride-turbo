@@ -44,6 +44,7 @@ import org.json.JSONObject
         var saving by remember { mutableStateOf(false) }
         var message by remember { mutableStateOf<String?>(null) }
         val saved=drop.getString("status")!="scheduled"
+        if(!saved) com.sunpride.van.telemetry.TrackedForm("delivery_confirm")
         Text("Drop ${drop.getInt("sequence")} · ${drop.getString("orderNumber")} · ${drop.getString("confirmedDeliveryDate")}",style=MaterialTheme.typography.titleSmall)
         drop.optString("bookingReference").takeIf { it.isNotBlank() && it!="null" }?.let { Text("Appointment · $it") }
         if(saved) Text(if(drop.getString("status")=="saved_on_phone") "Proof saved on this phone. Sync sends the signature and photo." else "Delivery already confirmed.",Modifier.testTag("delivery-saved"))
@@ -102,7 +103,10 @@ import org.json.JSONObject
                         c.repository.recordDelivery(customer.outletId,capture,fix,receiver,JSONArray().apply { signature.forEach { p->put(JSONArray().put(p.x.toDouble()).put(p.y.toDouble())) } },lines,drop.getString("dropId"))
                         drops=c.repository.deliveryDrops().filter { it.getString("outletId")==customer.outletId }
                         message="Signature and watermarked photo saved offline. Sync sends this exact proof."
-                    } catch(e:kotlinx.coroutines.CancellationException){throw e} catch(e:Exception){message=UserMessages.forFailure(e,"Could not save the delivery. Check quantities, signature and location.",passLocal=true)}
+                        com.sunpride.van.telemetry.Telemetry.formSubmit("delivery_confirm",com.sunpride.van.telemetry.FormResult.SUCCESS)
+                    } catch(e:kotlinx.coroutines.CancellationException){throw e} catch(e:Exception){
+                        com.sunpride.van.telemetry.Telemetry.caught(e);com.sunpride.van.telemetry.Telemetry.formSubmit("delivery_confirm",com.sunpride.van.telemetry.ErrorKinds.formResult(e))
+                        message=UserMessages.forFailure(e,"Could not save the delivery. Check quantities, signature and location.",passLocal=true)}
                     finally {saving=false}
                 }},{camera=false})
             }
