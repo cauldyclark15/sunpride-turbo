@@ -104,12 +104,15 @@ export async function performTerritoryAction(
       effectiveFrom: date,
       reason,
     });
-  if (action === "end")
+  if (action === "end") {
+    const assignmentId = get("assignmentId");
+    if (!assignmentId) throw new Error("Select a salesperson to remove.");
     return mutations.endSalespersonAssignment({
-      assignmentId: get("assignmentId") as Id<"territorySalespeople">,
+      assignmentId: assignmentId as Id<"territorySalespeople">,
       effectiveTo: date,
       reason,
     });
+  }
   return mutations.deactivate({ territoryId, effectiveTo: date, reason });
 }
 function TerritoryListRow({
@@ -251,6 +254,7 @@ export function TerritoryAdmin() {
   const [cursors, setCursors] = useState<(string | null)[]>([null]);
   const [selected, setSelected] = useState<Id<"territories"> | null>(null);
   const [action, setAction] = useState<Action | null>(null);
+  const [removal, setRemoval] = useState({ assignmentId: "", name: "" });
   const [noSalesperson, setNoSalesperson] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -451,7 +455,18 @@ export function TerritoryAdmin() {
                         variant="outline"
                         className="h-10"
                         isDisabled={!canManage}
-                        onPress={() => setAction("end")}
+                        onPress={() => {
+                          setRemoval({
+                            assignmentId: row._id,
+                            name:
+                              people?.page.find((p) => p._id === row.profileId)
+                                ?.name ??
+                              row.personName ??
+                              "Salesperson unavailable",
+                          });
+                          setError("");
+                          setAction("end");
+                        }}
                       >
                         Remove
                       </Button>
@@ -557,19 +572,14 @@ export function TerritoryAdmin() {
                     />
                   )}
                   {action === "end" && (
-                    <FormField label="Assignment">
-                      <select name="assignmentId" required>
-                        <option value="">Select assignment</option>
-                        {salespeople?.map((row) => (
-                          <option key={row._id} value={row._id}>
-                            {people?.page.find((p) => p._id === row.profileId)
-                              ?.name ??
-                              row.personName ??
-                              "Salesperson unavailable"}
-                          </option>
-                        ))}
-                      </select>
-                    </FormField>
+                    <div className="grid gap-1">
+                      <input
+                        type="hidden"
+                        name="assignmentId"
+                        value={removal.assignmentId}
+                      />
+                      <p>Remove salesperson: {removal.name}</p>
+                    </div>
                   )}
                   {action !== "edit" && action !== "assign" && (
                     <FormField label="Effective date">
@@ -589,7 +599,11 @@ export function TerritoryAdmin() {
                       {error}
                     </p>
                   )}
-                  <Button type="submit" isPending={pending}>
+                  <Button
+                    type="submit"
+                    isPending={pending}
+                    isDisabled={action === "end" && !removal.assignmentId}
+                  >
                     Save
                   </Button>
                   <Button

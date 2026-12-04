@@ -21,6 +21,11 @@ const state = vi.hoisted(() => ({
   noSalesperson: false,
   assigned: {} as Record<string, unknown[]>,
   personOptions: undefined as unknown,
+  removal: { assignmentId: "", name: "" },
+  buttons: [] as {
+    children: React.ReactNode;
+    onPress?: () => void;
+  }[],
 }));
 vi.mock("./master-data/api", async (original) => ({
   ...(await original<typeof import("./master-data/api")>()),
@@ -51,13 +56,22 @@ vi.mock("react", async (original) => {
     ...actual,
     useState: (initial: unknown) => {
       if (initial === false && state.noSalesperson) return [true, vi.fn()];
+      if (initial && typeof initial === "object" && "assignmentId" in initial)
+        return [
+          state.removal,
+          (value: typeof state.removal) => {
+            state.removal = value;
+          },
+        ];
       if (initial === null) {
         state.nullIndex++;
-        if (
-          state.action &&
-          state.nullIndex === (state.mode === "route" ? 3 : 2)
-        )
-          return [state.action, vi.fn()];
+        if (state.nullIndex === (state.mode === "route" ? 3 : 2))
+          return [
+            state.action || null,
+            (value: string | null) => {
+              state.action = value ?? "";
+            },
+          ];
         if (state.selection) return [state.selection, vi.fn()];
       }
       if (initial === "") {
@@ -88,7 +102,7 @@ vi.mock("@heroui/react", async (original) => ({
     onPress?: () => void;
     [key: string]: unknown;
   }) => {
-    void onPress;
+    state.buttons.push({ children, onPress });
     return createElement(
       "button",
       { ...props, disabled: isDisabled || isPending },
@@ -130,6 +144,7 @@ const route = {
 const render = (node: React.ReactNode) => {
   state.nullIndex = 0;
   state.emptyIndex = 0;
+  state.buttons = [];
   return renderToStaticMarkup(node);
 };
 beforeEach(() => {
@@ -141,6 +156,7 @@ beforeEach(() => {
   state.assigned = {};
   state.personOptions = undefined;
   state.effectiveDate = "";
+  state.removal = { assignmentId: "", name: "" };
   state.mode = "territory";
   state.values = {
     "lib/capabilities:currentPermissions": {
@@ -512,6 +528,7 @@ describe("unmounted territory and route administration", () => {
       effectiveDate: "2026-11-19",
       endDate: "2026-11-20",
       reason: "Starts today",
+      assignmentId: "assignment",
     };
     await performTerritoryAction("create", form(values), actions);
     expect(actions.create).toHaveBeenCalledWith({
@@ -549,7 +566,12 @@ describe("unmounted territory and route administration", () => {
     expect(actions.create).not.toHaveBeenCalled();
     // Loosened (jc): every territory action may take effect today.
     for (const action of ["transfer", "assign", "end", "deactivate"] as const)
-      await performTerritoryAction(action, form(values), actions, territory._id);
+      await performTerritoryAction(
+        action,
+        form(values),
+        actions,
+        territory._id,
+      );
     expect(actions.transferOwner).toHaveBeenCalled();
     expect(actions.assignSalesperson).toHaveBeenCalled();
     expect(actions.endSalespersonAssignment).toHaveBeenCalled();
@@ -627,6 +649,126 @@ describe("unmounted territory and route administration", () => {
       ),
     ).resolves.not.toThrow();
   });
+  describe.each(["territory", "route"] as const)(
+    "SP-0268 %s salesperson removal",
+    (mode) => {
+      const component = mode === "territory" ? TerritoryAdmin : RouteAdmin;
+      const assignments = [
+        {
+          _id: "first-assignment",
+          profileId: "first-person",
+          personName: "First salesperson",
+          kind: "primary",
+          primary: true,
+        },
+        {
+          _id: "second-assignment",
+          profileId: "second-person",
+          personName: "Second salesperson",
+          kind: "secondary",
+          primary: false,
+        },
+      ];
+      beforeEach(() => {
+        state.mode = mode;
+        state.selection = mode === "territory" ? territory._id : route._id;
+        state.values["territories/queries:salespeopleAt"] = assignments;
+        state.values["territories/routes:detail"] = {
+          route,
+          territory: { territoryId: territory._id },
+          salespeople: assignments,
+        };
+      });
+      const remove = (index: number) => {
+        const button = state.buttons.filter((b) => b.children === "Remove")[
+          index
+        ];
+        expect(button?.onPress).toBeTypeOf("function");
+        button!.onPress!();
+      };
+      it("binds the clicked row without requiring another assignment selection", () => {
+        render(createElement(component));
+        remove(1);
+        const html = render(createElement(component));
+        expect(html).toContain("Remove salesperson: Second salesperson");
+        expect(html).toMatch(
+          /<input type="hidden" name="assignmentId" value="second-assignment"/,
+        );
+        expect(html).not.toContain('<select name="assignmentId"');
+        expect(html).not.toContain("Select assignment");
+        const date = html.match(/<input[^>]*name="effectiveDate"[^>]*>/)?.[0];
+        expect(date).toContain('required=""');
+        expect(html).not.toMatch(/disabled=""[^>]*>Save<\/button>/);
+      });
+      it("changes the removal target after cancelling and choosing a different row", () => {
+        render(createElement(component));
+        remove(1);
+        render(createElement(component));
+        state.buttons.find((b) => b.children === "Cancel")!.onPress!();
+        expect(state.action).toBe("");
+        render(createElement(component));
+        remove(0);
+        const html = render(createElement(component));
+        expect(html).toContain("Remove salesperson: First salesperson");
+        expect(html).toContain('name="assignmentId" value="first-assignment"');
+        expect(html).not.toContain('value="second-assignment"');
+      });
+      it("sends only the selected assignment with its effective date and optional reason", async () => {
+        render(createElement(component));
+        remove(1);
+        const actions = {
+          create: vi.fn(),
+          edit: vi.fn(),
+          transferOwner: vi.fn(),
+          move: vi.fn(),
+          duplicateTemplate: vi.fn(),
+          assignSalesperson: vi.fn(),
+          endSalespersonAssignment: vi.fn(),
+          deactivate: vi.fn(),
+        };
+        const data = form({
+          assignmentId: state.removal.assignmentId,
+          effectiveDate: "2099-01-02",
+          reason: "",
+        });
+        if (mode === "territory")
+          await performTerritoryAction("end", data, actions, territory._id);
+        else await performRouteAction("end", data, actions, route._id);
+        expect(
+          actions.endSalespersonAssignment,
+        ).toHaveBeenCalledExactlyOnceWith({
+          assignmentId: "second-assignment",
+          effectiveTo: Date.parse("2099-01-01T16:00:00Z"),
+          reason: "",
+        });
+        expect(actions.assignSalesperson).not.toHaveBeenCalled();
+        expect(actions.deactivate).not.toHaveBeenCalled();
+      });
+      it("does not submit a removal without a selected assignment", async () => {
+        state.action = "end";
+        const html = render(createElement(component));
+        expect(html).toMatch(/disabled=""[^>]*>Save<\/button>/);
+        const endSalespersonAssignment = vi.fn();
+        const actions = {
+          create: vi.fn(),
+          edit: vi.fn(),
+          transferOwner: vi.fn(),
+          move: vi.fn(),
+          duplicateTemplate: vi.fn(),
+          assignSalesperson: vi.fn(),
+          endSalespersonAssignment,
+          deactivate: vi.fn(),
+        };
+        const data = form({ effectiveDate: "2099-01-02" });
+        await expect(
+          mode === "territory"
+            ? performTerritoryAction("end", data, actions, territory._id)
+            : performRouteAction("end", data, actions, route._id),
+        ).rejects.toThrow("Select a salesperson to remove.");
+        expect(endSalespersonAssignment).not.toHaveBeenCalled();
+      });
+    },
+  );
   it("shows mutation errors inline in forms", () => {
     state.selection = territory._id;
     state.action = "edit";

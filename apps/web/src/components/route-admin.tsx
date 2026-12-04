@@ -108,12 +108,15 @@ export async function performRouteAction(
       effectiveFrom: date,
       reason,
     });
-  if (action === "end")
+  if (action === "end") {
+    const assignmentId = get("assignmentId");
+    if (!assignmentId) throw new Error("Select a salesperson to remove.");
     return mutations.endSalespersonAssignment({
-      assignmentId: get("assignmentId") as Id<"routeSalespeople">,
+      assignmentId: assignmentId as Id<"routeSalespeople">,
       effectiveTo: date,
       reason,
     });
+  }
   return mutations.deactivate({ routeId, effectiveTo: date, reason });
 }
 const routeActionLabel: Record<Action, string> = {
@@ -137,6 +140,7 @@ export function RouteAdmin() {
   const [selected, setSelected] = useState<Id<"routes"> | null>(null);
   const [cursors, setCursors] = useState<(string | null)[]>([null]);
   const [action, setAction] = useState<Action | null>(null);
+  const [removal, setRemoval] = useState({ assignmentId: "", name: "" });
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [pending, setPending] = useState(false);
@@ -342,7 +346,18 @@ export function RouteAdmin() {
                         variant="outline"
                         className="h-10"
                         isDisabled={!canManage}
-                        onPress={() => setAction("end")}
+                        onPress={() => {
+                          setRemoval({
+                            assignmentId: row._id,
+                            name:
+                              people?.page.find((p) => p._id === row.profileId)
+                                ?.name ??
+                              row.personName ??
+                              "Salesperson unavailable",
+                          });
+                          setError("");
+                          setAction("end");
+                        }}
                       >
                         Remove
                       </Button>
@@ -487,20 +502,14 @@ export function RouteAdmin() {
                     </>
                   )}
                   {action === "end" && (
-                    <FormField label="Assignment">
-                      <select name="assignmentId" required>
-                        <option value="">Select assignment</option>
-                        {detail?.salespeople.map((row) => (
-                          <option key={row._id} value={row._id}>
-                            {row.personName ??
-                              people?.page.find(
-                                (person) => person._id === row.profileId,
-                              )?.name ??
-                              "Salesperson unavailable"}
-                          </option>
-                        ))}
-                      </select>
-                    </FormField>
+                    <div className="grid gap-1">
+                      <input
+                        type="hidden"
+                        name="assignmentId"
+                        value={removal.assignmentId}
+                      />
+                      <p>Remove salesperson: {removal.name}</p>
+                    </div>
                   )}
                   {action !== "edit" && (
                     <FormField label="Effective date">
@@ -520,7 +529,12 @@ export function RouteAdmin() {
                       {error}
                     </p>
                   )}
-                  <Button type="submit" variant="primary" isPending={pending}>
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    isPending={pending}
+                    isDisabled={action === "end" && !removal.assignmentId}
+                  >
                     Save
                   </Button>
                   <Button
