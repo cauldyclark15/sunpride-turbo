@@ -433,7 +433,9 @@ export function TerritoryAdmin() {
                     still apply.
                   </p>
                 )}
-                {selected && <TerritoryStores territoryId={selected} />}
+                {selected && (
+                  <TerritoryStores key={selected} territoryId={selected} />
+                )}
                 <h4>Ownership history</h4>
                 <ol>
                   {history?.map((row) => (

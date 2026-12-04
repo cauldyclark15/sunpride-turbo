@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import Link from "next/link";
 import { FormField, Pager } from "@sunpride/ui";
 import { useQuery } from "./master-data/api";
@@ -229,6 +229,8 @@ export function storeListArgs(
 }
 
 export function TerritoryStores({ territoryId }: { territoryId: string }) {
+  const listId = useId();
+  const [showStores, setShowStores] = useState(true);
   const [cursors, setCursors] = useState<(string | null)[]>([null]);
   // Lazy initial value: sibling tests count plain useState("") calls by position.
   const [search, setSearch] = useState(() => "");
@@ -237,41 +239,63 @@ export function TerritoryStores({ territoryId }: { territoryId: string }) {
     storeListArgs(search, cursors.at(-1) ?? null, { territoryId }),
   );
   return (
-    <section className="grid gap-2">
-      <h4>Stores in this territory</h4>
-      <SetupSearch
-        label="Search stores"
-        value={search}
-        onChange={(value) => {
-          setSearch(value);
-          setCursors([null]);
-        }}
-      />
-      {!stores ? (
-        <p>Loading stores…</p>
-      ) : !stores.page.length ? (
-        <p>{search ? "No stores match this search." : "No active stores here yet."}</p>
-      ) : (
-        <ul>
-          {stores.page.map((row) => (
-            <li key={row._id}>
-              <Link className="underline" href={`/customers?edit=${row._id}`}>
-                {row.name} · {row.code}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-      <Pager
-        label="Territory stores pages"
-        page={cursors.length}
-        canPrevious={cursors.length > 1}
-        canNext={!!stores && !stores.isDone}
-        onPrevious={() => setCursors((old) => old.slice(0, -1))}
-        onNext={() =>
-          stores && setCursors((old) => [...old, stores.continueCursor])
-        }
-      />
+    <section className="grid min-w-0 gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h4>Stores in this territory</h4>
+        <button
+          type="button"
+          className={button}
+          aria-expanded={showStores}
+          aria-controls={listId}
+          onClick={() => setShowStores((shown) => !shown)}
+        >
+          {showStores ? "Hide stores" : "Show stores"}
+        </button>
+      </div>
+      <div id={listId} hidden={!showStores}>
+        <div className="grid gap-2">
+          <SetupSearch
+            label="Search stores"
+            value={search}
+            onChange={(value) => {
+              setSearch(value);
+              setCursors([null]);
+            }}
+          />
+          {!stores ? (
+            <p>Loading stores…</p>
+          ) : !stores.page.length ? (
+            <p>
+              {search
+                ? "No stores match this search."
+                : "No active stores here yet."}
+            </p>
+          ) : (
+            <ul>
+              {stores.page.map((row) => (
+                <li key={row._id}>
+                  <Link
+                    className="underline"
+                    href={`/customers?edit=${row._id}`}
+                  >
+                    {row.name} · {row.code}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+          <Pager
+            label="Territory stores pages"
+            page={cursors.length}
+            canPrevious={cursors.length > 1}
+            canNext={!!stores && !stores.isDone}
+            onPrevious={() => setCursors((old) => old.slice(0, -1))}
+            onNext={() =>
+              stores && setCursors((old) => [...old, stores.continueCursor])
+            }
+          />
+        </div>
+      </div>
     </section>
   );
 }

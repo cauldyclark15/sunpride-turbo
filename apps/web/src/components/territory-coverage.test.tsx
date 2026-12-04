@@ -150,11 +150,7 @@ describe("SP-0222 territory coverage", () => {
   it("renders actual territory roster rows and customer drill links, not a fake count", () => {
     const store = setup();
     store.setData(
-      [
-        "setup",
-        "outlets/list",
-        storeListArgs("", null, { territoryId: "t" }),
-      ],
+      ["setup", "outlets/list", storeListArgs("", null, { territoryId: "t" })],
       {
         ...page([{ _id: "s", code: "SAMPLE-1", name: "SAMPLE Store" }]),
         isDone: false,
@@ -177,11 +173,7 @@ describe("SP-0222 territory coverage", () => {
       page([{ _id: "g", code: "GAISANO", name: "SAMPLE Gaisano" }]),
     );
     store.setData(
-      [
-        "setup",
-        "outlets/list",
-        storeListArgs("", null),
-      ],
+      ["setup", "outlets/list", storeListArgs("", null)],
       page([
         {
           _id: "s",
@@ -223,6 +215,26 @@ describe("SP-0222 territory coverage", () => {
     expect(JSON.stringify(storeListArgs("Cebu", null))).not.toBe(
       JSON.stringify(storeListArgs("Mandaue", null)),
     );
+  });
+  it("SP-0272 gives each territory store list an accessible hide/show control and starts shown", () => {
+    const html = render(
+      setup(),
+      <>
+        <TerritoryStores territoryId="t" />
+        <TerritoryStores territoryId="other" />
+      </>,
+    );
+    const controls = [
+      ...html.matchAll(
+        /<button[^>]*aria-expanded="true"[^>]*aria-controls="([^"]+)"[^>]*>Hide stores<\/button>/g,
+      ),
+    ];
+    expect(controls).toHaveLength(2);
+    expect(new Set(controls.map((match) => match[1])).size).toBe(2);
+    for (const [, id] of controls) {
+      expect(html).toContain(`<div id="${id}">`);
+      expect(html).not.toContain(`<div id="${id}" hidden`);
+    }
   });
   it("territory store list shows a search box and an empty-search message", () => {
     const store = setup();
