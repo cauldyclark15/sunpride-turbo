@@ -111,7 +111,7 @@ import java.time.format.DateTimeFormatter
             }
         }
     }
-    c.refundModel?.let { m -> RefundSheet(m,RefundApprovalKind.CODE,emptyList(),c.busy,c.refundError,onConfirm = { c.confirmRefund(it) },onClose = c::cancelRefund) }
+    c.refundModel?.let { m -> com.sunpride.van.telemetry.FormFields("refund") { RefundSheet(m,RefundApprovalKind.CODE,emptyList(),c.busy,c.refundError,onConfirm = { c.confirmRefund(it) },onClose = c::cancelRefund) } }
     c.refundDone?.let { d -> RefundDoneDialog(d.creditNumber,d.receiptNumber,d.plan.totalMinor,d.cashMinor,d.reason.damaged,c.printMessage,c.printing,onPrint = { c.printRefundSlip(d.refundId) },onDone = c::finishRefund) }
     reprinting?.let { ReprintDialog(it,onPrint = { reason -> c.printReceipt(it.receipt.saleId,reason); reprinting = null },onClose = { reprinting = null }) }
     collecting?.let { CollectionDialog(c,it,onClose={collecting=null}) }
@@ -180,6 +180,7 @@ import java.time.format.DateTimeFormatter
 /** The supervisor code is tied to the selected reason. Changing it always discards an old code. */
 @Composable fun VoidSaleDialog(saved: SavedSale, policy: VanPolicy, busy: Boolean = false, error: String? = null,
     onVoid: (String,String?,String?) -> Unit, onClose: () -> Unit) {
+    com.sunpride.van.telemetry.TrackedForm("sale_void")
     var reason by remember { mutableStateOf<String?>(null) }
     var note by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }

@@ -10,6 +10,7 @@ import com.sunpride.van.device.*
 import com.sunpride.van.ledger.TruckStockLedger
 import com.sunpride.van.storage.*
 import com.sunpride.van.sync.*
+import com.sunpride.van.telemetry.Telemetry
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
@@ -30,6 +31,8 @@ class VanRepository private constructor(private val context: Context, private va
         JSONObject().put("keyId",hex(sha256(key.publicKeySpki))).put("publicKeySpki",key.publicKeyBase64)
     },phoneReceipt = KeystoreSessionVault(context,"van_phone_receipt","sunpride-van-phone-receipt-aes-v1"))
     private val api = NativeApi(environment,auth)
+    // SP-0278: telemetry uploads carry this signed-in bearer when there is one (signed out they go anonymously).
+    init { if (stubMode == null) com.sunpride.van.telemetry.Telemetry.setBearer { try { auth.accessToken() } catch (_: Exception) { null } } }
     /** SP-0187: a new password must be set before Today or any sync (memory only; restart re-learns it). */
     val passwordChangeRequired: kotlinx.coroutines.flow.StateFlow<Boolean> get() = auth.passwordChangeRequired
     val hasTemporaryPassword: Boolean get() = auth.hasTemporaryPassword
@@ -666,7 +669,32 @@ class VanRepository private constructor(private val context: Context, private va
     suspend fun savedSales(): List<SavedSale> = withContext(Dispatchers.IO) { val st = store(); RoomReceiptPrintLog(st.db,st.scope).savedSales() }
     /** DEBUG practice data only: the fixture store, so device tests can seed the (still empty) price list. */
     internal fun fixtureStore(): RoomVanStore { check(BuildConfig.DEBUG && stubMode != null); return store() }
-    suspend fun syncNow(): Unit = authLock.withLock {
+    suspend fun syncNow() {
+        try { syncUnderLock(); if (stubMode == null) { Telemetry.syncRun(null); reportSyncHealth("ok") } }
+        catch (e: CancellationException) { throw e }
+        catch (e: Exception) {
+            if (stubMode == null) { Telemetry.syncRun(e); Telemetry.caught(e); reportSyncHealth(syncResult(e)) }
+            throw e
+        }
+    }
+    /** SP-0278: how a sync ended, in the contract's words. */
+    private fun syncResult(e: Exception): String = when {
+        e is AuthFailure && e.kind == AuthFailure.Kind.OFFLINE || e is VanSyncFailure && e.code == "offline" -> "offline"
+        e is AuthFailure && e.kind == AuthFailure.Kind.PAUSED || e is VanSyncFailure && e.code == "device_suspended" -> "paused"
+        else -> "failed"
+    }
+    /** SP-0278: pending, oldest waiting age, refused and held work after a sync run (at most one in 15 minutes). */
+    private suspend fun reportSyncHealth(result: String) {
+        if (!Telemetry.syncHealthDue()) return
+        try {
+            val status = withTimeoutOrNull(2_000) { current.value?.syncStatus?.first() } ?: return
+            val now = System.currentTimeMillis()
+            val oldest = status.items.filter { it.office == OfficeState.WAITING || it.office == OfficeState.SENDING || it.office == OfficeState.PAUSED }
+                .minOfOrNull { it.createdAt }
+            Telemetry.syncHealth(status.queued + status.sending, if (oldest == null) 0 else ((now - oldest) / 1000).coerceAtLeast(0), status.review, status.held, result)
+        } catch (e: CancellationException) { throw e } catch (_: Exception) { }
+    }
+    private suspend fun syncUnderLock(): Unit = authLock.withLock {
         // SP-0187: no sync until a new password is set; unsent work stays queued on this phone.
         if (auth.passwordChangeRequired.value) throw AuthFailure(AuthFailure.Kind.PASSWORD_CHANGE_REQUIRED)
         try {

@@ -15,6 +15,7 @@ import java.math.BigDecimal
 
 /** F-124: proposed base price remains distinct from governed schemes and manual reductions. */
 @Composable fun PriceOverrideDialog(c:VanController,onClose:()->Unit){
+    com.sunpride.van.telemetry.TrackedForm("sale_price_override")
     val draft=c.sale?:return;val base=c.cartQuote(ignoreManual=true,ignorePrices=true)
     var amounts by remember(draft.saleId){mutableStateOf(draft.priceOverride?.unitMinor.orEmpty().mapValues{BigDecimal.valueOf(it.value,2).toPlainString()})}
     var reason by remember(draft.saleId){mutableStateOf(draft.priceOverride?.authorization?.reason.orEmpty())}

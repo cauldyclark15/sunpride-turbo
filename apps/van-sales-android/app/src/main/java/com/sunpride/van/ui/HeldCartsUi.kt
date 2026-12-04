@@ -40,6 +40,7 @@ private fun at(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault(
 
 /** Hold: a name and a note, both optional. Nothing is parked until the cashier presses Hold cart. */
 @Composable fun HoldCartDialog(itemCount: Int, totalLabel: String, error: String?, busy: Boolean, onHold: (String?, String?) -> Unit, onClose: () -> Unit) {
+    com.sunpride.van.telemetry.TrackedForm("hold_cart")
     var name by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     LookSheet("Hold this cart", onClose, tag = "hold-sheet", closeTag = "hold-close", footer = {

@@ -19,6 +19,7 @@ import java.math.BigDecimal
 
 /** F-110: line then basket amounts; exact allocation is shown before any authority is requested. */
 @Composable fun DiscountDialog(c:VanController,onClose:()->Unit){
+    com.sunpride.van.telemetry.TrackedForm("sale_discount")
     val draft=c.sale?:return
     val base=c.cartQuote(ignoreManual=true)
     var amounts by remember(draft.saleId){mutableStateOf(draft.manualDiscount?.lineMinor.orEmpty().mapValues{BigDecimal.valueOf(it.value,2).toPlainString()})}

@@ -36,7 +36,8 @@ internal fun executionPhotoPermissionsGranted(camera: Boolean, fineLocation: Boo
     var message by remember { mutableStateOf(instructions ?: if (requireLocation) "Show the damaged goods clearly. Precise location stamps this photo; your trip-sharing choice is unchanged." else "Show the damaged goods clearly — SAMPLE practice capture") }
     var ready by remember { mutableStateOf(false) }
     var capturing by remember { mutableStateOf(false) }
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
+        com.sunpride.van.telemetry.Telemetry.permissionResults(context,results)
         permitted = allowed()
         if (!permitted) message = if (requireLocation) "Allow camera and precise location in app settings, then try again. A photo cannot be saved without its capture location." else "Camera permission is denied. Allow camera in app settings to take a photo."
     }

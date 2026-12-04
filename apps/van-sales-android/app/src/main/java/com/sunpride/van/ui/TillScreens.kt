@@ -86,6 +86,7 @@ import java.time.ZoneId
 
 /** One cash movement: amount, why, a note when the reason needs one, and the supervisor's PIN for the kinds that need it. */
 @Composable private fun CashSheet(c: VanController, kind: CashKind, supervisors: List<Supervisor>, details: org.json.JSONObject, onClose: () -> Unit) {
+    com.sunpride.van.telemetry.TrackedForm("till_cash_movement")
     val reasons = remember(kind) { CashReasons.forKind(kind, details) }
     var amount by remember { mutableStateOf("") }
     var reason by remember { mutableStateOf<CashReason?>(null) }
@@ -124,6 +125,7 @@ import java.time.ZoneId
 
 /** Z needs a supervisor's PIN. After it is saved the reading prints from this phone (the office numbers it when it syncs). */
 @Composable private fun ZSheet(c: VanController, supervisors: List<Supervisor>, document: () -> com.sunpride.van.printing.ReceiptDocument, onClose: () -> Unit) {
+    com.sunpride.van.telemetry.TrackedForm("till_z_reading")
     var supervisor by remember { mutableStateOf<Supervisor?>(null) }
     var pin by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }

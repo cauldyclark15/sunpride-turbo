@@ -111,7 +111,9 @@ fun passwordToggleLabel(revealed: Boolean): String = if (revealed) "Hide passwor
 @Composable fun LabeledField(label: String, value: String, onChange: (String) -> Unit, tag: String,
     numeric: Boolean = false, password: Boolean = false, enabled: Boolean = true, maxLength: Int = 300,
     revealed: Boolean = false, onToggleReveal: (() -> Unit)? = null, keyboardType: KeyboardType? = null) {
-    OutlinedTextField(value, { if (it.length <= maxLength) onChange(it) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag(tag),
+    // SP-0278: inside a tracked form the field's NAME (never its text) is reported as filled or emptied.
+    val scope = com.sunpride.van.telemetry.LocalFormScope.current
+    OutlinedTextField(value, { if (it.length <= maxLength) { com.sunpride.van.telemetry.formForField(scope)?.let { form -> com.sunpride.van.telemetry.Telemetry.formField(form, com.sunpride.van.telemetry.FieldNames.of(tag), it.isNotBlank()) }; onChange(it) } }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag(tag),
         label = { Text(label) }, singleLine = true, enabled = enabled,
         visualTransformation = if (password && !revealed) PasswordVisualTransformation() else VisualTransformation.None,
         trailingIcon = if (password && onToggleReveal != null) ({

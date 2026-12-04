@@ -32,7 +32,8 @@ import org.json.JSONObject
     val openHere = current?.optString("outletId") == customer.outletId
     fun options() = JSONObject().put("sequenceReason",sequenceReason).put("unplannedReason",unplannedReason)
         .put("zeroSaleReason",zeroSale).put("shortCallReason",shortReason)
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
+        com.sunpride.van.telemetry.Telemetry.permissionResults(context,results)
         c.recordCallFlow(pendingKind,context,options())
     }
     fun record(kind: String) {

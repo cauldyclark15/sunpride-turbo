@@ -120,6 +120,7 @@ private data class CountDraft(val cases: String = "", val pieces: String = "", v
 }
 
 @Composable private fun CrewSwitchSheet(c: VanController, info: VanDayInfo, onClose: () -> Unit) {
+    com.sunpride.van.telemetry.TrackedForm("crew_switch")
     val candidates = info.members.filter { it.profileId != info.onDevice?.profileId }
     var chosen by remember { mutableStateOf<CrewMember?>(null) }
     var pin by remember { mutableStateOf("") }

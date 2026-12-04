@@ -37,6 +37,7 @@ import com.sunpride.van.selling.PrivilegeType
 @Composable fun ClaimSheet(items: List<Pair<String, String>>, initial: DiscountClaim?, onApply: (DiscountClaim) -> Unit, onRemove: (() -> Unit)?, onClose: () -> Unit,
     /** IP-SCPWD-CAP: what is left of this card's weekly limit as the phone knows it (null = no limit known). Shown once the card is typed. */
     capLeft: ((DiscountClaim) -> Long?)? = null) {
+    com.sunpride.van.telemetry.TrackedForm("sale_discount_claim")
     var type by remember { mutableStateOf(initial?.type) }
     var name by remember { mutableStateOf(initial?.holderName ?: "") }
     var id by remember { mutableStateOf(initial?.idNumber ?: "") }
@@ -48,7 +49,9 @@ import com.sunpride.van.selling.PrivilegeType
     LookSheet("Select Discount", onClose, tag = "claim-sheet", footer = {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             PillButton("Cancel", onClose, Modifier.weight(1f).testTag("claim-cancel"), filled = false, height = 56.dp)
-            PillButton("Set discount", { if (claim != null && problem == null) onApply(claim) else tried = true }, Modifier.weight(1.5f).testTag("claim-apply"), height = 56.dp, fontSize = 20.sp)
+            PillButton("Set discount", {
+                if (claim != null && problem == null) { com.sunpride.van.telemetry.Telemetry.formSubmit("sale_discount_claim", com.sunpride.van.telemetry.FormResult.SUCCESS); onApply(claim) }
+                else { tried = true; com.sunpride.van.telemetry.Telemetry.formSubmit("sale_discount_claim", com.sunpride.van.telemetry.FormResult.VALIDATION_FAILED) } }, Modifier.weight(1.5f).testTag("claim-apply"), height = 56.dp, fontSize = 20.sp)
         }
         if (onRemove != null) PillButton("Remove discount", onRemove, Modifier.testTag("claim-remove"), filled = false, height = 48.dp)
     }) {

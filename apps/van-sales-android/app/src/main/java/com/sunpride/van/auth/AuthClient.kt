@@ -1,6 +1,7 @@
 package com.sunpride.van.auth
 
 import com.sunpride.van.AppEnvironment
+import com.sunpride.van.telemetry.Telemetry
 import okhttp3.CookieJar
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -182,10 +183,13 @@ class AuthClient(
         if (ttl !in 1..DEFAULT_LIFETIME_MS) throw AuthFailure(AuthFailure.Kind.SERVER)
         return ttl
     }
-    private fun <T> call(request: Request, handle: (Int, okhttp3.Response) -> T): T = try {
-        http.newCall(request).execute().use { handle(it.code,it) }
-    } catch (_: IOException) { throw AuthFailure(AuthFailure.Kind.OFFLINE) }
-      catch (_: JSONException) { throw AuthFailure(AuthFailure.Kind.SERVER) }
+    private fun <T> call(request: Request, handle: (Int, okhttp3.Response) -> T): T {
+        val started = System.nanoTime()
+        return try {
+            http.newCall(request).execute().use { Telemetry.apiCall(request,it.code,started,false); handle(it.code,it) }
+        } catch (_: IOException) { Telemetry.apiCall(request,0,started,true); throw AuthFailure(AuthFailure.Kind.OFFLINE) }
+          catch (_: JSONException) { throw AuthFailure(AuthFailure.Kind.SERVER) }
+    }
     private fun errorCode(body: String?): String? = runCatching {
         val o = JSONObject(body.orEmpty())
         o.optJSONObject("error")?.optString("code")?.takeIf { it.isNotEmpty() }

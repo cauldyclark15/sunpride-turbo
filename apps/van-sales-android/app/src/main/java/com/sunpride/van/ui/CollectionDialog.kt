@@ -17,6 +17,7 @@ import java.util.UUID
 
 /** F-108/F-109/F-111: existing receipt screen, one local collection and frozen OR. */
 @Composable fun CollectionDialog(c: VanController, saved: SavedSale, onClose: ()->Unit) {
+    com.sunpride.van.telemetry.TrackedForm("collection")
     val id=remember(saved.receipt.saleId) {UUID.randomUUID().toString()}
     var amount by remember {mutableStateOf("")}
     var method by remember {mutableStateOf("cash")}

@@ -5,6 +5,7 @@ import com.sunpride.van.auth.*
 import com.sunpride.van.data.*
 import com.sunpride.van.device.*
 import com.sunpride.van.storage.OutboxRow
+import com.sunpride.van.telemetry.Telemetry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -50,10 +51,13 @@ class LiveVanTransport(private val environment: AppEnvironment, private val auth
         return execute(Request.Builder().url(url).header("Authorization","Bearer $capability")
             .put(jpeg.toRequestBody("image/jpeg".toMediaType())).build())
     }
-    private fun execute(request: Request): Pair<Int,String> = try {
-        http.newCall(request).execute().use { it.code to it.body?.string().orEmpty() }
-            .also { (code,text) -> auth.notePasswordChangeRefusal(code,text) } // SP-0187: opens Set a new password
-    } catch (_: IOException) { throw VanSyncFailure("offline",true) }
+    private fun execute(request: Request): Pair<Int,String> {
+        val started = System.nanoTime()
+        return try {
+            http.newCall(request).execute().use { it.code to it.body?.string().orEmpty() }
+                .also { (code,text) -> Telemetry.apiCall(request,code,started,false); auth.notePasswordChangeRefusal(code,text) } // SP-0187: opens Set a new password
+        } catch (_: IOException) { Telemetry.apiCall(request,0,started,true); throw VanSyncFailure("offline",true) }
+    }
 }
 
 /** v2 is a transport adapter: immutable local op payloads, receipts and settlement stay unchanged. */

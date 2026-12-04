@@ -8,6 +8,7 @@ import com.sunpride.van.data.*
 import com.sunpride.van.pos.*
 import com.sunpride.van.printing.*
 import com.sunpride.van.storage.SavedSale
+import com.sunpride.van.telemetry.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import org.json.JSONObject
@@ -47,37 +48,54 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
     fun requestEndSession() { message=null; storeNavEvent(StoreNavEvent.EndTapped) }
     fun cancelEndSession() = storeNavEvent(StoreNavEvent.EndCancelled)
     fun confirmEndSession() { message=null; storeNavEvent(StoreNavEvent.EndConfirmed) }
-    fun openStoreShift(amount: Long) = command("Session open · float ${com.sunpride.van.pos.PosMoney.format(amount,"PHP")}") {
-        repository.openStoreShift(amount); storeNavEvent(StoreNavEvent.OpenSaved)
+    fun openStoreShift(amount: Long) = command("Session open · float ${com.sunpride.van.pos.PosMoney.format(amount,"PHP")}", form = "till_open") {
+        repository.openStoreShift(amount); formOk("till_open"); storeNavEvent(StoreNavEvent.OpenSaved)
     }
     fun closeStoreShift(amount: Long) {
         // Only the count page behind the confirmation may close the session.
         if(!countUnlocked) return
-        command("Blind count saved. The office checks any difference.",failure = ::heldAware) {
+        command("Blind count saved. The office checks any difference.",failure = ::heldAware, form = "till_close", process = "close_day", step = "till_close") {
             val held = repository.heldCount(HeldCartRules.SURFACE_STORE)
             if (held > 0) throw HeldCartsBlock(HeldCartRules.closeBlock(held)!!)
-            repository.closeStoreShift(amount); storeNavEvent(StoreNavEvent.CloseSaved)
+            repository.closeStoreShift(amount); formOk("till_close"); Telemetry.processDone("close_day", "till_closed"); storeNavEvent(StoreNavEvent.CloseSaved)
         }
     }
-    fun saveStoreAction(kind:String,payload:org.json.JSONObject) = command("Saved securely on this phone. Sync when connected.") {repository.storeAction(kind,payload);page=Page.HOME}
+    /** SP-0278: which form a till or stock action is the submit of. */
+    private fun storeForm(kind: String): String? = when (kind) {
+        "store.deposit" -> "till_deposit"
+        "store.receive", "store.count" -> "store_stock"
+        "store.customer" -> "store_customer"
+        else -> null
+    }
+    fun saveStoreAction(kind:String,payload:org.json.JSONObject) = command("Saved securely on this phone. Sync when connected.", form = storeForm(kind)) {
+        repository.storeAction(kind,payload)
+        storeForm(kind)?.let(::formOk)
+        if (kind == "store.deposit") Telemetry.processDone("close_day", "deposit_saved")
+        page=Page.HOME
+    }
     /** IP-HH1: the sale screen stays up and shows its Complete step; [onSaved] runs once the sale is durably saved. */
-    fun saveStoreSale(id:String,lines:List<CartLine>,tenders:List<com.sunpride.van.storepos.StoreTransactions.Tender>,total:Long,phone:String?,pin:String?,points:Long,onSaved:()->Unit={},claim:com.sunpride.van.selling.DiscountClaim?=null) = command("Store sale saved. Printing the receipt…",failure={UserMessages.forStoreSale(it)}) {
+    fun saveStoreSale(id:String,lines:List<CartLine>,tenders:List<com.sunpride.van.storepos.StoreTransactions.Tender>,total:Long,phone:String?,pin:String?,points:Long,onSaved:()->Unit={},claim:com.sunpride.van.selling.DiscountClaim?=null) = command("Store sale saved. Printing the receipt…",failure={UserMessages.forStoreSale(it)},
+        form = "store_sale", process = "sale", step = "store_checkout", ref = id) {
         // SP-0169: the office refuses a statutory discount it has switched off; never print that receipt.
         check(claim==null||com.sunpride.van.selling.PrivilegeSwitch.offered(policy)){com.sunpride.van.selling.PrivilegeSwitch.OFF_MESSAGE}
         repository.storeSale(id,lines,tenders,total,phone,pin,points,claim)
+        formOk("store_sale"); Telemetry.processDone("sale", "store_saved", id)
         // IP-P0 (SPEC 6.5): the invoice prints by itself; the cashier then answers "Did it print?".
         startPrint(id,explicit=false,reason=null,store=true)
         onSaved()
     }
     /** A new store sale starts clean: the previous sale's "Store sale saved. Printing the receipt…" must not show on its Payment step. */
     fun startNewStoreSale() { message=null }
-    fun switchStoreMode(pin:String) = command("POS mode updated") {repository.switchPosMode(if(storeMode)"van" else "store",pin);page=Page.HOME}
+    fun switchStoreMode(pin:String) = command("POS mode updated", form = "pos_mode_switch") {repository.switchPosMode(if(storeMode)"van" else "store",pin);formOk("pos_mode_switch");page=Page.HOME}
     /** Store receipts and their print history (original, reprints, confirmed or skipped), refreshed after every print. */
     var storePrints by mutableStateOf(emptyMap<String,List<PrintAttempt>>())
         private set
     fun refreshStorePrints() { scope?.launch { storePrints=runCatching { repository.storePrintHistories() }.getOrElse { if(it is CancellationException) throw it; storePrints } } }
     /** Print a store receipt again: the original if the cashier has not confirmed a print, else a REPRINT that needs [reason]. */
-    fun printStoreReceipt(id:String,reason:String?=null) = startPrint(id,explicit=true,reason=reason,store=true)
+    fun printStoreReceipt(id:String,reason:String?=null) {
+        if (reason != null) Telemetry.formSubmit("receipt_reprint", FormResult.SUCCESS)
+        startPrint(id,explicit=true,reason=reason,store=true)
+    }
     var page by mutableStateOf(Page.HOME)
         private set
     /** A selling host sets this while the bottom bar must stay hidden (Payment and Complete). Never saved. */
@@ -217,12 +235,22 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
         }
     }
 
+    /** SP-0278: phone registration as a process: waiting for the office, then done (or the office removed the phone). */
+    private fun trackPhone(state: EnrollmentState) {
+        when (state) {
+            EnrollmentState.Unregistered -> if (!Telemetry.processOpen("register")) Telemetry.process("register", "awaiting_office", TelemetryIds.STARTED)
+            EnrollmentState.Removed -> Telemetry.process("register", "removed", TelemetryIds.FAILED, errorCode = "phone_removed")
+            is EnrollmentState.Ready -> if (Telemetry.processOpen("register")) Telemetry.processDone("register", "registered")
+            EnrollmentState.SignedOut -> {}
+        }
+    }
+
     suspend fun run(restore: Boolean = true): Unit = coroutineScope {
         scope = this
         launch { repository.sessionState.collect { session = it; refreshSharing() } }
-        launch { repository.enrollmentState.collect { enrollment = it; refreshSharing() } }
+        launch { repository.enrollmentState.collect { enrollment = it; trackPhone(it); refreshSharing() } }
         launch { repository.passwordChangeRequired.collect { mustChangePassword = it } }
-        launch { repository.officeUpdateRequested.collect { officeUpdate = it } }
+        launch { repository.officeUpdateRequested.collect { officeUpdate = it; if (it && !Telemetry.processOpen("app_update")) Telemetry.process("app_update", "prompted", TelemetryIds.STARTED) } }
         launch { repository.currentTrip.collect { trip = it; refreshSharing() } }
         launch { repository.load.collect { load = it } }
         launch { repository.products.collect { products = it } }
@@ -260,6 +288,7 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
                 else if (repository.restoredOffline) message = OFFLINE_START
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
+                Telemetry.caught(e)
                 // A sync refusal is not a connection problem; say what actually happened.
                 message = rememberSyncFailure(if (e is com.sunpride.van.sync.VanSyncFailure) syncMessage(e)
                     else AuthMessages.forFailure(e,"Could not connect. Saved work stays on this phone. Try again."))
@@ -271,13 +300,18 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
     private fun command(success: String? = null,
         /** SP-0130: sign-in and registration pass [AuthMessages] so a wrong password reads as one. */
         failure: (Exception) -> String = { UserMessages.forFailure(it) },
+        /** SP-0278: the form and process this action submits; a failure is reported against them (a success is reported by the action itself). */
+        form: String? = null, process: String? = null, step: String = "save", ref: String? = null,
         block: suspend () -> Unit) {
         if (busy) return
         scope?.launch {
-            busy = true; message = null
+            busy = true; message = null; submittedForm = null
             try { block(); if (success != null) message = success }
             catch (e: CancellationException) { throw e }
             catch (e: Exception) {
+                Telemetry.caught(e)
+                if (form != null && submittedForm != form) Telemetry.formSubmit(form, ErrorKinds.formResult(e))
+                if (process != null) Telemetry.processFailed(process, step, e, ref)
                 // Debug builds only: type, code and frames, never the message (it can echo server text).
                 if (com.sunpride.van.BuildConfig.DEBUG) android.util.Log.w("SunprideVan","command failed: ${e.javaClass.simpleName} " +
                     "${(e as? com.sunpride.van.sync.VanSyncFailure)?.code ?: ""} at " + e.stackTrace.take(8).joinToString(" < ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" })
@@ -285,6 +319,44 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
             }
             finally { busy = false }
         }
+    }
+    /** SP-0278: the form whose success the running [command] already reported, so a later failure in the same action is not a second submit. */
+    private var submittedForm: String? = null
+    private fun formOk(form: String) { submittedForm = form; Telemetry.formSubmit(form, FormResult.SUCCESS) }
+    /** SP-0278: a refused or failed attempt: the form stays open and says why, by the rule's fixed code. */
+    private fun formRefused(form: String, result: String, vararg codes: Pair<String, String>) {
+        codes.forEach { (field, code) -> Telemetry.formFieldError(form, field, code) }
+        Telemetry.formSubmit(form, result, codes.map { it.first }.distinct())
+    }
+    /** SP-0278: the cart's draft-held fields, for `form_abandon.filled_fields`. */
+    private fun trackSale() {
+        val d = sale ?: return
+        Telemetry.formFilled("sale", buildList {
+            add("customer"); if (d.lines.isNotEmpty()) add("items"); if (d.manualDiscount != null) add("discount")
+            if (d.priceOverride != null) add("price_override"); if (d.creditOverride != null) add("credit_exception"); if (d.claim != null) add("discount_claim")
+        })
+    }
+    private fun trackReturn() {
+        val d = returnDraft ?: return
+        Telemetry.formFilled("return", buildList { if (d.lines.isNotEmpty()) add("items"); if (d.originalSaleId != null) add("original_sale") })
+    }
+    /** SP-0278: pages that are a step of a process; moving between pages starts or abandons the process. */
+    private fun pageChanged(from: Page, to: Page) {
+        try {
+            fun inSale(p: Page) = p == Page.SALE || p == Page.CHECKOUT || (p == Page.PRODUCTS && pickingForSale)
+            val saleId = sale?.saleId
+            if (inSale(from) && !inSale(to) && to != Page.SALE_DONE) {
+                Telemetry.formLeave("sale"); Telemetry.processAbandonIfOpen("sale", "left", saleId)
+            }
+            if (!inSale(from) && inSale(to) && saleId != null) {
+                Telemetry.formStart("sale"); trackSale(); Telemetry.process("sale", "cart", TelemetryIds.STARTED, saleId)
+            }
+            if (to == Page.CHECKOUT && from != Page.CHECKOUT && saleId != null) Telemetry.process("sale", "checkout", TelemetryIds.STARTED, saleId)
+            val old = FLOW_STEPS[from]; val next = FLOW_STEPS[to]
+            val ref = { process: String -> if (process == "return") returnDraft?.returnId else null }
+            if (old != null && next?.first != old.first) Telemetry.processAbandonIfOpen(old.first, old.second, ref(old.first))
+            if (next != null && from != to) Telemetry.process(next.first, next.second, TelemetryIds.STARTED, ref(next.first))
+        } catch (_: Exception) { /* telemetry never breaks navigation */ }
     }
     /** Plain words for a failed sync; saved work is never lost by a failed sync. */
     internal fun syncMessage(e: Exception): String = when (e) {
@@ -297,7 +369,9 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
         // The cash count is reachable only through End session -> confirmation; the open form only when no session is open.
         if (!StoreSessionNav.mayOpen(next,storeNav,storePos.shift!=null)) return
         if (next != Page.STORE_CLOSE) storeNav = StoreNav(next)
+        val from = page
         page = next; message = null
+        pageChanged(from, next)
         if (next == Page.RECEIPTS) { printMessage = null; refreshReceipts() }
         if (next == Page.STORE_RECEIPTS) refreshStorePrints()
         if (next == Page.CASH) refreshCash()
@@ -305,6 +379,7 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
         if (next == Page.CLOSE_TRIP) refreshClose()
     }
     fun back() {
+        Telemetry.noteBack()
         val target = when (page) {
             Page.CHANGE_PASSWORD -> Page.ACCOUNT
             Page.WALK_IN, Page.CUSTOMER -> Page.CUSTOMERS
@@ -371,8 +446,11 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
             finally { busy=false }
         }
     }
-    fun signIn(email: String, password: String) = command(failure = { AuthMessages.forFailure(it,AuthMessages.SIGN_IN_FALLBACK) }) {
+    fun signIn(email: String, password: String) = command(failure = { AuthMessages.forFailure(it,AuthMessages.SIGN_IN_FALLBACK) },
+        form = "sign_in", process = "sign_in", step = "submit") {
+        Telemetry.process("sign_in", "submit", TelemetryIds.STARTED)
         repository.signIn(email.trim(),password)
+        formOk("sign_in"); Telemetry.processDone("sign_in", "signed_in")
         if (!repository.passwordChangeRequired.value && repository.enrollmentState.value is EnrollmentState.Ready) repository.syncNow()
     }
     var companySignInPending by mutableStateOf(false)
@@ -384,8 +462,9 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
     val hasTemporaryPassword: Boolean get() = repository.hasTemporaryPassword
     fun setNewPassword(current: String?, next: String, confirm: String) = command(failure = {
         (it as? PasswordChangeFailure)?.problem?.words ?: AuthMessages.forFailure(it,"Could not change your password. Try again shortly.")
-    }) {
+    }, form = "set_password") {
         repository.setNewPassword(current,next,confirm)
+        formOk("set_password")
         page = Page.HOME
         message = "Password changed. Use your new password next time you sign in."
         if (repository.enrollmentState.value is EnrollmentState.Ready) runCatching { repository.syncNow() }
@@ -396,22 +475,27 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
     fun sapMasters(refresh: Boolean): org.json.JSONObject? = repository.sapMasters(refresh)
     fun sapMasterLifetime(): String? = repository.sapMasterLifetime()
     var officeUpdate by mutableStateOf(false); private set
-    fun dismissOfficeUpdate() { officeUpdate=false }
+    fun dismissOfficeUpdate() { Telemetry.processAbandonIfOpen("app_update", "dismissed"); officeUpdate=false }
+    /** "Download update": the person accepted; the update itself is carried out by the account page's update panel. */
+    fun openOfficeUpdate() { Telemetry.process("app_update", "download_opened", TelemetryIds.STARTED); officeUpdate=false; open(Page.ACCOUNT) }
     fun phonePulse() = command { repository.phoneControls(); officeUpdate=repository.officeUpdateRequested.value }
     fun appUpdates(): com.sunpride.integrity.AppUpdateClient = repository.appUpdates()
     fun signCompanyMessage(message: String): String = repository.signCompanyMessage(message)
-    fun companySignIn(tokens: org.json.JSONObject) = command {
+    fun companySignIn(tokens: org.json.JSONObject) = command(process = "sign_in", step = "company") {
+        Telemetry.process("sign_in", "company", TelemetryIds.STARTED)
         repository.companySignIn(tokens)
+        Telemetry.processDone("sign_in", "signed_in")
         if(repository.enrollmentState.value is EnrollmentState.Ready) repository.syncNow()
     }
     fun changePassword(current: String, next: String, confirm: String) = command(failure = {
         (it as? PasswordChangeFailure)?.problem?.words ?: "Could not change your password. Try again shortly."
-    }) {
+    }, form = "change_password") {
         repository.changePassword(current,next,confirm)
+        formOk("change_password")
         page = Page.ACCOUNT
         message = "Password changed. Your other sign-ins have ended."
     }
-    fun signOut() = command { stopSharing(); repository.signOut(); page = Page.HOME; storeNav = StoreNav(); sale = null; pickingForSale = false; lastReceipt = null; savedSales = emptyList(); printMessage = null; returnDraft = null; lastReturn = null; cashSummary = null; cashDraft = CashDraft(CashReconciliationRules.newReconciliationId()); stockSummary = null; stockDraft = StockDraft(StockReconciliationRules.newCountId()); closeSummary = null; closeDraft = CloseDraft(TripCloseRules.newCloseId()) }
+    fun signOut() = command { stopSharing(); repository.signOut(); Telemetry.signedOut(); page = Page.HOME; storeNav = StoreNav(); sale = null; pickingForSale = false; lastReceipt = null; savedSales = emptyList(); printMessage = null; returnDraft = null; lastReturn = null; cashSummary = null; cashDraft = CashDraft(CashReconciliationRules.newReconciliationId()); stockSummary = null; stockDraft = StockDraft(StockReconciliationRules.newCountId()); closeSummary = null; closeDraft = CloseDraft(TripCloseRules.newCloseId()) }
     fun checkAgain() = command(failure = { AuthMessages.forFailure(it,AuthMessages.CHECK_FALLBACK) }) { repository.refreshEnrollment(); officeUpdate=repository.officeUpdateRequested.value; if (repository.enrollmentState.value is EnrollmentState.Ready) repository.syncNow() }
     private var quietSyncing = false
     private var quietSyncAt: Long? = null
@@ -432,11 +516,14 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
     fun dismissGenericMessage() { if (UserMessages.isGeneric(message)) message = null }
     fun syncNow() = command("Sync finished.",failure = { rememberSyncFailure(syncMessage(it)) }) { repository.syncNow() }
     // Pending state is read from the store (VanRules.status), never from a stale one-off message.
-    fun confirmLoad(lines: List<LoadActual>) = command { repository.confirmLoad(lines) }
+    fun confirmLoad(lines: List<LoadActual>) = command(form = "load_check", process = "load", step = "confirm") {
+        repository.confirmLoad(lines); formOk("load_check"); Telemetry.processDone("load", "confirmed")
+    }
     fun startTrip(truck: Boolean, route: Boolean, driver: String, helper: String, odometer: Double?, note: String, openingFloatCentavos: Long = 0L) {
         val start: suspend () -> Unit = {
             check(VanRules.canStart(trip,truck,route))
             repository.startTrip(truck,route,driver.takeIf { it.isNotBlank() },helper.takeIf { it.isNotBlank() },odometer,note.takeIf { it.isNotBlank() },openingFloatCentavos)
+            formOk("start_trip")
             page = Page.HOME
             refreshSharing()
         }
@@ -444,7 +531,7 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
         if (locationSharing.enabled && storeScope != null && !(locationConsented && locationSharing.permitted())) {
             if (busy) return
             pendingStart = start; open(Page.LOCATION_CONSENT)
-        } else command { start() }
+        } else command(form = "start_trip") { start() }
     }
     /**
      * SP-0137: recompute location sharing from the trip, consent and Android permission, and start or stop the
@@ -455,12 +542,15 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
         val ready = session.signedIn && enrollment is EnrollmentState.Ready && sc != null
         locationConsented = sc != null && locationSharing.enabled && locationSharing.consented(sc)
         val permitted = locationSharing.enabled && locationSharing.permitted()
+        // SP-0278: the location permission changed in Settings while the app was away.
+        if (locationSharing.enabled) { if (lastLocationPermitted != null && lastLocationPermitted != permitted) Telemetry.permission("location", if (permitted) "granted" else "denied"); lastLocationPermitted = permitted }
         sharing = if (!locationSharing.enabled || !ready) com.sunpride.van.location.SharingState.NOT_ON_TRIP
             else com.sunpride.van.location.SharingRules.state(trip,tripClosed,locationConsented,permitted)
         // Never decide before the saved trip and session are read: a stale "no trip" would end sharing.
         if (!initialized || !locationSharing.enabled) return
         locationSharing.update(sc,ready && com.sunpride.van.location.TripTracking.shouldTrack(true,trip,tripClosed,locationConsented,permitted))
     }
+    private var lastLocationPermitted: Boolean? = null
     private fun stopSharing() { if (locationSharing.enabled) locationSharing.update(storeScope,false) }
     /** Today's "Location sharing" row: the consent page (also to turn it off). */
     fun openLocationSharing() { pendingStart = null; open(Page.LOCATION_CONSENT) }
@@ -483,7 +573,7 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
               catch (_: Exception) { message=if (accepted) "Could not reach the office. Location sharing is still off. Connect and try again."
                   else "Location sharing is off on this phone. Could not tell the office yet. Connect and try again." }
             finally { busy=false }
-            if (saved) onReady()
+            if (saved) { Telemetry.formSubmit("location_consent", FormResult.SUCCESS); onReady() }
         }
     }
     /** After the consent page: run a waiting Start trip, else back to Today. */
@@ -493,15 +583,17 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
         if (start != null) { page = Page.START; command { start() } }
         else { open(Page.HOME); if (locationConsented && !locationSharing.permitted()) message = LOCATION_OFF_MESSAGE }
     }
-    fun damage(product: Product, qty: Long, reason: String, note: String, photoSha256: String? = null, onSaved: () -> Unit) = command {
+    fun damage(product: Product, qty: Long, reason: String, note: String, photoSha256: String? = null, onSaved: () -> Unit) = command(form = "damage_report") {
         try {
             if (!repository.canRemove(product.productId,qty)) {
                 message = if (tripClosed) VanRules.stockMessage(StockProblem.TRIP_CLOSED) else if (stockCounted) VanRules.stockMessage(StockProblem.STOCK_COUNTED) else "Not enough stock on the truck"
+                formRefused("damage_report", FormResult.VALIDATION_FAILED, "quantity" to if (tripClosed) "trip_closed" else if (stockCounted) "stock_counted" else "not_enough_stock")
             } else {
                 repository.recordDamage(product.productId,qty,reason,note.takeIf { it.isNotBlank() },photoSha256)
+                formOk("damage_report")
                 message = "Damage saved on this phone."; onSaved()
             }
-        } catch (e: StockRefused) { message = VanRules.stockMessage(e.problem) }
+        } catch (e: StockRefused) { message = VanRules.stockMessage(e.problem); formRefused("damage_report", FormResult.VALIDATION_FAILED, "quantity" to e.problem.name.lowercase()) }
     }
     fun discardDamagePhoto(sha: String) { scope?.launch { runCatching { repository.discardDamagePhoto(sha) } } }
     var retailCall by mutableStateOf<com.sunpride.retail.RetailCall?>(null); private set
@@ -541,7 +633,11 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
             message = VanRules.checkoutMessage(CheckoutProblem.STOCK_COUNTED,null)
             return
         }
-        if (sale?.customer?.outletId != customer.outletId) {discountEpoch++;discountMessage=null;sale = SaleDraft(CheckoutRules.newSaleId(),customer,emptyList())}
+        if (sale?.customer?.outletId != customer.outletId) {
+            // SP-0278: a draft for another customer is dropped for good: that sale was never finished.
+            sale?.let { Telemetry.formLeave("sale"); Telemetry.processAbandonIfOpen("sale", "replaced", it.saleId) }
+            discountEpoch++;discountMessage=null;sale = SaleDraft(CheckoutRules.newSaleId(),customer,emptyList())
+        }
         selectedCustomer = customer; retailCall=null; retailSaved=false; retailLoaded=false; open(Page.SALE)
         refreshRetail()
     }
@@ -562,6 +658,7 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
         sale = draft.copy(lines = lines,manualDiscount=draft.manualDiscount?.copy(lineMinor=draft.manualDiscount.lineMinor.filterKeys{id->lines.any{it.productId==id}},requestId=UUID.randomUUID().toString(),approval=null),priceOverride=draft.priceOverride?.let{it.copy(unitMinor=it.unitMinor.filterKeys{id->lines.any{it.productId==id}},authorization=it.authorization.copy(requestId=UUID.randomUUID().toString(),approval=null))},creditOverride=draft.creditOverride?.copy(requestId=UUID.randomUUID().toString(),approval=null))
         discountMessage=null
         discountEpoch++
+        trackSale()
     }
 
     // ---------------------------------------------------------------- IP-HH2: discount claim, split tender, till day, van day
@@ -582,7 +679,10 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
     }
     var claimPreview by mutableStateOf<ClaimPreview>(ClaimPreview.None)
         private set
-    fun setClaim(claim: com.sunpride.van.selling.DiscountClaim?) { sale = sale?.copy(claim = claim); claimPreview = ClaimPreview.None; discountEpoch++; discountMessage = null; if (claim != null) previewClaim() }
+    fun setClaim(claim: com.sunpride.van.selling.DiscountClaim?) {
+        sale = sale?.copy(claim = claim); claimPreview = ClaimPreview.None; discountEpoch++; discountMessage = null; if (claim != null) previewClaim()
+        trackSale()
+    }
     fun previewClaim() {
         val draft = sale ?: return; val claim = draft.claim ?: return
         val quote = cartQuote() ?: return; val legal = quote.legal ?: return
@@ -612,38 +712,46 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
     /** The sales saved on this trip (Today's next store reads them). */
     fun refreshSavedSales() { scope?.launch { savedSales = runCatching { repository.savedSales() }.getOrDefault(savedSales) } }
     fun refreshAcceptWaiting() { val id = trip?.tripId; scope?.launch { acceptWaiting = id != null && runCatching { repository.acceptWaiting(id) }.getOrDefault(false) } }
-    fun acceptLoad(counts: Map<String, com.sunpride.van.vanday.AcceptCount>, note: String?) = command("Your count is saved on this phone. Sync sends it to the office.") {
-        repository.acceptLoad(checkNotNull(vanDay) { "No load to accept" },counts,note); acceptWaiting = true; page = Page.HOME
+    fun acceptLoad(counts: Map<String, com.sunpride.van.vanday.AcceptCount>, note: String?) = command("Your count is saved on this phone. Sync sends it to the office.",
+        form = "load_accept", process = "load", step = "accept") {
+        repository.acceptLoad(checkNotNull(vanDay) { "No load to accept" },counts,note); formOk("load_accept"); Telemetry.processDone("load", "accepted"); acceptWaiting = true; page = Page.HOME
     }
     /** Crew member takes over the phone with their PIN. No sign-out, no change to the phone's registration. [onResult] gets null on success, else the words to show. */
     fun switchCrew(member: com.sunpride.van.vanday.CrewMember, pin: String, onResult: (String?) -> Unit) {
         val key = "crew:${member.profileId}"
-        pinWords(key)?.let { onResult(it); return }
-        val info = vanDay ?: run { onResult("No van day on this phone yet. Sync first."); return }
+        pinWords(key)?.let { Telemetry.formSubmit("crew_switch", FormResult.VALIDATION_FAILED, listOf("pin")); onResult(it); return }
+        val info = vanDay ?: run { Telemetry.formSubmit("crew_switch", FormResult.VALIDATION_FAILED); onResult("No van day on this phone yet. Sync first."); return }
         if (busy) return
         scope?.launch {
             busy = true
             try {
-                if (repository.switchCrew(info,member,pin)) { lockout.reset(key); crewPending = member.name; message = "${member.name} is on the phone. Sync tells the office."; onResult(null) }
-                else onResult(wrongPin(key))
-            } catch (e: CancellationException) { throw e } catch (e: Exception) { onResult(UserMessages.forFailure(e)) } finally { busy = false }
+                if (repository.switchCrew(info,member,pin)) { lockout.reset(key); crewPending = member.name; message = "${member.name} is on the phone. Sync tells the office."; Telemetry.formSubmit("crew_switch", FormResult.SUCCESS); onResult(null) }
+                else { formRefused("crew_switch", FormResult.VALIDATION_FAILED, "pin" to "wrong_pin"); onResult(wrongPin(key)) }
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { Telemetry.caught(e); Telemetry.formSubmit("crew_switch", ErrorKinds.formResult(e)); onResult(UserMessages.forFailure(e)) } finally { busy = false }
         }
     }
 
     /** Till movement with its reason; a supervisor's PIN approves the kinds that need one. [onResult] gets null on success, else the words to show. */
     fun saveCash(kind: com.sunpride.van.storepos.CashKind, amountCentavos: Long, reason: com.sunpride.van.storepos.CashReason, note: String,
         supervisor: com.sunpride.van.storepos.Supervisor?, pin: String, onResult: (String?) -> Unit) {
-        val payload = runCatching { com.sunpride.van.storepos.TillPayloads.cash(kind,amountCentavos,reason.code,note) }.getOrElse { onResult("Check the amount."); return }
-        runSupervised("store.cash",payload,kind.overrideKind,if (kind.hasAmount) amountCentavos.toString() else "0",kind.supervisor,supervisor,pin,"${kind.label} saved. Sync sends it to the office.",onResult)
+        val tracked = submitTracker("till_cash_movement", onResult)
+        val payload = runCatching { com.sunpride.van.storepos.TillPayloads.cash(kind,amountCentavos,reason.code,note) }.getOrElse { tracked("Check the amount."); return }
+        runSupervised("store.cash",payload,kind.overrideKind,if (kind.hasAmount) amountCentavos.toString() else "0",kind.supervisor,supervisor,pin,"${kind.label} saved. Sync sends it to the office.",tracked)
     }
     /** Z reading for the day: every session closed first, a supervisor's PIN, then printed from this phone. */
     fun saveZ(supervisor: com.sunpride.van.storepos.Supervisor?, pin: String, onResult: (String?) -> Unit) {
+        val tracked = submitTracker("till_z_reading", onResult)
         scope?.launch {
             // IP-HOLD: parked carts stop the Z reading until they are recalled or discarded.
             val held = runCatching { repository.heldCount(HeldCartRules.SURFACE_STORE) }.getOrDefault(0)
-            HeldCartRules.closeBlock(held, "read Z")?.let { onResult(it); return@launch }
-            runSupervised("store.read",JSONObject().put("kind","z"),"z_reading","0",true,supervisor,pin,"Z reading saved. Sync sends it to the office.",onResult)
+            HeldCartRules.closeBlock(held, "read Z")?.let { tracked(it); return@launch }
+            runSupervised("store.read",JSONObject().put("kind","z"),"z_reading","0",true,supervisor,pin,"Z reading saved. Sync sends it to the office.",tracked)
         }
+    }
+    /** SP-0278: wraps a result callback (null = saved, else the words shown) so the form's submit is reported once, whichever way it ends. */
+    private fun submitTracker(form: String, onResult: (String?) -> Unit): (String?) -> Unit = { text ->
+        Telemetry.formSubmit(form, if (text == null) FormResult.SUCCESS else FormResult.VALIDATION_FAILED)
+        onResult(text)
     }
     private fun runSupervised(kind: String, payload: JSONObject, overrideKind: String?, amount: String, needs: Boolean, supervisor: com.sunpride.van.storepos.Supervisor?, pin: String, success: String, onResult: (String?) -> Unit) {
         if (busy) return
@@ -672,7 +780,10 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
                 catch (e: CancellationException) { throw e } catch (_: Exception) { "Could not print. Check the printer and try again." }
         }
     }
-    fun cancelSale() { discountEpoch++;discountMessage=null;sale = null; pickingForSale = false; open(Page.HOME) }
+    fun cancelSale() {
+        sale?.let { Telemetry.formLeave("sale", AbandonReason.NAVIGATE); Telemetry.processAbandonIfOpen("sale", "cancelled", it.saleId) }
+        discountEpoch++;discountMessage=null;sale = null; pickingForSale = false; open(Page.HOME)
+    }
     /** VAN-012 credit sold here / references used; refreshed when Checkout opens (the store re-checks while saving). */
     var paymentFacts by mutableStateOf(com.sunpride.van.storage.PaymentFacts())
         private set
@@ -689,8 +800,9 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
     fun setSalePrices(input:SalePriceOverride?){
         sale=sale?.let{d->d.copy(priceOverride=input?.copy(authorization=input.authorization.copy(reason=input.authorization.reason.trim(),requestId=UUID.randomUUID().toString(),approval=null)),manualDiscount=d.manualDiscount?.copy(requestId=UUID.randomUUID().toString(),approval=null),creditOverride=null)}
         discountEpoch++;financialMessage=null;discountMessage=null
+        if (input != null) Telemetry.formSubmit("sale_price_override", FormResult.SUCCESS); trackSale()
     }
-    fun setCreditExceptionReason(reason:String){sale=sale?.copy(creditOverride=FinancialOverride(reason=reason));discountEpoch++;financialMessage=null}
+    fun setCreditExceptionReason(reason:String){sale=sale?.copy(creditOverride=FinancialOverride(reason=reason));discountEpoch++;financialMessage=null;trackSale()}
     var financialMessage by mutableStateOf<String?>(null)
         private set
     private fun financialInput(kind:String)=if(kind=="price")sale?.priceOverride?.authorization else sale?.creditOverride
@@ -766,6 +878,7 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
         sale=sale?.let{d->d.copy(manualDiscount=input?.copy(reason=input.reason.trim(),requestId=UUID.randomUUID().toString(),approval=null),priceOverride=d.priceOverride?.let{it.copy(authorization=it.authorization.copy(requestId=UUID.randomUUID().toString(),approval=null))},creditOverride=d.creditOverride?.copy(requestId=UUID.randomUUID().toString(),approval=null))}
         discountMessage=null
         discountEpoch++
+        if (input != null) Telemetry.formSubmit("sale_discount", FormResult.SUCCESS); trackSale()
     }
     private fun discountFingerprint():String?=sale?.let{draft->cartQuote()?.let{com.sunpride.integrity.OfflineApproval.factsHash(ManualDiscounts.facts(draft.saleId,draft.customer.outletId,it.lines))}}
     fun requestDiscountApproval()=command{
@@ -814,32 +927,37 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
     /** Payment methods the office allows (cash only until the policy says otherwise). */
     val paymentMethods: List<PaymentMethod> get() = policy?.paymentMethods ?: PaymentMethod.CASH_ONLY
     /** The store validates again in the saving transaction; a refusal keeps the cart so the seller can fix it. */
-    fun completeSale(payment: PaymentInput, expectedTotalMinor: Long, split: SplitPayment? = null) = command {
+    fun completeSale(payment: PaymentInput, expectedTotalMinor: Long, split: SplitPayment? = null) = command(form = "sale", process = "sale", step = "checkout", ref = sale?.saleId) {
         val draft = checkNotNull(sale)
+        Telemetry.formField("sale", "payment_method", true)
         try {
             val receipt = repository.completeSale(CheckoutRequest(draft.saleId,draft.customer.outletId,draft.lines,payment,draft.manualDiscount,draft.priceOverride,draft.creditOverride,draft.claim,split),expectedTotalMinor)
+            formOk("sale"); Telemetry.processDone("sale", "saved", draft.saleId)
             lastReceipt = receipt; sale = null; page = Page.SALE_DONE; printMessage = null
             // VAN-017: the sale is saved first; the receipt prints after, and a printer problem never touches the sale.
             startPrint(receipt.saleId,explicit = false,reason = null)
         } catch (e: CheckoutRefused) {
             message = e.issues.joinToString("\n") { issue -> VanRules.checkoutMessage(issue.problem,issue.productId?.let { id -> products.firstOrNull { it.productId == id }?.name }) }
+            formRefused("sale", FormResult.VALIDATION_FAILED, *e.issues.map { (if (it.productId != null) "items" else "checkout") to it.problem.name.lowercase() }.distinct().toTypedArray())
         }
     }
-    fun recordCollection(paymentId: String,saleId: String,amount: Long,method: String,reference: String?,onSaved: () -> Unit) = command {
+    fun recordCollection(paymentId: String,saleId: String,amount: Long,method: String,reference: String?,onSaved: () -> Unit) = command(form = "collection") {
         repository.recordCollection(paymentId,saleId,amount,method,reference)
+        formOk("collection")
         savedSales=repository.savedSales();refreshPaymentFacts();onSaved()
         message="Collection and Official Receipt saved on this phone. Preview before printing; sync for office confirmation."
     }
     /** [onVoided] runs only after the void is saved, so a refused code keeps the dialog (and what was typed) open. */
-    fun voidSale(saleId: String, reason: String?, note: String?, code: String?, onVoided: () -> Unit = {}) = command {
+    fun voidSale(saleId: String, reason: String?, note: String?, code: String?, onVoided: () -> Unit = {}) = command(form = "sale_void") {
         try {
             repository.voidSale(saleId,reason,note,code)
+            formOk("sale_void")
             onVoided()
             message = "Sale voided. The stock is back on the truck."
             savedSales = repository.savedSales()
             refreshPaymentFacts()
             startPrint(saleId,explicit = false,reason = null)
-        } catch (e: VoidRefused) { message = VanRules.voidMessage(e.problem) }
+        } catch (e: VoidRefused) { message = VanRules.voidMessage(e.problem); formRefused("sale_void", FormResult.VALIDATION_FAILED, "form" to e.problem.name.lowercase()) }
     }
     // IP-HOLD: carts parked on this phone. Local only; they block closing the till, the Z reading and the trip until recalled or discarded.
     var heldCarts by mutableStateOf(emptyList<HeldCart>()); private set
@@ -851,11 +969,16 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
         s.launch {
             try {
                 repository.holdCart(surface, name, note, customer?.outletId, customer?.name, lines, totalLabel)
+                Telemetry.formSubmit("hold_cart", FormResult.SUCCESS)
                 // NF-R5V-3: a discount claim, manual discount or override belongs to the held cart's customer, not the next cart.
-                if (surface == com.sunpride.van.pos.HeldCartRules.SURFACE_VAN) sale?.let { sale = it.afterHold(CheckoutRules.newSaleId()); discountEpoch++; discountMessage = null; claimPreview = ClaimPreview.None }
+                if (surface == com.sunpride.van.pos.HeldCartRules.SURFACE_VAN) sale?.let {
+                    // SP-0278: the cart is parked, not lost: the sale form closes as a saved draft.
+                    Telemetry.formLeave("sale", AbandonReason.SAVED_DRAFT); Telemetry.processAbandonIfOpen("sale", "held", it.saleId)
+                    sale = it.afterHold(CheckoutRules.newSaleId()); discountEpoch++; discountMessage = null; claimPreview = ClaimPreview.None
+                }
                 refreshHeld(); done(null)
             }
-            catch (e: CancellationException) { throw e } catch (e: IllegalStateException) { done(e.message ?: "Could not hold this cart.") } catch (e: Exception) { done(UserMessages.forFailure(e)) }
+            catch (e: CancellationException) { throw e } catch (e: IllegalStateException) { Telemetry.formSubmit("hold_cart", FormResult.VALIDATION_FAILED); done(e.message ?: "Could not hold this cart.") } catch (e: Exception) { Telemetry.caught(e); Telemetry.formSubmit("hold_cart", FormResult.ERROR); done(UserMessages.forFailure(e)) }
         }
     }
     fun discardHeld(holdId: String) { scope?.launch { runCatching { repository.discardHeld(holdId) }; refreshHeld() } }
@@ -883,11 +1006,15 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
             try {
                 val ctx = repository.refundContext(saleId)
                 refundSaleId = saleId; refundId = java.util.UUID.randomUUID().toString(); refundError = null
+                Telemetry.formShown("refund"); Telemetry.formStart("refund"); Telemetry.process("return", "refund", TelemetryIds.STARTED, refundId)
                 refundModel = RefundSheetModel(ctx.receiptNumber, ctx.customerName, ctx.receipt, ctx.lines, ctx.prior, ctx.policy, ctx.problem ?: if (ctx.fullyRefunded) "Everything on this receipt is already refunded." else null, ctx.refundNumber, ctx.refundedMinor)
-            } catch (e: CancellationException) { throw e } catch (e: com.sunpride.van.storage.RefundNotAllowed) { message = e.message } catch (e: Exception) { message = UserMessages.forFailure(e) }
+            } catch (e: CancellationException) { throw e } catch (e: com.sunpride.van.storage.RefundNotAllowed) { message = e.message } catch (e: Exception) { Telemetry.caught(e); message = UserMessages.forFailure(e) }
         }
     }
-    fun cancelRefund() { refundModel = null; refundError = null; refundSaleId = null }
+    fun cancelRefund() {
+        Telemetry.formLeave("refund", AbandonReason.BACK); Telemetry.processAbandonIfOpen("return", "cancelled", refundId.ifEmpty { null })
+        refundModel = null; refundError = null; refundSaleId = null
+    }
     fun confirmRefund(sub: RefundSubmission) {
         val saleId = refundSaleId ?: run { refundError = "This refund is no longer open. Close it and open Refund items again."; return }
         if (busy) { refundError = "Still saving. Wait a moment."; return }
@@ -897,10 +1024,13 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
             try {
                 val result = repository.recordRefund(com.sunpride.van.storage.RefundRequest(refundId, saleId, sub.picks, sub.reason.code, sub.note, sub.expectedMinor, sub.code.takeIf { it.isNotBlank() }))
                 refundModel = null; refundSaleId = null; refundDone = result
+                Telemetry.formSubmit("refund", FormResult.SUCCESS); Telemetry.processDone("return", "refunded", refundId)
                 refreshRefunds()
                 printRefundSlip(result.refundId, reprint = false)
-            } catch (e: CancellationException) { throw e } catch (e: com.sunpride.van.storage.RefundNotAllowed) { refundError = e.message?.takeIf { it.isNotBlank() } ?: REFUND_FAILED }
-            catch (e: Throwable) { refundError = UserMessages.forFailure(e, REFUND_FAILED) } finally { busy = false }
+            } catch (e: CancellationException) { throw e } catch (e: com.sunpride.van.storage.RefundNotAllowed) {
+                refundError = e.message?.takeIf { it.isNotBlank() } ?: REFUND_FAILED; formRefused("refund", FormResult.VALIDATION_FAILED, "items" to "not_allowed")
+            }
+            catch (e: Throwable) { Telemetry.caught(e); Telemetry.formSubmit("refund", FormResult.ERROR); refundError = UserMessages.forFailure(e, REFUND_FAILED) } finally { busy = false }
         }
     }
     fun printRefundSlip(refundId: String, reprint: Boolean = true) {
@@ -921,10 +1051,14 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
         val config = storePos.config ?: return
         val ctx = com.sunpride.van.storepos.StoreRefunds.context(config, storePos.rows, receipt, storePos.shift != null, receipt.optString("_status") == "voided")
         storeRefundSale = receipt.getString("saleId"); storeRefundId = UUID.randomUUID().toString(); storeRefundError = null
+        Telemetry.formStart("store_refund"); Telemetry.process("return", "store_refund", TelemetryIds.STARTED, storeRefundId)
         storeRefundModel = RefundSheetModel(receipt.getString("receiptNumber"), receipt.optString("customer").ifEmpty { null }, receipt, ctx.lines, ctx.prior, ctx.policy,
             ctx.problem ?: if (ctx.fullyRefunded) "Everything on this receipt is already refunded." else null, ctx.refundNumber, ctx.refundedMinor)
     }
-    fun cancelStoreRefund() { storeRefundModel = null; storeRefundError = null; storeRefundSale = null }
+    fun cancelStoreRefund() {
+        Telemetry.formLeave("store_refund", AbandonReason.BACK); Telemetry.processAbandonIfOpen("return", "cancelled", storeRefundId.ifEmpty { null })
+        storeRefundModel = null; storeRefundError = null; storeRefundSale = null
+    }
     fun confirmStoreRefund(sub: RefundSubmission) {
         // Never a silent tap: every early exit tells the cashier in the sheet.
         val saleId = storeRefundSale ?: run { storeRefundError = "This refund is no longer open. Close it and open Refund items again."; return }
@@ -937,12 +1071,15 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
                 val key = sup?.let { "sup:${it.profileId}" }
                 key?.let { pinWords(it) }?.let { storeRefundError = it; return@launch }
                 val slip = repository.storeRefund(storeRefundId, saleId, sub.picks, sub.reason.code, sub.note, sub.expectedMinor, sup, sub.pin)
-                if (slip == null) { storeRefundError = wrongPin(checkNotNull(key)); return@launch }
+                if (slip == null) { storeRefundError = wrongPin(checkNotNull(key)); formRefused("store_refund", FormResult.VALIDATION_FAILED, "pin" to "wrong_pin"); return@launch }
                 key?.let { lockout.reset(it) }
                 storeRefundModel = null; storeRefundSale = null; storeRefundDone = slip
+                Telemetry.formSubmit("store_refund", FormResult.SUCCESS); Telemetry.processDone("return", "store_refunded", storeRefundId)
                 printRefundFacts(slip, reprint = false)
-            } catch (e: CancellationException) { throw e } catch (e: com.sunpride.van.storage.RefundNotAllowed) { storeRefundError = e.message?.takeIf { it.isNotBlank() } ?: REFUND_FAILED }
-            catch (e: Throwable) { storeRefundError = UserMessages.forFailure(e, REFUND_FAILED) } finally { busy = false }
+            } catch (e: CancellationException) { throw e } catch (e: com.sunpride.van.storage.RefundNotAllowed) {
+                storeRefundError = e.message?.takeIf { it.isNotBlank() } ?: REFUND_FAILED; formRefused("store_refund", FormResult.VALIDATION_FAILED, "items" to "not_allowed")
+            }
+            catch (e: Throwable) { Telemetry.caught(e); Telemetry.formSubmit("store_refund", FormResult.ERROR); storeRefundError = UserMessages.forFailure(e, REFUND_FAILED) } finally { busy = false }
         }
     }
     /** [refundId] null = the refund just saved (its Done dialog is open); else any credit memo saved on this register. */
@@ -960,7 +1097,8 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
         s.launch {
             printing = true; printMessage = "Printing…"
             printMessage = try { printRefundSlipWords(printer, RefundSlip.document(facts, reprint)) }
-                catch (e: CancellationException) { throw e } catch (_: Throwable) { "Could not print. Check the printer and try again." }
+                catch (e: CancellationException) { throw e } catch (e: Throwable) { Telemetry.caught(e); "Could not print. Check the printer and try again." }
+            Telemetry.process("receipt_print", "slip", if (printMessage?.startsWith("Slip sent") == true) TelemetryIds.COMPLETED else TelemetryIds.FAILED, errorCode = if (printMessage?.startsWith("Slip sent") == true) null else "slip_not_printed")
             printing = false
         }
     }
@@ -980,27 +1118,36 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
         selectedCustomer = customer; open(Page.RETURN)
         scope?.launch { returnFacts = runCatching { repository.returnContext() }.getOrNull() }
     }
-    fun addReturnLine(line: ReturnLineInput) { returnDraft = returnDraft?.let { it.copy(lines = it.lines + line) } }
-    fun removeReturnLine(index: Int) { returnDraft = returnDraft?.let { d -> d.copy(lines = d.lines.filterIndexed { i,_ -> i != index }) } }
-    fun linkReturnSale(saleId: String?) { returnDraft = returnDraft?.copy(originalSaleId = saleId) }
-    fun cancelReturn() { returnDraft = null; open(Page.CUSTOMER) }
+    fun addReturnLine(line: ReturnLineInput) { returnDraft = returnDraft?.let { it.copy(lines = it.lines + line) }; trackReturn() }
+    fun removeReturnLine(index: Int) { returnDraft = returnDraft?.let { d -> d.copy(lines = d.lines.filterIndexed { i,_ -> i != index }) }; trackReturn() }
+    fun linkReturnSale(saleId: String?) { returnDraft = returnDraft?.copy(originalSaleId = saleId); trackReturn() }
+    fun cancelReturn() {
+        Telemetry.processAbandonIfOpen("return", "cancelled", returnDraft?.returnId)
+        returnDraft = null; open(Page.CUSTOMER)
+    }
     fun returnContext(): ReturnContext = ReturnContext(VanRules.canSell(trip) && session.signedIn,customers,products,
         returnFacts?.sales ?: emptyList(),returnFacts?.returnedBase ?: emptyMap(),policy=returnFacts?.policy?:ReturnPolicy.DEFAULT)
     fun returnResult(note: String): ReturnResult? = returnDraft?.let { ReturnRules.evaluate(ReturnRequest(it.returnId,it.customer.outletId,it.originalSaleId,it.lines,note),returnContext()) }
     /** The store validates again in the saving transaction; a refusal keeps the draft so the seller can fix it. */
-    fun saveReturn(note: String,acknowledgementJson: String? = null,photoJson: String? = null) = command {
+    fun saveReturn(note: String,acknowledgementJson: String? = null,photoJson: String? = null) = command(form = "return", process = "return", step = "capture", ref = returnDraft?.returnId) {
         val draft = checkNotNull(returnDraft)
         try {
             lastReturn = repository.recordReturn(ReturnRequest(draft.returnId,draft.customer.outletId,draft.originalSaleId,draft.lines,note.takeIf { it.isNotBlank() },acknowledgementJson,photoJson))
+            formOk("return"); Telemetry.processDone("return", "saved", draft.returnId)
             returnDraft = null; page = Page.RETURN_DONE
         } catch (e: ReturnRefused) {
             message = e.issues.joinToString("\n") { issue -> VanRules.returnMessage(issue.problem,issue.productId?.let { id -> products.firstOrNull { it.productId == id }?.name }) }
+            formRefused("return", FormResult.VALIDATION_FAILED, *e.issues.map { (if (it.productId != null) "items" else "return") to it.problem.name.lowercase() }.distinct().toTypedArray())
         } catch (_: ReturnReplayConflict) {
             message = "This return was already saved with different details. Cancel it and record a new return."
+            formRefused("return", FormResult.VALIDATION_FAILED, "return" to "replay_conflict")
         }
     }
     /** Print the receipt again: the original if it never reached paper, else a REPRINT copy that needs [reason]. */
-    fun printReceipt(saleId: String, reason: String? = null) = startPrint(saleId,explicit = true,reason = reason)
+    fun printReceipt(saleId: String, reason: String? = null) {
+        if (reason != null) Telemetry.formSubmit("receipt_reprint", FormResult.SUCCESS)
+        startPrint(saleId,explicit = true,reason = reason)
+    }
     fun refreshReceipts() {
         scope?.launch { savedSales = runCatching { repository.savedSales() }.getOrElse { if (it is CancellationException) throw it; savedSales } }
     }
@@ -1008,6 +1155,7 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
         if (printing) return
         val s = scope ?: return
         printing = true; printMessage = "Printing…"
+        Telemetry.process("receipt_print", if (explicit) "reprint" else "print", TelemetryIds.STARTED, saleId)
         s.launch {
             try {
                 // The H10P cannot report paper, so the print is always attempted and the seller answers "Did it print?".
@@ -1019,11 +1167,16 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
                     is PrintJobResult.Failed -> result.attempt?.let { it.kind != PrintKind.VOID && it.mayHaveReachedPaper } == true
                     is PrintJobResult.Refused -> false
                 }
+                when {
+                    sent -> Telemetry.process("receipt_print", "awaiting_answer", TelemetryIds.STARTED, saleId)
+                    result is PrintJobResult.Printed -> Telemetry.processDone("receipt_print", "printed", saleId)
+                    else -> Telemetry.process("receipt_print", "print", TelemetryIds.FAILED, saleId, if (result is PrintJobResult.Refused) "refused" else "not_printed")
+                }
                 if (sent) { printQuestionSaleId = saleId; printQuestionStore = store; printQuestionNote = null }
                 // VAN-051: a refused "Print again" keeps the question open with the reason; it still needs Yes or Skip.
                 else if (fromQuestion && result is PrintJobResult.Refused) { printQuestionSaleId = saleId; printQuestionStore = store; printQuestionNote = printMessage }
             } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { printMessage = "Could not print. The sale is saved. Try again." }
+            catch (e: Exception) { Telemetry.caught(e); Telemetry.processFailed("receipt_print", "print", e, saleId); printMessage = "Could not print. The sale is saved. Try again." }
             finally {
                 printing = false
                 savedSales = runCatching { repository.savedSales() }.getOrDefault(savedSales)
@@ -1032,9 +1185,9 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
         }
     }
     /** "Yes, printed": from now on another copy is a REPRINT. */
-    fun answerPrinted() = settlePrintQuestion(PrintOutcome.CONFIRMED,"Printed. Thank you.")
+    fun answerPrinted() { printQuestionSaleId?.let { Telemetry.processDone("receipt_print", "confirmed", it) }; settlePrintQuestion(PrintOutcome.CONFIRMED,"Printed. Thank you.") }
     /** "Skip, no paper": the receipt is recorded as unprinted for the office. */
-    fun answerSkipped() = settlePrintQuestion(PrintOutcome.SKIPPED,"Receipt skipped, no paper. The office will see it as not printed.")
+    fun answerSkipped() { printQuestionSaleId?.let { Telemetry.processAbandoned("receipt_print", "skipped_no_paper", it) }; settlePrintQuestion(PrintOutcome.SKIPPED,"Receipt skipped, no paper. The office will see it as not printed.") }
     /** "Print again": still the original, because nothing has been confirmed yet. */
     fun answerPrintAgain() {
         val id = printQuestionSaleId ?: return
@@ -1048,7 +1201,7 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
         val history = if (printQuestionStore) storePrints[id] else savedSales.firstOrNull { it.receipt.saleId == id }?.prints
         return history?.let(com.sunpride.van.printing.ReprintRules::printAgainLeft)
     }
-    fun dismissPrintQuestion() { printQuestionSaleId = null; printQuestionNote = null }
+    fun dismissPrintQuestion() { printQuestionSaleId?.let { Telemetry.processAbandonIfOpen("receipt_print", "dismissed", it) }; printQuestionSaleId = null; printQuestionNote = null }
     /** Ask again for a receipt that was sent but never answered (for example the app was closed first). */
     fun askDidItPrint(saleId: String, store: Boolean) { printQuestionSaleId = saleId; printQuestionStore = store }
     private fun settlePrintQuestion(outcome: PrintOutcome, text: String) {
@@ -1059,7 +1212,7 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
                 if (store) repository.storeSettlePrint(id,outcome) else repository.settlePrint(id,outcome)
                 printQuestionSaleId = null; printQuestionNote = null; printMessage = text
             } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { printMessage = "Could not save your answer. Try again." }
+            catch (e: Exception) { Telemetry.caught(e); printMessage = "Could not save your answer. Try again." }
             finally {
                 savedSales = runCatching { repository.savedSales() }.getOrDefault(savedSales)
                 if (store) storePrints = runCatching { repository.storePrintHistories() }.getOrDefault(storePrints)
@@ -1091,22 +1244,24 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
     }
     fun editCash(draft: CashDraft) { cashDraft = draft }
     /** The store recomputes the expected cash and checks the code in the saving transaction; a refusal keeps the draft. */
-    fun saveCashCount(expectedMinor: Long) = command {
+    fun saveCashCount(expectedMinor: Long) = command(form = "cash_count", process = "close_day", step = "cash_count") {
         val draft = cashDraft
         val counts = draft.pieces.mapValues { (_, text) -> CashReconciliationRules.parsePieces(text) ?: -1L }
         try {
             val result = repository.countCash(CashCountRequest(draft.reconciliationId,counts,draft.reasonCode,draft.note.takeIf { it.isNotBlank() },
                 draft.code.takeIf { it.isNotBlank() },expectedMinor))
             cashSummary = repository.cashSummary()
+            formOk("cash_count"); Telemetry.process("close_day", "cash_counted", TelemetryIds.STARTED)
             message = if (result.varianceMinor == 0L) "Cash count saved. It matches." else "Cash count saved: ${VanRules.varianceLabel(result.varianceMinor,result.currency)}."
         } catch (e: CashRefused) {
+            formRefused("cash_count", FormResult.VALIDATION_FAILED, "pieces" to e.problem.name.lowercase())
             message = VanRules.cashMessage(e.problem)
             if (e.problem == CashProblem.EXPECTED_CHANGED || e.problem == CashProblem.ALREADY_COUNTED) cashSummary = repository.cashSummary()
         }
     }
     fun editStock(draft: StockDraft) { stockDraft = draft }
     /** The store rechecks the expected projection and every rule in its transaction. */
-    fun saveStockCount() = command {
+    fun saveStockCount() = command(form = "stock_count", process = "close_day", step = "stock_count") {
         val summary = checkNotNull(stockSummary)
         val lines = summary.lines.map { line ->
             val text = stockDraft.counts[line.productId to line.status] ?: ""
@@ -1117,8 +1272,10 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
             val result = repository.countStock(StockCountRequest(stockDraft.reconciliationId,lines,
                 stockDraft.note.takeIf { it.isNotBlank() },stockDraft.code.takeIf { it.isNotBlank() },batchCountPositions.map {b->val p=products.single {it.productId==b.productId};BatchCountLine(b,VanRules.parseQuantity(stockDraft.batchCounts["${b.lotId}:${b.status}"]?:"",p.quantityScale)?:-1L)}))
             stockSummary = repository.stockSummary()
+            formOk("stock_count"); Telemetry.process("close_day", "stock_counted", TelemetryIds.STARTED)
             message = if (result.varianceLines == 0) "Stock count saved. It matches." else "Stock count saved. Truck stock now matches your count."
         } catch (e: StockRefused) {
+            formRefused("stock_count", FormResult.VALIDATION_FAILED, "counts" to e.problem.name.lowercase())
             message = VanRules.stockMessage(e.problem)
             if (e.problem == StockProblem.EXPECTED_CHANGED || e.problem == StockProblem.ALREADY_COUNTED) stockSummary = repository.stockSummary()
         }
@@ -1135,7 +1292,7 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
         try { repository.syncNow() } finally { closeSummary = runCatching { repository.closeSummary() }.getOrDefault(closeSummary) }
     }
     /** The store repeats the whole checklist and compares the confirmed exceptions in its transaction; a refusal keeps the form. */
-    fun closeTrip() = command(failure = ::heldAware) {
+    fun closeTrip() = command(failure = ::heldAware, form = "close_trip", process = "close_day", step = "close_trip") {
         val held = repository.heldCount(HeldCartRules.SURFACE_VAN)
         if (held > 0) throw HeldCartsBlock(HeldCartRules.closeBlock(held, "close the trip")!!)
         val summary = checkNotNull(closeSummary)
@@ -1144,15 +1301,17 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
         try {
             repository.closeTrip(TripCloseRequest(draft.closeId,summary.checklist.reviewCode.takeIf { draft.reviewed },km,draft.note.takeIf { it.isNotBlank() }))
             closeSummary = repository.closeSummary()
+            formOk("close_trip"); Telemetry.processDone("close_day", "trip_closed")
             message = "Trip closed on this phone. Hand the cash and truck to the office. The office confirms the cash, then the trip closes there."
         } catch (e: TripCloseRefused) {
+            formRefused("close_trip", FormResult.VALIDATION_FAILED, "close" to e.problem.name.lowercase())
             message = VanRules.closeMessage(e.problem)
             if (e.problem == CloseProblem.EXCEPTIONS_CHANGED) closeDraft = draft.copy(reviewed = false)
             closeSummary = runCatching { repository.closeSummary() }.getOrDefault(summary)
         }
     }
-    fun walkIn(name: String, reason: String) = command {
-        repository.addWalkInCustomer(name.trim(),reason.trim()); page = Page.CUSTOMERS
+    fun walkIn(name: String, reason: String) = command(form = "walk_in_customer") {
+        repository.addWalkInCustomer(name.trim(),reason.trim()); formOk("walk_in_customer"); page = Page.CUSTOMERS
     }
 }
 /** A return being captured for one customer (VAN-019); [originalSaleId] links it to a sale saved on this phone. */
@@ -1169,6 +1328,12 @@ data class StockDraft(val reconciliationId: String, val counts: Map<Pair<String,
 data class CloseDraft(val closeId: String, val reviewed: Boolean = false, val odometer: String = "", val note: String = "",
     /** VAN-081: typed only when the phone does not know the trip's start reading. */
     val startOdometer: String = "")
+/** SP-0278: a page that is a step of a process, with the step's name. */
+private val FLOW_STEPS = mapOf(
+    Page.LOAD to ("load" to "check"), Page.ACCEPT_LOAD to ("load" to "accept"),
+    Page.CASH to ("close_day" to "cash_count"), Page.STOCK_COUNT to ("close_day" to "stock_count"), Page.CLOSE_TRIP to ("close_day" to "close_trip"),
+    Page.STORE_CLOSE to ("close_day" to "till_close"), Page.STORE_DEPOSIT to ("close_day" to "deposit"),
+    Page.RETURN to ("return" to "capture"))
 const val LOCATION_OFF_MESSAGE = "Location sharing is off. Allow location for Sunpride Van (and turn location on), then check Today."
 const val TRIP_CLOSED_MESSAGE = "This trip is closed on this phone. Nothing more can be recorded on it."
 const val REFUND_FAILED = "The refund could not be saved. Nothing was taken. Try again, or sync and try again."

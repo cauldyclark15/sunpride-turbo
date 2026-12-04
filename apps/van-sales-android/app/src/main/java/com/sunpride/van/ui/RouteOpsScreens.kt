@@ -35,9 +35,12 @@ import org.json.JSONObject
     suspend fun refresh() { snapshot=c.repository.routeSnapshot(); saved=c.repository.routeObservations(); batches=c.repository.batchPositions();scorecard=c.repository.routeScorecard();containers=c.repository.routeContainerPosition();targets=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){c.repository.targetProgress(false)} }
     fun save(block: suspend ()->Unit) { if(busy) return; scope.launch {
         busy=true; message=null
-        try { block(); refresh(); message="Saved on this phone. Pending sync." }
+        try { block(); com.sunpride.van.telemetry.Telemetry.formSubmit("route_ops", com.sunpride.van.telemetry.FormResult.SUCCESS); refresh(); message="Saved on this phone. Pending sync." }
         catch(e: CancellationException) { throw e }
-        catch(_: Exception) { message="Not saved. Check the reading, selected store, quantities and final stock count." }
+        catch(e: Exception) {
+            com.sunpride.van.telemetry.Telemetry.caught(e); com.sunpride.van.telemetry.Telemetry.formSubmit("route_ops", com.sunpride.van.telemetry.ErrorKinds.formResult(e))
+            message="Not saved. Check the reading, selected store, quantities and final stock count."
+        }
         finally { busy=false }
     } }
     LaunchedEffect(c.trip?.tripId,c.busy,c.repository.sapMasterLifetime()) { if(!c.busy)refresh() }

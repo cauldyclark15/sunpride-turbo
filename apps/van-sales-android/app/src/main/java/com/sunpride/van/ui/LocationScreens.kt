@@ -20,7 +20,9 @@ import com.sunpride.van.location.locationSettingsIntent
  */
 @Composable fun LocationConsentScreen(c: VanController) {
     val context = LocalContext.current
-    val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { c.finishLocationConsent() }
+    val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
+        com.sunpride.van.telemetry.Telemetry.permissionResults(context,results); c.finishLocationConsent()
+    }
     val agree = {
         c.acceptLocationSharing {
             val missing = c.locationSharing.missingPermissions()

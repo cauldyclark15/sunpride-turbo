@@ -307,7 +307,7 @@ private data class CompletedStoreSale(val saleId: String, val receivedMinor: Lon
             }else Text("Voided · retained in the immutable journal")
         }}
     }
-    c.storeRefundModel?.let {m->RefundSheet(m,RefundApprovalKind.PIN,Supervisors.of(config.details,c.seller?.profileId),c.busy,c.storeRefundError,onConfirm={c.confirmStoreRefund(it)},onClose=c::cancelStoreRefund)}
+    c.storeRefundModel?.let {m->com.sunpride.van.telemetry.FormFields("store_refund"){RefundSheet(m,RefundApprovalKind.PIN,Supervisors.of(config.details,c.seller?.profileId),c.busy,c.storeRefundError,onConfirm={c.confirmStoreRefund(it)},onClose=c::cancelStoreRefund)}}
     c.storeRefundDone?.let {d->RefundDoneDialog(d.creditNumber,d.originalNumber,d.totalMinor,d.tenders.filter{it.method=="cash"}.sumOf{it.amountMinor},d.damaged,c.printMessage,c.printing,onPrint={c.printStoreRefundSlip(null)},onDone=c::finishStoreRefund)}
     reprinting?.let {r->
         val history=c.storePrints[r.getString("saleId")].orEmpty()

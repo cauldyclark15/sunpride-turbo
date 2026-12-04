@@ -2,6 +2,7 @@ package com.sunpride.van.auth
 
 import com.sunpride.van.AppEnvironment
 import com.sunpride.van.device.*
+import com.sunpride.van.telemetry.Telemetry
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -27,8 +28,10 @@ class NativeApi(private val environment: AppEnvironment, private val auth: AuthC
                 .header("Authorization","Bearer ${auth.accessToken(attempt > 0)}")
             headers.forEach { (k,v) -> builder.header(k,v) }
             if (body == null) builder.get() else builder.post(body.toString().toRequestBody(JSON_MEDIA))
+            val sent = builder.build(); val started = System.nanoTime()
             try {
-                http.newCall(builder.build()).execute().use { response ->
+                http.newCall(sent).execute().use { response ->
+                    Telemetry.apiCall(sent,response.code,started,false)
                     if (response.code == 401) {
                         auth.invalidateAccessToken()
                         if (attempt == 1) throw AuthFailure(AuthFailure.Kind.SESSION_EXPIRED)
@@ -48,7 +51,7 @@ class NativeApi(private val environment: AppEnvironment, private val auth: AuthC
                         return o
                     }
                 }
-            } catch (_: IOException) { throw AuthFailure(AuthFailure.Kind.OFFLINE) }
+            } catch (_: IOException) { Telemetry.apiCall(sent,0,started,true); throw AuthFailure(AuthFailure.Kind.OFFLINE) }
         }
         throw AuthFailure(AuthFailure.Kind.SESSION_EXPIRED)
     }

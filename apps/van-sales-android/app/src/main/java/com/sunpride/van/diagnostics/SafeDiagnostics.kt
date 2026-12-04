@@ -3,6 +3,7 @@ package com.sunpride.van.diagnostics
 import android.content.Context
 import android.util.Log
 import com.sunpride.van.BuildConfig
+import com.sunpride.van.telemetry.Telemetry
 import java.io.File
 import java.util.UUID
 
@@ -29,6 +30,8 @@ object SafeLog {
         "photo_saved", "photo_retry", "photo_complete", "location_on", "location_off", "location_service_refused")
     fun event(code: String) {
         if (BuildConfig.DEBUG && code in codes) Log.i("SunprideVan", Redactor.mask(code))
+        // SP-0278: a failure code is also an `error` row for the nightly review (fixed words only).
+        if (code in codes) Telemetry.safeLog(code)
     }
     fun event(context: Context, code: String) {
         event(code)

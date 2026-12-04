@@ -63,6 +63,7 @@ import com.sunpride.van.data.*
     damageProduct?.let { product -> DamageDialog(c,product) { damageProduct = null } }
 }
 @Composable private fun DamageDialog(c: VanController, product: Product, onClose: () -> Unit) {
+    com.sunpride.van.telemetry.TrackedForm("damage_report")
     var quantity by remember { mutableStateOf("") }
     var reason by remember { mutableStateOf<String?>(null) }
     var note by remember { mutableStateOf("") }
