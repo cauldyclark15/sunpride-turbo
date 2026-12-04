@@ -316,6 +316,7 @@ export async function readCustomer(db, id) {
     status: o.status,
     completeness: o.completeness ?? "draft",
     enrolmentStatus: o.enrolment_status ?? null,
+    approvalRequested: o.approval_requested !== false,
     // SP-0188: a field app save the office must finish, with what the agent typed.
     fieldMissing: currentFieldMissing(o.field_missing),
     fieldSubmitted: asJsonValue(o.field_submitted),
@@ -757,6 +758,10 @@ export async function saveCustomer(c, b, opts = {}) {
     outlet_id: outletId,
     custom_fields: customFields,
     completeness: complete.ok && !custom.errors.length ? "complete" : "draft",
+    // Completeness can change during a pending correction; submission does not.
+    approval_requested:
+      (!!hadProfile && existing?.approvalRequested === true) ||
+      (!officeDraft && complete.ok && !custom.errors.length),
     source: existing ? undefined : opts.fieldCapture ? "field" : "api",
     updated_by: actor?.subject ?? actor?.userId ?? "system:customer-master",
     region_name: merged.regionName,
@@ -872,6 +877,39 @@ export async function saveCustomer(c, b, opts = {}) {
   return outletId;
 }
 
+/** Explicit phone submission checks the saved projection in the same transaction.
+ * Any missing/invalid answer rolls back capture, evidence and draft closure together.
+ * @param {any} c @param {string} outletId @param {{allowMissingLocation?:boolean}} [opts] */
+export async function requestCustomerApproval(c, outletId, opts = {}) {
+  const customer = await readCustomer(c.db, outletId);
+  await checkEnrollment(c.db, customer);
+  const missing = customer.fieldMissing?.filter(
+    (/** @type {any} */ e) =>
+      !(
+        opts.allowMissingLocation &&
+        e.field === "coordinates" &&
+        e.message === "Geographical Coordinates is required."
+      ),
+  );
+  if (missing?.length) invalid({ errors: missing });
+  const result = validateCustomer(customer, {
+    level: "complete",
+    requireNameParts: false,
+    lists: await referenceRows(c.db),
+    geography: await resolveGeography(c.db, customer),
+  });
+  const errors = result.errors.filter(
+    (e) =>
+      !(
+        opts.allowMissingLocation &&
+        e.field === "coordinates" &&
+        e.code === "required"
+      ),
+  );
+  if (errors.length) invalid({ errors });
+  await c.db`update customer_profiles set approval_requested=true where outlet_id=${outletId}`;
+}
+
 /** Approval/activation: only a `complete` customer becomes active (SPEC rule 10). A pending
  * field enrolment is decided through the existing enrolment writer (two-person rule kept).
  * @param {any} c @param {string} outletId @param {{reason?:string}} b @param {{fillSalesPartner?:boolean}} [opts] */
@@ -880,6 +918,8 @@ export async function approveCustomer(c, outletId, b, opts = {}) {
   await access(c, "outlets", outletId, "outlet.enrol.approve");
   let customer = await readCustomer(c.db, outletId);
   if (customer.status === "inactive") rule("This customer is inactive.");
+  if (!customer.approvalRequested)
+    rule("This customer is a draft. Submit it for approval first.");
   // SP-0252: a customer still waiting without a Sales Partner gets the person shown as
   // "Added by" when it is approved. A Sales Partner already set is never changed.
   if (
@@ -1008,16 +1048,16 @@ export async function listCustomers(c) {
     throw new ApiError("invalid_request", 400, "Choose a valid date.");
   const nationwide = unitIds === null;
   const rows =
-    await c.db`select x.*,count(*) over() as total_count from (select o.id,o.code,o.name,o.address,o.status,o.enrolment_status,o.visit_frequency_days,o.visit_frequency_per_month,p.completeness,p.registered_name,p.field_missing,p.custom_fields,
-      (case when o.status='active' and o.enrolment_status='provisional' then 'prospect' else o.status end) as list_status,
-      count(*) over() as n_all,count(*) filter (where (case when o.status='active' and o.enrolment_status='provisional' then 'prospect' else o.status end)='prospect') over() as n_prospect,
-      count(*) filter (where (case when o.status='active' and o.enrolment_status='provisional' then 'prospect' else o.status end)='active') over() as n_active,count(*) filter (where o.status='inactive') over() as n_inactive,count(*) filter (where coalesce(p.completeness,'draft')='draft') over() as n_draft,
+    await c.db`select x.*,count(*) over() as total_count from (select o.id,o.code,o.name,o.address,o.status,o.enrolment_status,o.visit_frequency_days,o.visit_frequency_per_month,p.approval_requested,p.completeness,p.registered_name,p.field_missing,p.custom_fields,
+      (case when p.approval_requested=false and (o.status='prospect' or o.enrolment_status='provisional') then 'draft' when o.status='active' and o.enrolment_status='provisional' then 'prospect' else o.status end) as list_status,
+      count(*) over() as n_all,count(*) filter (where (case when p.approval_requested=false and (o.status='prospect' or o.enrolment_status='provisional') then 'draft' when o.status='active' and o.enrolment_status='provisional' then 'prospect' else o.status end)='prospect') over() as n_prospect,
+      count(*) filter (where (case when p.approval_requested=false and (o.status='prospect' or o.enrolment_status='provisional') then 'draft' when o.status='active' and o.enrolment_status='provisional' then 'prospect' else o.status end)='active') over() as n_active,count(*) filter (where o.status='inactive') over() as n_inactive,count(*) filter (where coalesce(p.completeness,'draft')='draft') over() as n_draft,
       p.sales_org_code,p.distribution_channel_code,p.customer_group1_code,p.customer_group2_code,p.customer_group_code,
       p.sales_office_code,p.municipality_name,p.barangay_name,s.channel as distribution_channel_name,s.subchannel as customer_group1_name,
       s.customer_group2_name,s.customer_group_name,s.territory_id,s.territory_name
     from analytics_store_scope s join outlets o on o.id=s.id left join customer_profiles p on p.outlet_id=o.id and p.deleted_at is null
     where (${nationwide} or s.owner_unit_id::text=any(${c.db.array(unitIds ?? [], "TEXT")}))
-      and (${!awaiting} or (o.status='prospect' or (o.status='active' and o.enrolment_status='provisional')))
+      and (${!awaiting} or ((o.status='prospect' or (o.status='active' and o.enrolment_status='provisional')) and coalesce(p.approval_requested,true)))
       and (${completeness}::text is null or coalesce(p.completeness,'draft')=${completeness})
       and (${addedBy}::uuid is null or exists(select 1 from outlet_enrolments e where e.outlet_id=o.id and e.deleted_at is null and e.proposed_by_profile_id=${addedBy}::uuid)
         or exists(select 1 from census_reviews r join census_captures cc on cc.id=r.capture_id where r.outlet_id=o.id and r.decision='accept' and cc.actor_profile_id=${addedBy}::uuid)
@@ -1046,9 +1086,9 @@ export async function listCustomers(c) {
       rows[0] ??
       (status || completeness || offset > 0
         ? (
-            await c.db`select count(*) as n_all,count(*) filter (where (case when o.status='active' and o.enrolment_status='provisional' then 'prospect' else o.status end)='prospect') as n_prospect,count(*) filter (where (case when o.status='active' and o.enrolment_status='provisional' then 'prospect' else o.status end)='active') as n_active,count(*) filter (where o.status='inactive') as n_inactive,count(*) filter (where coalesce(p.completeness,'draft')='draft') as n_draft from analytics_store_scope s join outlets o on o.id=s.id left join customer_profiles p on p.outlet_id=o.id and p.deleted_at is null
+            await c.db`select count(*) as n_all,count(*) filter (where (case when p.approval_requested=false and (o.status='prospect' or o.enrolment_status='provisional') then 'draft' when o.status='active' and o.enrolment_status='provisional' then 'prospect' else o.status end)='prospect') as n_prospect,count(*) filter (where (case when p.approval_requested=false and (o.status='prospect' or o.enrolment_status='provisional') then 'draft' when o.status='active' and o.enrolment_status='provisional' then 'prospect' else o.status end)='active') as n_active,count(*) filter (where o.status='inactive') as n_inactive,count(*) filter (where coalesce(p.completeness,'draft')='draft') as n_draft from analytics_store_scope s join outlets o on o.id=s.id left join customer_profiles p on p.outlet_id=o.id and p.deleted_at is null
               where (${nationwide} or s.owner_unit_id::text=any(${c.db.array(unitIds ?? [], "TEXT")}))
-                and (${!awaiting} or (o.status='prospect' or (o.status='active' and o.enrolment_status='provisional')))
+                and (${!awaiting} or ((o.status='prospect' or (o.status='active' and o.enrolment_status='provisional')) and coalesce(p.approval_requested,true)))
                 and (${completeness}::text is null or coalesce(p.completeness,'draft')=${completeness})
                 and (${addedBy}::uuid is null or exists(select 1 from outlet_enrolments e where e.outlet_id=o.id and e.deleted_at is null and e.proposed_by_profile_id=${addedBy}::uuid)
                   or exists(select 1 from census_reviews r join census_captures cc on cc.id=r.capture_id where r.outlet_id=o.id and r.decision='accept' and cc.actor_profile_id=${addedBy}::uuid)
@@ -1127,6 +1167,7 @@ export async function listCustomers(c) {
       customerAddress: r.address ?? null,
       status: r.status,
       enrolmentStatus: r.enrolment_status ?? null,
+      approvalRequested: r.approval_requested !== false,
       completeness: r.completeness ?? "draft",
       fieldMissing: currentFieldMissing(r.field_missing),
       customFields: asJsonValue(r.custom_fields) ?? {},

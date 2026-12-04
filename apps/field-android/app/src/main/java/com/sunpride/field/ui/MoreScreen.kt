@@ -51,7 +51,7 @@ fun MoreScreen(
                 Modifier.testTag("catalogue-open"), onClick = onCatalogue)
             if (onCensus != null) { Rule(); ListRow("Add customer", "Works offline",
                 "shop", Modifier.testTag("census-open"), onClick = onCensus) }
-            if (onProfiles != null) { Rule(); ListRow("Submitted customers", "Complete details before approval. Needs internet", "shop",
+            if (onProfiles != null) { Rule(); ListRow("Customer profiles", "Drafts, Submitted for Approval and Approved Customers", "shop",
                 Modifier.testTag("customer-profiles-open"), onClick = onProfiles) }
             if (onWorkforce != null) { Rule(); ListRow("Attendance", "Time in and out, prospects", "clock",
                 Modifier.testTag("workforce-open"), onClick = onWorkforce) }

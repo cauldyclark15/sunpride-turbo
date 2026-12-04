@@ -47,10 +47,11 @@ export function installCustomers(router, platform) {
     /** @type {any} */ db,
     /** @type {any} */ actor,
     /** @type {any} */ op,
+    /** @type {any} */ device,
   ) => {
     try {
       await customerEditAccess(
-        { db, actor, now: Date.now() },
+        { db, actor, app: device.app, now: Date.now() },
         uuid(op.payload.outletId),
         true,
       );
@@ -284,6 +285,7 @@ export function installCustomers(router, platform) {
             draftId: row.draft_id,
             revision: row.revision,
             completeness: customer.completeness,
+            approvalRequested: customer.approvalRequested,
             canEdit,
           });
         } catch (e) {
@@ -308,7 +310,7 @@ export function installCustomers(router, platform) {
     const limit = 25;
     const candidates = await c.db`select o.id from outlets o
       join customer_profiles p on p.outlet_id=o.id and p.deleted_at is null
-      where o.deleted_at is null and o.status<>'inactive' and p.completeness='draft'
+      where o.deleted_at is null and o.status<>'inactive' and p.approval_requested=false
         and (o.status='prospect' or o.enrolment_status='provisional')
         and (${cursor}::uuid is null or o.id>${cursor}::uuid)
         and (exists(select 1 from outlet_enrolments e where e.outlet_id=o.id

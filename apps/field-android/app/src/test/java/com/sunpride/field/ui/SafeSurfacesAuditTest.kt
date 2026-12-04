@@ -29,6 +29,16 @@ class SafeSurfacesAuditTest {
         assertFalse(census.contains("testTag(\"census-moved\")"))
     }
 
+    @Test fun draftButtonNeverQueuesNamedFormsOrRunsSubmissionValidation() {
+        val census = File(main, "census/CensusScreen.kt").readText()
+        val action = census.substringAfter("fun saveAsDraft()").substringBefore("fun save()")
+        assertTrue(action.contains("storeDrafts(keep.customers.save("))
+        assertFalse(action.contains("queue("))
+        assertFalse(action.contains("saveMissing("))
+        assertFalse(census.contains("PrimaryBottomButton(\"Save customer\""))
+        assertTrue(census.contains("p.put(\"submitForApproval\", true)"))
+    }
+
     @Test fun fld075SavedCustomerRefreshesThePillAndSyncScreen() {
         val census = File(main, "census/CensusScreen.kt").readText()
         // SP-0244: final Save now uses the atomic customer-and-draft operation, then refreshes waiting work.

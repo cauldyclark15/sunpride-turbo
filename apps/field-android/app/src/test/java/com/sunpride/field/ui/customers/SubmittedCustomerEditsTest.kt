@@ -30,6 +30,8 @@ class SubmittedCustomerEditsTest {
     @Test fun approvalIsNotInferredFromSuccessfulSaveOrActiveStatus() {
         assertTrue(SubmittedCustomerEdits.waiting(JSONObject("""{"status":"active","enrolmentStatus":"provisional"}""")))
         assertFalse(SubmittedCustomerEdits.waiting(JSONObject("""{"status":"active","enrolmentStatus":"approved"}""")))
+        assertFalse(SubmittedCustomerEdits.waiting(JSONObject("""{"status":"active","enrolmentStatus":"provisional","approvalRequested":false}""")))
+        assertTrue(SubmittedCustomerEdits.waiting(JSONObject("""{"status":"active","enrolmentStatus":"provisional","approvalRequested":true,"completeness":"draft"}""")))
     }
     @Test fun profilesAreReachableInMappingAndReturnToTheirOriginWithoutBottomBar() {
         assertTrue("customer-profiles" in FieldNav.overlayPages)

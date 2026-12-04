@@ -25,6 +25,7 @@ import {
   SHIP_TO_FIELDS,
   awaitsApproval,
   statusLabel,
+  statusTone,
   addShipTo,
   checkDraft,
   emptyDraft,
@@ -759,6 +760,16 @@ describe("approval errors land next to the field", () => {
       shipTos: [],
     } as unknown as Customer;
     expect(awaitsApproval(field)).toBe(true);
+    expect(awaitsApproval({ ...field, approvalRequested: false })).toBe(false);
+    expect(statusLabel({ ...field, approvalRequested: false })).toBe("Draft");
+    expect(statusTone({ ...field, approvalRequested: false })).toBe("wait");
+    expect(
+      awaitsApproval({
+        ...field,
+        approvalRequested: true,
+        completeness: "draft",
+      } as Customer),
+    ).toBe(true);
     expect(awaitsApproval({ status: "prospect", enrolmentStatus: null })).toBe(
       true,
     );

@@ -150,7 +150,6 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
     fun requester(key: String) = keyRequesters.getOrPut(key) { BringIntoViewRequester() }
     // Live test 2026-11-09: Save must never look like it does nothing.
     var attempted by remember { mutableStateOf(false) }
-    var completeSubmission by remember { mutableStateOf(true) }
     var saveNote by remember { mutableStateOf<String?>(null) }
     val requesters = remember { CensusRules.Field.entries.associateWith { BringIntoViewRequester() } }
     var camera by remember { mutableStateOf(false) }; var capture by remember { mutableStateOf<ImageCapture?>(null) }
@@ -262,8 +261,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
     fun missingNow() = if (edit) CensusRules.missingForChange(name, owner)
         else CensusRules.missing(name, owner, phone, channel, subchannel, mode, fix != null, picked != null, address, jpeg != null)
     val marked = if (attempted && edit) missingNow().toSet() else emptySet()
-    fun customerMissing() = if (completeSubmission) CustomerCapture.missing(form, setup, geography, fix != null, jpeg != null)
-        else CustomerCapture.saveMissing(form)
+    fun customerMissing() = CustomerCapture.missing(form, setup, geography, fix != null, jpeg != null)
     // Missing (after a Save attempt) or invalid fields, by contract key, with the message to show under each.
     val customerMarks: Map<String, String> = if (edit) emptyMap() else
         (if (attempted) customerMissing().associate { it.key to it.message } else emptyMap()) + formErrors
@@ -366,7 +364,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
     }
     fun queue(p: JSONObject) {
         val backendNow = backend ?: return
-        val complete = !CensusRules.isChange(p) && CustomerCapture.isComplete(form, setup, geography, fix)
+        val complete = !CensusRules.isChange(p) // this screen now queues only explicit submissions
         val completed = if (CensusRules.isChange(p)) keep.customers else
             keep.customers.queued(p, CustomerCapture.Draft(form, fix, jpeg), complete)
         val ticket = keep.ticket()
@@ -390,8 +388,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
                             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
                             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                         reset(); draftRestored = false
-                        savedNotice = if (!completeSubmission) "Customer saved on this phone. Missing details stay Draft when it reaches the office."
-                            else if (isOnline(context)) SAVED_ONLINE else SAVED_OFFLINE
+                        savedNotice = if (isOnline(context)) SAVED_ONLINE else SAVED_OFFLINE
                     }
                 }
                 onQueued?.invoke()
@@ -419,7 +416,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
             fix, jpeg?.let { Base64.getEncoder().encodeToString(it) }, acknowledged).also { p ->
                 keep.customers.activeId?.let { p.put("customerDraftId", it) }
                 keep.customers.preparePayload(p)
-                if (!completeSubmission) p.put("allowIncomplete", true)
+                p.put("submitForApproval", true)
             }
         if (edit) return CensusRules.changePayload(CensusRules.captureId(), editing!!.outletId, name,
             CensusRules.addressLine(form, geography).ifEmpty { form.street1 }, owner, phone,
@@ -432,20 +429,17 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
     }
     fun saveAsDraft() {
         focus.clearFocus()
-        if (CustomerCapture.saveMissing(form).isEmpty()) {
-            completeSubmission = false
-            queue(build(emptyList()))
-        } else storeDrafts(keep.customers.save(CustomerCapture.Draft(form, fix, jpeg)), DRAFT_SAVED, list = true)
+        storeDrafts(keep.customers.save(CustomerCapture.Draft(form, fix, jpeg)), DRAFT_SAVED, list = true)
     }
     fun save() {
         backend ?: return
         if (busy || (!edit && !draftLoaded)) return // never overwrite drafts before they have loaded
         saveNote = null
         if (!edit) {
-            if (completeSubmission && setup == null) { saveNote = "Connect once to download the customer lists, or use Save customer to finish later."; return }
+            if (setup == null) { saveNote = "Connect once to download the customer lists, or use Save as draft to finish later."; return }
             val miss = customerMissing()
-            val errors = (if (completeSubmission) CustomerCapture.draftErrors(form, setup!!, geography, fix?.optDouble("latitude"), fix?.optDouble("longitude"))
-                else CustomerCapture.saveErrors(form, setup, geography)).associate { it.field to it.message }
+            val errors = CustomerCapture.draftErrors(form, setup, geography, fix?.optDouble("latitude"), fix?.optDouble("longitude"))
+                .associate { it.field to it.message }
             formErrors = errors
             if (miss.isNotEmpty() || errors.isNotEmpty()) {
                 attempted = true
@@ -455,8 +449,6 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
                 return
             }
             mode = "gps"
-            // Internet-only duplicate checks must never delay saving an incomplete customer.
-            if (!completeSubmission) { queue(build(emptyList())); return }
         } else {
         val miss = missingNow()
         if (miss.isNotEmpty()) {
@@ -650,10 +642,8 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
                 .put("customer",CustomerCapture.draftJson(CustomerCapture.Draft(form,fix,jpeg))), !busy)
             if (!edit) TonalButton("Save as draft", ::saveAsDraft, Modifier.fillMaxWidth().testTag("customer-save-draft"),
                 !busy && draftLoaded && backend != null && !camera)
-            if (!edit) PrimaryBottomButton("Save customer", { completeSubmission = false; save() },
-                Modifier.fillMaxWidth().testTag("customer-save-incomplete"), !busy && draftLoaded && backend != null && !camera)
             PrimaryBottomButton(if (edit) "Save changes" else "Submit for approval",
-                { completeSubmission = true; save() }, Modifier.fillMaxWidth().testTag("census-save"),
+                { save() }, Modifier.fillMaxWidth().testTag("census-save"),
                 !busy && (edit || (draftLoaded && setup != null)) && !camera)
             }
         }
@@ -880,7 +870,7 @@ private fun CustomerSections(setup: CustomerCapture.Setup?, geography: CustomerC
     geoNote: String?, fix: JSONObject?, busy: Boolean, useMyLocation: () -> Unit, locationNote: String?) {
     val pad = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
     val phone = androidx.compose.ui.text.input.KeyboardType.Phone
-    Text("* Required to complete the customer profile. Save customer or Save as draft keeps unfinished details for later. Location is captured when available; Street 1, postal code and storefront photo are optional.",
+    Text("* Required to complete the customer profile. Save as draft keeps unfinished details for later. Location is captured when available; Street 1, postal code and storefront photo are optional.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.testTag("customer-required-help"))
     SectionCard(CustomerMaster.GENERAL) {
@@ -968,7 +958,7 @@ private fun CustomerSections(setup: CustomerCapture.Setup?, geography: CustomerC
             CmText("shipToMobileNo", ship["mobileNo"] as String, { onChange(form.copy(shipToMobileNo = it)) }, marks, requester, 20, phone, enabled = !form.sameAsCustomer)
             CmText("shipToEmail", ship["email"] as String, { onChange(form.copy(shipToEmail = it)) }, marks, requester, 200,
                 androidx.compose.ui.text.input.KeyboardType.Email, enabled = !form.sameAsCustomer)
-            Text("Save customer keeps missing details for later. Submit for approval checks completeness. Storefront photos are optional.",
+            Text("Save as draft keeps missing details for later. Submit for approval checks completeness. Storefront photos are optional.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.testTag("customer-review-note"))
         }

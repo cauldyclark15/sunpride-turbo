@@ -9,6 +9,8 @@ import type { EnrollmentField } from "@sunpride/customer-master";
 
 export type SharedCustomerDraft = {
   id: string;
+  rowKey?: string;
+  customerCode?: string;
   addedByName: string;
   updatedAt: number;
   status: "draft";
@@ -54,7 +56,7 @@ export function CustomerDraftRows({
         ];
         return (
           <details
-            key={r.id}
+            key={r.rowKey ?? r.id}
             className="rounded-xl border border-border p-4"
             data-testid="customer-office-draft"
           >
@@ -62,13 +64,15 @@ export function CustomerDraftRows({
               <span className="font-semibold">{name}</span> · Draft — not for
               approval
               <span className="block text-[13px] text-muted">
-                {r.addedByName} · Last shared{" "}
-                {formatDateTime(r.updatedAt)}
+                {r.addedByName} · Last shared {formatDateTime(r.updatedAt)}
               </span>
             </summary>
             <p className="my-3 text-[13px] text-muted">
               The salesman must finish this on the phone and tap Submit for
-              approval. No customer code has been assigned.
+              approval.{" "}
+              {r.customerCode
+                ? `Previously saved as ${r.customerCode}.`
+                : "No customer code has been assigned."}
             </p>
             <dl className="grid gap-2 text-[13px] sm:grid-cols-2">
               {specs

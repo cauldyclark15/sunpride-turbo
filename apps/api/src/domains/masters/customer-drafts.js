@@ -5,6 +5,7 @@ import { isPlainObject } from "../../core/util.js";
 import { currentActor } from "../van/access.js";
 import { scopeFilterForActor } from "../org/scope.js";
 import { integer, rule, uuid } from "../org/model.js";
+import { readCustomer } from "./customers.js";
 
 /** Storage shape only: deliberately accepts blank and partly typed enrollment values. @param {any} p */
 function draftProfile(p) {
@@ -112,20 +113,51 @@ export async function listCustomerDrafts(ctx) {
     0,
     1000000,
   );
-  const rows =
-    await ctx.db`select d.draft_id as id,d.profile,p.name as "addedByName",d.updated_at as "updatedAt"
+  const rows = await ctx.db`select * from (
+    select d.draft_id as id,d.device_id::text as source,d.profile,p.name as "addedByName",d.updated_at as "updatedAt",null::uuid as "customerId"
     from customer_enrollment_drafts d join profiles p on p.id=d.actor_profile_id
     where d.status='draft' and (${unitIds === null} or d.org_unit_id::text=any(${ctx.db.array(unitIds ?? [], "TEXT")}))
-    order by d.updated_at desc,d.draft_id,d.device_id limit 51 offset ${offset}`;
-  return {
-    rows: rows.slice(0, 50).map((/** @type {any} */ r) => ({
+    union all
+    select o.id,'customer',null::jsonb,pr.name,o.updated_at,o.id
+    from analytics_store_scope s join outlets o on o.id=s.id
+    join customer_profiles cp on cp.outlet_id=o.id and cp.deleted_at is null
+    left join lateral(select p.name from profiles p where o.created_by in (p.user_id::text,p.auth_subject) order by p.id limit 1) pr on true
+    where cp.approval_requested=false and (o.status='prospect' or o.enrolment_status='provisional')
+      and (${unitIds === null} or s.owner_unit_id::text=any(${ctx.db.array(unitIds ?? [], "TEXT")}))
+      and not exists(select 1 from customer_enrollment_drafts d where d.status='draft' and
+        (d.draft_id=o.id or exists(select 1 from customer_capture_revisions r where r.outlet_id=o.id and r.draft_id=d.draft_id and r.profile_id=d.actor_profile_id)))
+    ) drafts order by "updatedAt" desc,id,source limit 51 offset ${offset}`;
+  const page = [];
+  for (const r of rows.slice(0, 50)) {
+    let profile = r.profile;
+    let code;
+    if (r.customerId) {
+      const customer = await readCustomer(ctx.db, r.customerId);
+      const ship = customer.shipTos[0] ?? {};
+      const form = Object.fromEntries(
+        Object.entries(customer).filter(([, v]) => typeof v === "string"),
+      );
+      profile = {
+        form,
+        customFields: customer.customFields,
+        sameAsCustomer: ship.sameAsCustomer,
+        shipToParty: ship.shipToParty,
+        shipToAddress: ship.shipToAddress,
+        shipToMobileNo: ship.mobileNo,
+        shipToEmail: ship.email,
+      };
+      code = customer.code;
+    }
+    page.push({
       id: r.id,
-      profile: r.profile,
-      addedByName: r.addedByName,
+      rowKey: `${r.source}:${r.id}`,
+      profile,
+      addedByName: r.addedByName ?? "Former user",
       updatedAt: new Date(r.updatedAt).getTime(),
       status: "draft",
       canApprove: false,
-    })),
-    hasMore: rows.length > 50,
-  };
+      ...(code ? { customerCode: code } : {}),
+    });
+  }
+  return { rows: page, hasMore: rows.length > 50 };
 }

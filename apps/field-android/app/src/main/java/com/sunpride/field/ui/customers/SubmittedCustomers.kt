@@ -36,17 +36,20 @@ object SubmittedCustomerEdits {
     fun items(o: JSONObject, key: String): List<JSONObject> = o.optJSONArray(key)?.let { a ->
         (0 until a.length()).map { a.getJSONObject(it) }
     }.orEmpty()
-    fun waiting(c: JSONObject) = c.optString("status") == "prospect" || c.optString("enrolmentStatus") == "provisional"
+    fun waiting(c: JSONObject) = c.optBoolean("approvalRequested", true) &&
+        (c.optString("status") == "prospect" || c.optString("enrolmentStatus") == "provisional")
 }
 
 @Composable
-fun SubmittedCustomersScreen(backend: FieldBackend?, onBack: () -> Unit, modifier: Modifier = Modifier, initialId: String? = null) {
+fun SubmittedCustomersScreen(backend: FieldBackend?, onBack: () -> Unit, modifier: Modifier = Modifier, initialId: String? = null,
+    onDrafts: (() -> Unit)? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val epoch = remember(backend) { backend?.authorizationEpoch }
     var selected by remember { mutableStateOf(initialId) }
     var response by remember { mutableStateOf<JSONObject?>(null) }
     var rows by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var queuedSubmissions by remember { mutableStateOf<List<com.sunpride.field.census.CustomerDrafts.Entry>>(emptyList()) }
     var cursor by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     var waitingOnly by remember { mutableStateOf(true) }
@@ -84,7 +87,13 @@ fun SubmittedCustomersScreen(backend: FieldBackend?, onBack: () -> Unit, modifie
     }
     fun back() { if (selected != null && initialId == null) { selected = null; response = null; edits = emptyMap(); loadList() } else onBack() }
     BackHandler { back() }
-    LaunchedEffect(backend) { if (initialId == null) loadList() else open(initialId) }
+    LaunchedEffect(backend) {
+        val queued = runCatching { withContext(Dispatchers.IO) {
+            com.sunpride.field.census.CustomerDrafts.parse(backend?.customerDraft()).awaitingConfirmation
+        } }.getOrDefault(emptyList())
+        if (stillCurrent()) queuedSubmissions = queued
+        if (initialId == null) loadList() else open(initialId)
+    }
     val photo = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         val key = photoKey
         if (uri != null && key != null) run {
@@ -104,22 +113,27 @@ fun SubmittedCustomersScreen(backend: FieldBackend?, onBack: () -> Unit, modifie
         }
     }
     val customer = response?.optJSONObject("customer")
-    val editable = customer?.optBoolean("canEdit") == true && stillCurrent()
+    val editable = customer?.optBoolean("canEdit") == true && stillCurrent() &&
+        customer.let { it.optString("status") == "prospect" || it.optString("enrolmentStatus") == "provisional" }
     Column(modifier.fillMaxSize().imePadding()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SecondaryButton("Back", { back() }, enabled = !busy)
-            Text(if (selected == null) "Submitted customers" else customer?.optString("customerName") ?: "Customer profile", style = MaterialTheme.typography.headlineSmall)
-            Text("Draft changes stay on this phone without a connection. The office checks current access and completeness when they arrive.", style = MaterialTheme.typography.bodySmall)
+            Text(if (selected == null) "Customer profiles" else customer?.optString("customerName") ?: "Customer profile", style = MaterialTheme.typography.headlineSmall)
+            Text("Keep unfinished profiles in Drafts. Submitted profiles stay editable until approval; approved customers are read only.", style = MaterialTheme.typography.bodySmall)
             message?.let { Text(it, Modifier.testTag("profile-message")) }
             if (selected == null) {
                 FieldTextField(query, { query = it }, label = { Text("Search customer") }, modifier = Modifier.fillMaxWidth())
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(waitingOnly, { waitingOnly = true; loadList() }, label = { Text("Waiting for approval") }, enabled = !busy)
-                    FilterChip(!waitingOnly, { waitingOnly = false; loadList() }, label = { Text("All") }, enabled = !busy)
+                onDrafts?.let { SecondaryButton("Drafts", it, Modifier.testTag("profiles-drafts"), enabled = !busy) }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    FilterChip(waitingOnly, { waitingOnly = true; rows = emptyList(); cursor = null; loadList() }, label = { Text("Submitted for Approval") }, enabled = !busy)
+                    FilterChip(!waitingOnly, { waitingOnly = false; rows = emptyList(); cursor = null; loadList() }, label = { Text("Approved Customers") }, enabled = !busy)
+                }
+                if (waitingOnly) queuedSubmissions.filter { it.name.contains(query, ignoreCase = true) }.forEach { entry ->
+                    Text("${entry.name} · Submitted for Approval — waiting to sync", Modifier.testTag("profile-queued-submission"))
                 }
                 SecondaryButton("Search / refresh", { loadList() }, enabled = !busy)
                 rows.forEach { row -> SecondaryButton("${row.optString("registeredName").takeUnless { it == "null" || it.isBlank() } ?: row.optString("customerName")} · ${if (SubmittedCustomerEdits.waiting(row)) "Waiting for approval" else "Approved / closed"}", { open(row.getString("id")) }, Modifier.fillMaxWidth(), enabled = !busy) }
-                if (!busy && rows.isEmpty()) Text("No customers found.")
+                if (!busy && rows.isEmpty() && (!waitingOnly || queuedSubmissions.isEmpty())) Text("No customers found.")
                 if (cursor != null) SecondaryButton("Load more", { loadList(true) }, enabled = !busy)
             } else if (customer != null) {
                 Text(if (SubmittedCustomerEdits.waiting(customer)) "Waiting for approval" else "Approved / closed", Modifier.testTag("profile-status"))

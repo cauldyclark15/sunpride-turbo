@@ -42,6 +42,24 @@ class CustomerDraftsTest {
         assertEquals(1,second.open(entry.id).reconcile(states).saved.size) // an open edit is never discarded
     }
 
+    @Test fun namedDraftWithBothIdentityFieldsStaysADraftAndCannotBypassSubmissionChecks() {
+        val d = partial().copy(form = partial().form.copy(firstName = "Ana", lastName = "Cruz"))
+        assertTrue(CustomerCapture.saveMissing(d.form).isEmpty())
+        val book = CustomerDrafts.parse(CustomerDrafts().save(d).save(partial("Other")).json())
+        assertEquals(2, book.saved.size)
+        assertTrue(book.saved.all { it.captureRequestId == null && it.revision == 0 })
+        assertTrue(book.awaitingConfirmation.isEmpty())
+        val payload = CustomerCapture.payload(java.util.UUID.randomUUID().toString(), d.form, null, 100L, null, null)
+            .put("submitForApproval", true).put("allowIncomplete", true)
+        assertThrows(IllegalArgumentException::class.java) { CustomerCapture.validate(payload) }
+        val submitted = book.open(book.saved.first().id).queued(
+            JSONObject().put("captureId",java.util.UUID.randomUUID().toString()), d, true)
+        val state = org.json.JSONArray().put(JSONObject().put("draftId",book.saved.first().id)
+            .put("revision",1).put("completeness","draft").put("approvalRequested",true))
+        assertEquals(listOf("Other"), submitted.reconcile(state).saved.map { it.name })
+        assertTrue(submitted.reconcile(state).awaitingConfirmation.isEmpty())
+    }
+
     @Test fun missingAndPartlyTypedFieldsCanBeSavedWithoutSubmission() {
         val d = partial()
         assertTrue(CustomerCapture.missing(d.form, null, null, false, false).isNotEmpty())

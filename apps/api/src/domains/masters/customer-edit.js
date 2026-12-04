@@ -24,12 +24,18 @@ import { isPlainObject } from "../../core/util.js";
 
 /** @param {any} c */
 export const awaitingApproval = (c) =>
-  c.status === "prospect" ||
-  (c.status === "active" && c.enrolmentStatus === "provisional");
+  c.approvalRequested !== false &&
+  (c.status === "prospect" ||
+    (c.status === "active" && c.enrolmentStatus === "provisional"));
 
 /** Always resolve current scope and persisted approval state, including on retries.
- * @param {any} c @param {string} id @param {boolean} [enforce] */
-export async function customerEditAccess(c, id, enforce = false) {
+ * @param {any} c @param {string} id @param {boolean} [enforce] @param {boolean} [changeRequest] */
+export async function customerEditAccess(
+  c,
+  id,
+  enforce = false,
+  changeRequest = false,
+) {
   if (enforce) {
     // Same order as legacy approval and territory writers: organization, then row.
     await c.db`select pg_advisory_xact_lock(${ORG_LOCK})`;
@@ -60,8 +66,12 @@ export async function customerEditAccess(c, id, enforce = false) {
       ? "outlet.enrol.propose"
       : "outlet.read",
   );
+  const fieldApp = ["field-android", "field-ios"].includes(
+    c.app ?? c.session?.app,
+  );
   const canEdit =
     o.status !== "inactive" &&
+    (!fieldApp || waiting || changeRequest) &&
     (roleHas(c.actor.role, "admin.manage") ||
       (waiting &&
         (roleHas(c.actor.role, "outlet.manage") ||

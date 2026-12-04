@@ -503,7 +503,7 @@ fun FieldApp(
                     com.sunpride.field.catalogue.FieldCatalogue(backend, { page = origin }, modifier)
                 }
                 ready && page == "customer-profiles" -> androidx.compose.runtime.key(backend?.authorizationEpoch) {
-                    com.sunpride.field.ui.customers.SubmittedCustomersScreen(backend, { page = origin }, modifier, censusEdit)
+                    com.sunpride.field.ui.customers.SubmittedCustomersScreen(backend, { page = origin }, modifier, censusEdit, openDrafts)
                 }
                 ready && page == "census" -> androidx.compose.runtime.key(backend?.authorizationEpoch) {
                     com.sunpride.field.census.CensusScreen(backend, location, { page = origin }, modifier,

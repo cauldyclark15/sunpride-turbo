@@ -278,7 +278,7 @@ export async function storeSnapshot(db, outletId) {
 async function captureChange(ctx, actor, p) {
   const targetId = uuid(p.targetOutletId);
   const { customerEditAccess } = await import("./customer-edit.js");
-  await customerEditAccess(ctx, targetId, true);
+  await customerEditAccess(ctx, targetId, true, true);
   const { access } = await import("../org/readers.js");
   const outlet = await access(ctx, "outlets", targetId, "outlet.enrol.propose");
   if (outlet.deleted_at || outlet.status === "inactive")
@@ -356,7 +356,7 @@ async function captureChange(ctx, actor, p) {
 async function applyChange(ctx, capture, actor, reason) {
   const id = capture.target_outlet_id;
   const { customerEditAccess } = await import("./customer-edit.js");
-  await customerEditAccess(ctx, id, true);
+  await customerEditAccess(ctx, id, true, true);
   const [outlet] =
     await ctx.db`select id,status,deleted_at from outlets where id=${id} for update`;
   if (!outlet || outlet.deleted_at) rule("Store not found.");

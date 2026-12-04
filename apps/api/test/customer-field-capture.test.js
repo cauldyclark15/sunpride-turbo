@@ -1502,6 +1502,184 @@ test("SP-0244 final submission closes its draft transactionally; late saves cann
   ).toBe("submitted");
 });
 
+test("SP-0244 draft, submit, correct, approve keep separate lists and lock the approved profile", async () => {
+  const own = await fieldRep(),
+    office = await draftOffice("admin");
+  const draftId = crypto.randomUUID(),
+    otherId = crypto.randomUUID();
+  for (const id of [draftId, otherId])
+    expect(
+      (
+        await own.push(
+          {
+            draftId: id,
+            revision: 1,
+            action: "save",
+            deviceTime: Date.now(),
+            profile: {
+              form: {
+                registeredName: "SP244 workflow",
+                firstName: "Ana",
+                email: "unfinished@",
+              },
+            },
+          },
+          undefined,
+          "census.draft",
+        )
+      ).status,
+    ).toBe("applied");
+  const invalid = capture({
+    customerDraftId: draftId,
+    draftRevision: 1,
+    submitForApproval: true,
+    customer: { registeredName: "SP244 workflow", customerName: "Ana" },
+    location: null,
+    photoJpegBase64: null,
+  });
+  expect((await own.push(invalid)).status).toBe("rejected");
+  expect(
+    (
+      await h.db`select status from customer_enrollment_drafts where draft_id=${draftId}`
+    )[0].status,
+  ).toBe("draft");
+  const payload = capture({
+    customerDraftId: draftId,
+    draftRevision: 1,
+    submitForApproval: true,
+    photoJpegBase64: null,
+  });
+  const submitted = await own.push(payload, payload.captureId);
+  expect(submitted.status, JSON.stringify(submitted)).toBe("applied");
+  expect((await own.push(payload, payload.captureId)).status).toBe("duplicate");
+  const id = submitted.ack.entityId;
+  const waiting = async () =>
+    (
+      await office.request(
+        `/api/v1/customers?awaitingApproval=true&q=Aling&offset=0`,
+      )
+    ).body;
+  expect((await waiting()).rows.map((/** @type {any} */ r) => r.id)).toContain(
+    id,
+  );
+  const drafts = (await office.request("/api/v1/customers/drafts")).body.rows;
+  expect(drafts.some((/** @type {any} */ r) => r.id === draftId)).toBe(false);
+  expect(drafts.some((/** @type {any} */ r) => r.id === otherId)).toBe(true);
+  const before = await readCustomer(h.db, id);
+  expect(before.approvalRequested).toBe(true);
+  // A pending correction can be saved in pieces without silently withdrawing submission.
+  const corrected = await own.post(`/api/v1/customers/${id}/amend`, {
+    edits: { taxClassificationCode: "" },
+    expectedUpdatedAt: before.updatedAt,
+  });
+  expect(corrected.status, JSON.stringify(corrected.body)).toBe(200);
+  expect((await readCustomer(h.db, id)).completeness).toBe("draft");
+  expect((await waiting()).rows.map((/** @type {any} */ r) => r.id)).toContain(
+    id,
+  );
+  expect(
+    (await office.request(`/api/v1/customers/${id}/approve`, {})).status,
+  ).toBe(422);
+  const current = await readCustomer(h.db, id);
+  expect(
+    (
+      await own.post(`/api/v1/customers/${id}/amend`, {
+        edits: { taxClassificationCode: "1" },
+        expectedUpdatedAt: current.updatedAt,
+      })
+    ).status,
+  ).toBe(200);
+  expect(
+    (await office.request(`/api/v1/customers/${id}/approve`, {})).status,
+  ).toBe(200);
+  expect(
+    (await waiting()).rows.map((/** @type {any} */ r) => r.id),
+  ).not.toContain(id);
+  const approved = await own.get(`/api/v1/customers?status=active&q=Aling`);
+  expect(approved.body.rows.map((/** @type {any} */ r) => r.id)).toContain(id);
+  expect(
+    (await own.get(`/api/v1/customers/${id}/editor`)).body.customer.canEdit,
+  ).toBe(false);
+  expect(
+    (
+      await own.post(`/api/v1/customers/${id}/amend`, {
+        edits: { tradeName: "Forbidden" },
+      })
+    ).status,
+  ).toBe(403);
+  expect((await readCustomer(h.db, id)).tradeName).toBe(before.tradeName);
+});
+
+test("SP-0244 explicit submission keeps best-effort GPS without allowing other incomplete answers", async () => {
+  const own = await fieldRep();
+  const p = capture({
+    submitForApproval: true,
+    location: null,
+    photoJpegBase64: null,
+  });
+  const result = await own.push(p);
+  expect(result.status, JSON.stringify(result)).toBe("applied");
+  const saved = await readCustomer(h.db, result.ack.entityId);
+  expect(saved.approvalRequested).toBe(true);
+  expect(saved.latitude).toBeNull();
+  const pending = await own.get("/api/v1/customers?awaitingApproval=true");
+  expect(pending.body.rows.map((/** @type {any} */ r) => r.id)).toContain(
+    saved.id,
+  );
+  for (const customer of [
+    { ...p.customer, email: "unfinished@" },
+    { ...p.customer, mobileNo: "" },
+  ]) {
+    const invalid = capture({ submitForApproval: true, customer });
+    expect((await own.push(invalid)).status).toBe("rejected");
+    expect(
+      await h.db`select id from outlet_enrolments where client_request_id=${invalid.captureId}`,
+    ).toHaveLength(0);
+  }
+});
+
+test("SP-0244 older incomplete saves are drafts, not waiting or approved customers", async () => {
+  const own = await fieldRep(),
+    office = await draftOffice("admin");
+  const result = await own.push(
+    capture({
+      location: null,
+      photoJpegBase64: null,
+      customer: {
+        customerName: "SP244 older draft",
+        registeredName: "SP244 older draft",
+      },
+    }),
+  );
+  expect(result.status).toBe("applied");
+  const id = result.ack.entityId;
+  const waiting = (
+    await office.request(
+      "/api/v1/customers?awaitingApproval=true&q=SP244%20older&offset=0",
+    )
+  ).body;
+  expect(waiting.rows).toEqual([]);
+  expect(waiting.total).toBe(0);
+  expect(waiting.statusCounts.all).toBe(0);
+  expect(
+    (await office.request("/api/v1/customers/drafts")).body.rows.some(
+      (/** @type {any} */ r) => r.id === id && r.canApprove === false,
+    ),
+  ).toBe(true);
+  expect(
+    (await own.get("/api/v1/customers?status=active&q=SP244%20older")).body
+      .rows,
+  ).toEqual([]);
+  expect(
+    (await own.get("/api/v1/customers/unfinished")).body.rows.map(
+      (/** @type {any} */ r) => r.id,
+    ),
+  ).toContain(id);
+  expect(
+    (await office.request(`/api/v1/customers/${id}/approve`, {})).status,
+  ).toBe(422);
+});
+
 test("geo national pack: keeps the existing small response and includes every barangay on request", async () => {
   const small = await rep.get("/api/v1/geography/pack");
   expect(small.body.barangays).toBeUndefined();
@@ -1748,7 +1926,13 @@ test("SP-0241 editable capture revisions update one customer, finish Draft and r
     draftIds: [draftId],
   });
   expect(state.body.states).toEqual([
-    { draftId, revision: 1, completeness: "draft", canEdit: true },
+    {
+      draftId,
+      revision: 1,
+      completeness: "draft",
+      approvalRequested: false,
+      canEdit: true,
+    },
   ]);
   const stranger = await fieldRep();
   expect(
@@ -1896,7 +2080,7 @@ test("SP-0241 older incomplete customers page completely and join revisions with
     const code = `SP241-PAGE-${oid}`;
     await h.db`insert into outlets(id,organization_id,code,name,status,enrolment_status,custodian_org_unit_id,created_by)
       values(${oid},'sunpride',${code},'Older page fixture','prospect','provisional',${rowId("org_units", "territory-0")},${own.userId})`;
-    await h.db`insert into customer_profiles(outlet_id,registered_name,completeness,updated_by) values(${oid},'Older page fixture','draft',${own.userId})`;
+    await h.db`insert into customer_profiles(outlet_id,registered_name,completeness,approval_requested,updated_by) values(${oid},'Older page fixture','draft',false,${own.userId})`;
     inserted.push(oid);
   }
   const found = [];

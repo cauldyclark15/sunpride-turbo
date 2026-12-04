@@ -166,7 +166,7 @@ class AddCustomerScreenTest {
         for (field in CustomerMaster.CUSTOMER_FIELDS.filter { it.adp })
             rule.onNodeWithTag("customer-${field.key}").performScrollTo().assertTextContains("${field.label} *")
         rule.onNodeWithTag("customer-save-draft").assertExists()
-        rule.onNodeWithTag("customer-save-incomplete").assertExists()
+        rule.onNodeWithTag("customer-save-incomplete").assertDoesNotExist()
         assertTrue(backend.queued.isEmpty())
     }
 

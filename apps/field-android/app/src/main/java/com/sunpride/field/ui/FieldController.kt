@@ -567,6 +567,7 @@ class LiveFieldBackend(
     }
     override fun submittedCustomers(query: String, waitingOnly: Boolean, cursor: String?): JSONObject =
         functions.api.get("/api/v1/customers?limit=50&q=${java.net.URLEncoder.encode(query, "UTF-8")}&awaitingApproval=$waitingOnly" +
+            (if (waitingOnly) "" else "&status=active") +
             (cursor?.let { "&cursor=${java.net.URLEncoder.encode(it, "UTF-8")}" } ?: ""))
     override fun customerProfile(id: String, preview: JSONObject?): JSONObject = withStore { store ->
         val epoch=authorizationEpoch

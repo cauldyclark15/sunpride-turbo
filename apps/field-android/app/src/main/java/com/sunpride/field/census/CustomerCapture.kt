@@ -439,6 +439,7 @@ object CustomerCapture {
         require(p.getString("name").trim().length in 1..200) { "Registered Name is required." }
         require(p.getString("address").trim().length in 1..500) { "Fill in the customer location." }
         val incomplete = p.optBoolean("allowIncomplete")
+        require(!p.optBoolean("submitForApproval") || !incomplete) { "Complete the required fields before submitting for approval." }
         require(p.optString("ownerName").trim().length <= 150 && (incomplete || p.optString("ownerName").isNotBlank())) { "Contact Person is required." }
         if (incomplete) {
             require((c.opt("registeredName") as? String)?.trim()?.isNotEmpty() == true) { "Registered Name is required." }

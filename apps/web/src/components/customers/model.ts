@@ -69,6 +69,7 @@ export type Customer = Record<string, unknown> & {
   visitFrequencyPerMonth?: number | null;
   completeness: "draft" | "complete";
   enrolmentStatus: string | null;
+  approvalRequested?: boolean;
   canEdit?: boolean;
   missingFields?: FieldMissing[];
   history?: {
@@ -599,10 +600,12 @@ export function sectionFields(section: Section): FieldSpec[] {
 export function awaitsApproval(c: {
   status: string;
   enrolmentStatus: string | null;
+  approvalRequested?: boolean;
 }): boolean {
   return (
-    c.status === "prospect" ||
-    (c.status === "active" && c.enrolmentStatus === "provisional")
+    c.approvalRequested !== false &&
+    (c.status === "prospect" ||
+      (c.status === "active" && c.enrolmentStatus === "provisional"))
   );
 }
 
@@ -617,7 +620,13 @@ export const STATUS_LABEL: Record<CustomerStatus, string> = {
 export function statusLabel(c: {
   status: CustomerStatus;
   enrolmentStatus: string | null;
+  approvalRequested?: boolean;
 }): string {
+  if (
+    c.approvalRequested === false &&
+    (c.status === "prospect" || c.enrolmentStatus === "provisional")
+  )
+    return "Draft";
   return awaitsApproval(c)
     ? "Waiting for approval"
     : (STATUS_LABEL[c.status] ?? c.status);
@@ -625,8 +634,13 @@ export function statusLabel(c: {
 export function statusTone(c: {
   status: CustomerStatus;
   enrolmentStatus: string | null;
+  approvalRequested?: boolean;
 }): "good" | "wait" | "off" {
-  return awaitsApproval(c) ? "wait" : c.status === "active" ? "good" : "off";
+  return statusLabel(c) === "Draft" || awaitsApproval(c)
+    ? "wait"
+    : c.status === "active"
+      ? "good"
+      : "off";
 }
 
 export const LIST_FILTER_KEYS = [

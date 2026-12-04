@@ -3,7 +3,11 @@ import { ApiError } from "../../core/errors.js";
 import { ORG_LOCK } from "../org/identity.js";
 import { uuid, integer } from "../org/model.js";
 import { customerEditAccess } from "./customer-edit.js";
-import { readCustomer, saveCustomer } from "./customers.js";
+import {
+  readCustomer,
+  saveCustomer,
+  requestCustomerApproval,
+} from "./customers.js";
 
 /** Include all canonical facts, not an HTTP timestamp, so an office edit or approval
  * cannot be overwritten by an old phone. @param {any} value */
@@ -19,8 +23,14 @@ function fingerprint(value) {
  * @param {any} c @param {any} p @param {()=>Promise<any>} create @param {(id:string)=>Promise<void>} amend */
 export async function captureRevision(c, p, create, amend) {
   // Older phones, and SP-0244 submissions that only close an office-visible draft.
-  if (p.customerDraftId === undefined || p.draftRevision === undefined)
-    return create();
+  if (p.customerDraftId === undefined || p.draftRevision === undefined) {
+    const result = await create();
+    if (p.submitForApproval === true)
+      await requestCustomerApproval(c, result.entityId, {
+        allowMissingLocation: true,
+      });
+    return result;
+  }
   const id = uuid(p.customerDraftId);
   const revision = integer(p.draftRevision, 1, 1000000);
   // SP-0244: once saved as a customer, the same phone draft leaves the office Drafts list.
@@ -83,6 +93,10 @@ export async function captureRevision(c, p, create, amend) {
     );
     result = { entityId: prior.outlet_id, eventIds: [] };
   }
+  if (p.submitForApproval === true)
+    await requestCustomerApproval(c, result.entityId, {
+      allowMissingLocation: true,
+    });
   const customer = await readCustomer(c.db, result.entityId);
   await c.db`insert into customer_capture_revisions(profile_id,draft_id,outlet_id,revision,customer_hash)
     values(${c.actor.profileId},${id},${result.entityId},${revision},${fingerprint(customer)})

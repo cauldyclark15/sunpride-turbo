@@ -343,6 +343,18 @@ test("SP-0250 complete then approve: current admin-only permission applies to ol
     ).toBe(403);
   }
   expect(await readCustomer(h.db, id)).toEqual(before);
+  // The same office admin keeps web rights, but approved Field profiles are read only.
+  const nativeAdmin = await phone("office", "field-android");
+  expect(
+    (await nativeAdmin.request(`/${id}/editor`)).body.customer.canEdit,
+  ).toBe(false);
+  expect(
+    (
+      await nativeAdmin.request(`/${id}/amend`, {
+        edits: { tradeName: "Not from Field" },
+      })
+    ).status,
+  ).toBe(403);
   for (const who of ["office", "root"]) {
     const saved = await call(who, "PUT", `/${id}`, {
       customer: { tradeName: `Sample after approval ${who}` },

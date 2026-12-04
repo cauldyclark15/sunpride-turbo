@@ -72,9 +72,9 @@ data class CustomerDrafts(
      * newer offline work or the form currently being edited. */
     fun reconcile(states: JSONArray): CustomerDrafts {
         val received=(0 until states.length()).map { states.getJSONObject(it) }
-        val completed = received.filter { it.optString("completeness") == "complete" }
+        val completed = received.filter { it.optBoolean("approvalRequested", it.optString("completeness") == "complete") }
             .associate { it.getString("draftId") to it.getInt("revision") }
-        val drafts=received.filter { it.optString("completeness") == "draft" }
+        val drafts=received.filter { !it.optBoolean("approvalRequested", it.optString("completeness") == "complete") }
             .associate { it.getString("draftId") to it.getInt("revision") }
         val returned=awaitingConfirmation.filter { drafts[it.id] == it.revision }
         return copy(saved = saved.filterNot { it.id != activeId && it.revision > 0 && completed[it.id] == it.revision } + returned,

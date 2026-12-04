@@ -57,6 +57,29 @@ describe("SP-0244 office drafts", () => {
     expect(out).toContain("Not set yet");
     expect(out).not.toMatch(/<button|<input|<form|\/approve|\/amend/);
   });
+  it("does not infer submission from a named saved draft", () => {
+    const out = renderToStaticMarkup(
+      <CustomerDraftRows
+        rows={[
+          draft("complete", {
+            form: { registeredName: "Completed but not submitted" },
+          }),
+        ]}
+      />,
+    );
+    expect(out).toContain("Draft — not for approval");
+    expect(out).not.toMatch(/<button|\/approve/);
+  });
+  it("keeps previously saved draft customers read only without saying their number is absent", () => {
+    const out = renderToStaticMarkup(
+      <CustomerDraftRows
+        rows={[{ ...draft("older"), customerCode: "PROV-123" }]}
+      />,
+    );
+    expect(out).toContain("Previously saved as PROV-123");
+    expect(out).not.toContain("No customer code has been assigned");
+    expect(out).not.toMatch(/<button|<input|\/approve/);
+  });
   it("explains when drafts become visible and keeps more than one row", () => {
     data.response = { rows: [draft("one"), draft("two")], hasMore: true };
     const out = renderToStaticMarkup(<CustomerDraftList />);

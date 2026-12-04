@@ -732,9 +732,16 @@ export async function enrolmentCommand(c, action, b) {
   let assigned = outlet.code;
   if (b.decision === "approved") {
     if (outlet.status === "inactive") rule("Outlet is inactive");
-    const { readCustomer } = await import("../masters/customers.js");
+    const { readCustomer, requestCustomerApproval } =
+      await import("../masters/customers.js");
     const { checkEnrollment } = await import("../masters/enrollment-form.js");
-    await checkEnrollment(c.db, await readCustomer(c.db, outlet.id));
+    const customer = await readCustomer(c.db, outlet.id);
+    if (customer.approvalRequested === false)
+      rule("This customer is a draft. Submit it for approval first.");
+    const [profile] =
+      await c.db`select 1 from customer_profiles where outlet_id=${outlet.id} and deleted_at is null`;
+    if (profile) await requestCustomerApproval(c, outlet.id);
+    else await checkEnrollment(c.db, customer);
     assigned = await allocate(c, "customer");
     const pin = row.pin_id ? await get(c.db, "outlet_pins", row.pin_id) : null;
     if (pin?.status === "pending")
