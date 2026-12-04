@@ -43,6 +43,7 @@ import com.sunpride.field.auth.SessionVault
 import com.sunpride.field.auth.SessionStorageFailure
 import com.sunpride.field.device.DeviceSigner
 import com.sunpride.field.device.fingerprint
+import com.sunpride.field.telemetry.Telemetry
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -375,6 +376,8 @@ class LiveFieldBackend(
         }
     }
     fun phoneSupportNeeded(): Boolean = auth.isSignedIn || auth.hasPhoneReceipts
+    /** SP-0277: the normal bearer for the telemetry batch; null (sent anonymously) when signed out or unavailable now. */
+    fun telemetryToken(): String? = if (!auth.isSignedIn) null else runCatching { auth.accessToken() }.getOrNull()
     private val checkingPhone = java.util.concurrent.atomic.AtomicBoolean(false)
     @Volatile private var phoneForceRefresh = false
     override fun officeUpdateRequested() = prefs.getInt("officeUpdateVersion",-1) == com.sunpride.field.BuildConfig.VERSION_CODE
@@ -774,6 +777,7 @@ class LiveFieldBackend(
             val session = com.sunpride.field.census.StoreLocationTag.start(captureId, outletId, initial, at)
             store.putLocalCache(com.sunpride.field.census.StoreLocationTag.ENTITY, "session", session.toString(), at, "session")
         } }
+        Telemetry.process("location_tag", "start", "started", ref = captureId ?: outletId)
         com.sunpride.field.census.StoreLocationService.start(context)
     }
     fun improveStoreLocations(fix: JSONObject?, epoch: Long, account: String?): Boolean {
@@ -790,8 +794,15 @@ class LiveFieldBackend(
                 runCatching { com.sunpride.field.sync.work.SyncWork.enqueue(context) }
             }
             check(epoch == authorizationEpoch && storedScope() == partition && isSignedIn)
+            val stillActive = com.sunpride.field.census.StoreLocationTag.active(session, at)
+            // SP-0277: the deferred GPS window ends once: tagged (a fix was kept) or abandoned (no usable fix).
+            val report = !stillActive && !session.optBoolean("telemetryReported")
+            if (report) session.put("telemetryReported", true)
             store.putLocalCache(com.sunpride.field.census.StoreLocationTag.ENTITY, "session", session.toString(), at, "session")
-            com.sunpride.field.census.StoreLocationTag.active(session, at)
+            if (report) Telemetry.process("location_tag", "window",
+                if (session.has("best")) "completed" else "abandoned", ref = session.optString("captureId").ifEmpty { session.optString("outletId") },
+                errorCode = if (session.has("best")) null else "no_fix")
+            stillActive
         } }
         return active
     }
@@ -1042,6 +1053,16 @@ class LiveFieldBackend(
         check(me.getJSONObject("profile").getBoolean("active"))
         return "v2:${environmentOrigin}|${me.getJSONObject("profile").getString("subject")}"
     }
+    /** SP-0277: outbox health after a sync run; read from the store only when one is due (every 15 minutes). */
+    private fun reportSyncHealth(result: String) {
+        runCatching {
+            if (!Telemetry.syncHealthDue()) return
+            val s = syncStatus()
+            Telemetry.syncHealth(s.queued + s.sending, s.oldestPendingAt, s.review, s.held, result)
+        }
+    }
+    private fun offlineFailure(e: Exception) = (e is AuthFailure && e.kind == AuthFailure.Kind.OFFLINE) ||
+        (e is BootstrapFailure && e.kind == BootstrapFailure.Kind.OFFLINE)
     override fun today(deviceId: String, signer: DeviceSigner, sync: Boolean): TodayData =
         today(deviceId, signer, sync, scheduleRemainder = true)
 
@@ -1057,6 +1078,7 @@ class LiveFieldBackend(
         if(!sync&&prefs.getBoolean("$key.partner",false))return dsrToday(deviceId,signer,null,expectedKey=key)
         if (sync && !terminal) {
             com.sunpride.field.diagnostics.SafeLog.event(context, "sync_started")
+            Telemetry.process("sync", "run", "started") // SP-0277: every sync run, foreground or background
             try {
                 val verifiedMe=functions.api.me()
                 check(verifiedMe.getJSONObject("profile").getBoolean("active"))
@@ -1118,8 +1140,13 @@ class LiveFieldBackend(
                 if(!failed) runCatching {sapMasters(true)} // F-004: independent authorized master cursor, no parallel selling book.
                 com.sunpride.field.diagnostics.SafeLog.event(context, if (failed) "sync_retry" else "sync_complete")
                 prefs.edit().putBoolean("$key.failed", failed).apply()
+                Telemetry.process("sync", "run", if (failed) "failed" else "completed", errorCode = if (failed) health ?: "no_partition" else null)
+                reportSyncHealth(health ?: "unknown")
             } catch (e: Exception) {
                 com.sunpride.field.diagnostics.SafeLog.event(context, "sync_retry")
+                Telemetry.process("sync", "run", "failed", errorCode = failureCode(e))
+                if (!offlineFailure(e)) Telemetry.error("sync", "sync_failed", e)
+                reportSyncHealth("failed")
                 // FLD-171: the server ended this session; the controller returns to sign-in with the reason.
                 if (e is AuthFailure && e.kind == AuthFailure.Kind.SESSION_EXPIRED) throw e
                 // FLD-014: a 401 inside sync (mapped to UNAUTHORIZED) that ended the session is the same event.
@@ -1539,6 +1566,25 @@ class LiveFieldBackend(
 /** Non-secret key facts shown on the enrollment screen and in diagnostics. */
 data class DeviceKeyInfo(val publicKey: String, val fingerprint: String, val protection: String)
 
+/** SP-0277: the fixed code a failure is reported with (its kind or type, never its message). */
+internal fun failureCode(e: Throwable): String = when (e) {
+    is AuthFailure -> e.kind.name.lowercase()
+    is VisitRuleFailure -> e.code.name.lowercase()
+    is OrderDraftFailure -> e.code.name.lowercase()
+    is BootstrapFailure -> "bootstrap_" + e.kind.name.lowercase()
+    else -> e.javaClass.simpleName
+}
+
+/** SP-0277: the telemetry form id of an office form recorded through the domain outbox. */
+internal fun domainForm(kind: String): String = when {
+    kind == "collections.capture" -> "collection"
+    kind == com.sunpride.field.remit.RemitCash.KIND -> "cash_remittance"
+    kind == com.sunpride.field.ui.truckstock.TruckStock.OP -> "truck_stock_count"
+    kind == "jointcall.capture" -> "work_with"
+    kind.startsWith("dsr.") -> "dsr_visit"
+    else -> kind.replace('.', '_')
+}
+
 class FieldController(
     private val backend: FieldBackend,
     private val scope: CoroutineScope,
@@ -1638,11 +1684,13 @@ class FieldController(
         val epoch=backend.authorizationEpoch
         try {
             withContext(io) { backend.queueWorkforce(kind,name,answers,geo,jpeg,photoAt) }
+            Telemetry.formSubmit("attendance", "success"); Telemetry.process("attendance", kind, "completed")
             if(state !is EnrollmentState.Ready || epoch!=backend.authorizationEpoch)return@launch
             workforceData=withContext(io) { backend.workforceView() };workforceEpoch=epoch
             onSaved();loadToday(sync=false)
         } catch(e: kotlinx.coroutines.CancellationException) {throw e}
-        catch(_: Exception) {error="Could not save. Check required fields, a recent photo and location, then try again."}
+        catch(e: Exception) {error="Could not save. Check required fields, a recent photo and location, then try again."
+            Telemetry.formSubmit("attendance", "error"); Telemetry.process("attendance", kind, "failed", errorCode = failureCode(e))}
         finally {busy=false}
     }
     var diagnostic by mutableStateOf<VisitDisplay?>(null); private set
@@ -1760,12 +1808,14 @@ class FieldController(
             if (diagnosticRows.any { it.first.clientVisitId == checkin.clientVisitId && it.first.kind == "visit.checkOut" })
                 throw VisitRuleFailure(VisitRuleFailure.Code.ALREADY_ENDED)
             withContext(io) { backend.savePhoto(checkin.clientVisitId, checkin.requestId, visit.outletId, photoType, jpeg, capturedAt) }
+            Telemetry.process("photo_upload", "capture", "completed", ref = checkin.clientVisitId)
             photoCaptureOpen = false
             onSaved()
             refreshDiagnostic(); loadToday(sync = false)
         } catch (e: VisitRuleFailure) { diagnosticFailure = e.code; diagnosticError = e.code.text }
         catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (e: Exception) {
+            Telemetry.process("photo_upload", "capture", "failed", errorCode = failureCode(e))
             com.sunpride.field.diagnostics.SafeLog.failure(null, "photo_save_failed", e)
             diagnosticError = com.sunpride.field.storage.PhotoFailureText.of(e)
         }
@@ -1823,10 +1873,12 @@ class FieldController(
             if (related.any { it.first.kind == "visit.checkOut" }) throw OrderDraftFailure(OrderDraftFailure.Code.CALL_ENDED)
             val previous = related.lastOrNull()?.first?.requestId ?: throw OrderDraftFailure(OrderDraftFailure.Code.CALL_NOT_OPEN)
             withContext(io) { backend.submitOrderDraft(id, previous) }
+            Telemetry.process("order", "submit", "completed", ref = id)
             refreshDiagnostic(); loadToday(sync = false)
-        } catch (e: OrderDraftFailure) { diagnosticError = e.code.text }
+        } catch (e: OrderDraftFailure) { diagnosticError = e.code.text; Telemetry.process("order", "submit", "failed", ref = id, errorCode = failureCode(e)) }
         catch (e: kotlinx.coroutines.CancellationException) { throw e }
-        catch (_: Exception) { diagnosticError = "Could not send the order. Check the lines and try again." }
+        catch (e: Exception) { diagnosticError = "Could not send the order. Check the lines and try again."
+            Telemetry.process("order", "submit", "failed", ref = id, errorCode = failureCode(e)) }
         finally {
             busy = false
             if (diagnostic == visit) loadOrderChecks()
@@ -1843,6 +1895,7 @@ class FieldController(
     }
     var diagnosticFailure by mutableStateOf<VisitRuleFailure.Code?>(null); private set
     fun closeDiagnostic() = scope.launch(ui) {
+        Telemetry.formLeft("visit") // SP-0277: anything typed on the visit screen and not saved is left behind
         diagnostic = null; diagnosticError = null; diagnosticFailure = null; outsideRadius = false; callSheetOpen = false; diagnosticCallSheet = null; diagnosticOrderTerms = null
         activityForm = null; selectedIntents = emptyList(); endReview = null
         orderOpen = false; orderDraftId = null; visitOrderDrafts = emptyList(); orderReview = false; orderChecks = emptyList()
@@ -1924,9 +1977,12 @@ class FieldController(
             val previous = rows.lastOrNull { !com.sunpride.field.storage.OutboxState.refused(it.second) }?.first ?: start
             val minor = CollectorDraft.minor(amount)
             withContext(io) { backend.queueCollection(start.clientVisitId, start.requestId, previous.requestId, minor, method, reference) }
+            Telemetry.formSubmit("visit", "success"); Telemetry.process("collection", "record", "completed", ref = start.clientVisitId)
             refreshDiagnostic()
         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-        catch (e: Exception) { diagnosticError = e.message ?: "Could not save the collection. Your entries are still here." }
+        catch (e: Exception) { diagnosticError = e.message ?: "Could not save the collection. Your entries are still here."
+            Telemetry.formSubmit("visit", if (e is IllegalArgumentException) "validation_failed" else "error")
+            Telemetry.process("collection", "record", "failed", errorCode = failureCode(e)) }
         finally { busy = false }
     }
     fun requestCallGeofence(reason: String, started: Boolean) = scope.launch(ui) {
@@ -1974,17 +2030,22 @@ class FieldController(
             refreshDiagnostic() // Re-read before enforcing, never trust a stale screen projection.
             val checkin = relatedCall(visit).lastOrNull { (row, state) -> row.kind == "visit.checkIn" && !com.sunpride.field.storage.OutboxState.refused(state) }
                 ?.first ?: throw OrderDraftFailure(OrderDraftFailure.Code.CALL_NOT_OPEN)
+            val first = orderDraftId == null
             val saved = withContext(io) {
                 backend.saveOrderDraft(orderDraftId, checkin.clientVisitId, checkin.requestId, quantities, units, requestedDeliveryDate)
             }
+            // SP-0277: the order form ends at its saved draft; the order process starts with the first one.
+            Telemetry.formSubmit("order", "success")
+            if (first) Telemetry.process("order", "draft", "started", ref = saved.draftId)
             refreshDiagnostic()
             // Switch the editor to the saved draft only once its row is loaded (the editor re-seeds then).
             orderDraftId = saved.draftId
             onSaved()
-        } catch (e: OrderDraftFailure) { diagnosticError = e.code.text }
+        } catch (e: OrderDraftFailure) { diagnosticError = e.code.text; Telemetry.formSubmit("order", "server_rejected") }
         catch (e: kotlinx.coroutines.CancellationException) { throw e }
-        catch (e: IllegalArgumentException) { diagnosticError = e.message ?: "Check the requested delivery day." }
-        catch (_: Exception) { diagnosticError = "Could not save the order draft. Check the quantities and try again." }
+        catch (e: IllegalArgumentException) { diagnosticError = e.message ?: "Check the requested delivery day."; Telemetry.formSubmit("order", "validation_failed") }
+        catch (e: Exception) { diagnosticError = "Could not save the order draft. Check the quantities and try again."
+            Telemetry.formSubmit("order", "error"); Telemetry.error("storage", "order_draft_save_failed", e) }
         finally { busy = false }
     }
     fun discardOrderDraft() = scope.launch(ui) {
@@ -1993,6 +2054,7 @@ class FieldController(
         busy = true; diagnosticError = null
         try {
             withContext(io) { backend.discardOrderDraft(id) }
+            Telemetry.formAbandon("order", "close"); Telemetry.process("order", "discard", "abandoned", ref = id)
             orderOpen = false; orderDraftId = null
             refreshDiagnostic()
         } catch (e: OrderDraftFailure) { diagnosticError = e.code.text }
@@ -2018,11 +2080,13 @@ class FieldController(
             if (related.any { it.first.kind == "visit.checkOut" }) throw VisitRuleFailure(VisitRuleFailure.Code.ALREADY_ENDED)
             withContext(io) { backend.queueCallSheet(checkin.clientVisitId, checkin.requestId,
                 related.last().first.requestId, visit.outletId, drafts) }
+            Telemetry.formSubmit("call_sheet", "success")
             onQueued() // Main only, and only after the durable enqueue succeeded.
             refreshDiagnostic(); loadToday(sync = false)
         } catch (e: VisitRuleFailure) { diagnosticFailure = e.code; diagnosticError = e.code.text }
         catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (_: Exception) {
+            Telemetry.formSubmit("call_sheet", "validation_failed")
             diagnosticError = "Could not save call sheet. Use whole numbers from 0 to 1,000,000. Sync to refresh today's access."
         } finally { busy = false }
     }
@@ -2039,13 +2103,15 @@ class FieldController(
             if (related.any { it.first.kind == "visit.checkOut" }) throw VisitRuleFailure(VisitRuleFailure.Code.ALREADY_ENDED)
             withContext(io) { backend.queueActivity(checkin.clientVisitId, checkin.requestId,
                 related.last().first.requestId, visit.outletId, activity) }
+            Telemetry.formSubmit("visit_activity", "success")
             activityForm = null
             onQueued()
             refreshDiagnostic(); loadToday(sync = false)
         } catch (e: VisitRuleFailure) { diagnosticFailure = e.code; diagnosticError = e.code.text }
         catch (e: kotlinx.coroutines.CancellationException) { throw e }
-        catch (e: com.sunpride.field.ui.diagnosticvisit.ActivityFormError) { diagnosticError = e.message }
-        catch (_: Exception) { diagnosticError = "Could not save this activity. Check the fields, then sync to refresh today's access." }
+        catch (e: com.sunpride.field.ui.diagnosticvisit.ActivityFormError) { diagnosticError = e.message; Telemetry.formSubmit("visit_activity", "validation_failed") }
+        catch (_: Exception) { diagnosticError = "Could not save this activity. Check the fields, then sync to refresh today's access."
+            Telemetry.formSubmit("visit_activity", "error") }
         finally { busy = false }
     }
     /** F-310: real forms join the same call and encrypted outbox; no parallel visit state. */
@@ -2060,10 +2126,12 @@ class FieldController(
             if(related.any { it.first.kind=="visit.checkOut" }) throw VisitRuleFailure(VisitRuleFailure.Code.ALREADY_ENDED)
             val photoIds=diagnosticPhotos.filter { it.state in setOf("pending","uploaded") }.takeLast(1).map { it.localId }
             withContext(io) { backend.queueRetail(start.clientVisitId,start.requestId,related.last().first.requestId,kind,data,photoIds) }
+            Telemetry.formSubmit("retail_audit", "success")
             refreshDiagnostic();loadToday(sync=false);onQueued()
         } catch(e: kotlinx.coroutines.CancellationException) { throw e }
         catch(e: com.sunpride.callflow.CallFlowRefused) { diagnosticError=e.message }
-        catch(_: Exception) { diagnosticError="Could not save the audit. Check the fields, take a photo, and complete earlier required steps." }
+        catch(_: Exception) { diagnosticError="Could not save the audit. Check the fields, take a photo, and complete earlier required steps."
+            Telemetry.formSubmit("retail_audit", "error") }
         finally { busy=false }
     }
     fun queueMockRefusal(outletId: String) = scope.launch(ui) {
@@ -2071,6 +2139,8 @@ class FieldController(
         catch(e: kotlinx.coroutines.CancellationException) { throw e }
         catch(_: Exception) { diagnosticError="Check-in refused. The integrity report could not be saved; reconnect and refresh today's access." }
     }
+    /** SP-0277: the visit process step a queued call record is. */
+    private fun visitStep(kind: String) = when (kind) { "visit.checkIn" -> "start"; "visit.checkOut" -> "end"; else -> "activity" }
     fun queueDiagnostic(kind: String, reason: String?, note: String?, outcome: String?, location: JSONObject?, flowOptions: JSONObject? = null) = scope.launch(ui) {
         val visit = diagnostic ?: return@launch
         if (busy) return@launch
@@ -2100,18 +2170,26 @@ class FieldController(
             }
             if (kind == "visit.checkOut") endReview = null
             if (kind == "visit.checkIn" || kind == "visit.checkOut") outsideRadius = false
+            Telemetry.formSubmit("visit", "success")
+            Telemetry.process("visit", visitStep(kind), "completed", ref = visit.plannedVisitId ?: visit.outletId)
             // SP-0136: the day's first Start begins location sharing (if this person consented).
             if (kind == "visit.checkIn") runCatching { withContext(io) { backend.workDay?.onCheckIn(now()) } }
             refreshDiagnostic()
             loadToday(sync = false)
-        } catch (e: VisitRuleFailure) { diagnosticFailure = e.code; diagnosticError = e.code.text }
+        } catch (e: VisitRuleFailure) { diagnosticFailure = e.code; diagnosticError = e.code.text
+            Telemetry.formSubmit("visit", "validation_failed", listOfNotNull(e.code.name.lowercase().takeIf { it.endsWith("_required") }?.removeSuffix("_required")))
+            Telemetry.process("visit", visitStep(kind), "failed", ref = visit.plannedVisitId ?: visit.outletId, errorCode = failureCode(e)) }
         catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (e: com.sunpride.callflow.CallFlowRefused) {
             diagnosticError = e.message
             // FLD-084: the approval request appears only once the phone has refused an outside-radius fix.
             if (com.sunpride.callflow.CallFlowEngine.outsideRadius(e.message)) outsideRadius = true
+            Telemetry.process("visit", visitStep(kind), "failed", ref = visit.plannedVisitId ?: visit.outletId,
+                errorCode = if (outsideRadius) "outside_radius" else "call_flow_refused")
         }
-        catch (e: Exception) { diagnosticError = com.sunpride.field.storage.QueueFailureText.of(e) }
+        catch (e: Exception) { diagnosticError = com.sunpride.field.storage.QueueFailureText.of(e)
+            Telemetry.process("visit", visitStep(kind), "failed", ref = visit.plannedVisitId ?: visit.outletId, errorCode = failureCode(e))
+            Telemetry.error("storage", "visit_queue_failed", e) }
         finally { busy = false }
     }
     /** AND-020 Team page: the summary, its direct-reports filter and an in-flight flag. */
@@ -2133,6 +2211,16 @@ class FieldController(
     }
     private var signer: DeviceSigner? = null
     private var sessionGeneration = 0L
+    /** SP-0277: phone registration as a process: waiting for the admin, then ready (completed) or removed (failed). */
+    private fun phoneRegisterTelemetry(before: EnrollmentState, after: EnrollmentState) {
+        if (before::class == after::class) return
+        when (after) {
+            EnrollmentState.Unregistered -> Telemetry.process("phone_register", "waiting", "started")
+            is EnrollmentState.Ready -> if (before == EnrollmentState.Unregistered) Telemetry.process("phone_register", "ready", "completed")
+            EnrollmentState.Removed -> Telemetry.process("phone_register", "removed", "failed", errorCode = "removed")
+            else -> Unit
+        }
+    }
 
     /** On launch: restore a stored session and re-verify the device with the server. */
     fun start(configured: Boolean = true) = scope.launch(ui) {
@@ -2187,8 +2275,10 @@ class FieldController(
     fun signIn(email: String, password: String, onSignedIn: () -> Unit = {}) = scope.launch(ui) {
         val generation = ++sessionGeneration
         busy = true; error = null; syncMessage = null
+        Telemetry.process("sign_in", "password", "started")
         try {
             withContext(io) { backend.signIn(email, password) }
+            Telemetry.formSubmit("sign_in", "success"); Telemetry.process("sign_in", "password", "completed")
             if (generation != sessionGeneration) return@launch
             state = EnrollmentState.Unregistered // signed in; device status not yet known
             runCatching { onSignedIn() }
@@ -2199,6 +2289,8 @@ class FieldController(
                 return@launch
             }
         } catch (e: Exception) {
+            Telemetry.formSubmit("sign_in", if (e is AuthFailure && e.kind == AuthFailure.Kind.INVALID_CREDENTIALS) "server_rejected" else "error")
+            Telemetry.process("sign_in", "password", "failed", errorCode = failureCode(e))
             error = userMessage(e)
             if (e is AuthFailure && e.removed) countUnsent()
             busy = false
@@ -2221,8 +2313,8 @@ class FieldController(
     fun sapMasterLifetime(): String? = backend.sapMasterLifetime()
     fun companySignIn(tokens: JSONObject) = scope.launch(ui) {
         ++sessionGeneration; busy=true; error=null; syncMessage=null
-        try { withContext(io) { backend.companySignIn(tokens) }; state=EnrollmentState.Unregistered }
-        catch(e: Exception) { error=userMessage(e); return@launch }
+        try { withContext(io) { backend.companySignIn(tokens) }; state=EnrollmentState.Unregistered; Telemetry.process("sign_in", "company", "completed") }
+        catch(e: Exception) { Telemetry.process("sign_in", "company", "failed", errorCode = failureCode(e)); error=userMessage(e); return@launch }
         finally { busy=false; companySignInPending=false }
         refresh()
     }
@@ -2239,6 +2331,7 @@ class FieldController(
             val loaded = ensureKey()
             val enrollment = withContext(io) { backend.refreshEnrollment(loaded) }
             if (generation != sessionGeneration) return
+            phoneRegisterTelemetry(state, enrollment)
             state = enrollment
             error = null
             if (mustChangePassword && !backend.passwordChangeRequired()) { mustChangePassword = false; temporaryPassword = null }
@@ -2380,8 +2473,14 @@ class FieldController(
     fun queueDomain(kind:String,payload:JSONObject,aggregate:String,dependencies:List<String> = emptyList())=scope.launch(ui){
         if(busy||state !is EnrollmentState.Ready)return@launch
         busy=true;error=null
-        try{withContext(io){backend.queueDomain(kind,payload,aggregate,dependencies)};loadToday(sync=false)}
-        catch(e:Exception){if(e is kotlinx.coroutines.CancellationException)throw e;error=if(e is IllegalArgumentException||e is IllegalStateException)e.message else userMessage(e)}
+        val form = domainForm(kind)
+        try{withContext(io){backend.queueDomain(kind,payload,aggregate,dependencies)}
+            Telemetry.formSubmit(form, "success"); Telemetry.process(form, "record", "completed")
+            loadToday(sync=false)}
+        catch(e:Exception){if(e is kotlinx.coroutines.CancellationException)throw e
+            Telemetry.formSubmit(form, if (e is IllegalArgumentException) "validation_failed" else "error")
+            Telemetry.process(form, "record", "failed", errorCode = failureCode(e))
+            error=if(e is IllegalArgumentException||e is IllegalStateException)e.message else userMessage(e)}
         finally{busy=false}
     }
 
@@ -2392,16 +2491,21 @@ class FieldController(
     fun changePassword(current: String, next: String, confirm: String, onChanged: () -> Unit = {}) = scope.launch(ui) {
         if (passwordBusy || state == EnrollmentState.SignedOut) return@launch
         passwordBusy = true; passwordMessage = null; passwordChanged = false
+        // SP-0277: the forced change after an admin reset is the in-app password reset.
+        val form = if (mustChangePassword) "password_reset" else "password_change"
         try {
             withContext(io) { backend.changePassword(current, next, confirm) }
+            Telemetry.formSubmit(form, "success"); Telemetry.process(form, "change", "completed")
             onChanged()
             passwordChanged = true
             passwordMessage = com.sunpride.field.auth.PasswordChange.SUCCESS
             temporaryPassword = null
         } catch (e: com.sunpride.field.auth.PasswordChangeFailure) {
+            Telemetry.formSubmit(form, "validation_failed"); Telemetry.process(form, "change", "failed", errorCode = e.kind.name.lowercase())
             passwordMessage = e.kind.text
             if (e.kind == com.sunpride.field.auth.PasswordChangeFailure.Kind.LOCAL_SESSION) signOut()
         } catch (e: AuthFailure) {
+            Telemetry.formSubmit(form, "error"); Telemetry.process(form, "change", "failed", errorCode = failureCode(e))
             passwordMessage = e.text
             if (e.kind == AuthFailure.Kind.SESSION_EXPIRED) signOut()
         } catch (e: kotlinx.coroutines.CancellationException) { throw e }

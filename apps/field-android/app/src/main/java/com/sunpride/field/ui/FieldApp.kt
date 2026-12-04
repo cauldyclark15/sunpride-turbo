@@ -63,6 +63,8 @@ import com.sunpride.field.auth.EnrollmentState
 import com.sunpride.field.device.DeviceSigner
 import com.sunpride.field.ui.syncstatus.SyncDetails
 import com.sunpride.field.ui.syncstatus.SupportDetails
+import com.sunpride.field.telemetry.Telemetry
+import com.sunpride.field.telemetry.TrackForm
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -178,17 +180,19 @@ fun FieldApp(
         wasSignedIn = signedIn
     }
     if(controller.officeUpdate && controller.state != EnrollmentState.SignedOut) {
-        androidx.compose.material3.AlertDialog(onDismissRequest=controller::dismissOfficeUpdate,
+        LaunchedEffect(Unit) { Telemetry.updatePrompt("shown", null) } // SP-0277
+        androidx.compose.material3.AlertDialog(onDismissRequest={ Telemetry.updatePrompt("dismissed", null); controller.dismissOfficeUpdate() },
             title={ androidx.compose.material3.Text("Please update the app") },
             text={ androidx.compose.material3.Text("The office asked you to get the latest version. Your saved work stays on this phone.") },
             confirmButton={ androidx.compose.material3.TextButton(onClick={
+                Telemetry.updatePrompt("accepted", null); Telemetry.process("app_update", "store_opened", "started")
                 val (market,web)=PlayStoreUpdate.uris(context.packageName)
                 try { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,market.toUri()).setPackage(PlayStoreUpdate.PLAY_PACKAGE)) }
                 catch (_: android.content.ActivityNotFoundException) { openLink(context,web) }
             }) { androidx.compose.material3.Text("Download update") } },
-            dismissButton={ androidx.compose.material3.TextButton(onClick=controller::dismissOfficeUpdate) { androidx.compose.material3.Text("Later") } })
+            dismissButton={ androidx.compose.material3.TextButton(onClick={ Telemetry.updatePrompt("dismissed", null); controller.dismissOfficeUpdate() }) { androidx.compose.material3.Text("Later") } })
     }
-    val signOut = { controller.signOut(); biometrics?.signedOut(); page = "home"; Unit }
+    val signOut = { Telemetry.formAbandonAll("session_end"); controller.signOut(); biometrics?.signedOut(); page = "home"; Unit }
     // Whatever ends the session (sign-out, expiry, removal), the next person starts on a clean sign-in screen.
     // SP-0196: the open Add customer form lives above its screen for the whole session (see CustomerDraftHolder).
     val censusDraft = remember(backend, backend?.authorizationEpoch) { com.sunpride.field.census.CustomerDraftHolder() }
@@ -257,7 +261,14 @@ fun FieldApp(
             if (backend?.authorizationEpoch == epoch && censusDraft.loaded) {
                 val imported = refreshed.second?.saved?.filter { it.existingCustomerId != null }
                 val book = imported?.let { censusDraft.customers.mergeImported(it) } ?: censusDraft.customers
-                censusDraft.replace(refreshed.first?.let { book.reconcile(it) } ?: book)
+                val next = refreshed.first?.let { book.reconcile(it) } ?: book
+                // SP-0277: a submitted customer the server confirmed completes customer_enrollment; one sent back reopens it.
+                book.awaitingConfirmation.filter { a -> next.awaitingConfirmation.none { it.id == a.id } }.forEach { a ->
+                    val back = next.saved.any { it.id == a.id }
+                    Telemetry.process("customer_enrollment", if (back) "returned" else "accepted", if (back) "failed" else "completed",
+                        ref = a.id, errorCode = if (back) "returned_to_draft" else null)
+                }
+                censusDraft.replace(next)
             }
         }
     }
@@ -304,23 +315,28 @@ fun FieldApp(
     }
     var dayBusy by remember { mutableStateOf(false) }
     var askedLocation by rememberSaveable { mutableStateOf(false) }
-    fun dayAction(after: () -> Unit = {}, block: (com.sunpride.field.location.WorkDayHost, Long) -> Unit) {
+    /** [process] (SP-0277): day_start / day_end, recorded as started then completed or failed. */
+    fun dayAction(after: () -> Unit = {}, process: String? = null, block: (com.sunpride.field.location.WorkDayHost, Long) -> Unit) {
         val host = workDayHost ?: return
         scope.launch {
             dayBusy = true
-            runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { block(host, System.currentTimeMillis()) } }
+            if (process != null) Telemetry.process(process, "request", "started")
+            val done = runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { block(host, System.currentTimeMillis()) } }
+            if (process != null) done.exceptionOrNull().let { e ->
+                Telemetry.process(process, "request", if (e == null) "completed" else "failed", errorCode = e?.javaClass?.simpleName) }
             dayBusy = false; dayRefresh++
             after()
         }
     }
     val locationLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) {
+        androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) { answers ->
         askedLocation = true
+        Telemetry.permissions(context, answers)
         // The day starts either way: without permission the card and indicator say "Location off".
         dayAction(after = {
             val perms = com.sunpride.field.location.LocationShare.permissions(context)
             if (perms.location) afterLocationSetup() else page = "home"
-        }) { h, t -> h.startDay(t) }
+        }, process = "day_start") { h, t -> h.startDay(t) }
     }
     val requestLocation = { locationLauncher.launch(com.sunpride.field.ui.location.LocationPermissionRequest.permissions()) }
     // SP-0141: the phone's Back key and the on-screen ‹ take the same one step up; only Today (and the
@@ -330,6 +346,7 @@ fun FieldApp(
         photoCaptureOpen = controller.photoCaptureOpen, activityFormOpen = controller.activityForm != null,
         orderOpen = controller.orderOpen, orderReview = controller.orderReview, callSheetOpen = controller.callSheetOpen))
     val goBack: () -> Unit = {
+        Telemetry.back() // SP-0277: a form closed by this step was left with Back
         when (val step = backStep) {
             BackStep.ClosePhoto -> controller.closePhotoCapture()
             BackStep.CloseActivityForm -> controller.closeActivityForm()
@@ -390,6 +407,12 @@ fun FieldApp(
     // The visit screens take over the page the seller was on, exactly as the `when` below picks them.
     val visitOpen = controller.diagnostic != null && visits && ready && page !in FieldNav.pagesAheadOfVisit
     val barVisible = FieldNav.barVisible(ready, locked, controller.today.partnerMode, visitOpen, page) && !imeVisible && !sellFlow
+    // SP-0277: the screen shown, as a route template (the stopping point when the session ends).
+    val screen = com.sunpride.field.telemetry.FieldScreens.of(locked, controller.mustChangePassword,
+        controller.state == EnrollmentState.SignedOut, ready, controller.state == EnrollmentState.Removed, controller.today.partnerMode,
+        page, if (!visitOpen) null else com.sunpride.field.telemetry.FieldScreens.Visit(controller.photoCaptureOpen,
+            controller.activityForm != null, controller.orderOpen, controller.orderReview, controller.callSheetOpen))
+    LaunchedEffect(screen) { Telemetry.screen(screen) }
     fun editCustomer() {
         val root=com.sunpride.field.census.LocalCustomers.requestId(customerId.orEmpty())
         if (root!=null && censusDraft.customers.saved.any { it.captureRequestId==root }) openDrafts()
@@ -450,19 +473,19 @@ fun FieldApp(
                 locked -> UnlockScreen(biometrics!!.busy, onUnlock = biometrics::unlock,
                     onPassword = biometrics::usePassword, modifier = modifier)
                 // SP-0186: after an admin reset nothing else shows until the person sets their own password.
-                controller.mustChangePassword -> ChangePasswordScreen(controller.passwordBusy, controller.passwordMessage,
+                controller.mustChangePassword -> TrackForm("password_reset", "edit") { ChangePasswordScreen(controller.passwordBusy, controller.passwordMessage,
                     controller.passwordChanged, onChange = { current, next, confirm ->
                         controller.changePassword(current, next, confirm) { biometrics?.passwordChanged() }
                     }, onDone = { controller.finishForcedPasswordChange() }, modifier = modifier,
-                    forced = true, initialCurrent = controller.temporaryPassword)
-                controller.state == EnrollmentState.SignedOut -> SignInScreen(environment, controller.busy || controller.companySignInPending,
+                    forced = true, initialCurrent = controller.temporaryPassword) }
+                controller.state == EnrollmentState.SignedOut -> TrackForm("sign_in", "new") { SignInScreen(environment, controller.busy || controller.companySignInPending,
                     controller.error ?: biometrics?.message,
                     { email, password -> controller.signIn(email, password) { biometrics?.passwordSignedIn(email) } }, modifier,
                     onBiometric = biometrics?.takeIf { it.canRetry }?.let { gate -> gate::unlock },
                     unsent = controller.unsentOnPhone,
                     companyContent = { com.sunpride.integrity.CompanySignIn(environment.apiOrigin,"field-android",environment.isReady && !controller.busy,
-                        controller::companyKey,controller::signCompanyMessage,controller::updateCompanyWaiting, { controller.companySignIn(it) }) })
-                ready&&controller.today.partnerMode&&page !in setOf("account","support","change-password","sync") -> DsrScreen(controller,location,modifier)
+                        controller::companyKey,controller::signCompanyMessage,controller::updateCompanyWaiting, { controller.companySignIn(it) }) }) }
+                ready&&controller.today.partnerMode&&page !in setOf("account","support","change-password","sync") -> TrackForm("dsr_visit", "new") { DsrScreen(controller,location,modifier) }
                 page == "account" -> AccountScreen(controller.key, signOut,
                     onBack = goBack, onSupport = { page = "support" }, modifier = modifier,
                     showKeyDetails = FieldFeature.PHONE_KEY_DETAILS in features,
@@ -478,10 +501,10 @@ fun FieldApp(
                 ready && page == "incentives" -> androidx.compose.runtime.key(backend?.authorizationEpoch) {
                     com.sunpride.field.ui.incentives.EarnedStatementsScreen(backend, { page = origin }, modifier)
                 }
-                page == "change-password" -> ChangePasswordScreen(controller.passwordBusy, controller.passwordMessage,
+                page == "change-password" -> TrackForm("password_change", "edit") { ChangePasswordScreen(controller.passwordBusy, controller.passwordMessage,
                     controller.passwordChanged, onChange = { current, next, confirm ->
                         controller.changePassword(current, next, confirm) { biometrics?.passwordChanged() }
-                    }, onDone = { page = "account" }, modifier = modifier)
+                    }, onDone = { page = "account" }, modifier = modifier) }
                 page == "support" -> SupportDetails(status, { page = "account" }, modifier)
                 ready && page == "location-consent" -> com.sunpride.field.ui.location.LocationConsentScreen(
                     onAgree = { dayAction(after = requestLocation) { h, t -> h.consent(t) } },
@@ -495,25 +518,29 @@ fun FieldApp(
                         onAutostart = { batteryGuide.openAutostart(context) },
                         onDone = { page = origin }, modifier = modifier)
                 }
-                ready && page == "collections" -> CollectorScreen(controller,modifier)
-                ready && page == "remit" -> RemitCashScreen(controller, modifier)
-                ready && page == "truckstock" -> com.sunpride.field.ui.truckstock.TruckStockScreen(controller, modifier)
-                ready && page == "jointcall" -> JointCallScreen(controller,modifier)
+                ready && page == "collections" -> TrackForm("collection", "new") { CollectorScreen(controller,modifier) }
+                ready && page == "remit" -> TrackForm("cash_remittance", "new") { RemitCashScreen(controller, modifier) }
+                ready && page == "truckstock" -> TrackForm("truck_stock_count", "new") { com.sunpride.field.ui.truckstock.TruckStockScreen(controller, modifier) }
+                ready && page == "jointcall" -> TrackForm("work_with", "new") { JointCallScreen(controller,modifier) }
                 ready && page == "catalogue" -> androidx.compose.runtime.key(backend?.authorizationEpoch) {
                     com.sunpride.field.catalogue.FieldCatalogue(backend, { page = origin }, modifier)
                 }
                 ready && page == "customer-profiles" -> androidx.compose.runtime.key(backend?.authorizationEpoch) {
-                    com.sunpride.field.ui.customers.SubmittedCustomersScreen(backend, { page = origin }, modifier, censusEdit, openDrafts)
+                    TrackForm("customer_profile_edit", "edit") {
+                        com.sunpride.field.ui.customers.SubmittedCustomersScreen(backend, { page = origin }, modifier, censusEdit, openDrafts) }
                 }
                 ready && page == "census" -> androidx.compose.runtime.key(backend?.authorizationEpoch) {
+                    // SP-0277: Add customer (customer_enrollment, new or from a draft) and Edit customer (customer_edit).
+                    TrackForm(if (censusEdit != null) "customer_edit" else "customer_enrollment",
+                        if (censusEdit != null) "edit" else if (censusDraft.customers.activeId != null) "draft" else "new") {
                     com.sunpride.field.census.CensusScreen(backend, location, { page = origin }, modifier,
                         stores = controller.today.customers, onOpenStore = { id -> customerId = id; page = "customer" },
                         initialName = censusName,
                         editing = censusEdit?.let { id -> controller.today.customers.firstOrNull { it.outletId == id } },
                         onChangeSaved = { censusEdit = null; storeChangesTick++; page = "customer" },
-                        onQueued = { controller.refreshCache() }, draftHolder = censusDraft)
+                        onQueued = { controller.refreshCache() }, draftHolder = censusDraft) }
                 }
-                ready && page == "workforce" -> com.sunpride.field.ui.workforce.WorkforceScreen(controller,location,modifier)
+                ready && page == "workforce" -> TrackForm("attendance", "new") { com.sunpride.field.ui.workforce.WorkforceScreen(controller,location,modifier) }
                 // SP-0146 v2 messaging: the shared chat module; Back inside it steps back, Back on its list returns here.
                 ready && page == "messages" -> com.sunpride.field.chat.FieldMessages(modifier, chatTap, onClose = { page = FieldNav.pageForMode(origin, mode) }, onAtRoot = { chatAtRoot = it },
                     openHref = { href ->
@@ -550,16 +577,21 @@ fun FieldApp(
                 controller.diagnostic != null && visits && ready && controller.photoCaptureOpen ->
                     com.sunpride.field.ui.diagnosticvisit.PhotoCaptureScreen(controller, modifier)
                 controller.diagnostic != null && visits && ready && controller.activityForm != null ->
-                    com.sunpride.field.ui.diagnosticvisit.ActivityFormScreen(controller.activityForm!!, controller, modifier)
+                    TrackForm("visit_activity", "new") {
+                        com.sunpride.field.ui.diagnosticvisit.ActivityFormScreen(controller.activityForm!!, controller, modifier) }
                 controller.diagnostic != null && visits && ready && controller.orderOpen && controller.orderReview ->
                     com.sunpride.field.ui.orders.OrderReviewScreen(controller.diagnostic!!, controller, modifier)
                 controller.diagnostic != null && visits && ready && controller.orderOpen && controller.diagnosticCallSheet != null ->
-                    com.sunpride.field.ui.orders.OrderDraftScreen(controller.diagnostic!!, controller.diagnosticCallSheet!!,
-                        controller, modifier)
+                    TrackForm("order", if (controller.orderDraftId != null) "edit" else "new") {
+                        com.sunpride.field.ui.orders.OrderDraftScreen(controller.diagnostic!!, controller.diagnosticCallSheet!!,
+                        controller, modifier) }
                 controller.diagnostic != null && visits && ready && controller.callSheetOpen && controller.diagnosticCallSheet != null ->
-                    com.sunpride.field.ui.diagnosticvisit.CallSheetScreen(controller.diagnosticCallSheet!!, controller, modifier)
-                controller.diagnostic != null && visits && ready -> com.sunpride.field.ui.diagnosticvisit.DiagnosticVisitScreen(
-                    controller.diagnostic!!, controller, location, controller::closeDiagnostic, modifier)
+                    TrackForm("call_sheet", "new") {
+                        com.sunpride.field.ui.diagnosticvisit.CallSheetScreen(controller.diagnosticCallSheet!!, controller, modifier) }
+                // SP-0277: the visit form stays open while its own steps (order, photo, activity) cover it; closing the visit ends it.
+                controller.diagnostic != null && visits && ready -> TrackForm("visit", "new", abandonOnLeave = false) {
+                    com.sunpride.field.ui.diagnosticvisit.DiagnosticVisitScreen(
+                    controller.diagnostic!!, controller, location, controller::closeDiagnostic, modifier) }
                 ready && page == "route" -> com.sunpride.field.ui.route.RouteScreen(controller.today, location,
                     onNavigate = { uri -> openMaps(context, uri) }, modifier = modifier,
                     onVisit = controller::openDiagnostic, visitEnabled = visits, offline = offline,
@@ -606,13 +638,13 @@ fun FieldApp(
                                 when (com.sunpride.field.location.LocationDisclosureGate.onStart(view.consented, view.locationAllowed)) {
                                     com.sunpride.field.location.LocationStep.DISCLOSURE -> go("location-consent")
                                     com.sunpride.field.location.LocationStep.SYSTEM_PROMPT -> requestLocation()
-                                    com.sunpride.field.location.LocationStep.START -> dayAction(after = { afterLocationSetup() }) { h, t -> h.startDay(t) }
+                                    com.sunpride.field.location.LocationStep.START -> dayAction(after = { afterLocationSetup() }, process = "day_start") { h, t -> h.startDay(t) }
                                 }
                             },
                             onKeepSharing = guideView?.takeIf {
                                 com.sunpride.field.location.BatteryGuideRules.offerAgain(view.sharing, it.unrestricted)
                             }?.let { { go("location-battery") } },
-                            onEnd = { dayAction { h, t -> h.endDay(t) } },
+                            onEnd = { dayAction(process = "day_end") { h, t -> h.endDay(t) } },
                             onAllowLocation = {
                                 if (!view.consented) go("location-consent")
                                 else if (!askedLocation) requestLocation()

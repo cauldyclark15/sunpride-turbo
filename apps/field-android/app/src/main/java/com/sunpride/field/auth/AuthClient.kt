@@ -21,7 +21,9 @@ private val sharedHttpClient: OkHttpClient by lazy {
     OkHttpClient.Builder()
         .cookieJar(CookieJar.NO_COOKIES).followRedirects(false).followSslRedirects(false)
         .connectTimeout(15, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS)
-        .callTimeout(30, TimeUnit.SECONDS).build()
+        .callTimeout(30, TimeUnit.SECONDS)
+        // SP-0277: failed and slow API calls become telemetry (endpoint template, status, time; never a body).
+        .addInterceptor(com.sunpride.field.telemetry.ApiCallInterceptor(com.sunpride.field.telemetry.Telemetry::apiCall)).build()
 }
 fun defaultHttpClient(): OkHttpClient = sharedHttpClient
 

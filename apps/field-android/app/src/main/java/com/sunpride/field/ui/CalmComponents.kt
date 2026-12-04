@@ -197,9 +197,10 @@ fun LabeledField(label: String, value: String, onValueChange: (String) -> Unit,
     visualTransformation: androidx.compose.ui.text.input.VisualTransformation = androidx.compose.ui.text.input.VisualTransformation.None,
     keyboardOptions: androidx.compose.foundation.text.KeyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default,
     trailingIcon: (@Composable () -> Unit)? = null) {
+    val form = com.sunpride.field.telemetry.LocalTrackedForm.current // SP-0277: the field's NAME (its label) tells the form it was touched; never its value
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(start = 14.dp))
-        OutlinedTextField(value, onValueChange, singleLine = true, enabled = enabled,
+        OutlinedTextField(value, { form?.touch(label); onValueChange(it) }, singleLine = true, enabled = enabled,
             visualTransformation = visualTransformation, keyboardOptions = keyboardOptions, trailingIcon = trailingIcon,
             // FLD-086: the visible label is the field's accessible name, so TalkBack and UI Automator can find it.
             modifier = modifier.fillMaxWidth().heightIn(min = 52.dp)
@@ -333,8 +334,11 @@ fun NoticeCard(text: String, modifier: Modifier = Modifier, tone: Look.Tone = Lo
 fun FieldTextField(value: String, onValueChange: (String) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
     label: (@Composable () -> Unit)? = null, placeholder: (@Composable () -> Unit)? = null, singleLine: Boolean = false,
     minLines: Int = 1, isError: Boolean = false,
-    keyboardOptions: androidx.compose.foundation.text.KeyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default) {
-    OutlinedTextField(value, onValueChange, modifier = modifier.heightIn(min = 52.dp), enabled = enabled, label = label,
+    keyboardOptions: androidx.compose.foundation.text.KeyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default,
+    /** SP-0277: the field's name for form telemetry (never its value); null for a search box, which is not form input. */
+    field: String? = "text") {
+    val form = com.sunpride.field.telemetry.LocalTrackedForm.current?.takeIf { field != null }
+    OutlinedTextField(value, { form?.touch(field); onValueChange(it) }, modifier = modifier.heightIn(min = 52.dp), enabled = enabled, label = label,
         placeholder = placeholder, singleLine = singleLine, minLines = if (singleLine) 1 else minLines, isError = isError,
         keyboardOptions = keyboardOptions, shape = RoundedCornerShape(16.dp), textStyle = MaterialTheme.typography.bodyLarge,
         colors = fieldColors())
@@ -382,8 +386,9 @@ fun ChoiceRow(text: String, selected: Boolean, onClick: () -> Unit, modifier: Mo
 /** A small number box for a quantity: centred digits, accent focus, error tint. */
 @Composable
 fun QuantityField(value: String, onValueChange: (String) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
-    isError: Boolean = false, placeholder: String? = null) {
-    OutlinedTextField(value, onValueChange, singleLine = true, enabled = enabled, isError = isError,
+    isError: Boolean = false, placeholder: String? = null, field: String = "quantity") {
+    val form = com.sunpride.field.telemetry.LocalTrackedForm.current // SP-0277
+    OutlinedTextField(value, { form?.touch(field); onValueChange(it) }, singleLine = true, enabled = enabled, isError = isError,
         modifier = modifier.heightIn(min = 52.dp),
         placeholder = placeholder?.let { { Text(it, Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center) } },
@@ -426,9 +431,10 @@ fun SafeBottomSheet(onDismissRequest: () -> Unit, modifier: Modifier = Modifier,
 @Composable
 fun PickerField(label: String, valueText: String?, placeholder: String, onClick: () -> Unit, modifier: Modifier = Modifier,
     enabled: Boolean = true) {
+    val form = com.sunpride.field.telemetry.LocalTrackedForm.current // SP-0277: opening a picker touches the form
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(start = 14.dp))
-        Surface(onClick = onClick, enabled = enabled, modifier = modifier.fillMaxWidth().heightIn(min = 52.dp),
+        Surface(onClick = { form?.touch(label); onClick() }, enabled = enabled, modifier = modifier.fillMaxWidth().heightIn(min = 52.dp),
             shape = RoundedCornerShape(Look.pill), color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))) {
             Row(Modifier.padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {

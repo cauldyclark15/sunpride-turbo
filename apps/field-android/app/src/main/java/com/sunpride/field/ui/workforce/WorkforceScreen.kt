@@ -63,8 +63,8 @@ fun WorkforceScreen(controller: FieldController,location: VisitLocation,modifier
         try { val fix=location.captureOrUnavailable().wire;if(request==generation){geo=fix;if(fix==null)message="No location yet. Check location access and try again."} }
         finally { if(request==generation)locating=false }
     } }
-    val locationPermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result->locationGranted=result.values.any { it };if(locationGranted)getFix() else message="Location is needed for this capture. This does not enable tracking." }
-    val cameraPermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { cameraGranted=it }
+    val locationPermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result->com.sunpride.field.telemetry.Telemetry.permissions(context,result);locationGranted=result.values.any { it };if(locationGranted)getFix() else message="Location is needed for this capture. This does not enable tracking." }
+    val cameraPermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { com.sunpride.field.telemetry.Telemetry.permission(context,android.Manifest.permission.CAMERA,it);cameraGranted=it }
     LaunchedEffect(Unit) { while(true) { kotlinx.coroutines.delay(3000);controller.reloadWorkforce() } }
     LaunchedEffect(mode,locationGranted) { if(mode!=null&&mode!="workforce.clockOut"&&locationGranted)getFix() }
     fun choose(value: String) { generation++;mode=value;saved=false;message=null;locating=false }

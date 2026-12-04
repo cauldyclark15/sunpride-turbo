@@ -41,6 +41,16 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        com.sunpride.field.telemetry.Telemetry.onForeground() // SP-0277: sessions, restarts and stopping points
+    }
+
+    override fun onStop() {
+        super.onStop()
+        com.sunpride.field.telemetry.Telemetry.onBackground()
+    }
+
     override fun onResume() {
         super.onResume()
         FieldPhoneSupport.start(applicationContext)

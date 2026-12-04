@@ -83,6 +83,7 @@ fun PhotoCaptureScreen(controller: FieldController, modifier: Modifier = Modifie
     var asked by remember { mutableStateOf(denied) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         granted = it; asked = true
+        com.sunpride.field.telemetry.Telemetry.permission(context, android.Manifest.permission.CAMERA, it) // SP-0277
     }
     /** Saved under the type chosen when the shutter was pressed. */
     fun keep(chosen: String, bytes: ByteArray, at: Long) {
@@ -105,6 +106,7 @@ fun PhotoCaptureScreen(controller: FieldController, modifier: Modifier = Modifie
                     keep(chosen, out.toByteArray(), at)
                 }
                 override fun onError(exception: ImageCaptureException) {
+                    com.sunpride.field.telemetry.Telemetry.error("camera", "visit_photo_capture_failed", exception) // SP-0277
                     taking = false; cameraError = "Couldn't take the photo. Try again."
                 }
             })

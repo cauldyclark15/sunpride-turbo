@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.sunpride.field.AppEnvironment
 import com.sunpride.field.BuildConfig
+import com.sunpride.field.telemetry.Telemetry
 import kotlinx.coroutines.*
 
 /** Independent of sign-in/bootstrap: an incompatible app must still be able to find its update. */
@@ -75,24 +76,31 @@ private fun openUpdate(context: Context, updates: FieldUpdates) {
     updates.cannotOpen()
 }
 
+private fun accepted(updates: FieldUpdates) {
+    Telemetry.updatePrompt("accepted", updates.info?.name); Telemetry.process("app_update", "store_opened", "started")
+}
+
 @Composable
 fun FieldUpdateBanner(updates: FieldUpdates, incompatible: Boolean = false) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val required = updates.required || incompatible
+    // SP-0277: update notices shown / accepted / dismissed.
+    val shown = if (required) "required" else if (updates.visible) updates.info?.version?.toString() else null
+    LaunchedEffect(shown) { if (shown != null) Telemetry.updatePrompt("shown", updates.info?.name) }
     if (required) AlertDialog(onDismissRequest = {}, modifier = Modifier.testTag("app-update-required"),
         title = { Text("Update needed") },
         text = { Column {
             Text("This version can no longer work. Update to continue. Your saved work stays on this phone.")
             updates.message?.let { Text(it) }
         } },
-        confirmButton = { TextButton(onClick = { openUpdate(context, updates) }) { Text("Update") } },
+        confirmButton = { TextButton(onClick = { accepted(updates); openUpdate(context, updates) }) { Text("Update") } },
         dismissButton = { TextButton(onClick = { scope.launch { updates.refresh(manual = true) } }, enabled = !updates.busy) { Text("Check again") } })
     else if (updates.visible) Surface(color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth().testTag("app-update-available")) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(androidx.compose.ui.res.stringResource(com.sunpride.field.R.string.app_update_available), Modifier.weight(1f).padding(vertical = 12.dp))
-            TextButton(onClick = { openUpdate(context, updates) }) { Text("Update") }
-            TextButton(onClick = updates::dismiss) { Text("Not now") }
+            TextButton(onClick = { accepted(updates); openUpdate(context, updates) }) { Text("Update") }
+            TextButton(onClick = { Telemetry.updatePrompt("dismissed", updates.info?.name); updates.dismiss() }) { Text("Not now") }
         }
     }
 }

@@ -35,6 +35,8 @@ object SafeLog {
     fun event(context: Context, code: String) {
         event(code)
         runCatching { Breadcrumbs(context.noBackupFilesDir).add(code) }
+        // SP-0277: a refused location start is a handled failure worth seeing in telemetry (fixed code only).
+        if (code == "location_start_refused") com.sunpride.field.telemetry.Telemetry.error("gps", code)
     }
     /** NF-4: a swallowed failure is still recorded: the fixed code, the exception type and its MASKED message
      * (never the stack, payload or photo). Without this the photo failure on the bench could not be diagnosed. */
@@ -43,6 +45,14 @@ object SafeLog {
         val line = describe(code, error)
         runCatching { Log.w("SunprideField", line) }
         context?.let { runCatching { Breadcrumbs(it.noBackupFilesDir).add(code) } }
+        // SP-0277: the same failure as a telemetry `error` (fixed code, masked message and frames).
+        com.sunpride.field.telemetry.Telemetry.error(kindOf(code), code, error)
+    }
+    fun kindOf(code: String): String = when {
+        code.startsWith("photo_") -> "storage"
+        code.startsWith("location_") -> "gps"
+        code.startsWith("sync_") -> "sync"
+        else -> "kotlin_caught"
     }
     fun describe(code: String, error: Throwable): String {
         val cause = generateSequence(error) { it.cause }.take(3)

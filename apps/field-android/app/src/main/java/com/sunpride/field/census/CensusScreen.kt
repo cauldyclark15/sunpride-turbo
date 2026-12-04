@@ -51,6 +51,7 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import com.sunpride.field.ui.SecondaryButton
 import com.sunpride.field.ui.customers.CustomerRecord
+import com.sunpride.field.telemetry.Telemetry
 import java.io.ByteArrayOutputStream
 import java.util.Base64
 
@@ -159,10 +160,13 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
         CustomerCapture.parseDraft(o.optString("customer"))?.let { form = it.form; fix = it.fix; jpeg = it.photo }
     } else null
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        Telemetry.permission(context, "android.permission.POST_NOTIFICATIONS", granted) // SP-0277
         if (granted) runCatching { CustomerDraftReminders.update(context, keep.savedCount, announce = true) }
     }
-    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { camera = it; if (!it) message = "Camera access was not granted. You can save without a photo." }
+    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        Telemetry.permission(context, Manifest.permission.CAMERA, it); camera = it; if (!it) message = "Camera access was not granted. You can save without a photo." }
     val locationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        Telemetry.permissions(context, it)
         message = "Tap Use my location again after allowing precise location."
     }
     LaunchedEffect(backend) {
@@ -262,6 +266,11 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
         else CensusRules.missing(name, owner, phone, channel, subchannel, mode, fix != null, picked != null, address, jpeg != null)
     val marked = if (attempted && edit) missingNow().toSet() else emptySet()
     fun customerMissing() = CustomerCapture.missing(form, setup, geography, fix != null, jpeg != null)
+    // SP-0277: Add customer is the customer_enrollment form, Store › Edit the customer_edit form (names only).
+    val telemetryForm = if (edit) "customer_edit" else "customer_enrollment"
+    LaunchedEffect(form, fix, jpeg, setup, geography, name, owner, phone) {
+        runCatching { Telemetry.formMissing(telemetryForm, if (edit) missingNow().map { it.name.lowercase() } else customerMissing().map { it.key }) }
+    }
     // Missing (after a Save attempt) or invalid fields, by contract key, with the message to show under each.
     val customerMarks: Map<String, String> = if (edit) emptyMap() else
         (if (attempted) customerMissing().associate { it.key to it.message } else emptyMap()) + formErrors
@@ -282,6 +291,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
                 val got = try { location.customerFix() }
                     catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
                 fix = CustomerLocation.best(fix, got, System.currentTimeMillis())
+                Telemetry.process("location_tag", "capture", if (got != null) "completed" else "failed", errorCode = if (got == null) "no_fix" else null)
                 fix?.let { lastFix = it.getDouble("latitude") to it.getDouble("longitude") }
                 locationNote = if (fix == null) CustomerLocation.UNCONFIRMED else "Best available location kept. You can save this customer."
             } finally { if (edit) busy = false }
@@ -328,6 +338,9 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
                     if (notice == DRAFT_SAVED && android.os.Build.VERSION.SDK_INT >= 33 &&
                         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
                         notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    // SP-0277: the form left for the drafts list (saved as a draft) or was started again (discarded).
+                    Telemetry.formAbandon(telemetryForm, if (notice == DRAFT_SAVED || list) "saved_draft" else "close")
+                    if (notice == DRAFT_SAVED) Telemetry.process("customer_enrollment", "draft_saved", "started")
                     reset(keepLocation = false); camera = false; draftRestored = false; showDrafts = list
                     message = notice
                     after()
@@ -391,6 +404,8 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
                         savedNotice = if (isOnline(context)) SAVED_ONLINE else SAVED_OFFLINE
                     }
                 }
+                Telemetry.formSubmit(telemetryForm, if (isOnline(context)) "success" else "queued_offline")
+                Telemetry.process(telemetryForm, "submit", "completed", ref = p.optString("customerDraftId").ifEmpty { p.optString("captureId") }.ifEmpty { null })
                 onQueued?.invoke()
                 history = runCatching { withContext(Dispatchers.IO) { backendNow.censusSaved() } }.getOrDefault(history)
                 if (CensusRules.isChange(p)) {
@@ -401,6 +416,9 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
                 message = "Customer saved on this phone. The CDM reviews and verifies it after sync."
 
             } catch (e: Exception) {
+                Telemetry.formSubmit(telemetryForm, if (e is IllegalArgumentException) "validation_failed" else "error")
+                Telemetry.process(telemetryForm, "submit", "failed", errorCode = e.javaClass.simpleName)
+                if (e !is IllegalArgumentException) Telemetry.error("storage", "customer_queue_failed", e)
                 message = if (e is IllegalArgumentException) e.message ?: "Complete every field." else "Could not save. Check your offline recording access and retry."
                 saveNote = message
             }
@@ -436,12 +454,16 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
         if (busy || (!edit && !draftLoaded)) return // never overwrite drafts before they have loaded
         saveNote = null
         if (!edit) {
-            if (setup == null) { saveNote = "Connect once to download the customer lists, or use Save as draft to finish later."; return }
+            if (setup == null) { saveNote = "Connect once to download the customer lists, or use Save as draft to finish later."
+                Telemetry.formSubmit(telemetryForm, "error"); return }
             val miss = customerMissing()
             val errors = CustomerCapture.draftErrors(form, setup, geography, fix?.optDouble("latitude"), fix?.optDouble("longitude"))
                 .associate { it.field to it.message }
             formErrors = errors
             if (miss.isNotEmpty() || errors.isNotEmpty()) {
+                // SP-0277: which fields stopped the submit (names and fixed codes only).
+                Telemetry.formErrors(telemetryForm, miss.associate { it.key to "required" } + errors.mapValues { "invalid" })
+                Telemetry.formSubmit(telemetryForm, "validation_failed", miss.map { it.key } + errors.keys)
                 attempted = true
                 val first = (miss.map { it.key } + errors.keys).minByOrNull { MARK_ORDER.indexOf(it).let { i -> if (i < 0) 99 else i } }
                 if (miss.isEmpty()) saveNote = errors.values.first()
@@ -452,6 +474,8 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
         } else {
         val miss = missingNow()
         if (miss.isNotEmpty()) {
+            Telemetry.formErrors(telemetryForm, miss.associate { it.name.lowercase() to "required" })
+            Telemetry.formSubmit(telemetryForm, "validation_failed", miss.map { it.name.lowercase() })
             // Never silent: mark every missing field and scroll to the first one.
             attempted = true
             scope.launch { delay(50); requesters[miss.first()]?.bringIntoView() }
@@ -522,13 +546,13 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
                 Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (showBatch && !edit) CensusPicker("Gathering batch (optional)", choices("batches"), batch, { batch = it }, "census-batch",
                         empty = "Ongoing gathering (default)")
-                    Marked(CensusRules.Field.NAME, marked, requesters) { FieldTextField(name, { name = it }, label = { Text("Customer name") }, singleLine = true, isError = CensusRules.Field.NAME in marked, modifier = Modifier.fillMaxWidth().testTag("census-name")) }
+                    Marked(CensusRules.Field.NAME, marked, requesters) { FieldTextField(name, { name = it }, label = { Text("Customer name") }, singleLine = true, field = "name", isError = CensusRules.Field.NAME in marked, modifier = Modifier.fillMaxWidth().testTag("census-name")) }
                 }
             }
             SectionCard("Owner") {
                 Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Marked(CensusRules.Field.OWNER, marked, requesters) { FieldTextField(owner, { owner = it }, label = { Text("Owner contact name") }, singleLine = true, isError = CensusRules.Field.OWNER in marked, modifier = Modifier.fillMaxWidth().testTag("census-owner")) }
-                    Marked(CensusRules.Field.PHONE, marked, requesters) { FieldTextField(phone, { phone = it }, label = { Text("Owner phone") }, singleLine = true, isError = CensusRules.Field.PHONE in marked, modifier = Modifier.fillMaxWidth().testTag("census-phone"),
+                    Marked(CensusRules.Field.OWNER, marked, requesters) { FieldTextField(owner, { owner = it }, label = { Text("Owner contact name") }, singleLine = true, field = "owner", isError = CensusRules.Field.OWNER in marked, modifier = Modifier.fillMaxWidth().testTag("census-owner")) }
+                    Marked(CensusRules.Field.PHONE, marked, requesters) { FieldTextField(phone, { phone = it }, label = { Text("Owner phone") }, singleLine = true, field = "phone", isError = CensusRules.Field.PHONE in marked, modifier = Modifier.fillMaxWidth().testTag("census-phone"),
                         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Phone)) }
                 }
             }
@@ -558,7 +582,8 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
                     locationNote?.let { Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("census-location-note")) }
                     if (mode == "places") {
                         FieldTextField(query, { query = it.take(120); if (picked != null && it != picked?.formattedAddress) picked = null },
-                            label = { Text("Search address or place") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("census-search"))
+                            label = { Text("Search address or place") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("census-search"),
+                            field = "address_search")
                         // Keep suggestions above the keyboard on small phones.
                         val suggestionsView = remember { BringIntoViewRequester() }
                         LaunchedEffect(predictions, searchNote) { if (predictions.isNotEmpty() || searchNote != null) { delay(50); suggestionsView.bringIntoView() } }
@@ -582,7 +607,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
                     (if (mode == "places") picked?.components else reverse?.components)?.line()?.takeIf { it.isNotEmpty() }?.let {
                         Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("census-address-line"))
                     }
-                    FieldTextField(landmark, { landmark = it.take(200) }, label = { Text("Landmark (optional)") }, placeholder = { Text("e.g. beside the chapel") },
+                    FieldTextField(landmark, { landmark = it.take(200) }, label = { Text("Landmark (optional)") }, field = "landmark", placeholder = { Text("e.g. beside the chapel") },
                         singleLine = true, modifier = Modifier.fillMaxWidth().testTag("census-landmark"))
                 }
             }
@@ -603,7 +628,8 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
                                 override fun onImageSaved(result: ImageCapture.OutputFileResults) {
                                     scope.launch { try { jpeg = withContext(Dispatchers.Default) { boundedJpeg(output.toByteArray()) }; camera = false; message = "Storefront photo saved for this customer." } catch (_: Exception) { message = "Could not prepare the photo. Try again." } finally { busy = false } }
                                 }
-                                override fun onError(exception: ImageCaptureException) { busy = false; message = "Could not take the photo. Try again." }
+                                override fun onError(exception: ImageCaptureException) { busy = false; message = "Could not take the photo. Try again."
+                                    Telemetry.error("camera", "customer_photo_capture_failed", exception) }
                             })
                         }, Modifier.fillMaxWidth().testTag("census-shutter"), !busy)
                     } else TonalButton(if (jpeg == null) "Open storefront camera" else "Retake storefront photo", {
@@ -699,6 +725,9 @@ private const val OFFLINE_SEARCH = "Address search needs internet. Use my locati
 @Composable
 internal fun CensusPicker(label: String, choices: List<Pair<String, String>>, value: String, onChange: (String) -> Unit, tag: String,
     empty: String = "Choose…") {
+    // SP-0277: a picked value touches the form under the field's key (from its tag), never the value.
+    val tracked = com.sunpride.field.telemetry.LocalTrackedForm.current
+    val onChange: (String) -> Unit = { tracked?.touch(tag.removePrefix("customer-").removePrefix("census-")); onChange(it) }
     var expanded by remember { mutableStateOf(false) }
     var manual by remember { mutableStateOf(false) }
     Box {
@@ -709,7 +738,7 @@ internal fun CensusPicker(label: String, choices: List<Pair<String, String>>, va
             AlertDialog(onDismissRequest = { expanded = false }, title = { Text(label) },
                 text = { Column {
                     Text("This list is not saved on the phone yet. Type a value, or leave it blank and complete it later.")
-                    FieldTextField(typed, { typed = it.take(200) }, singleLine = true, modifier = Modifier.testTag("$tag-manual"))
+                    FieldTextField(typed, { typed = it.take(200) }, singleLine = true, modifier = Modifier.testTag("$tag-manual"), field = null)
                 } },
                 confirmButton = { TextButton({ onChange(typed.trim()); expanded = false }) { Text("Use value") } },
                 dismissButton = { TextButton({ onChange(""); expanded = false }) { Text("Leave blank") } })
@@ -738,7 +767,7 @@ private fun SearchPickerDialog(label: String, choices: List<Pair<String, String>
         Surface(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().fillMaxHeight(0.85f).testTag("$tag-dialog")) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(label, style = MaterialTheme.typography.titleMedium)
-                FieldTextField(q, { q = it.take(60) }, label = { Text("Type to search") }, singleLine = true,
+                FieldTextField(q, { q = it.take(60) }, label = { Text("Type to search") }, singleLine = true, field = null,
                     modifier = Modifier.fillMaxWidth().testTag("$tag-search"))
                 Text("${shown.size} of ${choices.size}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f)) {
@@ -800,7 +829,7 @@ private fun CmText(key: String, value: String, onChange: (String) -> Unit, marks
     label: String = CustomerCapture.formLabel(key)) {
     var wasFocused by remember(key) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        FieldTextField(value, { onChange(it.take(max)) }, label = { Text(label) }, singleLine = true,
+        FieldTextField(value, { onChange(it.take(max)) }, label = { Text(label) }, singleLine = true, field = key,
             isError = key in marks, placeholder = hint?.let { h -> { Text(h) } }, enabled = enabled,
             modifier = Modifier.fillMaxWidth().testTag("customer-$key").onFocusChanged { state ->
                 if (wasFocused && !state.isFocused && enabled && normalizeOnBlur) {

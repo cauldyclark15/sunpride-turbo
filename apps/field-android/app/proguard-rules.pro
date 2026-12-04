@@ -10,6 +10,8 @@
 # Readable crash stack traces in Play/OS reports: keep line numbers, hide source file names.
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
+# SP-0277: crash/error telemetry groups by app class.method; keep those names readable (code is still shrunk).
+-keepnames class com.sunpride.** { *; }
 
 # Rhino 1.9.1 (scheme engine, packages/native-promotions) references java.beans only in
 # JavaToJSONConverters' default converter for wrapped *Java objects* inside JSON.stringify.

@@ -78,6 +78,7 @@ fun RemitCashScreen(c: FieldController, modifier: Modifier = Modifier) {
         jpeg = o.optString("photo").takeIf { it.isNotBlank() }?.let { java.util.Base64.getDecoder().decode(it) }
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        com.sunpride.field.telemetry.Telemetry.permission(context, android.Manifest.permission.CAMERA, ok) // SP-0277
         camera = ok; if (!ok) error = "Camera access is needed for the receipt photo."
     }
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).testTag("remit-cash"),

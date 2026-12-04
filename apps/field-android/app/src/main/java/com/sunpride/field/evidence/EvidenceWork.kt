@@ -59,11 +59,15 @@ class EvidenceUploadWorker(context: Context, parameters: WorkerParameters) : Cor
             if (report.uploaded > 0) com.sunpride.field.sync.work.SyncWork.enqueue(app) // release a configured End waiting on required evidence
             EvidenceWork.notifyFinished(report)
             SafeLog.event(app, if (report.retryLater) "photo_retry" else "photo_complete")
+            // SP-0277: each upload run that had photos to send.
+            if (report.uploaded > 0 || report.retryLater) com.sunpride.field.telemetry.Telemetry.process("photo_upload", "upload",
+                if (report.retryLater) "failed" else "completed", errorCode = if (report.retryLater) "retry_later" else null)
             if (report.retryLater) Result.retry() else Result.success()
         } catch (e: kotlinx.coroutines.CancellationException) {
             SafeLog.event(app, "worker_stopped")
             throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            com.sunpride.field.telemetry.Telemetry.process("photo_upload", "upload", "failed", errorCode = e.javaClass.simpleName)
             SafeLog.event(app, "photo_retry"); Result.retry()
         }
     }

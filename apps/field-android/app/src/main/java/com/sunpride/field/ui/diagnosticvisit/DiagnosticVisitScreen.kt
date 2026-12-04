@@ -91,6 +91,7 @@ fun DiagnosticVisitScreen(visit: VisitDisplay, controller: FieldController, loca
         } finally { capturing = false }
     }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        com.sunpride.field.telemetry.Telemetry.permissions(context, it) // SP-0277
         scope.launch { captureAndQueue(pendingKind) }
     }
     fun record(kind: String) {

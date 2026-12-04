@@ -91,7 +91,7 @@ fun EnrollmentFieldsSection(fields: List<EnrollmentFields.Field>, form: Customer
                     else -> FieldTextField(value,{set(f.key,it.take(500))},label={Text(label)},singleLine=true,enabled=enabled && !loading,
                         placeholder=if(f.kind=="date") {{Text("YYYY-MM-DD")}} else null,
                         keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=if(f.kind=="number") androidx.compose.ui.text.input.KeyboardType.Decimal else androidx.compose.ui.text.input.KeyboardType.Text),
-                        isError=tag in errors,modifier=Modifier.fillMaxWidth().testTag("customer-$tag"))
+                        isError=tag in errors,modifier=Modifier.fillMaxWidth().testTag("customer-$tag"),field=f.key)
                 }
                 errors[tag]?.let {Text(it,color=MaterialTheme.colorScheme.error)}
             }

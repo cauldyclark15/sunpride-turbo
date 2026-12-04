@@ -122,7 +122,7 @@ fun SubmittedCustomersScreen(backend: FieldBackend?, onBack: () -> Unit, modifie
             Text("Keep unfinished profiles in Drafts. Submitted profiles stay editable until approval; approved customers are read only.", style = MaterialTheme.typography.bodySmall)
             message?.let { Text(it, Modifier.testTag("profile-message")) }
             if (selected == null) {
-                FieldTextField(query, { query = it }, label = { Text("Search customer") }, modifier = Modifier.fillMaxWidth())
+                FieldTextField(query, { query = it }, label = { Text("Search customer") }, modifier = Modifier.fillMaxWidth(), field = null)
                 onDrafts?.let { SecondaryButton("Drafts", it, Modifier.testTag("profiles-drafts"), enabled = !busy) }
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     FilterChip(waitingOnly, { waitingOnly = true; rows = emptyList(); cursor = null; loadList() }, label = { Text("Submitted for Approval") }, enabled = !busy)
@@ -150,7 +150,7 @@ fun SubmittedCustomersScreen(backend: FieldBackend?, onBack: () -> Unit, modifie
                     when {
                         field.optString("kind") == "photo" -> SecondaryButton(if (value.isBlank()) "Choose $label" else "$label: photo selected", { photoKey = key; photo.launch("image/*") }, enabled = editable && !busy)
                         field.optString("kind") in listOf("list", "geo", "choice", "boolean") && key != "postalCode" -> PickerField(label, options.firstOrNull { it.optString("code") == value }?.optString("name") ?: value.takeIf { it.isNotBlank() }, "Choose…", { picker = field; choiceQuery = "" }, enabled = editable && !busy)
-                        else -> FieldTextField(value, { edits = edits + (key to it) }, Modifier.fillMaxWidth().testTag("profile-$key"), enabled = editable && !busy, label = { Text(label) }, singleLine = true, isError = !field.isNull("error"))
+                        else -> FieldTextField(value, { edits = edits + (key to it) }, Modifier.fillMaxWidth().testTag("profile-$key"), enabled = editable && !busy, label = { Text(label) }, singleLine = true, isError = !field.isNull("error"), field = key)
                     }
                     if (!field.isNull("error")) Text(field.getString("error"), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
@@ -172,6 +172,7 @@ fun SubmittedCustomersScreen(backend: FieldBackend?, onBack: () -> Unit, modifie
                 val id = selected ?: return@run
                 val body = SubmittedCustomerEdits.body(edits, customer!!.getLong("updatedAt"))
                 withContext(Dispatchers.IO) { backend!!.queueCustomerProfile(id, body) }
+                com.sunpride.field.telemetry.Telemetry.formSubmit("customer_profile_edit", "success") // SP-0277
                 if (stillCurrent()) {
                     response = null; edits = emptyMap()
                     message = "Changes saved on this phone. Sync, then reopen this customer to check them."
@@ -180,7 +181,7 @@ fun SubmittedCustomersScreen(backend: FieldBackend?, onBack: () -> Unit, modifie
         }, Modifier.padding(16.dp).navigationBarsPadding(), enabled = !busy && !draft.busy && draft.loaded && edits.isNotEmpty())
     }
     picker?.let { field -> AlertDialog(onDismissRequest = { picker = null }, title = { Text(field.getString("label")) }, text = {
-        Column { FieldTextField(choiceQuery, { choiceQuery = it }, label = { Text("Search choices") })
+        Column { FieldTextField(choiceQuery, { choiceQuery = it }, label = { Text("Search choices") }, field = null)
             TextButton(onClick = { if(choiceQuery.isNotBlank()) { edits=SubmittedCustomerEdits.change(edits,field,choiceQuery); picker=null } }) { Text("Use typed value") }
             Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
                 TextButton(onClick = { edits = SubmittedCustomerEdits.change(edits, field, ""); picker = null; preview() }) { Text("Not set") }

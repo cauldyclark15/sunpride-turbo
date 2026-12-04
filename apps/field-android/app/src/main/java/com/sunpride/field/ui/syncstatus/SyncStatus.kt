@@ -35,6 +35,8 @@ data class SyncStatus(
     val heldReasons: List<String> = emptyList(),
     /** Saves the server did not accept (recent, not cleared): shown plainly so "All sent" is never a lie. */
     val notAccepted: List<NotAccepted> = emptyList(),
+    /** SP-0277: when the oldest unsent (queued or sending) record was saved; telemetry reports its age only. */
+    val oldestPendingAt: Long? = null,
 ) {
     /** One save the server did not accept, with the plain reason shown to the salesman. */
     data class NotAccepted(val requestId: String, val kind: String?, val code: String?, val at: Long) {
@@ -133,7 +135,8 @@ data class SyncStatus(
             return SyncStatus(active.count { it.state == "pending" }, active.count { it.state == "sending" },
                 active.count { it.state == com.sunpride.field.storage.OutboxState.REVIEW }, held, partition?.lastSuccessfulSync,
                 partition?.leaseExpiresAt, partition?.cacheExpiresAt, partition?.syncHealth ?: "never_synced",
-                offline, earliestClose, heldReasons = heldReasons)
+                offline, earliestClose, heldReasons = heldReasons,
+                oldestPendingAt = active.filter { it.state in setOf("pending", "sending") }.minOfOrNull { it.createdAt })
         }
 
         /** Internal markers only (SyncWork reads them); the salesman just sees "Waiting to send". */
