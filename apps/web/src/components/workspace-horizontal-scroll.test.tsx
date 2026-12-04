@@ -9,7 +9,21 @@ class ScrollElement {
   visibility = "visible";
   name: string | null = null;
   role: string | null = null;
+  tag = "div";
   table: ScrollElement | null = null;
+  businessContent: ScrollElement | null = null;
+  action: ScrollElement | null = null;
+  textOverflow = "clip";
+  ignored = false;
+  matches(selector: string) {
+    return selector
+      .split(", ")
+      .some((part) =>
+        part.startsWith("[role=")
+          ? part === `[role='${this.role}']`
+          : part === this.tag,
+      );
+  }
   scrollIntoView = vi.fn();
   hasAttribute(name: string) {
     return name === "aria-label" && this.name !== null;
@@ -19,9 +33,12 @@ class ScrollElement {
     return name === "aria-label" ? this.name : null;
   }
   querySelector(selector: string) {
-    return selector === ":scope > table, :scope > [role='table']"
-      ? this.table
-      : null;
+    if (selector === ":scope > table, :scope > [role='table']")
+      return this.table;
+    if (selector.startsWith("table, "))
+      return this.table ?? this.businessContent;
+    if (selector.startsWith("button, ")) return this.action;
+    return null;
   }
   overflowX = "auto";
   top = 0;
@@ -46,8 +63,10 @@ class ScrollElement {
   contains(element: ScrollElement): boolean {
     return element === this || this.querySelectorAll().includes(element);
   }
-  closest() {
-    return this.isControl ? this : null;
+  closest(selector: string): ScrollElement | null {
+    if (selector === "[data-workspace-horizontal-scroll]")
+      return this.isControl ? this : null;
+    return this.ignored || this.parentElement?.closest(selector) ? this : null;
   }
   append(child: ScrollElement) {
     child.parentElement = this;
@@ -85,6 +104,7 @@ describe("workspace horizontal scrolling", () => {
     vi.stubGlobal("getComputedStyle", (element: ScrollElement) => ({
       overflowX: element.overflowX,
       visibility: element.visibility,
+      textOverflow: element.textOverflow,
     }));
     vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
       queued = callback;
@@ -162,6 +182,76 @@ describe("workspace horizontal scrolling", () => {
       watcher.dispose();
     },
   );
+
+  it.each(["ul", "ol", "form", "list", "grid", "treegrid", "nested table"])(
+    "reaches the last action in a clipped business region: %s",
+    (kind) => {
+      const root = new ScrollElement();
+      const clipped = root.append(new ScrollElement());
+      clipped.overflowX = "hidden";
+      clipped.scrollWidth = 1600;
+      if (["ul", "ol", "form"].includes(kind)) clipped.tag = kind;
+      else if (kind === "nested table")
+        clipped.businessContent = new ScrollElement();
+      else clipped.role = kind;
+      const action = clipped.append(new ScrollElement());
+      action.overflowX = "visible";
+      const publish = vi.fn();
+      const watcher = watchHorizontalScroll(root.element(), publish);
+      flush();
+      expect(publish).toHaveBeenLastCalledWith(
+        expect.objectContaining({ maximum: 800 }),
+      );
+      root.event("focusin", action);
+      flush();
+      watcher.scrollTo(800);
+      expect(clipped.scrollLeft).toBe(800);
+      watcher.scrollTo(0);
+      expect(clipped.scrollLeft).toBe(0);
+      expect(root.scrollLeft).toBe(0);
+      watcher.dispose();
+    },
+  );
+
+  it("does not turn map internals or aria-hidden business-shaped decorations into sources", () => {
+    const root = new ScrollElement();
+    const ignored = root.append(new ScrollElement());
+    ignored.ignored = true;
+    const mapList = ignored.append(new ScrollElement());
+    mapList.tag = "form";
+    mapList.scrollWidth = 1800;
+    const publish = vi.fn();
+    const watcher = watchHorizontalScroll(root.element(), publish);
+    flush();
+    expect(publish).toHaveBeenLastCalledWith(null);
+    watcher.dispose();
+  });
+
+  it("reaches clipped action bars but not deliberately ellipsized cells with links", () => {
+    const root = new ScrollElement();
+    const toolbar = root.append(new ScrollElement());
+    toolbar.overflowX = "hidden";
+    toolbar.action = new ScrollElement();
+    toolbar.scrollWidth = 1600;
+    const cell = root.append(new ScrollElement());
+    cell.overflowX = "hidden";
+    cell.textOverflow = "ellipsis";
+    cell.action = new ScrollElement();
+    cell.scrollWidth = 1400;
+    const publish = vi.fn();
+    const watcher = watchHorizontalScroll(root.element(), publish);
+    flush();
+    expect(publish).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        maximum: 800,
+        sources: [{ id: 0, label: "Section 1" }],
+      }),
+    );
+    watcher.scrollTo(800);
+    expect(toolbar.scrollLeft).toBe(800);
+    expect(cell.scrollLeft).toBe(0);
+    watcher.dispose();
+  });
 
   it("moves the page in both directions and clamps both ends", () => {
     const root = new ScrollElement();

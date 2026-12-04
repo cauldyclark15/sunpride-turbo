@@ -39,19 +39,26 @@ export function watchHorizontalScroll(
     return named?.getAttribute("aria-label") || `Section ${index + 1}`;
   }
 
-  // Hidden overflow is still programmatically scrollable. Some business lists
-  // use it for rounded borders, but their last columns/actions must not vanish.
-  // Limit this exception to the page and table containers, never decorative
-  // crops, ellipsized cells, screen-reader text, maps or progress bars.
-  function isScrollSource(element: HTMLElement, overflowX: string) {
+  const businessContent =
+    "table, [role='table'], [role='grid'], [role='treegrid'], ul, ol, [role='list'], form";
+  const actions = "button, a[href], input, select, textarea";
+  const excluded =
+    "[aria-hidden='true'], [role='img'], [role='progressbar'], .leaflet-container, .gm-style";
+
+  // Rounded lists, forms and action bars also use hidden overflow. Their
+  // scrollWidth does not propagate to the page, so scanning only the page and
+  // direct table wrappers misses clipped business content entirely. Ellipsized
+  // cells and decorative/map internals are not full-content scroll regions.
+  function isScrollSource(element: HTMLElement, style: CSSStyleDeclaration) {
+    if (element.closest(excluded)) return false;
     return (
-      /^(auto|scroll)$/.test(overflowX) ||
-      (overflowX === "hidden" &&
+      /^(auto|scroll)$/.test(style.overflowX) ||
+      (style.overflowX === "hidden" &&
+        style.textOverflow !== "ellipsis" &&
         (element === root ||
-          element.getAttribute("role") === "table" ||
-          Boolean(
-            element.querySelector(":scope > table, :scope > [role='table']"),
-          )))
+          element.matches(businessContent) ||
+          Boolean(element.querySelector(businessContent)) ||
+          Boolean(element.querySelector(actions))))
     );
   }
 
@@ -67,7 +74,7 @@ export function watchHorizontalScroll(
       if (element.closest("[data-workspace-horizontal-scroll]")) return false;
       const style = getComputedStyle(element);
       return (
-        isScrollSource(element, style.overflowX) &&
+        isScrollSource(element, style) &&
         style.visibility !== "hidden" &&
         style.visibility !== "collapse"
       );
@@ -132,7 +139,7 @@ export function watchHorizontalScroll(
       if (
         element instanceof HTMLElement &&
         element.scrollWidth > element.clientWidth + 1 &&
-        isScrollSource(element, getComputedStyle(element).overflowX)
+        isScrollSource(element, getComputedStyle(element))
       ) {
         preferred = element;
         break;
@@ -158,7 +165,7 @@ export function watchHorizontalScroll(
     childList: true,
     characterData: true,
     attributes: true,
-    attributeFilter: ["class", "style", "hidden"],
+    attributeFilter: ["class", "style", "hidden", "open", "aria-hidden"],
   });
   root.addEventListener("scroll", onScroll, true);
   root.addEventListener("pointerdown", prefer);
