@@ -165,7 +165,7 @@ test("loosened rule 1: a person from another branch is saved as the territory's 
     territoryId: territory,
     kind: "primary",
     effectiveFrom,
-    reason: "Picker proof",
+    reason: "Realignment of Agents",
     profileId: ids.outsider,
   });
   expect(outside.status, JSON.stringify(outside.body)).toBe(200);

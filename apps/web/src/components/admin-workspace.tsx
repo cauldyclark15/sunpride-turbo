@@ -5,6 +5,7 @@ import { api, useQuery } from "./master-data/api";
 import { EnrollmentFormAdmin } from "./enrollment-form-admin";
 import { OrgAdmin } from "./org-admin";
 import { TerritoryAdmin } from "./territory-admin";
+import { TerritoryReasonsAdmin } from "./territory-reasons-admin";
 import { CustomerGroupsAdmin } from "./customer-groups-admin";
 import { RouteAdmin } from "./route-admin";
 import { OutletAdmin } from "./outlet-admin";
@@ -37,6 +38,7 @@ const groups = [
     [
       ["organization", "Organization"],
       ["territories", "Territories"],
+      ["territory-reasons", "Territory reasons"],
       ["customer-groups", "Customer groups"],
       ["routes", "Routes"],
       ["outlets", "Customers"],
@@ -167,6 +169,8 @@ export function AdminWorkspace() {
           <TeamsAdmin />
         ) : activeTab === "territories" ? (
           <TerritoryAdmin />
+        ) : activeTab === "territory-reasons" ? (
+          <TerritoryReasonsAdmin />
         ) : activeTab === "customer-groups" ? (
           <CustomerGroupsAdmin />
         ) : activeTab === "routes" ? (

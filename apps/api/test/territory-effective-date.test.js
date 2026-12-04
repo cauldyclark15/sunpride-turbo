@@ -25,7 +25,7 @@ const input = (code, effectiveFrom) => ({
   channel: "General trade",
   orgUnitId: root,
   effectiveFrom,
-  reason: "SAMPLE same-day territory proof",
+  reason: "Expansion of Coverage",
 });
 const todayStart = () => Date.parse(`${manilaBusinessDate()}T00:00:00+08:00`);
 
@@ -83,7 +83,7 @@ test.each([
       await h.db`select t.effective_from,o.effective_from as owner_from,o.reason from territories t join territory_ownerships o on o.territory_id=t.id where t.id=${result.body}`;
     expect(+saved.effective_from).toBe(from);
     expect(+saved.owner_from).toBe(from);
-    expect(saved.reason).toBe("SAMPLE same-day territory proof");
+    expect(saved.reason).toBe("Expansion of Coverage");
     const [audit] =
       await h.db`select count(*)::int n from audit_logs where entity_id=${result.body} and action='territories.create'`;
     expect(audit.n).toBe(1);
@@ -149,11 +149,20 @@ test("loosened (jc): territory changes and route creation may take effect today"
   for (const [path, body] of [
     [
       "territories/transferOwner",
-      { territoryId, orgUnitId: root, effectiveFrom, reason: "SAMPLE" },
+      {
+        territoryId,
+        orgUnitId: root,
+        effectiveFrom,
+        reason: "Realignment of Territories",
+      },
     ],
     [
       "territories/deactivate",
-      { territoryId, effectiveTo: effectiveFrom, reason: "SAMPLE" },
+      {
+        territoryId,
+        effectiveTo: effectiveFrom,
+        reason: "Realignment of Territories",
+      },
     ],
     [
       "territories/routes/create",

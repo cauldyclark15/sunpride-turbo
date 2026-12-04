@@ -194,6 +194,35 @@ beforeEach(() => {
   };
 });
 describe("unmounted territory and route administration", () => {
+  it("SP-0271 refuses missing reasons for every territory action before calling a mutation", async () => {
+    const actions = {
+      create: vi.fn(),
+      edit: vi.fn(),
+      transferOwner: vi.fn(),
+      assignSalesperson: vi.fn(),
+      endSalespersonAssignment: vi.fn(),
+      deactivate: vi.fn(),
+    };
+    for (const action of [
+      "create",
+      "edit",
+      "transfer",
+      "assign",
+      "end",
+      "deactivate",
+    ] as const) {
+      await expect(
+        performTerritoryAction(
+          action,
+          form({ reason: "  " }),
+          actions,
+          territory._id,
+        ),
+      ).rejects.toThrow("Select a reason for this territory change.");
+    }
+    for (const mutation of Object.values(actions))
+      expect(mutation).not.toHaveBeenCalled();
+  });
   it("SP-0217 calls the owner a branch in create and transfer forms", () => {
     state.action = "create";
     const add = render(createElement(TerritoryAdmin));
@@ -322,7 +351,8 @@ describe("unmounted territory and route administration", () => {
       expect(fields.some((tag) => tag.includes('name="channel"'))).toBe(false);
       expect(html).toContain('name="boundaryGeoJson"');
       expect(html).toContain('name="reason"');
-      expect(html).not.toContain('name="reason" required=""');
+      expect(html).toContain('name="reason" required=""');
+      expect(html).toContain("Reason (required)");
       if (action === "create") {
         expect(html).toContain('name="orgUnitId" required=""');
         expect(html).toContain('type="date" required="" name="effectiveDate"');

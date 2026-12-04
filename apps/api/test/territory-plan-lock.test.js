@@ -63,7 +63,7 @@ beforeAll(async () => {
     name: "SAMPLE Cebu North",
     orgUnitId: root,
     effectiveFrom: Date.now(),
-    reason: "fixture",
+    reason: "Expansion of Coverage",
     territoryType: "location",
     municipalityCodes: [cebu.code],
   });
@@ -85,7 +85,7 @@ const edit = (/** @type {any} */ fields) =>
     territoryId,
     name: "SAMPLE Cebu North",
     territoryType: "location",
-    reason: "SP-0222 office change",
+    reason: "Realignment of Territories",
     ...fields,
   });
 
@@ -156,7 +156,7 @@ test("linking stores to a customer group is allowed, including a planned store t
     name: "SAMPLE Group territory",
     orgUnitId: root,
     effectiveFrom: Date.now(),
-    reason: "fixture",
+    reason: "Expansion of Coverage",
     territoryType: "customer_group",
     customerGroupIds: [g.body],
   });

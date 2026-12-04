@@ -411,6 +411,7 @@ describe("Admin workspace sections", () => {
       ["assignments", "<h2>Assignments"],
       ["routes", "<h2>Routes"],
       ["territories", "<h2>Territories"],
+      ["territory-reasons", "<h2>Territory reasons"],
       ["organization", "<h2>Organization · 3</h2>"],
       ["teams", "<h2>Teams · 0</h2>"],
       ["invitations", ">People</h2>"],

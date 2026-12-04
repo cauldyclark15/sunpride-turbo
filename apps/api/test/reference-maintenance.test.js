@@ -192,7 +192,7 @@ test("place rename/move updates dependent customer parents and automatic territo
       effectiveFrom: Date.now(),
       territoryType: "location",
       municipalityCodes: [city],
-      reason: why,
+      reason: "Expansion of Coverage",
     });
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     territories.push(r.body);

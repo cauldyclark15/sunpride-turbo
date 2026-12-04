@@ -35,6 +35,10 @@ import {
 } from "./readers.js";
 import { rootUnitId } from "./scope.js";
 import {
+  territoryReasons,
+  selectedTerritoryReason,
+} from "./territory-reasons.js";
+import {
   assignPerson,
   setSelling,
   setAppMode,
@@ -287,6 +291,7 @@ export function install(router, platform) {
   });
   read("org/setup-health", setupHealth);
   read("territories/places", coveragePlaces);
+  read("territories/reasons", territoryReasons);
   read("customer-groups/list", listCustomerGroups);
   command("customer-groups/save", "territory.manage", saveCustomerGroup);
   command("customer-groups/link-stores", "territory.manage", linkCustomerGroup);
@@ -506,7 +511,13 @@ export function install(router, platform) {
       command(
         `${kind === "routes" ? "territories/routes" : kind}/${action}`,
         kind === "routes" ? "route.manage" : "territory.manage",
-        (c, b) => geographyCommand(c, kind, action, b),
+        async (c, b) => {
+          // Office selections are governed here; independently approved scheduled
+          // scenarios retain their existing provenance when calling the domain writer.
+          if (kind === "territories")
+            b.reason = await selectedTerritoryReason(c, b.reason);
+          return geographyCommand(c, kind, action, b);
+        },
       );
   for (const action of ["create", "edit", "deactivate", "changeCustomerLink"])
     command(`outlets/${action}`, "outlet.manage", async (c, b) =>

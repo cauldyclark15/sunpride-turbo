@@ -20,6 +20,7 @@ import {
   manilaDateToUtcMs,
   todayOrFutureManilaDateToUtcMs,
 } from "../lib/manila-date";
+import { TerritoryReasonField } from "./territory-reasons-admin";
 import { SetupSearch } from "./master-data/setup-health";
 import { Drawer } from "./cockpit/kit/drawer";
 import { TerritoryChannelField } from "./territory-channel-field";
@@ -60,6 +61,7 @@ export async function performTerritoryAction(
 ) {
   const get = (key: string) => String(data.get(key) ?? "").trim();
   const reason = get("reason");
+  if (!reason) throw new Error("Select a reason for this territory change.");
   if (action === "edit") {
     if (!territoryId) throw new Error("Select a territory");
     return mutations.edit({
@@ -588,9 +590,7 @@ export function TerritoryAdmin() {
                       <input type="date" name="endDate" />
                     </FormField>
                   )}
-                  <FormField label="Reason (optional)">
-                    <textarea name="reason" />
-                  </FormField>
+                  <TerritoryReasonField />
                   {error && (
                     <p role="alert" className="text-danger">
                       {error}

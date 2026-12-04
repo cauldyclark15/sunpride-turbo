@@ -359,6 +359,12 @@ async function run(t) {
     await t`select 1 from territory_salespeople where territory_id=${territory.id} and profile_id=${prof.id} and deleted_at is null and effective_to is null`;
   if (!ts) {
     const at = future();
+    const [territoryReason] =
+      await t`select name from territory_change_reasons order by sort_order,name limit 1`;
+    if (!territoryReason)
+      throw new Error(
+        "Set up a territory reason before assigning the reviewer",
+      );
     await call(
       t,
       A,
@@ -369,7 +375,7 @@ async function run(t) {
         profileId: prof.id,
         kind: "secondary",
         effectiveFrom: at,
-        reason: REASON,
+        reason: territoryReason.name,
       },
       "sp0209:territory-sp",
     );

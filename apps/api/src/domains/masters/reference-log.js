@@ -38,6 +38,7 @@ export async function referenceLog(c) {
       "place",
       "territory",
       "stock_reason",
+      "territory_reason",
     ].includes(kind)
   )
     rule("Choose a change log section.");

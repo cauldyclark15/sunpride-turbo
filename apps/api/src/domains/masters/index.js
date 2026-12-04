@@ -5,6 +5,7 @@ import {
   locationTarget,
 } from "./location-tags.js";
 import { referenceLog } from "./reference-log.js";
+import { saveTerritoryReason } from "../org/territory-reasons.js";
 import {
   channelSetup,
   saveChannel,
@@ -254,6 +255,11 @@ export function install(router, platform) {
   command("reference/channel-save", "masterdata.manage", saveChannel);
   command("reference/place-save", "masterdata.manage", savePlace);
   command("reference/stock-reason-save", "masterdata.manage", saveStockReason);
+  command(
+    "reference/territory-reason-save",
+    "masterdata.manage",
+    saveTerritoryReason,
+  );
   command("catalogue/image", "masterdata.manage", uploadCatalogueImage);
   command("catalogue/save", "masterdata.manage", saveCatalogue);
   command("definitions/save", "masterdata.manage", saveDefinition);

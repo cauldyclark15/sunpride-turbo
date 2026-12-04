@@ -625,6 +625,7 @@ const labels: Record<string, string> = {
   place: "Places",
   territory: "Territory coverage",
   stock_reason: "Stock reasons",
+  territory_reason: "Territory reasons",
   active: "Active",
   code: "Code",
   name: "Name",
@@ -676,6 +677,7 @@ export function ReferenceChangeLog() {
               "place",
               "territory",
               "stock_reason",
+              "territory_reason",
             ].map((k) => (
               <option key={k} value={k}>
                 {labels[k]}

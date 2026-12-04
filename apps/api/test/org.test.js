@@ -893,7 +893,7 @@ describe("territories, routes and outlet assignments", () => {
       territoryId: territory.id,
       profileId: unassigned.profileId,
       effectiveFrom: Date.now() + 86400000,
-      reason: "SAMPLE wording check",
+      reason: "Realignment of Agents",
     });
     expect(result.status).toBe(422);
     // Loosened (jc): a person without a branch is no longer refused for that reason.
@@ -909,7 +909,7 @@ describe("territories, routes and outlet assignments", () => {
       name: "New territory",
       orgUnitId: regionA.id,
       effectiveFrom: from,
-      reason: "Expansion",
+      reason: "Expansion of Coverage",
     });
     expect(t.status).toBe(200);
     expect(
@@ -964,7 +964,7 @@ describe("territories, routes and outlet assignments", () => {
       name: "Tomorrow territory",
       orgUnitId: regionA.id,
       effectiveFrom: from,
-      reason: "Starts tomorrow",
+      reason: "Expansion of Coverage",
     });
     expect(t.status).toBe(200);
     const list = await call("territories/list?q=Tomorrow", admin);
@@ -1811,7 +1811,7 @@ describe("loosened rules (jc)", () => {
       profileId: other.profileId,
       effectiveFrom: Date.now() + 60_000,
       kind: "secondary",
-      reason: "Loosened rule 1",
+      reason: "Realignment of Agents",
     });
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     expect(JSON.stringify(r.body)).not.toContain(
@@ -1853,7 +1853,7 @@ describe("loosened rules (jc)", () => {
       "Choose today or a future effective date.",
     );
   });
-  test("rule 3: the reason is optional; a given reason is stored and a blank one is recorded as not given", async () => {
+  test("route reasons stay optional; SP-0271 requires an approved reason for territory changes", async () => {
     const blank = await call("territories/routes/create", boss, {
       code: "NOREASON_R",
       name: "No reason route",
@@ -1868,7 +1868,7 @@ describe("loosened rules (jc)", () => {
       profileId: manager.profileId,
       effectiveFrom: Date.now() + 60_000,
       kind: "secondary",
-      reason: "  Covers Mandaue  ",
+      reason: "  Realignment of Agents  ",
     });
     expect(given.status, JSON.stringify(given.body)).toBe(200);
     const none = await call("territories/assignSalesperson", boss, {
@@ -1878,14 +1878,16 @@ describe("loosened rules (jc)", () => {
       kind: "secondary",
       reason: "",
     });
-    expect(none.status, JSON.stringify(none.body)).toBe(200);
+    expect(none.status).toBe(422);
     const rows =
       await h.db`select profile_id,reason from territory_salespeople where territory_id=${territory.id} and profile_id in (${manager.profileId},${admin.profileId})`;
     const reasons = Object.fromEntries(
       rows.map((/** @type {any} */ r) => [r.profile_id, r.reason]),
     );
-    expect(reasons[manager.profileId]).toBe("Covers Mandaue");
-    expect(reasons[admin.profileId]).toBe(NO_REASON);
+    expect(reasons[manager.profileId]).toBe("Realignment of Agents");
+    expect(reasons[admin.profileId]).toBeUndefined();
+    const [routeReason] = await h.db`select reason from route_territories where route_id=${blank.body}`;
+    expect(routeReason.reason).toBe(NO_REASON);
   });
   test("rule 4: the person who added a customer can approve it", async () => {
     const bytes = Buffer.from("loosened-self-approval-image");

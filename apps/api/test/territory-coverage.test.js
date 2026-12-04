@@ -32,7 +32,7 @@ async function territory(code, fields = {}) {
     name: `SAMPLE ${code}`,
     orgUnitId: root,
     effectiveFrom: Date.now(),
-    reason: "SP-0222 synthetic fixture",
+    reason: "Expansion of Coverage",
     ...fields,
   });
   expect(r.status, JSON.stringify(r.body)).toBe(200);
@@ -183,7 +183,7 @@ test("a barangay exception wins over the whole city, and removing it returns sto
     name: "SAMPLE GUADALUPE",
     territoryType: "location",
     barangayCodes: [],
-    reason: "Remove exception",
+    reason: "Realignment of Territories",
   });
   expect(r.status, JSON.stringify(r.body)).toBe(200);
   expect((await assignment(stores[0].id)).territory_id).toBe(cityTerritory);
@@ -194,7 +194,7 @@ test("duplicate places and groups refuse in plain words naming the other territo
     name: "SAMPLE conflict",
     orgUnitId: root,
     effectiveFrom: Date.now(),
-    reason: "Duplicate",
+    reason: "Expansion of Coverage",
     territoryType: "location",
     municipalityCodes: [cebu.code],
   });
@@ -213,7 +213,7 @@ test("duplicate places and groups refuse in plain words naming the other territo
         name: `SAMPLE Race ${n}`,
         orgUnitId: root,
         effectiveFrom: Date.now(),
-        reason: "Race",
+        reason: "Expansion of Coverage",
         territoryType: "location",
         municipalityCodes: [place.code],
       }),
@@ -250,7 +250,7 @@ test("Customer groups link stores across cities; group coverage wins over locati
     name: "SAMPLE GUADALUPE",
     territoryType: "customer_group",
     customerGroupIds: [group],
-    reason: "Duplicate group",
+    reason: "Realignment of Territories",
   });
   expect(dup.status).toBe(422);
   expect(dup.body.error.message).toContain("SAMPLE KEY-ACCOUNT");
@@ -344,7 +344,7 @@ test("invalid type, mixed selections, missing geography and duplicate choices re
     const r = await call("territories/edit", {
       territoryId: barangayTerritory,
       name: "SHOULD NOT SAVE",
-      reason: "Invalid",
+      reason: "Realignment of Territories",
       ...fields,
     });
     expect(r.status).toBe(422);
@@ -430,7 +430,7 @@ test("national-only coverage/group changes and ordinary scope/salesperson rules 
           effectiveFrom: Date.now(),
           territoryType: "location",
           municipalityCodes: [places[0].code],
-          reason: "No",
+          reason: "Expansion of Coverage",
         },
         regional,
       )
@@ -445,7 +445,7 @@ test("national-only coverage/group changes and ordinary scope/salesperson rules 
       effectiveFrom: Date.now(),
       territoryType: "location",
       municipalityCodes: [places[1].code],
-      reason: "Own branch",
+      reason: "Expansion of Coverage",
     },
     regional,
   );
@@ -474,7 +474,7 @@ test("national-only coverage/group changes and ordinary scope/salesperson rules 
         territoryId: cityTerritory,
         profileId: p.id,
         effectiveFrom: Date.now() + 1000,
-        reason: "wrong hierarchy",
+        reason: "Realignment of Agents",
       })
     ).status,
   ).toBe(200); // root owns child hierarchy, unchanged
