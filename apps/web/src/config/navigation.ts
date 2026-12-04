@@ -220,6 +220,7 @@ export function isWebModuleSlug(slug: string): boolean {
     slug === "distributor" ||
     slug === "messages" ||
     slug === "guides" ||
+    slug === "change-logs" ||
     slug === "operations" ||
     isWorkspaceSlug(slug) ||
     isOwnerSlug(slug) ||
@@ -296,6 +297,13 @@ const tailItems: WorkspaceNavGroup["items"] = [
   { id: "issues", label: "Issues", href: "/issues", icon: "issues" },
   // SP-0201: every how-to and PDF guide, for every signed-in role.
   { id: "guides", label: "Guides", href: "/guides", icon: "document" },
+  // SP-0273: every website and Field app update, newest first, for every signed-in role.
+  {
+    id: "change-logs",
+    label: "Change Logs",
+    href: "/change-logs",
+    icon: "queue",
+  },
   { id: "setup", label: "Setup", href: "/admin", icon: "admin" },
 ];
 
@@ -319,6 +327,7 @@ export function primaryIdFor(pathname: string): string {
   if (segment === "issues") return "issues";
   if (segment === "messages") return "messages";
   if (segment === "guides") return "guides";
+  if (segment === "change-logs") return "change-logs";
   for (const [group, tabs] of Object.entries(moduleTabs))
     if (tabs.some((tab) => tab.href === `/${segment}`)) return group;
   return "today";

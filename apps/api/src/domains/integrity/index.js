@@ -33,6 +33,7 @@ import { takeOrThrow } from "../../core/rate.js";
 import { refusedCheckIn } from "./refused-attempt.js";
 import { installAppReleases } from "./app-releases.js";
 import { installFieldUpdates } from "./field-updates.js";
+import { installChangeLogs } from "./change-logs.js";
 import { sellingDeviceSql } from "../van/selling.js";
 
 /** @param {unknown} value @param {number} max @param {boolean} [trim] */
@@ -128,6 +129,7 @@ export function install(router, platform) {
   installPairing(router);
   installAppReleases(router, platform);
   installFieldUpdates(router);
+  installChangeLogs(router);
   platform.registerOp("integrity.checkInRefused", refusedCheckIn);
   installMockIdp(router, platform);
   platform.registerTopic(

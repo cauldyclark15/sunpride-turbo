@@ -119,6 +119,8 @@ export const CAPABILITIES = Object.freeze({
   "target.manage": ["super_admin", "admin", "manager"],
   "integration.read": ["super_admin", "admin", "operations"],
   "integration.manage": ["super_admin", "admin"],
+  // SP-0273: every signed-in website user reads the Change Logs; publishing is the release job or a super_admin.
+  "changelog.read": ALL,
   "issues.read": ALL,
   "issues.write": ALL,
   "issues.triage": [

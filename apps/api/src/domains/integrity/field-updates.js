@@ -46,7 +46,7 @@ function view(row) {
   };
 }
 /** Isolated publisher credential: never grants normal user or chat access. @param {any} c */
-function publisher(c) {
+export function publisher(c) {
   if (c.actor?.role === "super_admin") return c.actor.profileId;
   const expected = c.env.SP_APP_RELEASE_TOKEN?.trim();
   const given = readBearer(c.req);

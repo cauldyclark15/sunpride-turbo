@@ -294,6 +294,9 @@ export function canAccessWebModule(
     );
   // SP-0201: the Guides page is for every internal role (the files themselves are public).
   if (slug === "guides") return (APP_ROLES as readonly string[]).includes(role);
+  // SP-0273: the Change Logs page is for every internal role (changelog.read).
+  if (slug === "change-logs")
+    return (APP_ROLES as readonly string[]).includes(role);
   // Messaging has its own `/messages` route rather than a `[module]` slug.
   if (slug === "messages")
     return (MESSAGING_ROLES as readonly string[]).includes(role);

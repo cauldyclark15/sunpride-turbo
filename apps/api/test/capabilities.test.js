@@ -104,6 +104,7 @@ const EXPECTED = {
   "target.manage": ["super_admin", "admin", "manager"],
   "integration.read": ["super_admin", "admin", "operations"],
   "integration.manage": ["super_admin", "admin"],
+  "changelog.read": A,
   "issues.read": A,
   "issues.write": A,
   "issues.triage": [
@@ -165,8 +166,8 @@ async function outcome(p) {
 }
 
 describe("capability table", () => {
-  test("Existing grants plus SP-0234 office phone management: 71 grants, 8 roles", () => {
-    expect(Object.keys(CAPABILITIES).length).toBe(71);
+  test("Existing grants plus SP-0234 office phone management and SP-0273 change logs: 72 grants, 8 roles", () => {
+    expect(Object.keys(CAPABILITIES).length).toBe(72);
     expect(/** @type {string[]} */ ([...ROLES])).toEqual(A);
     expect(Object.keys(CAPABILITIES).sort()).toEqual(
       Object.keys(EXPECTED).sort(),
@@ -205,7 +206,7 @@ describe("requireCapability matrix", () => {
         }).toEqual({ cap, role, got: want });
         checked++;
       }
-    expect(checked).toBe(71 * 8);
+    expect(checked).toBe(72 * 8);
   });
 
   // Loosened (jc): office roles (admin, operations, manager, approver, viewer) are company-wide
