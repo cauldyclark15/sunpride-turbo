@@ -3,7 +3,7 @@
  * Only field NAMES are ever recorded; values are compared locally to notice
  * edits and are never sent.
  */
-import { track, type EventType } from "./client";
+import { telemetry, track, type EventType } from "./client";
 import { mask } from "./redact";
 
 export type FormMode = "new" | "edit" | "draft";
@@ -22,7 +22,19 @@ export type FormTrackerOptions = {
   required?: readonly string[] | (() => readonly string[]);
 };
 
-type Emit = (type: EventType, props: Record<string, unknown>) => void;
+type Emit = (
+  type: EventType,
+  props: Record<string, unknown>,
+  screen?: string | null,
+) => void;
+
+function currentScreen() {
+  try {
+    return telemetry().currentScreen();
+  } catch {
+    return null;
+  }
+}
 
 /** True when a field counts as filled. Only the answer leaves this function, never the value. */
 export function isFilled(value: unknown): boolean {
@@ -48,12 +60,15 @@ export class FormTracker {
   private readonly filled = new Set<string>();
   private lastField: string | null = null;
   private baseline: Map<string, string> | null = null;
+  /** The page the form was started on: an abandon after leaving it is reported there. */
+  private startScreen: string | null = null;
 
   constructor(
     readonly form: string,
     private options: FormTrackerOptions = {},
     private readonly emit: Emit = track,
     private readonly now: () => number = Date.now,
+    private readonly screenNow: () => string | null = currentScreen,
   ) {}
 
   get active() {
@@ -66,6 +81,7 @@ export class FormTracker {
     if (this.started) return;
     this.started = true;
     this.startedAt = this.now();
+    this.startScreen = this.screenNow();
     this.emit("form_start", {
       form: this.form,
       mode: this.options.mode ?? "new",
@@ -136,14 +152,18 @@ export class FormTracker {
   /** Left without a successful submit. Silent when the form was never touched. */
   abandon(reason: AbandonReason) {
     if (!this.started) return;
-    this.emit("form_abandon", {
-      form: this.form,
-      filled_fields: [...this.filled].sort(),
-      missing_required: this.missingRequired(),
-      last_field: this.lastField,
-      duration_ms: this.now() - this.startedAt,
-      reason,
-    });
+    this.emit(
+      "form_abandon",
+      {
+        form: this.form,
+        filled_fields: [...this.filled].sort(),
+        missing_required: this.missingRequired(),
+        last_field: this.lastField,
+        duration_ms: this.now() - this.startedAt,
+        reason,
+      },
+      this.startScreen ?? undefined,
+    );
     this.reset();
   }
 

@@ -315,10 +315,15 @@ export class Telemetry {
     return this.screen;
   }
 
-  track(type: EventType, props: Record<string, unknown> = {}) {
+  /** `screen` overrides the current one (a form abandoned by leaving its page belongs to that page). */
+  track(
+    type: EventType,
+    props: Record<string, unknown> = {},
+    screen?: string | null,
+  ) {
     if (!this.enabled) return;
     try {
-      this.emit(type, props, this.sessionId());
+      this.emit(type, props, this.sessionId(), this.now(), screen);
     } catch {
       // never break the page
     }
@@ -329,16 +334,19 @@ export class Telemetry {
     props: Record<string, unknown>,
     sessionId: string,
     at = this.now(),
+    screen?: string | null,
   ) {
     const event: QueuedEvent = {
       id: uuid(),
       ts: new Date(at).toISOString(),
       type,
       screen:
-        typeof props.screen === "string" &&
-        (type === "screen_view" || type === "screen_leave")
-          ? props.screen
-          : this.screen,
+        screen !== undefined
+          ? screen
+          : typeof props.screen === "string" &&
+              (type === "screen_view" || type === "screen_leave")
+            ? props.screen
+            : this.screen,
       props,
       session_id: sessionId,
     };
@@ -663,9 +671,13 @@ export function telemetry(): Telemetry {
 }
 
 /** Records one contract event (no-op when disabled). Never throws. */
-export function track(type: EventType, props: Record<string, unknown> = {}) {
+export function track(
+  type: EventType,
+  props: Record<string, unknown> = {},
+  screen?: string | null,
+) {
   try {
-    telemetry().track(type, props);
+    telemetry().track(type, props, screen);
   } catch {
     // never break the page
   }

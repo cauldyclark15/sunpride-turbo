@@ -232,12 +232,20 @@ function EditorBody({
   const pendingPostal = useRef<string | null>(null);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   // SP-0276: unfinished customer forms (field NAMES only, never what was typed).
+  // "Required" = what approval still needs: the fields the complete check flags.
+  const stillNeeded = useMemo(
+    () =>
+      Object.keys(
+        checkDraft(index, { ...formDraft, enrollmentFields }, "complete"),
+      ),
+    [index, formDraft, enrollmentFields],
+  );
   const formTelemetry = useFormTelemetry(
     initial ? "customer_edit" : "customer_enrollment",
     {
       mode: !initial ? "new" : awaitsApproval(initial) ? "draft" : "edit",
       values: draft.values,
-      required: Object.keys(errors),
+      required: stillNeeded,
     },
   );
 

@@ -118,6 +118,26 @@ describe("form telemetry", () => {
     expect(JSON.stringify(r.events)).not.toMatch(/Juan|Purok/);
   });
 
+  it("reports an abandon on the page where the form was started", () => {
+    const r = recorder();
+    let screen = "customers";
+    const screens: Array<string | null | undefined> = [];
+    const form = new FormTracker(
+      "customer_enrollment",
+      {},
+      (type, props, at) => {
+        r.emit(type, props);
+        screens.push(at);
+      },
+      r.now,
+      () => screen,
+    );
+    form.interact("registeredName");
+    screen = "today";
+    form.abandon("navigate");
+    expect(screens.at(-1)).toBe("customers");
+  });
+
   it("does not abandon after a successful submit, and a later edit starts again", () => {
     const r = recorder();
     const form = new FormTracker(
