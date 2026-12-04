@@ -21,6 +21,7 @@ import { AdminSelectField } from "./org-admin";
 import { SetupSearch } from "./master-data/setup-health";
 import { StorePosAdmin } from "./storepos/storepos-admin";
 import { WaitingPhones } from "./integrity/fleet";
+import { LatestFieldApp } from "./latest-field-app";
 import { PhoneCode } from "./phone-code";
 import { PhoneCustodyActions } from "./phone-custody-actions";
 import { PhoneControls } from "./phone-controls";
@@ -308,7 +309,10 @@ export function DevicesAdmin() {
   const device = report?.device;
   return (
     <div className="grid gap-4">
-      {phonePerson ? <PhoneControls key={phonePerson} profileId={phonePerson} /> : null}
+      {phonePerson ? (
+        <PhoneControls key={phonePerson} profileId={phonePerson} />
+      ) : null}
+      <LatestFieldApp />
       <WaitingPhones />
       <div className="grid min-w-0 grid-cols-1 gap-4">
         <Card
@@ -392,7 +396,12 @@ export function DevicesAdmin() {
                 aria-label="Phone detail"
                 className="grid min-w-0 grid-cols-1 gap-4"
               >
-                {device.profileId && !phonePerson ? <PhoneControls key={device.profileId} profileId={device.profileId} /> : null}
+                {device.profileId && !phonePerson ? (
+                  <PhoneControls
+                    key={device.profileId}
+                    profileId={device.profileId}
+                  />
+                ) : null}
                 <PhoneCode value={device.inventoryTag} />
                 <p className="text-[13px] text-muted">
                   {device.employeeName ?? "Unassigned"}

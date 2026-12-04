@@ -22,6 +22,7 @@ import {
   invitationEmailLabel,
   invitationEmailNotice,
 } from "./people/invitation-email";
+import { LatestFieldApp } from "./latest-field-app";
 
 type Person = Doc<"profiles">;
 export type AssignableRole =
@@ -407,7 +408,12 @@ export function PeopleAdmin() {
               }}
             />
           ) : null}
-          {permissions?.capabilities.includes("phones.manage") ? <PersonPhoneActions profileId={row._id} name={row.name || row.email} /> : null}
+          {permissions?.capabilities.includes("phones.manage") ? (
+            <PersonPhoneActions
+              profileId={row._id}
+              name={row.name || row.email}
+            />
+          ) : null}
           {editOrHistory(row)}
         </span>
       ),
@@ -566,6 +572,7 @@ export function PeopleAdmin() {
     <div className="grid gap-4">
       <h2 className="text-[20px] font-semibold text-foreground">People</h2>
       <ShareFieldAppCard />
+      <LatestFieldApp />
       {invited && canManage ? (
         <section
           aria-label="Phone registration is separate"
