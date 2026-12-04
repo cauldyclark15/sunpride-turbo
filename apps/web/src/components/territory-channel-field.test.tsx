@@ -126,6 +126,11 @@ describe("SP-0269 territory distribution channel", () => {
       data.set("orgUnitId", "unit");
       data.set("effectiveDate", "2099-01-01");
       data.set("channel", "Route Sales");
+      const reason =
+        action === "create"
+          ? "Expansion of Coverage"
+          : "Realignment of Territories";
+      data.set("reason", reason);
       const mutations = {
         create: vi.fn(),
         edit: vi.fn(),
@@ -136,7 +141,7 @@ describe("SP-0269 territory distribution channel", () => {
       };
       await performTerritoryAction(action, data, mutations, "territory");
       expect(mutations[action]).toHaveBeenCalledWith(
-        expect.objectContaining({ channel: "Route Sales" }),
+        expect.objectContaining({ channel: "Route Sales", reason }),
       );
     },
   );

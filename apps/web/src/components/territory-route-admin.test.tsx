@@ -731,6 +731,13 @@ describe("unmounted territory and route administration", () => {
         );
         expect(html).not.toContain('<select name="assignmentId"');
         expect(html).not.toContain("Select assignment");
+        if (mode === "territory") {
+          expect(html).toMatch(/<select[^>]*name="reason"[^>]*required=""/);
+          expect(html).toContain("Reason (required)");
+        } else {
+          expect(html).toContain("Reason (optional)");
+          expect(html).not.toMatch(/name="reason"[^>]*required=""/);
+        }
         const date = html.match(/<input[^>]*name="effectiveDate"[^>]*>/)?.[0];
         expect(date).toContain('required=""');
         expect(html).not.toMatch(/disabled=""[^>]*>Save<\/button>/);
@@ -748,7 +755,7 @@ describe("unmounted territory and route administration", () => {
         expect(html).toContain('name="assignmentId" value="first-assignment"');
         expect(html).not.toContain('value="second-assignment"');
       });
-      it("sends only the selected assignment with its effective date and optional reason", async () => {
+      it("sends only the selected assignment with its effective date and the applicable reason", async () => {
         render(createElement(component));
         remove(1);
         const actions = {
@@ -761,10 +768,11 @@ describe("unmounted territory and route administration", () => {
           endSalespersonAssignment: vi.fn(),
           deactivate: vi.fn(),
         };
+        const reason = mode === "territory" ? "Realignment of Agents" : "";
         const data = form({
           assignmentId: state.removal.assignmentId,
           effectiveDate: "2099-01-02",
-          reason: "",
+          reason,
         });
         if (mode === "territory")
           await performTerritoryAction("end", data, actions, territory._id);
@@ -774,7 +782,7 @@ describe("unmounted territory and route administration", () => {
         ).toHaveBeenCalledExactlyOnceWith({
           assignmentId: "second-assignment",
           effectiveTo: Date.parse("2099-01-01T16:00:00Z"),
-          reason: "",
+          reason,
         });
         expect(actions.assignSalesperson).not.toHaveBeenCalled();
         expect(actions.deactivate).not.toHaveBeenCalled();
@@ -794,7 +802,10 @@ describe("unmounted territory and route administration", () => {
           endSalespersonAssignment,
           deactivate: vi.fn(),
         };
-        const data = form({ effectiveDate: "2099-01-02" });
+        const data = form({
+          effectiveDate: "2099-01-02",
+          reason: mode === "territory" ? "Realignment of Agents" : "",
+        });
         await expect(
           mode === "territory"
             ? performTerritoryAction("end", data, actions, territory._id)
