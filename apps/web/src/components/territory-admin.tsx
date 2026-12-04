@@ -22,6 +22,7 @@ import {
 } from "../lib/manila-date";
 import { SetupSearch } from "./master-data/setup-health";
 import { Drawer } from "./cockpit/kit/drawer";
+import { TerritoryChannelField } from "./territory-channel-field";
 import {
   TerritoryCoverageFields,
   TerritoryStores,
@@ -526,15 +527,12 @@ export function TerritoryAdmin() {
                           initial={action === "edit" ? detail : undefined}
                         />
                       )}
-                      <FormField label="Channel">
-                        <Input
-                          name="channel"
-                          className="border border-border"
-                          defaultValue={
-                            action === "edit" ? detail?.territory.channel : ""
-                          }
-                        />
-                      </FormField>
+                      <TerritoryChannelField
+                        key={`channel:${action}:${selected ?? "new"}`}
+                        initialValue={
+                          action === "edit" ? detail?.territory.channel : ""
+                        }
+                      />
                       <FormField label="Advisory boundary (GeoJSON Polygon)">
                         <textarea
                           name="boundaryGeoJson"

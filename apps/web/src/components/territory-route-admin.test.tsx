@@ -302,17 +302,19 @@ describe("unmounted territory and route administration", () => {
       if (action === "edit") state.selection = territory._id;
       const html = render(createElement(TerritoryAdmin));
       const fields = [...html.matchAll(/<input\b[^>]*>/g)].map(([tag]) => tag);
-      for (const name of action === "create"
-        ? ["code", "name", "channel"]
-        : ["name", "channel"]) {
+      for (const name of action === "create" ? ["code", "name"] : ["name"]) {
         const field = fields.find((tag) => tag.includes(`name="${name}"`));
         expect(field).toBeDefined();
         // Use the real HeroUI input: its default style removes the native border.
         expect(field).toContain('data-slot="input"');
         expect(field).toMatch(/class="[^"]*\bborder border-border\b/);
-        if (name === "channel") expect(field).not.toContain('required=""');
-        else expect(field).toContain('required=""');
+        expect(field).toContain('required=""');
       }
+      expect(html).toContain("Distribution Channel");
+      const channel = html.match(/<select\b[^>]*name="channel"[^>]*>/)?.[0];
+      expect(channel).toBeDefined();
+      expect(channel).not.toContain('required=""');
+      expect(fields.some((tag) => tag.includes('name="channel"'))).toBe(false);
       expect(html).toContain('name="boundaryGeoJson"');
       expect(html).toContain('name="reason"');
       expect(html).not.toContain('name="reason" required=""');
