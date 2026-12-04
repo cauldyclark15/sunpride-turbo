@@ -969,9 +969,11 @@ describe("territories, routes and outlet assignments", () => {
     expect(t.status).toBe(200);
     const list = await call("territories/list?q=Tomorrow", admin);
     expect(list.status).toBe(200);
-    expect(list.body.page.map((/** @type {any} */ r) => r.code)).toContain(
-      "WEB154_T",
+    const added = list.body.page.find(
+      (/** @type {any} */ r) => r._id === t.body,
     );
+    expect(added?.code).toMatch(/^TR[0-9]{6,}$/);
+    expect(added?.effectiveFrom).toBe(from);
     // The listed row opens: detail and salespeople read through its upcoming owner.
     expect(
       (await call(`territories/detail?territoryId=${t.body}`, admin)).status,

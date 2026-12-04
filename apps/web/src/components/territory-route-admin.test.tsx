@@ -302,7 +302,12 @@ describe("unmounted territory and route administration", () => {
       if (action === "edit") state.selection = territory._id;
       const html = render(createElement(TerritoryAdmin));
       const fields = [...html.matchAll(/<input\b[^>]*>/g)].map(([tag]) => tag);
-      for (const name of action === "create" ? ["code", "name"] : ["name"]) {
+      expect(html).not.toContain('name="code"');
+      if (action === "create") {
+        expect(html).toContain("generated automatically");
+        expect(html).toContain("TR000001");
+      }
+      for (const name of ["name"]) {
         const field = fields.find((tag) => tag.includes(`name="${name}"`));
         expect(field).toBeDefined();
         // Use the real HeroUI input: its default style removes the native border.
@@ -534,7 +539,6 @@ describe("unmounted territory and route administration", () => {
     };
     await performTerritoryAction("create", form(values), actions);
     expect(actions.create).toHaveBeenCalledWith({
-      code: "TODAY",
       name: "Today's territory",
       channel: "General trade",
       boundaryGeoJson: undefined,
@@ -601,7 +605,6 @@ describe("unmounted territory and route administration", () => {
       actions,
     );
     expect(actions.create).toHaveBeenCalledWith({
-      code: "N",
       name: "North",
       orgUnitId: "unit",
       channel: undefined,

@@ -140,7 +140,7 @@ test("SP-0204 rejects previous-day starts and invalid intervals without adding a
   });
   expect(malformed.status).toBe(422);
   const [count] =
-    await h.db`select count(*)::int n from territories where code in ('PREVIOUS','BAD_END','BAD_START')`;
+    await h.db`select count(*)::int n from territories where name in ('SAMPLE PREVIOUS','SAMPLE BAD_END','SAMPLE BAD_START')`;
   expect(count.n).toBe(0);
 });
 
@@ -188,6 +188,6 @@ test("SP-0204 still requires the owning unit to cover today's effective interval
     "Branch does not cover effective interval",
   );
   const [count] =
-    await h.db`select count(*)::int n from territories where code='BAD_OWNER'`;
+    await h.db`select count(*)::int n from territories where name='SAMPLE BAD_OWNER'`;
   expect(count.n).toBe(0);
 });

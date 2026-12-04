@@ -4,7 +4,7 @@ This describes the implemented office workflow, not a claim that it is already a
 
 ## Office workflow
 
-- Setup > Territories > Add territory: keep the owning unit and effective date, then choose a Territory type.
+- Setup > Territories > Add territory: enter the name, owning branch and effective date, then choose a Territory type. The territory reference is generated when saved (TR000001, TR000002, and so on); it is not typed or editable. Existing references remain unchanged.
 - Location: search the loaded Philippine city/municipality or barangay list. Add the required places and save. The territory detail shows the chosen places and a paged list of its active stores.
 - Customer group: first use Setup > Customer groups to add a chain/key-account group, choose Manage stores, uncheck “Only stores already in…” to find additional stores, select them, and link them. Choose that group when adding or editing the territory.
 - Group names and links are maintained by a national administrator, like other company-wide master data. A regional administrator can change coverage within their authorized owning-unit/store scope, but cannot take a store from another branch.

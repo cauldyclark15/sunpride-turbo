@@ -474,7 +474,6 @@ export type CommandMap = {
   };
   "territories/create": Future &
     CoverageInput & {
-      code: string;
       name: string;
       orgUnitId: string;
       channel?: string;

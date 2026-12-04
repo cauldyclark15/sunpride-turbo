@@ -459,8 +459,8 @@ Field › Coverage › **Setup**.
 
 ### 11.1 Territories
 
-1. Open Admin › **Territories** and click **Add territory**.
-2. Enter **Code**, **Name**, optionally **Channel**.
+1. Open Setup › **Territories** and click **Add territory**.
+2. Enter **Name**, optionally **Channel**. The territory reference is generated automatically on save (for example **TR000001**); it cannot be typed or changed. Existing references remain unchanged.
 3. Choose the **Owning branch**.
 4. Set the **Effective date** (and an **End date** only if it has a planned end).
 5. Enter the **Reason (required)** and click **Save**.

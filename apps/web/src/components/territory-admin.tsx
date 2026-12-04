@@ -77,7 +77,6 @@ export async function performTerritoryAction(
       : futureManilaDateToUtcMs(get("effectiveDate"));
   if (action === "create")
     return mutations.create({
-      code: get("code"),
       ...readCoverageForm(data),
       name: get("name"),
       orgUnitId: get("orgUnitId") as Id<"orgUnits">,
@@ -505,13 +504,11 @@ export function TerritoryAdmin() {
                   {(action === "create" || action === "edit") && (
                     <>
                       {action === "create" && (
-                        <FormField label="Code">
-                          <Input
-                            name="code"
-                            required
-                            className="border border-border"
-                          />
-                        </FormField>
+                        <p className="text-[13px] text-muted sm:col-span-2">
+                          The territory reference is generated automatically
+                          when you save, for example TR000001. It cannot be
+                          changed.
+                        </p>
                       )}
                       <FormField label="Name">
                         <Input

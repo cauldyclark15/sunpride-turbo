@@ -201,7 +201,8 @@ test("duplicate places and groups refuse in plain words naming the other territo
   expect(r.status).toBe(422);
   expect(r.body.error.message).toContain("SAMPLE CEBU-CITIES");
   expect(
-    (await h.db`select id from territories where code='CONFLICT'`).length,
+    (await h.db`select id from territories where name='SAMPLE conflict'`)
+      .length,
   ).toBe(0);
   const [place] =
     await h.db`select code from ph_municipalities where name='City of Talisay' order by code limit 1`;

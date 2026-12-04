@@ -14,14 +14,14 @@ The territory and owning branch must cover the route's **whole active period**. 
 
 4. Open **Setup**, then **Territories** under **Places**.
 5. Click **Add territory**.
-6. Fill **Code** and **Name**. Use a short, unique reference in Code; use a name your team will recognise.
+6. Fill **Name** with a name your team will recognise. The territory reference is generated automatically when you save, for example **TR000001**, then **TR000002**. You do not type or change it. Existing territory references stay the same.
 7. Fill **Channel** if this territory uses one. Use the wording agreed by your office; “Sample channel” in the picture is only an example. Leave the optional boundary box blank unless your office has supplied a boundary.
 8. Under **Owning branch**, choose the branch responsible for the territory.
 9. Choose the **Effective date**: today or later. Leave **End date** blank unless you know when the territory ends. If filled, it must be after the start date.
 10. Fill **Reason** if you like (optional), then click **Save**.
-11. Find the new territory in the list. Click **Edit** beside it to see its owner, dates and **Ownership history**.
+11. Find the new territory and its generated reference in the list. Click **Edit** beside it to see its owner, dates and **Ownership history**.
 
-![Add territory: the owning branch, start date and reason](../img/w-territories-add.png "wide")
+The Add territory form asks for the name, coverage, owning branch and dates. It does not ask you to enter a reference.
 
 ## C. Add a territory salesperson
 
@@ -102,7 +102,9 @@ An approved coverage plan can protect a route from changes during its dates. Ask
 
 ## I. Common messages and what they mean
 
-**“Code is required” / “Name is required” / “Invalid code”** — Fill both boxes. Code: up to 40 letters, numbers, hyphens or underscores, no spaces. Name: up to 200 characters. Use a different Code if it already exists.
+**“Name is required”** — Enter a name of up to 200 characters. Territory references are generated automatically.
+
+**“Code is required” / “Invalid code”** — These messages apply to routes, not territories. For a route, enter up to 40 letters, numbers, hyphens or underscores, with no spaces. Use a different route reference if it already exists.
 
 **“Select a territory” / “Select a route” / “Selection is invalid”** — Reopen the correct row with **Edit**, then choose the missing territory, person or assignment.
 

@@ -730,6 +730,19 @@ async function territoryWindow(
   return territory;
 }
 
+/** Allocate inside the serialized org command, including inactive/deleted legacy references.
+ * @param {Ctx} c */
+async function allocateTerritoryCode(c) {
+  const [counter] = await c.db`
+    insert into territory_code_counters(organization_id,last_value)
+    select 'sunpride',coalesce(max(substring(code from 3)::bigint),0)+1
+    from territories where organization_id='sunpride' and code ~ '^TR[0-9]{1,18}$'
+    on conflict(organization_id) do update
+    set last_value=greatest(territory_code_counters.last_value+1,excluded.last_value)
+    returning last_value::text`;
+  return `TR${counter.last_value.padStart(6, "0")}`;
+}
+
 /** @param {Ctx} c @param {string} kind @param {string} action @param {Row} b */
 export async function geographyCommand(c, kind, action, b) {
   if (
@@ -791,7 +804,7 @@ export async function geographyCommand(c, kind, action, b) {
     if (template.cycleDays != null) integer(template.cycleDays, 1, 366);
     const row = await insert(c.db, table, {
       organization_id: "sunpride",
-      code: code(b.code),
+      code: isRoute ? code(b.code) : await allocateTerritoryCode(c),
       name: required(b.name, "Name", 200),
       status: "active",
       effective_from: instant(from),
