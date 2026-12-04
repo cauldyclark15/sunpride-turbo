@@ -506,6 +506,7 @@ export function MasterDataWorkspace({
       >
         {editing ? (
           <form
+            data-telemetry-id="master_data"
             key={selected?.id ?? "new"}
             onSubmit={submit}
             className="grid gap-3 sm:grid-cols-2"

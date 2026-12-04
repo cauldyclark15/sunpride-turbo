@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { AuthGate } from "@/components/auth-gate";
 import { FixtureSession } from "@/components/cockpit/fixture-session";
 import { OperationsShell } from "@/components/operations-shell";
+import { PageErrorBoundary } from "@/components/telemetry/error-boundary";
 import { isAuthenticated } from "@/lib/auth-server";
 import { REQUEST_PATH_HEADER, signInHref } from "@/lib/auth/routing";
 
@@ -22,7 +23,9 @@ export default async function DashboardLayout({
         <FixtureSession
           role={jar.get("sp_fixture_role")?.value ?? "super_admin"}
         >
-          <OperationsShell>{children}</OperationsShell>
+          <OperationsShell>
+            <PageErrorBoundary>{children}</PageErrorBoundary>
+          </OperationsShell>
         </FixtureSession>
       );
   }
@@ -33,7 +36,9 @@ export default async function DashboardLayout({
 
   return (
     <AuthGate>
-      <OperationsShell>{children}</OperationsShell>
+      <OperationsShell>
+        <PageErrorBoundary>{children}</PageErrorBoundary>
+      </OperationsShell>
     </AuthGate>
   );
 }

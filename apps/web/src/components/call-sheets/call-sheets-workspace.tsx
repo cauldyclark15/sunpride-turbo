@@ -94,7 +94,7 @@ function AccountPicker({
       count={page?.page.length}
       flush
     >
-      <form
+      <form data-telemetry-id="call_sheets"
         className="flex items-end gap-2 border-b border-separator p-4"
         onSubmit={(event) => {
           event.preventDefault();

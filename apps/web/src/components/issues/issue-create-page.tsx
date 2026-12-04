@@ -29,6 +29,7 @@ import {
 } from "./attachment-picker";
 import { reportedFromDescription } from "../../config/beta";
 import { IssueStatusPill } from "./issue-pills";
+import { useFormTelemetry } from "../../lib/telemetry";
 /** `from` is the page the tester was on when they chose "Report an issue". */
 export function IssueCreatePage({ from }: { from?: string } = {}) {
   const { access, canRead, loading, error: accessError } = useIssueAccess();
@@ -57,6 +58,10 @@ export function IssueCreatePage({ from }: { from?: string } = {}) {
     new Map<File, { storageId: string; fileName: string }>(),
   );
   const [error, setError] = useState("");
+  const formTelemetry = useFormTelemetry("issue_report", {
+    values: { ...fields, attachments: files.length ? "yes" : "" },
+    required: ["title"],
+  });
   function field(name: keyof typeof fields, value: string) {
     setFields((current) => ({ ...current, [name]: value }));
   }
@@ -65,6 +70,11 @@ export function IssueCreatePage({ from }: { from?: string } = {}) {
     if (!access?.canWrite || submitting.current) return;
     const problem = selectedFileError(files, access.maxVideoBytes);
     if (!fields.title.trim() || problem) {
+      if (problem) formTelemetry.fieldError("attachments", "invalid_file");
+      formTelemetry.submitted(
+        "validation_failed",
+        fields.title.trim() ? [] : ["title"],
+      );
       setError(problem ?? "Add an issue title");
       return;
     }
@@ -77,21 +87,23 @@ export function IssueCreatePage({ from }: { from?: string } = {}) {
         undefined,
         uploadCache.current,
       );
-      const result = await createIssue({
-        title: fields.title.trim(),
-        description: fields.description.trim() || undefined,
-        steps: fields.steps.trim() || undefined,
-        actual: fields.actual.trim() || undefined,
-        expected: fields.expected.trim() || undefined,
-        area: fields.area || DEFAULT_ISSUE_AREA,
-        priority: fields.priority as IssuePriority,
-        assigneeId: (access.canTriage && fields.assignee
-          ? fields.assignee
-          : undefined) as string | undefined,
-        externalRef: fields.externalRef.trim() || undefined,
-        milestone: fields.milestone.trim() || undefined,
-        uploads,
-      });
+      const result = await formTelemetry.run(() =>
+        createIssue({
+          title: fields.title.trim(),
+          description: fields.description.trim() || undefined,
+          steps: fields.steps.trim() || undefined,
+          actual: fields.actual.trim() || undefined,
+          expected: fields.expected.trim() || undefined,
+          area: fields.area || DEFAULT_ISSUE_AREA,
+          priority: fields.priority as IssuePriority,
+          assigneeId: (access.canTriage && fields.assignee
+            ? fields.assignee
+            : undefined) as string | undefined,
+          externalRef: fields.externalRef.trim() || undefined,
+          milestone: fields.milestone.trim() || undefined,
+          uploads,
+        }),
+      );
       router.push(`/issues/${result.number}`);
     } catch (caught) {
       setError(errorMessage(caught, "Could not save the issue. Try again."));
@@ -103,7 +115,7 @@ export function IssueCreatePage({ from }: { from?: string } = {}) {
   if (!canRead || !access?.canWrite)
     return <IssueAccessState loading={loading} error={accessError} />;
   return (
-    <form onSubmit={submit} className="grid gap-4">
+    <form {...formTelemetry.bind} onSubmit={submit} className="grid gap-4">
       <IssuesBackLink />
       <IssuesHeader
         title="New issue"

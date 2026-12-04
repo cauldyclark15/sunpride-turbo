@@ -6,6 +6,7 @@ import { mutate, useApi } from "../../lib/api";
 import { masterEffectiveDate } from "./model";
 import { catalogueJpeg } from "./catalogue-image";
 import Image from "next/image";
+import { useFormTelemetry } from "../../lib/telemetry";
 
 type Content = {
   revision: number;
@@ -80,6 +81,7 @@ export function CatalogueEditor() {
 function ContentForm({ product }: { product: Product }) {
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");
+  const formTelemetry = useFormTelemetry("product_content", { mode: "edit" });
   const c = product.catalogue;
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -97,22 +99,24 @@ function ContentForm({ product }: { product: Product }) {
         );
         imageFileId = uploaded.id;
       }
-      await mutate(
-        "/api/v1/masters/catalogue/save",
-        {
-          productId: product.id,
-          ...(imageFileId ? { imageFileId } : {}),
-          baseRevision: c?.revision ?? 0,
-          ...Object.fromEntries(
-            fields.map(([key]) => [key, String(form.get(key) ?? "")]),
-          ),
-          shelfLifeDays: Number(form.get("shelfLifeDays")),
-          effectiveFrom: masterEffectiveDate(
-            String(form.get("effectiveFrom") ?? ""),
-          ),
-          reason: String(form.get("reason") ?? ""),
-        },
-        { idempotencyKey: crypto.randomUUID(), invalidate: [["masters"]] },
+      await formTelemetry.run(() =>
+        mutate(
+          "/api/v1/masters/catalogue/save",
+          {
+            productId: product.id,
+            ...(imageFileId ? { imageFileId } : {}),
+            baseRevision: c?.revision ?? 0,
+            ...Object.fromEntries(
+              fields.map(([key]) => [key, String(form.get(key) ?? "")]),
+            ),
+            shelfLifeDays: Number(form.get("shelfLifeDays")),
+            effectiveFrom: masterEffectiveDate(
+              String(form.get("effectiveFrom") ?? ""),
+            ),
+            reason: String(form.get("reason") ?? ""),
+          },
+          { idempotencyKey: crypto.randomUUID(), invalidate: [["masters"]] },
+        ),
       );
       setMessage(
         "Catalogue revision saved. Phones receive it on their next verified download.",
@@ -126,7 +130,7 @@ function ContentForm({ product }: { product: Product }) {
     }
   }
   return (
-    <form onSubmit={save} className="grid gap-3">
+    <form {...formTelemetry.bind} onSubmit={save} className="grid gap-3">
       <p className="text-sm">
         {c
           ? `Revision ${c.revision} · ${c.source === "sample" ? "Invented sample content" : "SAP replica"}`

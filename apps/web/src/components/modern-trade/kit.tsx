@@ -112,6 +112,7 @@ export function Form({
 }) {
   return (
     <form
+      data-telemetry-id="modern_trade"
       className="grid gap-4"
       onSubmit={(event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();

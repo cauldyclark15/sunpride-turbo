@@ -486,6 +486,7 @@ export function WorkforceWorkspace() {
           </section>
           {data.canCorrect && (
             <form
+              data-telemetry-id="workforce_1"
               aria-label="Request attendance correction"
               className={card + " grid gap-3"}
               onSubmit={(e) => {
@@ -583,6 +584,7 @@ export function WorkforceWorkspace() {
           )}
           {data.canImport && (
             <form
+              data-telemetry-id="workforce_2"
               aria-label="Absence and leave adapter"
               className={card + " grid gap-3"}
               onSubmit={(e) => {
@@ -805,6 +807,7 @@ export function WorkforceWorkspace() {
           </p>
           {policies.data.canConfigure && (
             <form
+              data-telemetry-id="workforce_3"
               aria-label="Configure field forms"
               className={card + " grid gap-3"}
               onSubmit={(e) => {

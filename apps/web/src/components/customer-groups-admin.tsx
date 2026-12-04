@@ -132,6 +132,7 @@ export function CustomerGroupsAdmin() {
             )}
             {showForm && canManage && (
               <form
+                data-telemetry-id="customer_groups_save_group"
                 key={editing?._id ?? "new"}
                 className="grid gap-3"
                 onSubmit={saveGroup}

@@ -18,6 +18,7 @@ import { useMutation, useQuery } from "./master-data/api";
 import type { FunctionArgs } from "./master-data/api";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { AdminSelectField } from "./org-admin";
+import { processStep, useFormTelemetry } from "../lib/telemetry";
 import { SetupSearch } from "./master-data/setup-health";
 import { StorePosAdmin } from "./storepos/storepos-admin";
 import { WaitingPhones } from "./integrity/fleet";
@@ -205,6 +206,11 @@ export function DevicesAdmin() {
   const [notice, setNotice] = useState("");
   const [pending, setPending] = useState(false);
   const detailRef = useRef<HTMLElement>(null);
+  const formTelemetry = useFormTelemetry(`phone_${action ?? "action"}`, {
+    mode: "edit",
+    values: { reason },
+    required: ["reason"],
+  });
   const reportDeviceId = report?.device.deviceId;
 
   useEffect(() => {
@@ -240,12 +246,18 @@ export function DevicesAdmin() {
     setError("");
     setNotice("");
     setPending(true);
+    if (action === "reinstate")
+      processStep("phone_register", "reinstate", "started");
     try {
-      await performDeviceAction(action, selectedId, reason, {
-        suspend,
-        revoke,
-        reinstate,
-      });
+      await formTelemetry.run(() =>
+        performDeviceAction(action, selectedId, reason, {
+          suspend,
+          revoke,
+          reinstate,
+        }),
+      );
+      if (action === "reinstate")
+        processStep("phone_register", "reinstate", "completed");
       setNotice(
         action === "reinstate"
           ? "Phone reinstated"
@@ -256,6 +268,10 @@ export function DevicesAdmin() {
       setAction(null);
       setReason("");
     } catch (cause) {
+      if (action === "reinstate")
+        processStep("phone_register", "reinstate", "failed", {
+          error_code: "error",
+        });
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
       setPending(false);
@@ -477,6 +493,7 @@ export function DevicesAdmin() {
                   {action &&
                   deviceActionsFor(device.status).includes(action) ? (
                     <form
+                      {...formTelemetry.bind}
                       aria-label={actionLabel[action]}
                       onSubmit={submit}
                       className="grid gap-3"
@@ -507,7 +524,10 @@ export function DevicesAdmin() {
                         <Button
                           variant="outline"
                           isDisabled={pending}
-                          onPress={() => setAction(null)}
+                          onPress={() => {
+                            formTelemetry.abandon("close");
+                            setAction(null);
+                          }}
                         >
                           Cancel
                         </Button>

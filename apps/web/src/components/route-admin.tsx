@@ -18,6 +18,7 @@ import { formatManilaDate, futureManilaDateToUtcMs } from "../lib/manila-date";
 import { SetupSearch } from "./master-data/setup-health";
 import { useSetupParam } from "./master-data/location";
 import { Drawer } from "./cockpit/kit/drawer";
+import { useFormTelemetry } from "../lib/telemetry";
 
 type Action =
   "create" | "edit" | "move" | "duplicate" | "assign" | "end" | "deactivate";
@@ -144,6 +145,11 @@ export function RouteAdmin() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [pending, setPending] = useState(false);
+  // SP-0276: one tracker per drawer form; closing the drawer counts as leaving it.
+  const formTelemetry = useFormTelemetry(
+    `route_${action === "create" ? "add" : (action ?? "none")}`,
+    { mode: action === "create" ? "new" : "edit" },
+  );
   const territories = useQuery(
     api.territories.queries.list,
     canRead ? { paginationOpts: { numItems: 100, cursor: null } } : "skip",
@@ -188,12 +194,14 @@ export function RouteAdmin() {
     setError("");
     setPending(true);
     try {
-      await performRouteAction(
-        action,
-        new FormData(event.currentTarget),
-        mutations,
-        selected ?? undefined,
-        territoryId ?? undefined,
+      await formTelemetry.run(() =>
+        performRouteAction(
+          action,
+          new FormData(event.currentTarget),
+          mutations,
+          selected ?? undefined,
+          territoryId ?? undefined,
+        ),
       );
       setAction(null);
       setNotice("Saved.");
@@ -394,7 +402,11 @@ export function RouteAdmin() {
               wide
             >
               {action && canManage && (
-                <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
+                <form
+                  {...formTelemetry.bind}
+                  onSubmit={submit}
+                  className="grid gap-3 sm:grid-cols-2"
+                >
                   <h3 className="sr-only">{routeActionLabel[action]}</h3>
                   {action === "create" && (
                     <FormField label="Territory">

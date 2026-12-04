@@ -262,6 +262,7 @@ function StockReasons() {
               ))}
             </ul>
             <form
+              data-telemetry-id="spec_masters_reference_masters_1"
               key={`${current?.id ?? "new"}:${current?.updatedAt ?? ""}`}
               className="grid gap-3 border-t border-border pt-4"
               onSubmit={save}
@@ -487,6 +488,7 @@ export function ReferenceForm({
   }
   return (
     <form
+      data-telemetry-id="spec_masters_reference_masters_2"
       className="grid gap-3 border-t border-border pt-4"
       onSubmit={save}
       onChange={() => setRequestKey(undefined)}

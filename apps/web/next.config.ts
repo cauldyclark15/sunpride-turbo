@@ -4,6 +4,15 @@ import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
 
 /** One id per build: the service worker names its caches after it. */
 function buildVersion() {
+  return `${buildCommit()}-${Date.now().toString(36)}`;
+}
+
+/**
+ * The deployed git short sha. Container builds have no .git, so
+ * deploy/k8s/build-images.sh passes the image tag as SP_BUILD_SHA.
+ */
+function buildCommit() {
+  if (process.env.SP_BUILD_SHA) return process.env.SP_BUILD_SHA;
   let commit = "local";
   try {
     commit = execSync("git rev-parse --short=10 HEAD", {
@@ -12,9 +21,9 @@ function buildVersion() {
       .toString()
       .trim();
   } catch {
-    // Not a git checkout (container build): the timestamp alone is unique.
+    // Not a git checkout and no SP_BUILD_SHA: "local".
   }
-  return `${commit}-${Date.now().toString(36)}`;
+  return commit;
 }
 
 /**
@@ -36,7 +45,11 @@ export default function nextConfig(phase: string): NextConfig {
       proxyTimeout: 60_000,
     },
     transpilePackages: ["@sunpride/ui", "@sunpride/customer-master"],
-    env: { NEXT_PUBLIC_SP_BUILD_ID: buildVersion() },
+    env: {
+      NEXT_PUBLIC_SP_BUILD_ID: buildVersion(),
+      // SP-0276: telemetry's app_version / build.
+      NEXT_PUBLIC_SP_COMMIT: buildCommit(),
+    },
     async headers() {
       return [
         {

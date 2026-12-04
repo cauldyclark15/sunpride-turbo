@@ -168,6 +168,7 @@ export function CashMovementForm({
     "min-h-12 w-full rounded-lg border border-border bg-surface px-3 text-base";
   return (
     <form
+      data-telemetry-id="storepos_cash_movements"
       onSubmit={submit}
       className="grid max-w-md gap-3"
       aria-label="Add cash movement"

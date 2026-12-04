@@ -139,7 +139,11 @@ function CommandForm({
     }
   }
   return (
-    <form onSubmit={submit} className="grid gap-3 md:grid-cols-2">
+    <form
+      data-telemetry-id="fiscal"
+      onSubmit={submit}
+      className="grid gap-3 md:grid-cols-2"
+    >
       <h3 className="text-sm font-semibold md:col-span-2">{title}</h3>
       {fields.map((f) => (
         <label key={f.name} className="grid gap-1 text-sm">

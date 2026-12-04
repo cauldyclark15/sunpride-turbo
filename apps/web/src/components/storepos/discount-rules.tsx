@@ -183,7 +183,7 @@ export function WeeklyLimitCard({
         {data.week.start}.
       </p>
       {data.canManage ? (
-        <form
+        <form data-telemetry-id="storepos_discount_rules_1"
           onSubmit={submit}
           className="grid gap-3"
           aria-label="Edit the weekly limit"
@@ -289,7 +289,7 @@ export function CardLookup({
       <h2 id="lookup-title" className="text-lg font-bold">
         How much has an ID used this week?
       </h2>
-      <form
+      <form data-telemetry-id="storepos_discount_rules_2"
         className="flex flex-wrap items-end gap-3"
         onSubmit={(e) => {
           e.preventDefault();
@@ -435,7 +435,7 @@ export function LegacyZCard({
         <p className="text-sm text-muted">No store tills are set up yet.</p>
       )}
       {data.canManage ? (
-        <form
+        <form data-telemetry-id="storepos_discount_rules_3"
           className="grid gap-3"
           aria-label="Edit the old Z way"
           onSubmit={(e) => {
@@ -556,7 +556,7 @@ export function RefundPolicyCard({
           : `Set by ${data.updatedBy ?? "the office"}${data.updatedAt ? `, ${when(data.updatedAt)}` : ""}`}
       </p>
       {data.canManage ? (
-        <form
+        <form data-telemetry-id="storepos_discount_rules_4"
           onSubmit={submit}
           className="grid gap-3"
           aria-label="Edit the refund approval amount"

@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { AppProviders } from "@/components/app-providers";
 import { PwaRuntime } from "@/components/pwa/pwa-runtime";
+import { TelemetryRuntime } from "@/components/telemetry/telemetry-runtime";
 import { APP_SURFACE } from "@/config/app-theme";
 import "./globals.css";
 
@@ -39,6 +40,7 @@ export default function RootLayout({
       <body>
         <AppProviders>{children}</AppProviders>
         <PwaRuntime />
+        <TelemetryRuntime />
       </body>
     </html>
   );

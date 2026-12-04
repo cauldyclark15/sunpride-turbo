@@ -663,6 +663,7 @@ export function CollectionsPlanPanel({ overview }: { overview?: ReactNode }) {
         onClose={close}
       >
         <form
+          data-telemetry-id="collections_plan_1"
           aria-label="Add promise"
           className="grid gap-3"
           onSubmit={async (e) => {
@@ -749,6 +750,7 @@ export function CollectionsPlanPanel({ overview }: { overview?: ReactNode }) {
         onClose={close}
       >
         <form
+          data-telemetry-id="collections_plan_2"
           aria-label="Add cheque"
           className="grid gap-3"
           onSubmit={async (e) => {
@@ -856,6 +858,7 @@ export function CollectionsPlanPanel({ overview }: { overview?: ReactNode }) {
       >
         {editingPromise ? (
           <form
+            data-telemetry-id="collections_plan_3"
             aria-label="Edit promise"
             className="grid gap-3"
             onSubmit={async (e) => {
@@ -923,6 +926,7 @@ export function CollectionsPlanPanel({ overview }: { overview?: ReactNode }) {
       >
         {editingCheque ? (
           <form
+            data-telemetry-id="collections_plan_4"
             aria-label="Edit cheque"
             className="grid gap-3"
             onSubmit={async (e) => {

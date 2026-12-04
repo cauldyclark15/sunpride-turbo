@@ -103,6 +103,7 @@ export function VanCashApproval() {
           you accept the difference. Your approval is recorded.
         </p>
         <form
+          data-telemetry-id="van_cash_approval"
           onSubmit={submit}
           aria-label="Van cash count approval"
           className="grid gap-3 sm:grid-cols-[2fr_1fr_1fr_1fr_auto] sm:items-end"

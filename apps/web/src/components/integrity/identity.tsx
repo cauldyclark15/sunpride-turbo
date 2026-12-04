@@ -86,6 +86,7 @@ export function CompanyIdentity() {
         </p>
       ) : null}
       <form
+        data-telemetry-id="integrity_identity_1"
         className="grid gap-3 sm:grid-cols-2"
         onSubmit={(e) => submit(e, "provider")}
       >
@@ -145,6 +146,7 @@ export function CompanyIdentity() {
         </button>
       </form>
       <form
+        data-telemetry-id="integrity_identity_2"
         className="grid gap-3 sm:grid-cols-2 border-t border-border pt-4"
         onSubmit={(e) => submit(e, "link")}
       >

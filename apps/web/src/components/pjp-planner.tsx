@@ -438,7 +438,7 @@ export function PjpPlanner({ capabilities }: { capabilities: string[] }) {
         )}
       </section>
       {canPlan && (
-        <form
+        <form data-telemetry-id="coverage_plan_template"
           className="grid gap-3 rounded-xl border border-border p-4"
           onSubmit={async (e) => {
             e.preventDefault();
@@ -679,7 +679,7 @@ export function PjpPlanner({ capabilities }: { capabilities: string[] }) {
           </p>
         ))}
         {capabilities.includes("masterdata.manage") && (
-          <form
+          <form data-telemetry-id="coverage_plan_policy"
             className="grid gap-3 sm:grid-cols-2"
             onSubmit={async (e) => {
               e.preventDefault();

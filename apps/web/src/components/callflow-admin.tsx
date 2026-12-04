@@ -220,7 +220,7 @@ export function CallFlowAdmin() {
         )}
       </section>
       {editing ? (
-        <form
+        <form data-telemetry-id="callflow_1"
           key={selected?.id ?? "new"}
           className={panel}
           onSubmit={(event) => void publish(event, "definition")}
@@ -411,7 +411,7 @@ export function CallFlowAdmin() {
             {stamp(b.effective_from)}
           </p>
         ))}
-        <form
+        <form data-telemetry-id="callflow_2"
           className="grid gap-3 sm:grid-cols-2"
           onSubmit={(e) => void publish(e, "binding")}
         >
@@ -476,7 +476,7 @@ export function CallFlowAdmin() {
             {p.source === "sample" ? " · Sample" : ""}
           </p>
         ))}
-        <form
+        <form data-telemetry-id="callflow_3"
           className="grid gap-3 sm:grid-cols-2"
           onSubmit={(e) => void publish(e, "policy")}
         >
@@ -551,7 +551,7 @@ export function CallFlowAdmin() {
             {reason.source === "sample" ? " · Sample" : ""}
           </p>
         ))}
-        <form
+        <form data-telemetry-id="callflow_4"
           className="grid gap-3 sm:grid-cols-2"
           onSubmit={(e) => void publish(e, "reason")}
         >

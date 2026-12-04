@@ -4,6 +4,7 @@ import { Button } from "@heroui/react";
 import { PasswordInput } from "@sunpride/ui";
 import { useRef, useState, type FormEvent } from "react";
 import { mutate, normalizeError } from "../../lib/api";
+import { useFormTelemetry } from "../../lib/telemetry";
 
 /**
  * `forced` (SP-0185): after an admin reset, the current password is the temporary one and
@@ -20,6 +21,10 @@ export function ChangePassword({
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
   const sending = useRef(false);
+  const formTelemetry = useFormTelemetry("change_password", {
+    mode: "edit",
+    required: ["currentPassword", "newPassword", "confirmPassword"],
+  });
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -32,24 +37,32 @@ export function ChangePassword({
     setError(null);
     setSuccess(false);
     if (newPassword !== confirmPassword) {
+      formTelemetry.fieldError("confirmPassword", "mismatch");
+      formTelemetry.submitted("validation_failed");
       setError("The new passwords do not match. Enter them again.");
       return;
     }
     if (newPassword.length < 8 || newPassword.length > 128) {
+      formTelemetry.fieldError("newPassword", "length");
+      formTelemetry.submitted("validation_failed");
       setError("Choose a password between 8 and 128 characters.");
       return;
     }
     if (newPassword === currentPassword) {
+      formTelemetry.fieldError("newPassword", "same_as_current");
+      formTelemetry.submitted("validation_failed");
       setError("Choose a different password from your current one.");
       return;
     }
     sending.current = true;
     setPending(true);
     try {
-      await mutate("/api/auth/change-password", {
-        currentPassword,
-        newPassword,
-      });
+      await formTelemetry.run(() =>
+        mutate("/api/auth/change-password", {
+          currentPassword,
+          newPassword,
+        }),
+      );
       form.reset();
       setSuccess(true);
       onChanged?.();
@@ -79,6 +92,7 @@ export function ChangePassword({
           : "Choose 8 to 128 characters. Your other devices will be signed out."}
       </p>
       <form
+        {...formTelemetry.bind}
         onSubmit={submit}
         className="mt-6 grid max-w-md gap-4"
         aria-describedby={error ? "password-error" : undefined}

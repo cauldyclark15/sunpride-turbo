@@ -395,6 +395,7 @@ export function OutletAssignments() {
             )}
             {canAssign && (
               <form
+                data-telemetry-id="outlet_assignments"
                 className="grid gap-3 border-t border-separator pt-4"
                 onSubmit={(e) =>
                   void submit(

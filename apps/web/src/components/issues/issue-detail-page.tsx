@@ -167,7 +167,11 @@ function IssueEditor({
     void onSave(fields);
   }
   return (
-    <form onSubmit={submit} className="grid gap-4">
+    <form
+      data-telemetry-id="issues_issue_detail_1"
+      onSubmit={submit}
+      className="grid gap-4"
+    >
       <fieldset disabled={busy} className="grid min-w-0 gap-4">
         {(Object.keys(labels) as (keyof EditFields)[]).map((key) => (
           <FormField key={key} label={labels[key]}>
@@ -286,6 +290,7 @@ function IssueComment({
       </header>
       {editing ? (
         <form
+          data-telemetry-id="issues_issue_detail_2"
           onSubmit={(event) => {
             event.preventDefault();
             void onEdit(body).then((saved) => {
@@ -580,6 +585,7 @@ function IssueDetailContent({
                   )}
                   {writable && !editing ? (
                     <form
+                      data-telemetry-id="issues_issue_detail_3"
                       className="grid gap-3 border-t border-separator pt-4"
                       onSubmit={(event) => void postComment(event)}
                     >

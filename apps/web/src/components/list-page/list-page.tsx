@@ -195,6 +195,7 @@ export function SearchBox({
   }, [text, onSearch]);
   return (
     <form
+      data-telemetry="off"
       role="search"
       className="relative min-w-0 flex-1"
       onSubmit={(event) => {

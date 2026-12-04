@@ -21,7 +21,8 @@ for t in "${targets[@]}"; do
     cp -a "$(readlink -f packages/ui/node_modules/@heroui-pro/react)/." deploy/k8s/.vendor/heroui-pro-react/
     (umask 077; grep '^NEXT_PUBLIC_GOOGLE_MAPS_KEY=' "$WEB_ENV" | head -1 | cut -d= -f2- | tr -d '"\n' > "$T/maps_key")
     docker buildx build --platform linux/amd64 -f deploy/k8s/docker/web.Dockerfile \
-      --secret id=maps_key,src="$T/maps_key" -t "$REPO/sunpride-web:$SHA" --push . ;;
+      --secret id=maps_key,src="$T/maps_key" --build-arg SP_BUILD_SHA="$SHA" \
+      -t "$REPO/sunpride-web:$SHA" --push . ;;
   docs) docker buildx build --platform linux/amd64 -f deploy/k8s/docker/docs.Dockerfile -t "$REPO/sunpride-docs:$SHA" --push "$DOCS_DIR" ;;
   api|sap-mock) docker buildx build --platform linux/amd64 -f deploy/k8s/docker/$t.Dockerfile -t "$REPO/sunpride-$t:$SHA" --push . ;;
   *) echo "unknown target $t"; exit 2 ;;

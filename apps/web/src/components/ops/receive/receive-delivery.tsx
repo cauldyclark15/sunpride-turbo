@@ -112,6 +112,7 @@ export function ReceiveDeliveryView({
       <Card label="Scan or search">
         <div className="grid gap-3">
           <form
+            data-telemetry-id="receive_delivery"
             className="flex gap-2"
             onSubmit={(e) => {
               e.preventDefault();

@@ -201,6 +201,7 @@ export function CaptureDetail({
   const parts = addressLine(capture.address_components);
   return (
     <form
+      data-telemetry-id="store_gathering_review_1"
       key={capture.id}
       onSubmit={onSubmit}
       className="grid gap-4 rounded-xl border border-border p-4"
@@ -450,6 +451,7 @@ export function ChangeDetail({
   const store = capture.target?.name ?? capture.name;
   return (
     <form
+      data-telemetry-id="store_gathering_review_2"
       key={capture.id}
       onSubmit={onSubmit}
       data-testid="change-detail"
@@ -985,7 +987,11 @@ function BatchForm({
         Agents gather into their area&apos;s ongoing round by default. Start a
         separate round only for a planned area sweep with a target count.
       </p>
-      <form onSubmit={create} className="mt-3 grid gap-3 md:grid-cols-2">
+      <form
+        data-telemetry-id="store_gathering_review_create"
+        onSubmit={create}
+        className="mt-3 grid gap-3 md:grid-cols-2"
+      >
         <label className="grid gap-1 text-xs">
           Short name
           <input name="code" className={field} required />

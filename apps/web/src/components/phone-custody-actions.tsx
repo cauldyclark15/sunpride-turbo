@@ -7,6 +7,7 @@ import { api, useMutation, useQuery } from "./master-data/api";
 import type { Device } from "./master-data/model";
 import { SetupSearch } from "./master-data/setup-health";
 import { AdminSelectField } from "./org-admin";
+import { trackProcess, useFormTelemetry } from "../lib/telemetry";
 
 export const LOST_PHONE_BIR_NOTE =
   "If this is a BIR-registered POS phone, the office must also have its BIR device registration voided. Marking it as lost here does not do that.";
@@ -40,6 +41,11 @@ export function PhoneCustodyActions({ device }: { device: Device }) {
   const reassign = useMutation(api.mobile.devices.reassign);
   const lost = useMutation(api.mobile.devices.lost);
   const reregister = useMutation(api.mobile.devices.reregister);
+  const formTelemetry = useFormTelemetry(`phone_${action ?? "custody"}`, {
+    mode: "edit",
+    values: { profileId },
+    required: action === "reassign" ? ["profileId"] : [],
+  });
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -50,18 +56,25 @@ export function PhoneCustodyActions({ device }: { device: Device }) {
     try {
       const input = { deviceId: device.deviceId };
       if (action === "reassign") {
-        if (!profileId) throw new Error("Choose the replacement person");
-        await reassign({ ...input, profileId });
+        if (!profileId) {
+          formTelemetry.submitted("validation_failed", ["profileId"]);
+          throw new Error("Choose the replacement person");
+        }
+        await formTelemetry.run(() => reassign({ ...input, profileId }));
         setNotice(
           "Phone reassigned. The old sign-in has ended. Ask the replacement person to sign in on this phone to download their own data.",
         );
       } else if (action === "lost") {
-        await lost(input);
+        await formTelemetry.run(() => lost(input));
         setNotice(
           "Phone marked as lost. Sign-in and syncing are blocked until an administrator registers it again.",
         );
       } else {
-        await reregister({ ...input, ...(profileId ? { profileId } : {}) });
+        await formTelemetry.run(() =>
+          trackProcess("phone_register", "reregister", () =>
+            reregister({ ...input, ...(profileId ? { profileId } : {}) }),
+          ),
+        );
         setNotice(
           "Phone registered again. The assigned person must sign in again before using it.",
         );
@@ -106,6 +119,7 @@ export function PhoneCustodyActions({ device }: { device: Device }) {
       </div>
       {action ? (
         <form
+          {...formTelemetry.bind}
           aria-label={labels[action]}
           onSubmit={submit}
           className="grid gap-3"
@@ -202,7 +216,10 @@ export function PhoneCustodyActions({ device }: { device: Device }) {
             <Button
               variant="outline"
               isDisabled={pending}
-              onPress={() => setAction(null)}
+              onPress={() => {
+                formTelemetry.abandon("close");
+                setAction(null);
+              }}
             >
               Cancel
             </Button>

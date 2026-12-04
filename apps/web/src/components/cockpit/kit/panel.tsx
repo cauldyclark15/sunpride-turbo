@@ -1,6 +1,7 @@
 "use client";
 
 import { Component, type ReactNode } from "react";
+import { reportError } from "../../../lib/telemetry/client";
 import { ExportTools } from "./drill-table";
 
 type BoundaryProps = { label: string; children: ReactNode };
@@ -17,6 +18,10 @@ export class PanelBoundary extends Component<BoundaryProps, BoundaryState> {
     return {
       error: error instanceof Error ? error : new Error(String(error)),
     };
+  }
+
+  componentDidCatch(error: unknown) {
+    reportError("react_boundary", error);
   }
 
   retry = () => {

@@ -529,7 +529,11 @@ export function PricingWorkspace() {
           </Card>
           {canEditSelectedList && selectedList ? (
             <Card label="Add prices" icon={<WorkspaceIcon name="commercial" />}>
-              <form onSubmit={importPrices} className="grid gap-3 p-4">
+              <form
+                data-telemetry-id="price_list_import"
+                onSubmit={importPrices}
+                className="grid gap-3 p-4"
+              >
                 <FormField label="Prices start on">
                   <input
                     type="date"
@@ -816,7 +820,11 @@ export function PricingWorkspace() {
         title="Add price list"
         onClose={() => setAdding(null)}
       >
-        <form onSubmit={addList} className="grid gap-3">
+        <form
+          data-telemetry-id="price_list_add"
+          onSubmit={addList}
+          className="grid gap-3"
+        >
           <FormField label="Name">
             <input name="name" required maxLength={160} />
           </FormField>
@@ -846,6 +854,7 @@ export function PricingWorkspace() {
         {selectedList ? (
           <div className="grid gap-6">
             <form
+              data-telemetry-id="price_list_edit"
               key={selectedList.id + selectedList.status}
               onSubmit={editList}
               className="grid gap-3"
@@ -889,7 +898,11 @@ export function PricingWorkspace() {
         wide
         onClose={() => setAdding(null)}
       >
-        <form onSubmit={addPromotion} className="grid gap-3 sm:grid-cols-2">
+        <form
+          data-telemetry-id="promotion_add"
+          onSubmit={addPromotion}
+          className="grid gap-3 sm:grid-cols-2"
+        >
           <FormField label="Name">
             <input name="name" required />
           </FormField>
@@ -964,6 +977,7 @@ export function PricingWorkspace() {
         {selectedPromo ? (
           <div className="grid gap-6">
             <form
+              data-telemetry-id="promotion_edit"
               key={selectedPromo.id + selectedPromo.status}
               onSubmit={editPromotion}
               className="grid gap-3"

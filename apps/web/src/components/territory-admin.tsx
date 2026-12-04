@@ -29,6 +29,7 @@ import {
   TerritoryStores,
   readCoverageForm,
 } from "./territory-coverage-fields";
+import { useFormTelemetry } from "../lib/telemetry";
 
 type Action = "create" | "edit" | "transfer" | "assign" | "end" | "deactivate";
 type Mutations = {
@@ -261,6 +262,11 @@ export function TerritoryAdmin() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [pending, setPending] = useState(false);
+  // SP-0276: one tracker per drawer form; closing the drawer counts as leaving it.
+  const formTelemetry = useFormTelemetry(
+    `territory_${action === "create" ? "add" : (action ?? "none")}`,
+    { mode: action === "create" ? "new" : "edit" },
+  );
   const [asOf] = useState(() => Date.now());
   const territories = useQuery(
     api.territories.queries.list,
@@ -304,11 +310,13 @@ export function TerritoryAdmin() {
     setError("");
     setPending(true);
     try {
-      await performTerritoryAction(
-        action,
-        new FormData(event.currentTarget),
-        mutations,
-        selected ?? undefined,
+      await formTelemetry.run(() =>
+        performTerritoryAction(
+          action,
+          new FormData(event.currentTarget),
+          mutations,
+          selected ?? undefined,
+        ),
       );
       setNotice("Saved.");
       setAction(null);
@@ -501,7 +509,11 @@ export function TerritoryAdmin() {
               wide
             >
               {action && canManage ? (
-                <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
+                <form
+                  {...formTelemetry.bind}
+                  onSubmit={submit}
+                  className="grid gap-3 sm:grid-cols-2"
+                >
                   <h3 className="sr-only">{territoryActionLabel[action]}</h3>
                   {(action === "create" || action === "edit") && (
                     <>

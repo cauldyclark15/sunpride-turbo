@@ -3,7 +3,7 @@
   "extends": ["//"],
   "tasks": {
     "build": {
-      "env": ["$TURBO_EXTENDS$", "API_ORIGIN"]
+      "env": ["$TURBO_EXTENDS$", "API_ORIGIN", "SP_BUILD_SHA"]
     },
     "test": {
       "inputs": [

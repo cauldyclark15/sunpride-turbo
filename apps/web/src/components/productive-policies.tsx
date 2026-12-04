@@ -178,6 +178,7 @@ export function ProductivePolicies() {
       {notice ? <p role="status">{notice}</p> : null}
       {data.canAuthor ? (
         <form
+          data-telemetry-id="productive_policies"
           onSubmit={(e) => {
             e.preventDefault();
             void send("draft", {

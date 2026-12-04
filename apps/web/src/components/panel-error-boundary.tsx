@@ -1,6 +1,7 @@
 "use client";
 
 import { Component, type ReactNode } from "react";
+import { reportError } from "../lib/telemetry/client";
 
 type Props = { label: string; children: ReactNode };
 type State = { failed: boolean; retry: number };
@@ -11,6 +12,10 @@ export class PanelErrorBoundary extends Component<Props, State> {
 
   static getDerivedStateFromError(): Partial<State> {
     return { failed: true };
+  }
+
+  componentDidCatch(error: unknown) {
+    reportError("react_boundary", error);
   }
 
   render() {

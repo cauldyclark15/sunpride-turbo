@@ -85,7 +85,11 @@ export function TaxonomyMigration() {
           accounting customers. Individual review: {unknown.length}.
         </p>
         {(p.readyOutlets ?? 0) + (p.readyCustomers ?? 0) > 0 ? (
-          <form onSubmit={apply} className="flex flex-wrap items-end gap-3">
+          <form
+            data-telemetry-id="spec_masters_taxonomy_migration_apply"
+            onSubmit={apply}
+            className="flex flex-wrap items-end gap-3"
+          >
             <label className="grid flex-1 gap-1 text-sm">
               Cutover review reason
               <input name="reason" maxLength={500} className={input} />
@@ -178,6 +182,7 @@ function Resolve({
   }
   return (
     <form
+      data-telemetry-id="spec_masters_taxonomy_migration_2"
       onSubmit={save}
       className="grid gap-3 rounded-lg border border-border p-4"
     >

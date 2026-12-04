@@ -8,6 +8,7 @@ import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { PasswordInput } from "@sunpride/ui";
 import { apiFetch } from "../../lib/api/fetch";
 import { isApiError, normalizeError } from "../../lib/api/errors";
+import { trackProcess, useFormTelemetry } from "../../lib/telemetry";
 
 /** SP-0185: public "Forgot password?" and "Choose a new password" screens (no session needed). */
 
@@ -56,6 +57,9 @@ export function ForgotPasswordScreen() {
   const [pending, setPending] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const formTelemetry = useFormTelemetry("forgot_password", {
+    required: ["email"],
+  });
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -65,10 +69,14 @@ export function ForgotPasswordScreen() {
     setPending(true);
     setError(null);
     try {
-      await apiFetch("/api/auth/forgot-password", {
-        method: "POST",
-        body: { email },
-      });
+      await formTelemetry.run(() =>
+        trackProcess("password_reset", "request_link", () =>
+          apiFetch("/api/auth/forgot-password", {
+            method: "POST",
+            body: { email },
+          }),
+        ),
+      );
       setSent(true);
     } catch (cause) {
       setError(
@@ -96,7 +104,11 @@ export function ForgotPasswordScreen() {
             Enter the email address you sign in with. We will email you a link
             to choose a new password.
           </p>
-          <form onSubmit={submit} className="mt-6 grid gap-4">
+          <form
+            {...formTelemetry.bind}
+            onSubmit={submit}
+            className="mt-6 grid gap-4"
+          >
             <TextField className="grid gap-1.5">
               <Label className="text-[13px] font-medium">Email</Label>
               <Input
@@ -136,6 +148,9 @@ export function ResetPasswordScreen({ token }: { token: string }) {
   const [error, setError] = useState<string | null>(null);
   const [invalid, setInvalid] = useState(!token);
   const sending = useRef(false);
+  const formTelemetry = useFormTelemetry("reset_password", {
+    required: ["newPassword", "confirmPassword"],
+  });
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -147,14 +162,25 @@ export function ResetPasswordScreen({ token }: { token: string }) {
       String(data.get("confirmPassword") ?? ""),
     );
     setError(problem);
-    if (problem) return;
+    if (problem) {
+      formTelemetry.fieldError(
+        "confirmPassword",
+        newPassword.length < 8 ? "too_short" : "mismatch",
+      );
+      formTelemetry.submitted("validation_failed");
+      return;
+    }
     sending.current = true;
     setPending(true);
     try {
-      await apiFetch("/api/auth/reset-password", {
-        method: "POST",
-        body: { token, newPassword },
-      });
+      await formTelemetry.run(() =>
+        trackProcess("password_reset", "set_password", () =>
+          apiFetch("/api/auth/reset-password", {
+            method: "POST",
+            body: { token, newPassword },
+          }),
+        ),
+      );
       router.replace("/login?reset=done");
     } catch (cause) {
       if (isApiError(cause, "reset_link_invalid")) setInvalid(true);
@@ -185,7 +211,11 @@ export function ResetPasswordScreen({ token }: { token: string }) {
       <p className="mt-2 text-[13px] leading-5 text-muted">
         Choose 8 to 128 characters. You will be signed out everywhere else.
       </p>
-      <form onSubmit={submit} className="mt-6 grid gap-4">
+      <form
+        {...formTelemetry.bind}
+        onSubmit={submit}
+        className="mt-6 grid gap-4"
+      >
         {(
           [
             ["newPassword", "New password"],

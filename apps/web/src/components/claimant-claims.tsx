@@ -197,6 +197,7 @@ export function ClaimantClaims({
         onRead={(id) => void send("read", { id })}
       />
       <form
+        data-telemetry-id="claimant_claims"
         onSubmit={(e) => void submit(e)}
         className="grid gap-3 md:grid-cols-2"
       >

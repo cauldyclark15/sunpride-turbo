@@ -382,7 +382,7 @@ export function PlanActualWorkspace() {
           Non-store work is outside this store-visit report.
         </p>
       </header>
-      <form
+      <form data-telemetry-id="plan_actual"
         className="flex flex-wrap items-end gap-3"
         onSubmit={(e) => {
           e.preventDefault();

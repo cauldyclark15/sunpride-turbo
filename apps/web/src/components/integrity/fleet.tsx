@@ -293,7 +293,7 @@ export function IntegrityFleet() {
               </article>
             ))}
             {selected ? (
-              <form
+              <form data-telemetry-id="integrity_fleet_1"
                 onSubmit={(e) => {
                   e.preventDefault();
                   const f = new FormData(e.currentTarget);
@@ -388,7 +388,7 @@ export function IntegrityFleet() {
           </>
         )}
       </section>
-      <form className={box} onSubmit={assetForm}>
+      <form data-telemetry-id="integrity_fleet_asset_form" className={box} onSubmit={assetForm}>
         <h2 className="font-semibold">Record an asset version</h2>
         <p className="text-sm text-muted">
           Effective now. Earlier assignment, MDM and connectivity records stay
@@ -641,7 +641,7 @@ export function WaitingPhones() {
       </details>
       <details className="border-t border-border pt-3 text-sm">
         <summary>Phone not listed? Register with the phone&apos;s code</summary>
-        <form
+        <form data-telemetry-id="integrity_fleet_3"
           className="mt-3 grid gap-3"
           onSubmit={(e) => {
             e.preventDefault();
@@ -759,7 +759,7 @@ export function DeviceAssessment({ devices }: { devices: Device[] }) {
         entered checks are not hardware attestation; a clean office check cannot
         erase an adverse phone report.
       </p>
-      <form
+      <form data-telemetry-id="integrity_fleet_4"
         className="grid gap-3"
         onSubmit={(e) => void submit(e, "assessment")}
       >
@@ -783,7 +783,7 @@ export function DeviceAssessment({ devices }: { devices: Device[] }) {
           Record assessment
         </button>
       </form>
-      <form
+      <form data-telemetry-id="integrity_fleet_5"
         className="grid gap-3 border-t border-border pt-4"
         onSubmit={(e) => void submit(e, "exception")}
       >
@@ -836,7 +836,7 @@ function IntegrityPolicy() {
   const [busy, setBusy] = useState(false);
   if (!data.data) return null;
   return (
-    <form
+    <form data-telemetry-id="integrity_fleet_6"
       className={box}
       onSubmit={async (e) => {
         e.preventDefault();

@@ -7,6 +7,7 @@ import {
   type ComponentType,
   type ReactNode,
 } from "react";
+import { reportError } from "../../lib/telemetry/client";
 
 /**
  * Workspaces that other v2 lanes deliver under agreed export names. Their
@@ -62,6 +63,9 @@ class LoadBoundary extends Component<
   state = { failed: false };
   static getDerivedStateFromError() {
     return { failed: true };
+  }
+  componentDidCatch(error: unknown) {
+    reportError("react_boundary", error);
   }
   render() {
     return this.state.failed ? (

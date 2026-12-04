@@ -91,6 +91,7 @@ export function VanVoidApproval() {
           them the code only if the void is correct. Your approval is recorded.
         </p>
         <form
+          data-telemetry-id="van_void_approval"
           onSubmit={submit}
           aria-label="Van void approval"
           className="grid gap-3 sm:grid-cols-[2fr_1fr_1fr_auto] sm:items-end"

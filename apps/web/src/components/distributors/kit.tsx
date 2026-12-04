@@ -147,7 +147,11 @@ export function ActionForm({
   }
   return (
     <Panel title={title} detail={detail}>
-      <form onSubmit={submit} className="grid gap-4">
+      <form
+        data-telemetry-id="distributors_kit"
+        onSubmit={submit}
+        className="grid gap-4"
+      >
         <fieldset disabled={pending} className="grid gap-4">
           {children}
         </fieldset>

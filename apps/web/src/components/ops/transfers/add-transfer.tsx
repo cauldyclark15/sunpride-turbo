@@ -138,7 +138,7 @@ export function AddTransferFormView({
     </FormField>
   );
   return (
-    <form
+    <form data-telemetry-id="transfers_add_transfer"
       className="grid gap-4"
       onSubmit={(e) => {
         e.preventDefault();

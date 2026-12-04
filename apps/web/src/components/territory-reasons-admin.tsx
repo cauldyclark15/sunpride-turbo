@@ -154,6 +154,7 @@ export function TerritoryReasonsAdmin() {
               ))}
             </ul>
             <form
+              data-telemetry-id="territory_reasons"
               key={`${current?.id ?? "new"}:${formRevision}`}
               className="grid gap-3 border-t border-border pt-4"
               onSubmit={save}

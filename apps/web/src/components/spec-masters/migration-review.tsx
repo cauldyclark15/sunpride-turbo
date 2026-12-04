@@ -108,6 +108,7 @@ function StagedRow({ row }: { row: Row }) {
   const input = "rounded-lg border border-border bg-surface px-3 py-2 text-sm";
   return (
     <form
+      data-telemetry-id="spec_masters_migration_review"
       onSubmit={submit}
       className="grid gap-3 rounded-xl border border-border p-4"
     >

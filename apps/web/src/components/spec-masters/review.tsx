@@ -107,6 +107,7 @@ export function OutletClassification({ outlets }: { outlets: Choice[] }) {
         </select>
       </label>
       <form
+        data-telemetry-id="spec_masters_review_score"
         onSubmit={score}
         onChange={() => setPreview(null)}
         className="mt-3 grid gap-3"
@@ -141,6 +142,7 @@ export function OutletClassification({ outlets }: { outlets: Choice[] }) {
       </form>
       {preview ? (
         <form
+          data-telemetry-id="spec_masters_review_assign"
           onSubmit={assign}
           className="mt-3 grid gap-3 rounded-lg border border-border p-3"
         >

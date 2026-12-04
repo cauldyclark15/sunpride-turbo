@@ -109,7 +109,7 @@ function CommandForm({
     }
   }
   return (
-    <form onSubmit={submit} className="grid gap-3">
+    <form data-telemetry-id="tpm" onSubmit={submit} className="grid gap-3">
       <fieldset disabled={pending} className="grid gap-3 sm:grid-cols-2">
         {children}
       </fieldset>

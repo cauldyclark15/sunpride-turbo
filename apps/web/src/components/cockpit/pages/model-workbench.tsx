@@ -174,6 +174,7 @@ export function ModelWorkbench() {
         <details>
           <summary>Prepare a governed training example</summary>
           <form
+            data-telemetry-id="pages_model_workbench_save_dataset"
             onSubmit={saveDataset}
             className="mt-3 grid gap-3 md:grid-cols-2"
           >
@@ -292,6 +293,7 @@ export function ModelWorkbench() {
         <details>
           <summary>Train or register a candidate version</summary>
           <form
+            data-telemetry-id="pages_model_workbench_2"
             className="grid gap-3 mt-3"
             onSubmit={(e) => {
               e.preventDefault();
@@ -344,6 +346,7 @@ export function ModelWorkbench() {
       ) : null}
       {canEdit ? (
         <form
+          data-telemetry-id="pages_model_workbench_3"
           className="flex flex-wrap gap-2"
           onSubmit={(e) => {
             e.preventDefault();
@@ -429,6 +432,7 @@ export function ModelWorkbench() {
           ))}
           {canEdit ? (
             <form
+              data-telemetry-id="pages_model_workbench_4"
               className="flex flex-wrap gap-2"
               onSubmit={(e) => {
                 e.preventDefault();

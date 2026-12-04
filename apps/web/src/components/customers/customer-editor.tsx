@@ -19,6 +19,11 @@ import { DuplicatePanel, useDebounced } from "../store-gathering/add-store";
 import type { Candidate } from "../store-gathering/model";
 import { usePermissions, useSession } from "../../lib/auth";
 import {
+  resultForError,
+  trackProcess,
+  useFormTelemetry,
+} from "../../lib/telemetry";
+import {
   CustomerForm,
   buttonClass,
   inputClass,
@@ -226,6 +231,15 @@ function EditorBody({
   const saveKey = useRef("");
   const pendingPostal = useRef<string | null>(null);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  // SP-0276: unfinished customer forms (field NAMES only, never what was typed).
+  const formTelemetry = useFormTelemetry(
+    initial ? "customer_edit" : "customer_enrollment",
+    {
+      mode: !initial ? "new" : awaitsApproval(initial) ? "draft" : "edit",
+      values: draft.values,
+      required: Object.keys(errors),
+    },
+  );
 
   const v = draft.values;
   const regions = useApi<{ options: GeoOption[] }>(
@@ -449,6 +463,9 @@ function EditorBody({
           : "complete",
     );
     if (Object.keys(local).length) {
+      for (const field of Object.keys(local))
+        formTelemetry.fieldError(field, "invalid");
+      formTelemetry.submitted("validation_failed", Object.keys(local));
       setErrors(local);
       setMessage({
         tone: "error",
@@ -495,9 +512,14 @@ function EditorBody({
       saveKey.current = "";
       setCustomer(saved);
       setDraft({ ...draftFromCustomer(saved), enrollmentFields });
+      if (asDraft) formTelemetry.abandon("saved_draft");
+      else formTelemetry.submitted("success");
       return saved;
     } catch (e) {
       const { fields, message: text } = fieldErrorsFrom(e);
+      for (const field of Object.keys(fields))
+        formTelemetry.fieldError(field, "server");
+      formTelemetry.submitted(resultForError(e));
       const code = (e as { code?: string }).code;
       if (
         code === "code_taken" ||
@@ -550,13 +572,19 @@ function EditorBody({
       return;
     }
     try {
-      const approved = await mutate<Customer>(
-        `/api/v1/customers/${encodeURIComponent(customer.id)}/approve`,
-        {},
-        {
-          idempotencyKey: crypto.randomUUID(),
-          invalidate: [["customers"], ["stores"]],
-        },
+      const approved = await trackProcess(
+        "customer_enrollment",
+        "approve",
+        () =>
+          mutate<Customer>(
+            `/api/v1/customers/${encodeURIComponent(customer.id)}/approve`,
+            {},
+            {
+              idempotencyKey: crypto.randomUUID(),
+              invalidate: [["customers"], ["stores"]],
+            },
+          ),
+        { id: customer.id },
       );
       setCustomer(approved);
       setDraft({ ...draftFromCustomer(approved), enrollmentFields });
@@ -579,13 +607,19 @@ function EditorBody({
     if (!customer) return;
     setBusy(true);
     try {
-      const done = await mutate<Customer>(
-        `/api/v1/customers/${encodeURIComponent(customer.id)}/reject`,
-        { reason: why.trim() },
-        {
-          idempotencyKey: crypto.randomUUID(),
-          invalidate: [["customers"], ["stores"]],
-        },
+      const done = await trackProcess(
+        "customer_enrollment",
+        "reject",
+        () =>
+          mutate<Customer>(
+            `/api/v1/customers/${encodeURIComponent(customer.id)}/reject`,
+            { reason: why.trim() },
+            {
+              idempotencyKey: crypto.randomUUID(),
+              invalidate: [["customers"], ["stores"]],
+            },
+          ),
+        { id: customer.id },
       );
       setCustomer(done);
       setErrors({});
@@ -628,41 +662,45 @@ function EditorBody({
   }
 
   return (
-    <CustomerEditorView
-      customer={customer}
-      draft={draft}
-      hasUnsavedChanges={hasUnsavedChanges}
-      onChange={change}
-      index={index}
-      geo={geo}
-      errors={errors}
-      message={message}
-      readOnly={readOnly}
-      busy={busy}
-      canEdit={editable}
-      canApprove={canApprove}
-      canDeactivate={canDeactivate}
-      myProfileId={myProfileId}
-      pinSlot={pinSlot}
-      duplicates={matches}
-      duplicatesAcknowledged={acknowledged}
-      onAcknowledgeDuplicates={setAcknowledged}
-      units={
-        !customer && (setup?.units.length ?? 0) > 1 ? (setup?.units ?? []) : []
-      }
-      unitId={unitId || setup?.defaultUnitId || ""}
-      onUnit={setUnitId}
-      onSave={() => onSave()}
-      onSaveDraft={() => onSave(true)}
-      onApprove={onApprove}
-      onReject={onReject}
-      deactivating={deactivating}
-      reason={reason}
-      onReason={setReason}
-      onDeactivateStart={() => setDeactivating(true)}
-      onDeactivateCancel={() => setDeactivating(false)}
-      onDeactivate={onDeactivate}
-    />
+    <div className="contents" {...formTelemetry.bind}>
+      <CustomerEditorView
+        customer={customer}
+        draft={draft}
+        hasUnsavedChanges={hasUnsavedChanges}
+        onChange={change}
+        index={index}
+        geo={geo}
+        errors={errors}
+        message={message}
+        readOnly={readOnly}
+        busy={busy}
+        canEdit={editable}
+        canApprove={canApprove}
+        canDeactivate={canDeactivate}
+        myProfileId={myProfileId}
+        pinSlot={pinSlot}
+        duplicates={matches}
+        duplicatesAcknowledged={acknowledged}
+        onAcknowledgeDuplicates={setAcknowledged}
+        units={
+          !customer && (setup?.units.length ?? 0) > 1
+            ? (setup?.units ?? [])
+            : []
+        }
+        unitId={unitId || setup?.defaultUnitId || ""}
+        onUnit={setUnitId}
+        onSave={() => onSave()}
+        onSaveDraft={() => onSave(true)}
+        onApprove={onApprove}
+        onReject={onReject}
+        deactivating={deactivating}
+        reason={reason}
+        onReason={setReason}
+        onDeactivateStart={() => setDeactivating(true)}
+        onDeactivateCancel={() => setDeactivating(false)}
+        onDeactivate={onDeactivate}
+      />
+    </div>
   );
 }
 

@@ -76,6 +76,7 @@ export function VanTripPlanning({
         <p role="status">Loading authorized choices…</p>
       ) : (
         <form
+          data-telemetry-id="van_trip_planning"
           className="grid gap-3"
           onSubmit={(e) => {
             e.preventDefault();

@@ -276,6 +276,7 @@ function MasterEditor({
   return (
     <Card label={current ? `Edit ${current.label}` : "Add a definition"}>
       <form
+        data-telemetry-id="spec_masters"
         onSubmit={submit}
         onChange={() => setRequestKey(null)}
         className="grid gap-4"

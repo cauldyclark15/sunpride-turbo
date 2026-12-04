@@ -93,7 +93,7 @@ export function StoreWorkAdmin() {
         </div>
       )}
       {editing && data?.canManage && (
-        <form
+        <form data-telemetry-id="store_work"
           onSubmit={save}
           className="grid gap-3 rounded border border-border p-3"
         >

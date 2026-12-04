@@ -87,7 +87,7 @@ export function VanRefundApproval() {
           and which refund of that receipt this is. Give them the code only if
           the refund is correct. Your approval is recorded.
         </p>
-        <form
+        <form data-telemetry-id="van_refund_approval"
           onSubmit={submit}
           aria-label="Van refund approval"
           className="grid gap-3 sm:grid-cols-[2fr_1fr_1fr_1fr_auto] sm:items-end"

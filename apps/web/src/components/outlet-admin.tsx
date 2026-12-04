@@ -297,6 +297,7 @@ export function OutletEditor({
       </section>
       {action && (
         <form
+          data-telemetry-id="outlet"
           key={`${action}-${outletId}`}
           onSubmit={submit}
           className="grid gap-3 rounded-xl border border-border p-3 sm:grid-cols-2"

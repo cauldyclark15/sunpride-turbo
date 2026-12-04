@@ -16,6 +16,7 @@ import {
   type Prediction,
 } from "./model";
 import { CandidateList } from "./review";
+import { useFormTelemetry } from "../../lib/telemetry";
 
 const PinMap = dynamic(() => import("./pin-map").then((m) => m.PinMap), {
   ssr: false,
@@ -157,6 +158,10 @@ export function AddStore({
   const [message, setMessage] = useState("");
   const session = useRef<string>("");
   const requestKey = useRef<string>("");
+  const formTelemetry = useFormTelemetry("customer_add_map", {
+    values: { name, ownerPhone: phone, address, channelId, pin },
+    required: ["name", "pin"],
+  });
   const term = useDebounced(search.trim());
   useEffect(() => {
     if (term.length < 3 || term === picked || !setup.data?.addressSearch)
@@ -235,6 +240,7 @@ export function AddStore({
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!pin) {
+      formTelemetry.submitted("validation_failed", ["pin"]);
       setMessage("Search the address or set the pin on the map first.");
       return;
     }
@@ -242,26 +248,28 @@ export function AddStore({
     if (!requestKey.current) requestKey.current = crypto.randomUUID();
     setBusy(true);
     try {
-      const r = await mutate<{ code: string }>(
-        "/api/v1/masters/stores/office-add",
-        {
-          name,
-          address,
-          ownerName: f.get("ownerName"),
-          ownerPhone: phone,
-          channelId,
-          subchannelId: f.get("subchannelId"),
-          orgUnitId: f.get("orgUnitId") || null,
-          latitude: pin.latitude,
-          longitude: pin.longitude,
-          placeId,
-          landmark: f.get("landmark") || null,
-          acknowledgedDuplicateIds: matches.map((c) => c.id),
-        },
-        {
-          idempotencyKey: requestKey.current,
-          invalidate: [["masters"], ["stores"]],
-        },
+      const r = await formTelemetry.run(() =>
+        mutate<{ code: string }>(
+          "/api/v1/masters/stores/office-add",
+          {
+            name,
+            address,
+            ownerName: f.get("ownerName"),
+            ownerPhone: phone,
+            channelId,
+            subchannelId: f.get("subchannelId"),
+            orgUnitId: f.get("orgUnitId") || null,
+            latitude: pin.latitude,
+            longitude: pin.longitude,
+            placeId,
+            landmark: f.get("landmark") || null,
+            acknowledgedDuplicateIds: matches.map((c) => c.id),
+          },
+          {
+            idempotencyKey: requestKey.current,
+            invalidate: [["masters"], ["stores"]],
+          },
+        ),
       );
       requestKey.current = "";
       setMessage(
@@ -300,7 +308,11 @@ export function AddStore({
       {setup.error ? (
         <Notice title={setup.error.message} tone="danger" />
       ) : null}
-      <form onSubmit={submit} className="grid gap-4 lg:grid-cols-2">
+      <form
+        {...formTelemetry.bind}
+        onSubmit={submit}
+        className="grid gap-4 lg:grid-cols-2"
+      >
         <div className="grid content-start gap-3">
           <label className="grid gap-1 text-xs">
             Store name

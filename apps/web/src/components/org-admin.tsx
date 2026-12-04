@@ -409,6 +409,7 @@ export function OrgAdmin() {
           label={`${choice.action === "create" ? "Add below" : choice.action === "edit" ? "Edit" : choice.action === "reparent" ? "Move" : "Remove"} ${typeLabel(choice.unit.typeCode, unitTypes)} · ${choice.unit.name}`}
         >
           <form
+            data-telemetry-id="org"
             onSubmit={submit}
             className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
           >

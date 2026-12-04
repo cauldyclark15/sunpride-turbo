@@ -528,6 +528,7 @@ export function CountScreen({
 
       <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
         <form
+          data-telemetry-id="counts_count"
           className="flex gap-2"
           onSubmit={(e) => {
             e.preventDefault();

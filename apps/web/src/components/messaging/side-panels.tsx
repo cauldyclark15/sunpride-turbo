@@ -94,6 +94,7 @@ export function DetailsPanel({
               </div>
             ) : (
               <form
+                data-telemetry-id="messaging_side_panels_1"
                 className="flex gap-2"
                 onSubmit={(event) => {
                   event.preventDefault();
@@ -268,6 +269,7 @@ export function SearchPanel({
   return (
     <SidePanel title="Search" onClose={onClose} testId="search">
       <form
+        data-telemetry-id="messaging_side_panels_2"
         className="sticky top-0 border-b border-separator bg-surface p-3"
         onSubmit={(event) => {
           event.preventDefault();

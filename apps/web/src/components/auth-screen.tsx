@@ -10,6 +10,7 @@ import { LoadingScreen } from "./auth-gate";
 import { SsoButtons } from "./integrity/sso";
 import { safeAuthDestination } from "../lib/auth/routing";
 import { useSession } from "../lib/auth/session";
+import { processStep, useFormTelemetry } from "../lib/telemetry";
 
 type AuthMode = "login" | "register";
 
@@ -31,6 +32,15 @@ export function AuthScreen({
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const formTelemetry = useFormTelemetry(
+    mode === "login" ? "sign_in" : "register",
+    {
+      required:
+        mode === "login"
+          ? ["email", "password"]
+          : ["name", "email", "password"],
+    },
+  );
   const destination =
     session.profile?.role === "distributor"
       ? "/distributor"
@@ -51,6 +61,8 @@ export function AuthScreen({
     const password = String(data.get("password") ?? "");
     const name = String(data.get("name") ?? "Sunpride User").trim();
 
+    const isSignIn = mode === "login";
+    if (isSignIn) processStep("sign_in", "password", "started");
     try {
       const result =
         mode === "login"
@@ -58,13 +70,23 @@ export function AuthScreen({
           : await session.signUp({ email, password, name });
 
       if (result.error) {
+        formTelemetry.submitted("server_rejected");
+        if (isSignIn)
+          processStep("sign_in", "password", "failed", {
+            error_code: result.error.code,
+          });
         setError(result.error.message ?? "Sign in failed. Try again.");
         return;
       }
 
+      formTelemetry.submitted("success");
+      if (isSignIn) processStep("sign_in", "password", "completed");
       router.replace(destination);
       router.refresh();
     } catch {
+      formTelemetry.submitted("error");
+      if (isSignIn)
+        processStep("sign_in", "password", "failed", { error_code: "error" });
       setError(
         mode === "login"
           ? "Sign in failed. Check your details."
@@ -109,7 +131,11 @@ export function AuthScreen({
             {notice}
           </p>
         ) : null}
-        <form onSubmit={submit} className="mt-6 grid gap-4">
+        <form
+          {...formTelemetry.bind}
+          onSubmit={submit}
+          className="mt-6 grid gap-4"
+        >
           {!isLogin ? (
             <TextField className="grid gap-1.5">
               <Label className="text-[13px] font-medium">Full name</Label>

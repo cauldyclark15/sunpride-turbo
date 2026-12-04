@@ -231,6 +231,7 @@ export function OutsideCallOrders() {
                     </div>
                     {target?.id === order._id && (
                       <form
+                        data-telemetry-id="outside_call_orders_1"
                         onSubmit={submit}
                         aria-label={
                           target.action === "cancel"
@@ -409,6 +410,7 @@ export function EncodeOutsideCallPo() {
   return (
     <Card label="Encode a store PO" icon={<WorkspaceIcon name="commercial" />}>
       <form
+        data-telemetry-id="outside_call_orders_2"
         onSubmit={submit}
         aria-label="Encode outside-call PO"
         className="grid gap-4 p-4"

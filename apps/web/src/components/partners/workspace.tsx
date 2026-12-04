@@ -469,6 +469,7 @@ export function AgencyWorkspace() {
   const addDrawer = (
     <Drawer open={adding} title="Add agency" onClose={() => setAdding(false)}>
       <form
+        data-telemetry-id="partners_1"
         className="space-y-3"
         onSubmit={submit("create", (f) => ({
           code: f.get("code"),
@@ -707,6 +708,7 @@ export function AgencyWorkspace() {
                   </a>
                   {editing && !bill.data.stale && !bill.data.decision ? (
                     <form
+                      data-telemetry-id="partners_2"
                       onSubmit={submit("billing/decide", (f) => ({
                         periodId: period,
                         evidenceHash: bill.data!.evidenceHash,
@@ -748,6 +750,7 @@ export function AgencyWorkspace() {
             {id ? (
               <>
                 <form
+                  data-telemetry-id="partners_3"
                   className="space-y-3"
                   onSubmit={submit("invite", (f) => ({
                     name: f.get("name"),
@@ -789,6 +792,7 @@ export function AgencyWorkspace() {
                   </p>
                 </form>
                 <form
+                  data-telemetry-id="partners_4"
                   className="space-y-3"
                   onSubmit={submit("outlet/set", (f) => ({
                     outletId: f.get("outletId"),
@@ -847,6 +851,7 @@ export function AgencyWorkspace() {
                   </details>
                 </form>
                 <form
+                  data-telemetry-id="partners_5"
                   className="space-y-3"
                   onSubmit={submit("contract/set", (f) => ({
                     rateCentavos: Math.round(Number(f.get("rate")) * 100),

@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 
 /** Contact for privacy questions (SP-0208). No official support mailbox exists in the repo yet. */
 export const PRIVACY_CONTACT = "jcing.jc@gmail.com";
-export const PRIVACY_UPDATED = "19 November 2026";
+export const PRIVACY_UPDATED = "5 December 2026";
 
 function Section({
   id,
@@ -108,11 +108,10 @@ export function PrivacyPolicy() {
               the app&apos;s chat.
             </li>
             <li>
-              <strong>Basic diagnostics:</strong> the app keeps a short list of
-              event codes (for example &quot;sync failed&quot; or
-              &quot;crash&quot;) on the phone to help fix problems. It contains
-              no customer data. We do not use any third-party crash reporting,
-              analytics or advertising tools.
+              <strong>Basic diagnostics:</strong> technical events about how the
+              apps and website work, described under &quot;App diagnostics&quot;
+              below. We do not use any third-party crash reporting, analytics or
+              advertising tools.
             </li>
           </ul>
           <p>
@@ -120,6 +119,22 @@ export function PrivacyPolicy() {
             your phone; we never receive your fingerprint or face data. The
             camera is also used to scan barcodes, and Bluetooth only to print
             receipts on a nearby printer.
+          </p>
+        </Section>
+
+        <Section id="diagnostics" title="App diagnostics">
+          <p>
+            The website and the Sunpride apps record technical events so we can
+            find and fix problems: errors and crashes, which screens are used,
+            requests that fail or are slow, and steps or forms that were left
+            unfinished. These events are tied to your account and the phone or
+            browser you use.
+          </p>
+          <p>
+            They never include the customer details you type, photos or
+            locations. For a form we only note which fields were filled in, not
+            what you wrote. Diagnostic events are deleted automatically after 90
+            days.
           </p>
         </Section>
 

@@ -23,6 +23,7 @@ import {
   invitationEmailNotice,
 } from "./people/invitation-email";
 import { LatestFieldApp } from "./latest-field-app";
+import { useFormTelemetry } from "../lib/telemetry";
 
 type Person = Doc<"profiles">;
 export type AssignableRole =
@@ -207,9 +208,24 @@ export function PeopleAdmin() {
     setCursors([null]);
     setParams({ q: text || null });
   }, []);
-  const closeEdit = useCallback(() => setSelectedId(null), []);
+  const editTelemetry = useFormTelemetry("person_edit", {
+    mode: "edit",
+    required: ["orgUnitId"],
+  });
+  const inviteTelemetry = useFormTelemetry("person_invite", {
+    required: ["email"],
+  });
+  const { abandon: abandonEdit } = editTelemetry;
+  const { abandon: abandonInvite } = inviteTelemetry;
+  const closeEdit = useCallback(() => {
+    abandonEdit("close");
+    setSelectedId(null);
+  }, [abandonEdit]);
   const closeHistory = useCallback(() => setHistoryId(null), []);
-  const closeAdd = useCallback(() => setAdding(false), []);
+  const closeAdd = useCallback(() => {
+    abandonInvite("close");
+    setAdding(false);
+  }, [abandonInvite]);
   const closeBulk = useCallback(() => setBulkPeople(null), []);
 
   function openEdit(row: Person) {
@@ -231,7 +247,9 @@ export function PeopleAdmin() {
     const data = new FormData(form);
     setPending(true);
     try {
-      await performPeopleAssignment(selected, data, assign);
+      await editTelemetry.run(() =>
+        performPeopleAssignment(selected, data, assign),
+      );
       setSelectedId(null);
       setNotice("Saved.");
     } catch (cause) {
@@ -251,13 +269,15 @@ export function PeopleAdmin() {
     const email = String(data.get("email") ?? "");
     const name = String(data.get("name") ?? "").trim();
     try {
-      const delivery = await invite({
-        email,
-        role,
-        ...(name ? { name } : {}),
-        ...(positionId ? { positionId: positionId as Id<"positions"> } : {}),
-        ...(orgUnitId ? { orgUnitId } : {}),
-      });
+      const delivery = await inviteTelemetry.run(() =>
+        invite({
+          email,
+          role,
+          ...(name ? { name } : {}),
+          ...(positionId ? { positionId: positionId as Id<"positions"> } : {}),
+          ...(orgUnitId ? { orgUnitId } : {}),
+        }),
+      );
       setAdding(false);
       setRole("viewer");
       setPositionId("");
@@ -687,7 +707,11 @@ export function PeopleAdmin() {
                 );
               }}
             />
-            <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
+            <form
+              {...editTelemetry.bind}
+              onSubmit={submit}
+              className="grid gap-3 sm:grid-cols-2"
+            >
               <AdminSelectField
                 key={`${selected._id}-unit`}
                 name="orgUnitId"
@@ -849,7 +873,11 @@ export function PeopleAdmin() {
 
       <Drawer open={adding !== false} title="Add person" onClose={closeAdd}>
         {adding !== false && current ? (
-          <form onSubmit={submitAdd} className="grid gap-4">
+          <form
+            {...inviteTelemetry.bind}
+            onSubmit={submitAdd}
+            className="grid gap-4"
+          >
             <p className="text-sm text-muted">
               Saving sends an invitation with account instructions. Salespeople
               and sales managers also receive the Field app links.

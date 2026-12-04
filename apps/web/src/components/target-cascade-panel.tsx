@@ -349,7 +349,7 @@ export function TargetCascadePanel() {
         ))}
       </section>
       {d.canPrepare && (
-        <form
+        <form data-telemetry-id="target_cascade"
           aria-label="Prepare a cascade"
           className="grid gap-3"
           onSubmit={async (e) => {

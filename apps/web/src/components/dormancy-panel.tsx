@@ -248,6 +248,7 @@ export function DormancyPanel({
                 <div className="mt-3">
                   {open === c.id ? (
                     <form
+                      data-telemetry-id="dormancy_1"
                       aria-label={`Act on ${c.name}`}
                       className="grid gap-2"
                       onSubmit={(e) => {
@@ -338,6 +339,7 @@ export function DormancyPanel({
           ))}
           {d.canConfigure && (
             <form
+              data-telemetry-id="dormancy_2"
               aria-label="Configure dormancy rule"
               className={card + " grid gap-2 sm:grid-cols-2"}
               onSubmit={(e) => {

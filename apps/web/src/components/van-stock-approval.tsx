@@ -107,6 +107,7 @@ export function VanStockApproval() {
           approval is recorded.
         </p>
         <form
+          data-telemetry-id="van_stock_approval"
           onSubmit={submit}
           aria-label="Van stock count approval"
           className="grid gap-3 sm:grid-cols-[2fr_2fr_1fr_1fr_1fr_auto] sm:items-end"

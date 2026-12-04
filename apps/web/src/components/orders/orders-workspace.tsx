@@ -287,7 +287,7 @@ export function OrdersWorkspace({
         </p>
       ) : null}
       <Card label="Orders" icon={<WorkspaceIcon name="commercial" />}>
-        <form
+        <form data-telemetry-id="orders_1"
           onSubmit={submit}
           className="grid gap-3 p-4 sm:grid-cols-3 lg:grid-cols-5"
           aria-label="Order filters"
@@ -810,7 +810,7 @@ export function OrderDrawer({
               </section>
             )}
             {d.canDecide && (
-              <form
+              <form data-telemetry-id="orders_decide"
                 onSubmit={decide}
                 className="grid gap-3 rounded-xl border border-border p-4"
               >

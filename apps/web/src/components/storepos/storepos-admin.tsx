@@ -220,6 +220,7 @@ export function StorePosAdmin({ deviceId }: { deviceId: string }) {
         </p>
       )}
       <form
+        data-telemetry-id="storepos_1"
         className="grid min-w-0 gap-2"
         onSubmit={submit("mode/set", {
           deviceId,
@@ -262,6 +263,7 @@ export function StorePosAdmin({ deviceId }: { deviceId: string }) {
         </label>
       </form>
       <form
+        data-telemetry-id="storepos_2"
         className="grid gap-2 border-t border-separator pt-3"
         onSubmit={submit("cashiers/save", {
           registerId: activeRegisterId,
@@ -323,6 +325,7 @@ export function StorePosAdmin({ deviceId }: { deviceId: string }) {
         </div>
       </form>
       <form
+        data-telemetry-id="storepos_3"
         className="grid gap-2"
         onSubmit={(e) => {
           e.preventDefault();
@@ -367,6 +370,7 @@ export function StorePosAdmin({ deviceId }: { deviceId: string }) {
       <details className="text-sm">
         <summary>Add register</summary>
         <form
+          data-telemetry-id="storepos_4"
           className="mt-2 grid gap-2"
           onSubmit={submit("registers/save", {
             locationId: location,

@@ -97,6 +97,7 @@ export function FiscalAudit({ allowed }: { allowed: boolean }) {
         deletes database history. A download is not an off-site backup.
       </p>
       <form
+        data-telemetry="off"
         className="grid gap-3 sm:grid-cols-2"
         onSubmit={(e) => {
           e.preventDefault();

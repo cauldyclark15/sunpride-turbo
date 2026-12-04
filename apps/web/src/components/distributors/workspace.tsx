@@ -273,6 +273,7 @@ function AddDistributor({
     [error, setError] = useState<string | null>(null);
   return (
     <form
+      data-telemetry-id="distributors"
       aria-label="Add distributor"
       className="grid gap-4"
       onSubmit={async (e) => {

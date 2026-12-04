@@ -174,6 +174,7 @@ export function ForceCloseForm({
   };
   return (
     <form
+      data-telemetry-id="storepos_till_days"
       onSubmit={submit}
       className="flex flex-wrap items-end gap-2"
       aria-label={`Close ${session.cashier}'s session from the office`}

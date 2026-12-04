@@ -329,6 +329,7 @@ export function DispatchBoard({ initialDate }: { initialDate?: string }) {
       )}
       {canPlan && (
         <form
+          data-telemetry-id="presell_dispatch_board_1"
           onSubmit={(e) => {
             const p = form(e);
             void act("createRun", { tripId: p.tripId, label: p.label });
@@ -420,6 +421,7 @@ export function DispatchBoard({ initialDate }: { initialDate?: string }) {
                 canConfirm &&
                 ["approved", "posted"].includes(r.order_status) && (
                   <form
+                    data-telemetry-id="presell_dispatch_board_2"
                     className="mt-3 flex flex-wrap gap-2"
                     onSubmit={(e) => {
                       const p = form(e);
@@ -454,6 +456,7 @@ export function DispatchBoard({ initialDate }: { initialDate?: string }) {
                 !r.run_id &&
                 r.drop_id && (
                   <form
+                    data-telemetry-id="presell_dispatch_board_3"
                     className="mt-3 flex gap-2"
                     onSubmit={(e) => {
                       const p = form(e);
@@ -657,6 +660,7 @@ export function DispatchBoard({ initialDate }: { initialDate?: string }) {
               {canPlan && (
                 <>
                   <form
+                    data-telemetry-id="presell_dispatch_board_4"
                     className="flex flex-wrap gap-2"
                     onSubmit={(e) => {
                       const p = form(e);
@@ -710,6 +714,7 @@ export function DispatchBoard({ initialDate }: { initialDate?: string }) {
                     </button>
                   </form>
                   <form
+                    data-telemetry-id="presell_dispatch_board_5"
                     className="flex flex-wrap gap-2"
                     onSubmit={(e) => {
                       const p = form(e);
@@ -745,6 +750,7 @@ export function DispatchBoard({ initialDate }: { initialDate?: string }) {
                     </button>
                   </form>
                   <form
+                    data-telemetry-id="presell_dispatch_board_6"
                     className="flex flex-wrap gap-2"
                     onSubmit={(e) => {
                       const p = form(e);
@@ -844,6 +850,7 @@ function DeliveryPolicyEditor({
         </p>
       ))}
       <form
+        data-telemetry-id="presell_dispatch_board_7"
         className="mt-4 grid gap-3 sm:grid-cols-2"
         onSubmit={(e) => {
           e.preventDefault();

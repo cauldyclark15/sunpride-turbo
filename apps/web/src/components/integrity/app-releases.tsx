@@ -73,6 +73,7 @@ export function AppReleases() {
         <>
           {query.data.staged.length ? (
             <form
+              data-telemetry-id="integrity_app_releases"
               className="grid gap-3"
               onSubmit={(e) => {
                 e.preventDefault();

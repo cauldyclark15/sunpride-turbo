@@ -1,4 +1,6 @@
 import { noteDataSource } from "../pwa/data-source";
+import { telemetry } from "../telemetry/client";
+import { endpointTemplate } from "../telemetry/templates";
 import { ApiError, errorFromResponse, normalizeError } from "./errors";
 
 export type QueryValue = string | number | boolean | null | undefined;
@@ -66,6 +68,7 @@ export async function apiFetch<T = unknown>(
   if (options.idempotencyKey)
     headers["idempotency-key"] = options.idempotencyKey;
   const doFetch = options.fetchImpl ?? globalThis.fetch;
+  const started = Date.now();
 
   let response: Response;
   try {
@@ -81,13 +84,39 @@ export async function apiFetch<T = unknown>(
       signal: options.signal,
     });
   } catch (error) {
-    throw normalizeError(error);
+    const normalized = normalizeError(error);
+    if (normalized.code !== "aborted")
+      observeCall(method, path, 0, started, options.origin);
+    throw normalized;
   }
 
+  observeCall(method, path, response.status, started, options.origin);
   if (method === "GET") noteDataSource(path, response.headers);
   const body = await readJson(response, options.maxBytes ?? DEFAULT_MAX_BYTES);
   if (!response.ok) throw errorFromResponse(response.status, body);
   return (body === undefined ? null : body) as T;
+}
+
+/** Telemetry (SP-0276): failed or slow browser calls, as endpoint templates. Never throws. */
+function observeCall(
+  method: string,
+  path: string,
+  status: number,
+  started: number,
+  origin: string | undefined,
+) {
+  if (origin || typeof window === "undefined") return;
+  try {
+    telemetry().apiCall({
+      method,
+      endpoint: endpointTemplate(method, path),
+      status,
+      duration_ms: Date.now() - started,
+      offline: typeof navigator !== "undefined" && navigator.onLine === false,
+    });
+  } catch {
+    // telemetry never breaks a request
+  }
 }
 
 async function readJson(response: Response, maxBytes: number) {

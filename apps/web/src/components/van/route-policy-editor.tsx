@@ -94,6 +94,7 @@ function PolicyForm({ trip, kind }: { trip: TripSettlement; kind: string }) {
   }
   return (
     <form
+      data-telemetry-id="van_route_policy_editor"
       className="mt-3 grid gap-3"
       onSubmit={(e) => {
         e.preventDefault();

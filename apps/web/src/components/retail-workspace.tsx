@@ -482,6 +482,7 @@ export function RetailWorkspace() {
               <BatchTrace trace={trace.data} />
               {canManage && (
                 <form
+                  data-telemetry-id="retail_1"
                   className="flex gap-2"
                   onSubmit={(e) => {
                     e.preventDefault();
@@ -550,6 +551,7 @@ export function RetailWorkspace() {
                 </p>
                 {canManage && (
                   <form
+                    data-telemetry-id="retail_2"
                     className="flex flex-wrap gap-2"
                     onSubmit={(e) => {
                       e.preventDefault();
@@ -684,6 +686,7 @@ export function RetailWorkspace() {
               ))}
               {canManage && (
                 <form
+                  data-telemetry-id="retail_3"
                   className="grid gap-3"
                   onSubmit={(e) => {
                     e.preventDefault();
@@ -762,6 +765,7 @@ export function RetailWorkspace() {
               ))}
               {canManage && (
                 <form
+                  data-telemetry-id="retail_4"
                   className="grid gap-3"
                   onSubmit={(e) => {
                     e.preventDefault();
@@ -1087,7 +1091,11 @@ function MasterEditor({
     </Field>
   );
   return (
-    <form className={panel} onSubmit={(e) => void save(e)}>
+    <form
+      data-telemetry-id="retail_5"
+      className={panel}
+      onSubmit={(e) => void save(e)}
+    >
       <h3>{selected ? `Edit ${selected.label}` : "Add record"}</h3>
       {!selected && (
         <Field title="Record type">

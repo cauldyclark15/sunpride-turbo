@@ -6,6 +6,7 @@ import { usePermissions } from "../../lib/auth";
 import { pesosToCentavos } from "../van-void-approval";
 import { useVanCommand } from "./use-command";
 import type { TripSettlement } from "./model";
+import { useFormTelemetry } from "../../lib/telemetry";
 
 /** The cashier confirms actual receipt, separately from a seller's device count. */
 export function CashHandIn({ trip }: { trip: TripSettlement }) {
@@ -16,6 +17,9 @@ export function CashHandIn({ trip }: { trip: TripSettlement }) {
   >("/api/v1/van/cash/remit");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const formTelemetry = useFormTelemetry("cash_remittance", {
+    required: ["amount", "reference"],
+  });
   if (
     !permission.can("van.cash.approve") ||
     trip.cash.declaredCentavos === null ||
@@ -32,13 +36,22 @@ export function CashHandIn({ trip }: { trip: TripSettlement }) {
       amountMinor = pesosToCentavos(String(data.get("amount") ?? "")),
       reference = String(data.get("reference") ?? "").trim();
     if (amountMinor === null || !reference) {
+      formTelemetry.submitted(
+        "validation_failed",
+        [
+          ...(amountMinor === null ? ["amount"] : []),
+          ...(reference ? [] : ["reference"]),
+        ],
+      );
       setError("Enter the received cash and hand-in reference");
       return;
     }
     setBusy(true);
     setError("");
     try {
-      await remit({ tripId: trip.tripId, amountMinor, reference });
+      await formTelemetry.run(() =>
+        remit({ tripId: trip.tripId, amountMinor, reference }),
+      );
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Cash receipt failed");
     } finally {
@@ -47,6 +60,7 @@ export function CashHandIn({ trip }: { trip: TripSettlement }) {
   }
   return (
     <form
+      {...formTelemetry.bind}
       aria-label="Office cash hand-in"
       onSubmit={submit}
       className="mt-4 grid gap-3 rounded-lg border border-separator p-4 print:hidden"

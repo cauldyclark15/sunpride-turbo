@@ -166,6 +166,7 @@ export function AvailabilityEditor() {
           Saved lists start on the date you set. The most specific rule wins.
         </p>
         <form
+          data-telemetry-id="availability_editor"
           onSubmit={(e) => void submit(e)}
           onChange={() => setPreview(null)}
           className="grid gap-4"
