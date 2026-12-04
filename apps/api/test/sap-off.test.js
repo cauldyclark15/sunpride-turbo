@@ -30,9 +30,9 @@ test("SAP_MODE=off: the office owns masters and prices", async () => {
   expect(off.body.sapOwnsPrices).toBe(false);
 }, 120000);
 
-test("SAP_MODE unset still means the local SAP mock owns them", async () => {
+test("SAP_MODE unset keeps the local SAP mock but allows office price setup", async () => {
   const on = await permissions({});
   expect(on.mode).toBe("mock");
   expect(on.body.sapOwnsMasters).toBe(true);
-  expect(on.body.sapOwnsPrices).toBe(true);
+  expect(on.body.sapOwnsPrices).toBe(false);
 }, 120000);

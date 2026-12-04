@@ -8,6 +8,7 @@ import {
 } from "../../core/capabilities.js";
 import { ApiError } from "../../core/errors.js";
 import { setHooks } from "../../core/hooks.js";
+import { sapOwnsPrices } from "../orders/price-ownership.js";
 import { identityHooks, ORG_LOCK, profileDto } from "./identity.js";
 import { writeAudit } from "./audit.js";
 import {
@@ -305,9 +306,9 @@ export function install(router, platform) {
           actor.orgUnitId && actor.orgUnitId === (await rootUnitId(c.db)),
         ),
       scopeUnitIds: await identityHooks(platform.env).scopeUnitIds(c.db, actor),
-      // UI hint: with SAP connected, product/customer masters and prices are SAP's and the API refuses saves.
+      // Masters keep their existing ownership; only real SAP connections own office prices.
       sapOwnsMasters: c.env?.SAP_MODE != null,
-      sapOwnsPrices: c.env?.SAP_MODE != null,
+      sapOwnsPrices: sapOwnsPrices(c.env),
     };
   });
   read("people/sign-ins", (c, p) =>

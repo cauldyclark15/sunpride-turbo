@@ -1782,7 +1782,11 @@ describe("catalog DTOs and national setup reconciliation", () => {
       h.env.SAP_MODE = "mock";
       const on = (await call("org/permissions", national)).body;
       expect(on.sapOwnsMasters).toBe(true);
-      expect(on.sapOwnsPrices).toBe(true);
+      expect(on.sapOwnsPrices).toBe(false);
+      h.env.SAP_MODE = "real";
+      expect((await call("org/permissions", national)).body.sapOwnsPrices).toBe(
+        true,
+      );
     } finally {
       if (before === undefined) delete h.env.SAP_MODE;
       else h.env.SAP_MODE = before;

@@ -146,7 +146,7 @@ beforeAll(async () => {
   h = await startHarness({ installers: [install] });
   sap = startMock({
     path: h.filesDir + "/orders-sap.sqlite",
-    port: 0,
+    port: Number(process.env.SP_TEST_SAP_PORT ?? 0),
     seed: false,
   });
   h.env.SAP_ORIGIN = sap.origin;
@@ -1133,7 +1133,7 @@ test("when SAP owns prices, office price import and delete are refused like save
       )[0].n,
     );
   const before = await lines();
-  h.env.SAP_MODE = "mock";
+  h.env.SAP_MODE = "real";
   try {
     for (const [path, body] of /** @type {[string, any][]} */ ([
       [

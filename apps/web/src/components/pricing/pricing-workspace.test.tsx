@@ -185,6 +185,31 @@ describe("prices · price lists", () => {
 });
 
 describe("prices · SAP owns prices", () => {
+  it("SP-0267 keeps Add price list available while the sample connection owns other masters", () => {
+    state.values["org/permissions"] = {
+      sapOwnsMasters: true,
+      sapOwnsPrices: false,
+    };
+    const h = render();
+    expect(h).toContain('data-testid="list-add"');
+    expect(h).toContain("save its details, then add the product prices");
+    expect(h).not.toContain('data-testid="sap-owns-prices"');
+    state.values.lists = { rows: [] };
+    expect(render()).toContain('data-testid="list-add-named"');
+  });
+  it("SP-0267 imported SAP lists stay read-only without hiding office list creation", () => {
+    state.values["org/permissions"] = { sapOwnsPrices: false };
+    state.values.lists = { rows: [list(0, { id: "raw-list", source: "sap" })] };
+    const h = render();
+    expect(h).toContain('data-testid="list-add"');
+    expect(h).toContain("From SAP");
+    expect(h).not.toContain('aria-label="Edit List 0"');
+    const open = render("list=raw-list&edit=1");
+    expect(open).toContain("This list comes from SAP and is read-only");
+    expect(open).not.toContain("Edit price list");
+    expect(open).not.toContain("Remove");
+    expect(open).not.toContain("Add prices");
+  });
   it("keeps Add, Edit, Remove and Active when SAP does not own prices", () => {
     state.values["org/permissions"] = { sapOwnsPrices: false };
     expect(render()).toContain("Add price list");

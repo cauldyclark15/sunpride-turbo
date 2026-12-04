@@ -184,7 +184,7 @@ export function PricingWorkspace() {
         signal,
       }),
   );
-  // Same read (and cache key) as Master data: with SAP connected, prices are SAP's and the API refuses saves.
+  // A real SAP connection owns prices; the sample connection permits office setup.
   const org = useApi<{ sapOwnsPrices?: boolean }>(
     can("report.read") ? ["setup", "org/permissions", {}] : null,
     "/api/v1/org/permissions",
@@ -196,6 +196,7 @@ export function PricingWorkspace() {
   /** Price lists and their prices; promotions stay with [canEdit]. */
   const canEditPrices = canEdit && !sapOwnsPrices;
   const selectedList = lists.data?.rows.find((p) => p.id === openList);
+  const canEditSelectedList = canEditPrices && selectedList?.source !== "sap";
   const selectedPromo = promotions.data?.rows.find((p) => p.id === openPromo);
   const tabHref = (id: string) =>
     hrefWith({
@@ -220,6 +221,7 @@ export function PricingWorkspace() {
       const result = await mutate<{
         ok: boolean;
         errors?: { row: number; message: string }[];
+        list?: PriceList;
       }>(path, body, {
         invalidate: [["pricing"], ["orders"]],
         idempotencyKey: intent.current.key,
@@ -234,7 +236,7 @@ export function PricingWorkspace() {
       }
       intent.current = null;
       setNotice("Saved. Orders already taken keep their prices.");
-      return true;
+      return result;
     } catch (e) {
       setError(failure(e));
       return false;
@@ -245,16 +247,18 @@ export function PricingWorkspace() {
   async function addList(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
-    if (
-      await save("/api/v1/pricing/price-lists/save", {
-        code: String(f.get("code")),
-        name: String(f.get("name")),
-        channelKey: String(f.get("channelKey")) || null,
-        effectiveFrom: fromDate(f.get("effectiveFrom")),
-        status: "active",
-      })
-    )
+    const result = await save("/api/v1/pricing/price-lists/save", {
+      code: String(f.get("code")),
+      name: String(f.get("name")),
+      channelKey: String(f.get("channelKey")) || null,
+      effectiveFrom: fromDate(f.get("effectiveFrom")),
+      status: "active",
+    });
+    if (result) {
       setAdding(null);
+      if (result.list) set({ list: result.list.id, edit: null, page: null });
+      setNotice("Price list saved. Add product prices below.");
+    }
   }
   async function editList(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -452,7 +456,19 @@ export function PricingWorkspace() {
       {notice && <p role="status">{notice}</p>}
       {sapOwnsPrices && tab !== "promotions" ? (
         <p className="text-sm text-muted" data-testid="sap-owns-prices">
-          Prices come from SAP.
+          Prices come from SAP. Add or change prices in SAP; they appear here
+          after the next update.
+        </p>
+      ) : null}
+      {tab === "lists" && !openList && canEditPrices ? (
+        <p className="text-sm text-muted">
+          Choose Add price list, save its details, then add the product prices.
+        </p>
+      ) : null}
+      {tab === "lists" && selectedList?.source === "sap" && !sapOwnsPrices ? (
+        <p className="text-sm text-muted">
+          This list comes from SAP and is read-only. To enter your own prices,
+          return to Price lists and choose Add price list.
         </p>
       ) : null}
 
@@ -479,7 +495,7 @@ export function PricingWorkspace() {
                 </p>
               ) : null}
             </div>
-            {canEditPrices && selectedList ? (
+            {canEditSelectedList && selectedList ? (
               <Link
                 href={hrefWith({ edit: "1" })}
                 scroll={false}
@@ -511,7 +527,7 @@ export function PricingWorkspace() {
               ) : null}
             </ul>
           </Card>
-          {canEditPrices && selectedList ? (
+          {canEditSelectedList && selectedList ? (
             <Card label="Add prices" icon={<WorkspaceIcon name="commercial" />}>
               <form onSubmit={importPrices} className="grid gap-3 p-4">
                 <FormField label="Prices start on">
@@ -607,16 +623,19 @@ export function PricingWorkspace() {
                     key: "edit",
                     label: "",
                     align: "right" as const,
-                    render: (r: PriceList) => (
-                      <Link
-                        href={hrefWith({ list: r.id, edit: "1" })}
-                        scroll={false}
-                        className={rowButton}
-                        aria-label={`Edit ${r.name}`}
-                      >
-                        Edit
-                      </Link>
-                    ),
+                    render: (r: PriceList) =>
+                      r.source === "sap" ? (
+                        <span className="text-sm text-muted">From SAP</span>
+                      ) : (
+                        <Link
+                          href={hrefWith({ list: r.id, edit: "1" })}
+                          scroll={false}
+                          className={rowButton}
+                          aria-label={`Edit ${r.name}`}
+                        >
+                          Edit
+                        </Link>
+                      ),
                   },
                 ]
               : []),
@@ -793,7 +812,7 @@ export function PricingWorkspace() {
       ) : null}
 
       <Drawer
-        open={adding === "list"}
+        open={canEditPrices && adding === "list"}
         title="Add price list"
         onClose={() => setAdding(null)}
       >
@@ -820,7 +839,7 @@ export function PricingWorkspace() {
       </Drawer>
 
       <Drawer
-        open={canEditPrices && editing && !!selectedList}
+        open={canEditSelectedList && editing && !!selectedList}
         title="Edit price list"
         onClose={() => set({ edit: null })}
       >

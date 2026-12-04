@@ -5,6 +5,7 @@ import {
 import { recordChange } from "../../core/sync.js";
 import { canonicalJson, sha256Hex } from "../../core/util.js";
 import { audit, command, notify } from "./service.js";
+import { sapOwnsPrices } from "./price-ownership.js";
 import { baseQuantity, resolvePrice, validateRule } from "./pricing.js";
 import { schemeUnits, validateScope } from "../tpm/engine.js";
 import { requireCampaignLink } from "../tpm/budget-link.js";
@@ -43,12 +44,17 @@ const listView = (r) => ({
   effectiveTo: r.effective_to ? new Date(r.effective_to).getTime() : null,
   lineCount: Number(r.line_count ?? 0),
 });
-/** When SAP is connected (SAP_MODE set) it owns prices: office save, import and delete are refused.
+/** A real SAP connection owns prices; the sample connection must not block office setup.
  * SAP's own replication writes price lists directly (integration/replicas.js), never through these routes.
  * @param {any} c */
 function refuseWhenSapOwnsPrices(c) {
-  if (c.env?.SAP_MODE != null)
+  if (sapOwnsPrices(c.env))
     fail("SAP owns prices; use the replicated conditions", "sap_read_only");
+}
+/** @param {any} list */
+function refuseSapList(list) {
+  if (list?.source === "sap")
+    fail("This price list comes from SAP; update it in SAP", "sap_read_only");
 }
 /** @param {any} c @param {any} b */
 async function saveList(c, b) {
@@ -65,6 +71,7 @@ async function saveList(c, b) {
     ? await c.db`select * from price_lists where id = ${uuid(b.id)} and organization_id = ${ORGANIZATION} and deleted_at is null for update`
     : [];
   if (b.id && !old) fail("Price list not found");
+  refuseSapList(old);
   if (!old) {
     // WEB-138: codes are unique for good (a removed list keeps its code), so say so before the insert fails.
     const [taken] =
@@ -134,6 +141,7 @@ async function importList(c, b) {
   let [list] =
     await c.db`select * from price_lists where organization_id = ${ORGANIZATION} and code = ${b.priceListCode} and deleted_at is null for update`;
   if (!list) list = await saveList(c, { ...b, name: b.priceListCode });
+  refuseSapList(list);
   if (list.channel_key !== channel(b.channelKey))
     fail("Import channel differs from the stored list");
   if (
@@ -243,6 +251,11 @@ export function installPricingRoutes(router) {
             if (action === "delete") {
               refuseWhenSapOwnsPrices(cc);
               const id = uuid(b.id);
+              await cc.db`select pg_advisory_xact_lock(hashtextextended('orders:pricing',0))`;
+              const [list] =
+                await cc.db`select source from price_lists where id=${id} and organization_id=${ORGANIZATION} and deleted_at is null for update`;
+              if (!list) fail("Price list not found");
+              refuseSapList(list);
               await cc.db`update price_lists set deleted_at = now(),status = 'inactive' where id = ${id} and organization_id = ${ORGANIZATION}`;
               await touched(cc, "price_list", id);
               return { ok: true };
