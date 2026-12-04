@@ -11,6 +11,11 @@ import { installMedia } from "./media.js";
 import { installOpRefusals } from "./op-refusals.js";
 import { createRealtime, publish } from "./realtime.js";
 import {
+  TELEMETRY_PATH,
+  createServerErrorRecorder,
+  installTelemetry,
+} from "./telemetry.js";
+import {
   MAX_JSON_BYTES,
   Reply,
   Router,
@@ -52,6 +57,8 @@ export function createApp(opts) {
     dbUrl: opts.dbUrl,
     pollMs: opts.schedulerPollMs,
   });
+  installTelemetry(router, { scheduler });
+  const serverErrors = createServerErrorRecorder(db);
   const installCtx = {
     db,
     env,
@@ -78,6 +85,20 @@ export function createApp(opts) {
     );
     /** @type {import('./context.js').Ctx|null} */
     let ctx = null;
+    /** @type {string|null} route template, for server-error telemetry */
+    let routePath = null;
+    /** SP-0275: an unhandled exception or 5xx becomes an app='api' telemetry row (never bodies). @param {number} status @param {unknown} [error] */
+    const noteServerError = (status, error) => {
+      if (status < 500 || !routePath || routePath === TELEMETRY_PATH) return;
+      serverErrors.record({
+        method: req.method,
+        route: routePath,
+        status,
+        durationMs: Date.now() - now,
+        error,
+        actor: ctx?.actor,
+      });
+    };
     try {
       if (
         url.pathname === "/healthz" &&
@@ -105,6 +126,7 @@ export function createApp(opts) {
           { action: "none" },
         );
       const { route, params } = match;
+      routePath = route.path;
       v2 ||= Boolean(route.options.v2);
       /** @type {Uint8Array} */
       let rawBody = new Uint8Array(0);
@@ -142,13 +164,16 @@ export function createApp(opts) {
         publish,
         enqueue,
       });
-      if (passwordChangeBlocks(ctx.user, url.pathname))
-        throw new ApiError(
-          "password_change_required",
-          403,
-          "Set a new password first.",
-        );
-      await enforcePartnerHttp(ctx);
+      // Routes open to every caller (telemetry) skip the signed-in person's restrictions.
+      if (!route.options.anyCaller) {
+        if (passwordChangeBlocks(ctx.user, url.pathname))
+          throw new ApiError(
+            "password_change_required",
+            403,
+            "Set a new password first.",
+          );
+        await enforcePartnerHttp(ctx);
+      }
       const result = await route.handler(ctx);
       /** @type {Response} */
       let res;
@@ -158,9 +183,11 @@ export function createApp(opts) {
       else res = json(result ?? null);
       for (const c of ctx.cookies) res.headers.append("set-cookie", c);
       if (ctx.actor) res.headers.set("cache-control", "private, no-store");
+      noteServerError(res.status);
       return res;
     } catch (error) {
       const res = errorResponse(error, ctx ? ctx.v2 : v2, now, url.pathname);
+      noteServerError(res.status, error);
       if (ctx) for (const c of ctx.cookies) res.headers.append("set-cookie", c);
       return res;
     }
@@ -170,6 +197,7 @@ export function createApp(opts) {
     router,
     realtime,
     scheduler,
+    serverErrors,
     fetch,
     /** @param {{ port?: number, hostname?: string, listen?: boolean, schedule?: boolean }} [o] */
     async start(o = {}) {
@@ -205,6 +233,8 @@ export function createApp(opts) {
         s.stop(true);
       }
       await scheduled;
+      // Save queued server-error telemetry, but never hold up a stop for it.
+      await Promise.race([serverErrors.flush(), Bun.sleep(1000)]);
       await realtime.stop();
     },
     get server() {
