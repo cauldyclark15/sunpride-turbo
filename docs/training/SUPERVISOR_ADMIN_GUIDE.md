@@ -585,7 +585,7 @@ Lost phone:
 4. Work still on the phone and not sent cannot be recovered from the web. A suspended or
    revoked phone keeps its unsent work; it is not deleted. Missed visits go through the
    supervisor's normal process.
-5. If the suspended phone is found, **Reinstate phone**. If the person gets a new phone,
+5. If the suspended phone is found, open **Setup › Phones**, filter **Status** to **Suspended**, and click **Reinstate phone** beside it. **Phone details › Phone access** opens at the top of the details: choose **Found** or **Other**, then click **Reinstate phone** to confirm. **View phone** also opens these controls above the history. If the person gets a new phone,
    approve it under **Phones waiting to be registered**; this automatically revokes older phones for the same app.
 
 A revoked phone can never be reinstated. A person who moved branch needs the old phone

@@ -16,7 +16,7 @@ import {
 } from "@sunpride/ui";
 import { useMutation, useQuery } from "./master-data/api";
 import type { FunctionArgs } from "./master-data/api";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { AdminSelectField } from "./org-admin";
 import { SetupSearch } from "./master-data/setup-health";
 import { StorePosAdmin } from "./storepos/storepos-admin";
@@ -204,6 +204,26 @@ export function DevicesAdmin() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [pending, setPending] = useState(false);
+  const detailRef = useRef<HTMLElement>(null);
+  const reportDeviceId = report?.device.deviceId;
+
+  useEffect(() => {
+    if (selectedId && reportDeviceId === selectedId) {
+      detailRef.current?.focus({ preventScroll: true });
+      detailRef.current?.scrollIntoView({ block: "start" });
+    }
+  }, [selectedId, reportDeviceId, action]);
+
+  function openPhone(
+    deviceId: Id<"registeredDevices">,
+    next: DeviceAction | null = null,
+  ) {
+    setSelectedId(deviceId);
+    setAction(next);
+    setReason("");
+    setError("");
+    setNotice("");
+  }
 
   if (permissions === undefined)
     return <Card label="Phones">Loading access…</Card>;
@@ -288,20 +308,28 @@ export function DevicesAdmin() {
       label: "Actions",
       align: "right",
       render: (row) => (
-        <Button
-          size="sm"
-          variant="outline"
-          className="h-8 whitespace-nowrap"
-          onPress={() => {
-            setSelectedId(row.deviceId);
-            setAction(null);
-            setReason("");
-            setError("");
-            setNotice("");
-          }}
-        >
-          View phone
-        </Button>
+        <div className="flex flex-wrap justify-end gap-2">
+          {row.status === "suspended" ? (
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-8 whitespace-nowrap"
+              isDisabled={pending}
+              onPress={() => openPhone(row.deviceId, "reinstate")}
+            >
+              Reinstate phone
+            </Button>
+          ) : null}
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-8 whitespace-nowrap"
+            isDisabled={pending}
+            onPress={() => openPhone(row.deviceId)}
+          >
+            View phone
+          </Button>
+        </div>
       ),
     },
   ];
@@ -394,14 +422,10 @@ export function DevicesAdmin() {
             <Card label="Phone details">
               <aside
                 aria-label="Phone detail"
-                className="grid min-w-0 grid-cols-1 gap-4"
+                ref={detailRef}
+                tabIndex={-1}
+                className="grid min-w-0 scroll-mt-6 grid-cols-1 gap-4"
               >
-                {device.profileId && !phonePerson ? (
-                  <PhoneControls
-                    key={device.profileId}
-                    profileId={device.profileId}
-                  />
-                ) : null}
                 <PhoneCode value={device.inventoryTag} />
                 <p className="text-[13px] text-muted">
                   {device.employeeName ?? "Unassigned"}
@@ -422,6 +446,91 @@ export function DevicesAdmin() {
                     </span>
                   ) : null}
                 </div>
+                <section aria-label="Phone access" className="grid gap-3">
+                  <h4 className="text-sm font-medium">Phone access</h4>
+                  {device.status === "suspended" ? (
+                    <p className="text-sm text-muted">
+                      This phone is suspended. Choose Reinstate phone, select
+                      Found or Other, then confirm to turn it back on.
+                    </p>
+                  ) : null}
+                  {deviceActionsFor(device.status).length ? (
+                    <div className="flex flex-wrap gap-2">
+                      {deviceActionsFor(device.status).map((next) => (
+                        <Button
+                          key={next}
+                          variant="outline"
+                          isDisabled={pending}
+                          onPress={() => openPhone(device.deviceId, next)}
+                        >
+                          {actionLabel[next]}
+                        </Button>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-[13px] text-muted">
+                      {device.lost
+                        ? "Only an administrator can register this lost phone again."
+                        : "A revoked phone stays revoked. Enroll a replacement."}
+                    </p>
+                  )}
+                  {action &&
+                  deviceActionsFor(device.status).includes(action) ? (
+                    <form
+                      aria-label={actionLabel[action]}
+                      onSubmit={submit}
+                      className="grid gap-3"
+                    >
+                      <AdminSelectField
+                        label="Reason"
+                        value={reason}
+                        onChange={setReason}
+                        options={[
+                          { id: "", label: "Choose a reason" },
+                          ...deviceReasons[action],
+                        ]}
+                      />
+                      {action === "revoke" ? (
+                        <p className="text-[13px] text-muted">
+                          Revoking is permanent. Suspend instead if the phone
+                          may turn up.
+                        </p>
+                      ) : null}
+                      <div className="flex gap-2">
+                        <Button
+                          type="submit"
+                          variant="primary"
+                          isPending={pending}
+                        >
+                          {actionLabel[action]}
+                        </Button>
+                        <Button
+                          variant="outline"
+                          isDisabled={pending}
+                          onPress={() => setAction(null)}
+                        >
+                          Cancel
+                        </Button>
+                      </div>
+                    </form>
+                  ) : null}
+                  {error ? (
+                    <p
+                      role="alert"
+                      className="rounded-xl bg-danger-soft p-3 text-sm text-danger-soft-foreground"
+                    >
+                      {error}
+                    </p>
+                  ) : null}
+                  {notice ? (
+                    <p
+                      role="status"
+                      className="rounded-xl bg-success-soft p-3 text-sm text-success-soft-foreground"
+                    >
+                      {notice}
+                    </p>
+                  ) : null}
+                </section>
                 <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[13px]">
                   <dt className="text-muted">Last contact</dt>
                   <dd>{formatManilaDateTime(device.lastSeenAt)}</dd>
@@ -437,6 +546,12 @@ export function DevicesAdmin() {
                     the received operations before supervised recovery or
                     recapture.
                   </p>
+                ) : null}
+                {device.profileId && !phonePerson ? (
+                  <PhoneControls
+                    key={device.profileId}
+                    profileId={device.profileId}
+                  />
                 ) : null}
                 {permissions?.capabilities.includes("admin.manage") ? (
                   <PhoneCustodyActions
@@ -505,80 +620,6 @@ export function DevicesAdmin() {
                     />
                   ))}
                 </div>
-                {deviceActionsFor(device.status).length ? (
-                  <div className="flex flex-wrap gap-2">
-                    {deviceActionsFor(device.status).map((next) => (
-                      <Button
-                        key={next}
-                        variant="outline"
-                        onPress={() => {
-                          setAction(next);
-                          setReason("");
-                          setError("");
-                        }}
-                      >
-                        {actionLabel[next]}
-                      </Button>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-[13px] text-muted">
-                    {device.lost
-                      ? "Only an administrator can register this lost phone again."
-                      : "A revoked phone stays revoked. Enroll a replacement."}
-                  </p>
-                )}
-                {action ? (
-                  <form
-                    aria-label={actionLabel[action]}
-                    onSubmit={submit}
-                    className="grid gap-3"
-                  >
-                    <AdminSelectField
-                      label="Reason"
-                      value={reason}
-                      onChange={setReason}
-                      options={[
-                        { id: "", label: "Choose a reason" },
-                        ...deviceReasons[action],
-                      ]}
-                    />
-                    {action === "revoke" ? (
-                      <p className="text-[13px] text-muted">
-                        Revoking is permanent. Suspend instead if the phone may
-                        turn up.
-                      </p>
-                    ) : null}
-                    <div className="flex gap-2">
-                      <Button
-                        type="submit"
-                        variant="primary"
-                        isPending={pending}
-                      >
-                        {actionLabel[action]}
-                      </Button>
-                      <Button variant="outline" onPress={() => setAction(null)}>
-                        Cancel
-                      </Button>
-                    </div>
-                  </form>
-                ) : null}
-                {error ? (
-                  <p
-                    role="alert"
-                    className="rounded-xl bg-danger-soft p-3 text-sm text-danger-soft-foreground"
-                  >
-                    {error}
-                  </p>
-                ) : null}
-                {notice ? (
-                  <p
-                    role="status"
-                    className="rounded-xl bg-success-soft p-3 text-sm text-success-soft-foreground"
-                  >
-                    {notice}
-                  </p>
-                ) : null}
               </aside>
             </Card>
           )

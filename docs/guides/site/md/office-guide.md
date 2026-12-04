@@ -22,7 +22,7 @@ Before registering a phone, check **Setup > People**. **Add person** and **Edit*
 
 This works for both Field and Van phones. Administrators and Operations staff can approve a replacement without an asset tag, a replacement code or checking the old phone's work first. Keep the old phone and any unsent work for the office to check later; this does not hold up the new phone. A phone already revoked does not prevent a new phone being registered. Controlled handover in Fleet & integrity remains optional.
 
-To turn a phone off temporarily, click **View phone**, then **Suspend phone**. To turn a suspended phone back on, choose **Reinstate phone**. A revoked phone stays revoked; approve the new phone instead.
+To turn a phone off temporarily, click **View phone**, then **Suspend phone**. To turn it back on, open **Setup > Phones**, filter **Status** to **Suspended**, and click **Reinstate phone** beside the phone. In **Phone details > Phone access**, choose **Found** or **Other**, then click **Reinstate phone** to confirm. You can also reach these controls through **View phone**, above the phone's history. A revoked phone stays revoked; approve the new phone instead.
 
 ![Phones waiting to be registered](../img/a-phones.png "wide")
 
