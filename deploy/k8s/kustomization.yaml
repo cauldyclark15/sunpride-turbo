@@ -12,7 +12,7 @@ resources:
   - 61-ingress-prod.yaml
   - 70-backup.yaml
 images:
-  - {name: cauldyclark15/sunpride-api, newTag: "59a3554e58"}
-  - {name: cauldyclark15/sunpride-web, newTag: "a7551f35aa"}
+  - {name: cauldyclark15/sunpride-api, newTag: "9415f9f4b1"}
+  - {name: cauldyclark15/sunpride-web, newTag: "9415f9f4b1"}
   - {name: cauldyclark15/sunpride-sap-mock, newTag: "42c3ee65a2"}
   - {name: cauldyclark15/sunpride-docs, newTag: "42c3ee65a2"}
