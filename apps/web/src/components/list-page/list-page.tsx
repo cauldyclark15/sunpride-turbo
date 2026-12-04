@@ -304,7 +304,10 @@ export function ListPage<T>({
     });
   const primary = columns.find((c) => c.primary) ?? columns[0]!;
   const rest = columns.filter((c) => c !== primary);
-  const grid = `2.5rem minmax(0,2fr) ${rest.map(() => "minmax(0,1fr)").join(" ")}${rowEnd ? " auto" : ""}`;
+  // Preserve readable columns from sm up. Zero-minimum tracks squeezed wide
+  // lists into the viewport, so there was no overflow for the bottom slider to
+  // discover even when labels and row actions obscured neighbouring columns.
+  const grid = `2.5rem minmax(12rem,2fr) ${rest.map(() => "minmax(9rem,1fr)").join(" ")}${rowEnd ? " minmax(max-content,1fr)" : ""}`;
 
   return (
     <div className="grid gap-4 pb-20 sm:pb-0">
@@ -350,7 +353,10 @@ export function ListPage<T>({
           role="group"
           aria-label="Filter"
         >
-          {[{ id: "", label: "All", count: allCount } as ListFilter, ...filters].map((f) => {
+          {[
+            { id: "", label: "All", count: allCount } as ListFilter,
+            ...filters,
+          ].map((f) => {
             const on = (filter ?? "") === f.id;
             return (
               <button
@@ -443,7 +449,7 @@ export function ListPage<T>({
 
       {rows && rows.length ? (
         <div
-          className="overflow-hidden rounded-xl border border-border bg-surface"
+          className="min-w-0 overflow-x-auto rounded-xl border border-border bg-surface"
           data-testid="list-table"
           role="table"
           aria-label={noun.many}

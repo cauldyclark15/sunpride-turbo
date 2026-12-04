@@ -63,6 +63,25 @@ describe("ListPage", () => {
     expect(out).toContain("Showing 1–50 of 120 things");
     expect(out).toContain('data-testid="list-pages"');
   });
+  it("keeps wide lists readable and scrollable, including the last row action", () => {
+    const out = html(
+      <ListPage
+        {...base}
+        rows={[{ id: "a", name: "Alpha", note: "x" }]}
+        total={1}
+        rowEnd={() => <button>Edit Alpha</button>}
+      />,
+    );
+    expect(out).toMatch(
+      /class="[^"]*overflow-x-auto[^"]*"[^>]*data-testid="list-table"/,
+    );
+    expect(out).toContain("minmax(12rem,2fr)");
+    expect(out).toContain("minmax(9rem,1fr)");
+    expect(out).toContain("minmax(max-content,1fr)");
+    expect(out).toContain("Edit Alpha");
+    // Minimum table tracks apply only from sm up; phones retain stacked cards.
+    expect(out).toContain("sm:[grid-template-columns:var(--cols)]");
+  });
   it("empty search offers to add the typed name", () => {
     const out = html(
       <ListPage {...base} rows={[]} total={0} q="Zeta" onAdd={() => {}} />,

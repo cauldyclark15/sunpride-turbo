@@ -39,6 +39,22 @@ export function watchHorizontalScroll(
     return named?.getAttribute("aria-label") || `Section ${index + 1}`;
   }
 
+  // Hidden overflow is still programmatically scrollable. Some business lists
+  // use it for rounded borders, but their last columns/actions must not vanish.
+  // Limit this exception to the page and table containers, never decorative
+  // crops, ellipsized cells, screen-reader text, maps or progress bars.
+  function isScrollSource(element: HTMLElement, overflowX: string) {
+    return (
+      /^(auto|scroll)$/.test(overflowX) ||
+      (overflowX === "hidden" &&
+        (element === root ||
+          element.getAttribute("role") === "table" ||
+          Boolean(
+            element.querySelector(":scope > table, :scope > [role='table']"),
+          )))
+    );
+  }
+
   function schedule() {
     if (!frame) frame = requestAnimationFrame(update);
   }
@@ -51,7 +67,7 @@ export function watchHorizontalScroll(
       if (element.closest("[data-workspace-horizontal-scroll]")) return false;
       const style = getComputedStyle(element);
       return (
-        /^(auto|scroll)$/.test(style.overflowX) &&
+        isScrollSource(element, style.overflowX) &&
         style.visibility !== "hidden" &&
         style.visibility !== "collapse"
       );
@@ -116,7 +132,7 @@ export function watchHorizontalScroll(
       if (
         element instanceof HTMLElement &&
         element.scrollWidth > element.clientWidth + 1 &&
-        /^(auto|scroll)$/.test(getComputedStyle(element).overflowX)
+        isScrollSource(element, getComputedStyle(element).overflowX)
       ) {
         preferred = element;
         break;

@@ -8,15 +8,20 @@ class ScrollElement {
   scrollLeft = 0;
   visibility = "visible";
   name: string | null = null;
+  role: string | null = null;
+  table: ScrollElement | null = null;
   scrollIntoView = vi.fn();
   hasAttribute(name: string) {
     return name === "aria-label" && this.name !== null;
   }
   getAttribute(name: string) {
+    if (name === "role") return this.role;
     return name === "aria-label" ? this.name : null;
   }
-  querySelector() {
-    return null;
+  querySelector(selector: string) {
+    return selector === ":scope > table, :scope > [role='table']"
+      ? this.table
+      : null;
   }
   overflowX = "auto";
   top = 0;
@@ -134,6 +139,29 @@ describe("workspace horizontal scrolling", () => {
     expect(publish).toHaveBeenLastCalledWith(null);
     watcher.dispose();
   });
+
+  it.each(["page", "grid list", "table wrapper"])(
+    "offers both directions for clipped business content: %s",
+    (kind) => {
+      const root = new ScrollElement();
+      const clipped = kind === "page" ? root : root.append(new ScrollElement());
+      clipped.overflowX = "hidden";
+      clipped.scrollWidth = 1800;
+      if (kind === "grid list") clipped.role = "table";
+      if (kind === "table wrapper") clipped.table = new ScrollElement();
+      const publish = vi.fn();
+      const watcher = watchHorizontalScroll(root.element(), publish);
+      flush();
+      expect(publish).toHaveBeenLastCalledWith(
+        expect.objectContaining({ maximum: 1000 }),
+      );
+      watcher.scrollTo(1000);
+      expect(clipped.scrollLeft).toBe(1000);
+      watcher.scrollTo(0);
+      expect(clipped.scrollLeft).toBe(0);
+      watcher.dispose();
+    },
+  );
 
   it("moves the page in both directions and clamps both ends", () => {
     const root = new ScrollElement();
