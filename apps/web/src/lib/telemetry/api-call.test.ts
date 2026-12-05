@@ -213,6 +213,122 @@ describe("API client instrumentation", () => {
     },
   );
 
+  it.each([0, 4000])(
+    "does not report confirmed incorrect sign-in details as a save failure (%i ms)",
+    async (duration) => {
+      vi.stubGlobal("window", {});
+      enable();
+      const now = vi.spyOn(Date, "now").mockReturnValue(10_000);
+      try {
+        await expect(
+          apiFetch("/api/auth/sign-in", {
+            body: { email: "ana@example.com", password: "wrong-password" },
+            fetchImpl: async () => {
+              now.mockReturnValue(10_000 + duration);
+              return new Response(
+                JSON.stringify({
+                  error: {
+                    code: "invalid_credentials",
+                    message: "Email or password is incorrect",
+                    retryable: false,
+                  },
+                }),
+                { status: 401 },
+              );
+            },
+          }),
+        ).rejects.toMatchObject({
+          status: 401,
+          code: "invalid_credentials",
+          message: "Email or password is incorrect",
+        });
+        expect(
+          telemetry()
+            .queued()
+            .filter((event) => event.type === "api_call"),
+        ).toEqual([]);
+      } finally {
+        now.mockRestore();
+      }
+    },
+  );
+
+  it.each([
+    ["POST", "/api/auth/sign-in", 401, "unauthenticated"],
+    ["POST", "/api/auth/sign-in", 401, "temporary_password_expired"],
+    ["POST", "/api/auth/sign-in", 403, "forbidden"],
+    ["POST", "/api/auth/sign-in", 429, "rate_limited"],
+    ["POST", "/api/auth/sign-in", 500, "invalid_credentials"],
+    ["POST", "/api/auth/sign-up", 401, "invalid_credentials"],
+    ["POST", "/api/auth/sign-out", 401, "invalid_credentials"],
+    ["POST", "/api/v1/orders", 401, "invalid_credentials"],
+    ["GET", "/api/auth/sign-in", 401, "invalid_credentials"],
+  ] as const)(
+    "still reports %s %s %i %s",
+    async (method, path, status, code) => {
+      vi.stubGlobal("window", {});
+      enable();
+      await expect(
+        apiFetch(path, {
+          method,
+          fetchImpl: async () =>
+            new Response(
+              JSON.stringify({ error: { code, message: "Refused" } }),
+              { status },
+            ),
+        }),
+      ).rejects.toMatchObject({ status, code });
+      expect(
+        telemetry()
+          .queued()
+          .filter((event) => event.type === "api_call")
+          .map((event) => event.props),
+      ).toEqual([
+        expect.objectContaining({
+          method,
+          endpoint: `${method} ${path}`,
+          status,
+        }),
+      ]);
+    },
+  );
+
+  it.each(["", "not JSON"])(
+    "still reports a sign-in refusal without a readable error envelope (%j)",
+    async (body) => {
+      vi.stubGlobal("window", {});
+      enable();
+      await expect(
+        apiFetch("/api/auth/sign-in", {
+          body: {},
+          fetchImpl: async () => new Response(body, { status: 401 }),
+        }),
+      ).rejects.toMatchObject({ status: 401, code: "unauthenticated" });
+      expect(
+        telemetry()
+          .queued()
+          .filter((event) => event.type === "api_call"),
+      ).toHaveLength(1);
+    },
+  );
+
+  it("still reports failures when reading the response body fails", async () => {
+    vi.stubGlobal("window", {});
+    enable();
+    await expect(
+      apiFetch("/api/auth/sign-in", {
+        body: {},
+        maxBytes: 1,
+        fetchImpl: async () => new Response("{}", { status: 500 }),
+      }),
+    ).rejects.toMatchObject({ status: 500, code: "response_too_large" });
+    expect(
+      telemetry()
+        .queued()
+        .filter((event) => event.type === "api_call"),
+    ).toHaveLength(1);
+  });
+
   it("does nothing on the server", async () => {
     enable();
     await expect(

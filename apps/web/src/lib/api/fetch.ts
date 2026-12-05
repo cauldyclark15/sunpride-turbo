@@ -90,11 +90,29 @@ export async function apiFetch<T = unknown>(
     throw normalized;
   }
 
-  observeCall(method, path, response.status, started, options.origin);
   if (method === "GET") noteDataSource(path, response.headers);
-  const body = await readJson(response, options.maxBytes ?? DEFAULT_MAX_BYTES);
-  if (!response.ok) throw errorFromResponse(response.status, body);
-  return (body === undefined ? null : body) as T;
+  let refusal: ApiError | undefined;
+  try {
+    const body = await readJson(
+      response,
+      options.maxBytes ?? DEFAULT_MAX_BYTES,
+    );
+    if (!response.ok) {
+      refusal = errorFromResponse(response.status, body);
+      throw refusal;
+    }
+    return (body === undefined ? null : body) as T;
+  } finally {
+    // Read the refusal before classifying it; still observe unreadable responses.
+    observeCall(
+      method,
+      path,
+      response.status,
+      started,
+      options.origin,
+      refusal,
+    );
+  }
 }
 
 /** Telemetry (SP-0276): failed or slow browser calls, as endpoint templates. Never throws. */
@@ -104,12 +122,23 @@ function observeCall(
   status: number,
   started: number,
   origin: string | undefined,
+  refusal?: ApiError,
 ) {
   if (origin || typeof window === "undefined") return;
   // fetchMe deliberately maps this response to a signed-out session. It is
   // normal on Login (and after expiry), not an error that stopped the person.
-  // Keep failed sign-ins, other refusals and actual connection failures visible.
+  // Keep other refusals and actual connection failures visible.
   if (method === "GET" && path === "/api/me" && status === 401) return;
+  // SP-0281: incorrect credentials are an expected sign-in outcome, not a
+  // failed save. AuthScreen still records the refused form and sign-in process.
+  // Do not hide other 401s, expired passwords, rate limits or service failures.
+  if (
+    method === "POST" &&
+    path.split(/[?#]/)[0] === "/api/auth/sign-in" &&
+    status === 401 &&
+    refusal?.code === "invalid_credentials"
+  )
+    return;
   try {
     telemetry().apiCall({
       method,

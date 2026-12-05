@@ -10,6 +10,7 @@ import { ApiProvider } from "../lib/api/provider";
 import { ApiStore } from "../lib/api/store";
 import { SESSION_KEY } from "../lib/auth/client";
 import { SessionProvider } from "../lib/auth/session";
+import { configureTelemetry, telemetry } from "../lib/telemetry/client";
 import { AuthScreen } from "./auth-screen";
 
 const state = vi.hoisted(() => ({
@@ -93,6 +94,7 @@ function submitForm(values: Record<string, string>) {
 }
 
 afterEach(() => {
+  configureTelemetry(null);
   vi.unstubAllGlobals();
   state.replace = [];
 });
@@ -158,25 +160,78 @@ describe("AuthScreen on the Bun API", () => {
     });
   });
 
-  it("stays on the screen when the server refuses the sign-in", async () => {
+  it("keeps incorrect sign-in details in form/process history, permits a corrected retry, and never records credentials (SP-0281)", async () => {
     render("login");
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(
-        async () =>
-          new Response(
-            JSON.stringify({
-              error: {
-                code: "invalid_credentials",
-                message: "Wrong email or password.",
-                retryable: false,
-              },
-            }),
-            { status: 401 },
-          ),
-      ),
-    );
+    vi.stubGlobal("window", {});
+    configureTelemetry({
+      enabled: true,
+      local: null,
+      session: null,
+      sendBeacon: null,
+    });
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            error: {
+              code: "invalid_credentials",
+              message: "Wrong email or password.",
+              retryable: false,
+            },
+          }),
+          { status: 401 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ ok: true }), { status: 200 }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
     await submitForm({ email: "ana@example.com", password: "wrong-pass" });
     expect(state.replace).toEqual([]);
+    expect(
+      telemetry()
+        .queued()
+        .filter((event) => event.type === "api_call"),
+    ).toEqual([]);
+    expect(
+      telemetry()
+        .queued()
+        .filter((event) => event.type === "process")
+        .map((event) => event.props),
+    ).toEqual([
+      { process: "sign_in", step: "password", status: "started" },
+      {
+        process: "sign_in",
+        step: "password",
+        status: "failed",
+        error_code: "invalid_credentials",
+      },
+    ]);
+    expect(
+      telemetry()
+        .queued()
+        .filter((event) => event.type === "form_submit")
+        .map((event) => event.props.result),
+    ).toEqual(["server_rejected"]);
+
+    await submitForm({ email: "ana@example.com", password: "corrected-pass" });
+    expect(state.replace).toEqual(["/issues"]);
+    expect(
+      telemetry()
+        .queued()
+        .filter((event) => event.type === "form_submit")
+        .map((event) => event.props.result),
+    ).toEqual(["server_rejected", "success"]);
+    expect(
+      telemetry()
+        .queued()
+        .filter((event) => event.type === "process")
+        .at(-1)?.props,
+    ).toEqual({ process: "sign_in", step: "password", status: "completed" });
+    const recorded = JSON.stringify(telemetry().queued());
+    expect(recorded).not.toContain("ana@example.com");
+    expect(recorded).not.toContain("wrong-pass");
+    expect(recorded).not.toContain("corrected-pass");
   });
 });
