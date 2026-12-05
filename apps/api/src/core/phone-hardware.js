@@ -41,6 +41,13 @@ export function phoneModelLabel(device) {
  */
 export async function recordPhoneHardware(db, deviceId, headers) {
   const { manufacturer, model } = phoneHardware(headers);
+  // Refresh runs alongside sync transactions holding this phone FOR SHARE. An
+  // unchanged report must not take an UPDATE lock (or fire the updated_at trigger)
+  // and wait for that unrelated work. Keep the comparison in SQL so concurrent
+  // reports still preserve fields omitted by this request.
   if (manufacturer || model)
-    await db`update registered_devices set manufacturer=coalesce(${manufacturer},manufacturer),model=coalesce(${model},model) where id=${deviceId}`;
+    await db`update registered_devices set manufacturer=coalesce(${manufacturer},manufacturer),model=coalesce(${model},model)
+      where id=${deviceId} and (
+        manufacturer is distinct from coalesce(${manufacturer},manufacturer)
+        or model is distinct from coalesce(${model},model))`;
 }
