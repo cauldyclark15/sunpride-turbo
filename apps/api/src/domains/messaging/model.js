@@ -266,11 +266,19 @@ export async function renderConversation(db, actor, c, detail = false) {
 }
 /** @param {any} db @param {string} user @param {string|null} [conv] */
 export async function unreadCounts(db, user, conv = null) {
-  const rows =
-    await db`select cm.conversation_id as id,count(m.id)::integer as unread_count,
-    count(m.id) filter(where strpos(m.body,${CHANNEL_TOKEN})>0 or exists(select 1 from chat_mentions x where x.message_id=m.id and x.user_id=${user}))::integer as mention_count
-    from chat_members cm left join chat_messages m on m.conversation_id=cm.conversation_id and m.seq>cm.last_read_seq
-      and m.author_user_id<>${user} and m.deleted_at is null
-    where cm.user_id=${user} and cm.left_at is null and (${conv}::uuid is null or cm.conversation_id=${conv}) group by cm.conversation_id`;
-  return rows;
+  // Aggregate per membership so Postgres seeks (conversation_id, seq) past the
+  // read marker instead of hash-joining/scanning everyone's message history.
+  // The limited mention lookup also stays on this unread message: an EXISTS in
+  // the count filter can become a hashed scan of all the user's old mentions.
+  return db`select cm.conversation_id as id,counts.unread_count,counts.mention_count
+    from chat_members cm cross join lateral (
+      select count(*)::integer as unread_count,
+        count(*) filter(where strpos(m.body,${CHANNEL_TOKEN})>0 or mentioned.found)::integer as mention_count
+      from chat_messages m left join lateral (
+        select true as found from chat_mentions x where x.message_id=m.id and x.user_id=${user} limit 1
+      ) mentioned on true
+      where m.conversation_id=cm.conversation_id and m.seq>cm.last_read_seq
+        and m.author_user_id<>${user} and m.deleted_at is null
+    ) counts
+    where cm.user_id=${user} and cm.left_at is null and (${conv}::uuid is null or cm.conversation_id=${conv})`;
 }
