@@ -2,6 +2,7 @@ package com.sunpride.field.sync
 
 import com.sunpride.field.storage.FieldStore
 import com.sunpride.field.storage.StoreScope
+import com.sunpride.field.telemetry.SyncPullRecovery
 
 /** One foreground/background sync: renew the verified download when needed, then send saved work.
  * SP-0198: a fresh download is not a substitute for flushing the outbox in this same attempt.
@@ -15,7 +16,7 @@ class FieldSyncSession(
     private val gateway: SignedVisitGateway,
     private val afterSync: suspend (FieldStore) -> Unit = {},
 ) {
-    suspend fun sync(cached: StoreScope?): StoreScope {
+    suspend fun sync(cached: StoreScope?): StoreScope = SyncPullRecovery.track { recovery ->
         require(cached == null || cached.account == subject && cached.deviceId == deviceId)
         val reusable = cached?.let { scope ->
             val store = stores(scope)
@@ -29,7 +30,11 @@ class FieldSyncSession(
         try {
             VisitSync(gateway, store, active, bootstrap = { current = download() }).sync()
             afterSync(store)
+            // SP-0282: do not hide the refusal just because VisitSync returned (it also returns on retry/hold).
+            // A different scope must not certify the earlier partition's recovery.
+            if (current == active && store.syncHealth() == "synced" && store.cursor() != null)
+                recovery.recovered()
         } finally { store.close() }
-        return current
+        current
     }
 }

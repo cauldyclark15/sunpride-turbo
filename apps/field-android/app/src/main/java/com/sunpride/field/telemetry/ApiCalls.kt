@@ -6,7 +6,8 @@ import java.io.IOException
 
 /**
  * SP-0277: `api_call` events for the app's shared HTTP client: only failed calls (status >= 400 or no answer) and slow
- * ones (> 3 s). The endpoint is a template (ids and tokens become `:id`); no query, header or body is ever read.
+ * ones (> 3 s). The endpoint is a template (ids and tokens become `:id`); no query or header is recorded.
+ * A bounded sync control envelope may be inspected to distinguish a completed cursor refresh from a failed sync.
  * The telemetry upload itself is never reported (it would feed on itself).
  */
 class ApiCallInterceptor(private val record: (endpoint: String, method: String, status: Int, durationMs: Long, offline: Boolean) -> Unit,
@@ -21,8 +22,14 @@ class ApiCallInterceptor(private val record: (endpoint: String, method: String, 
             throw e
         }
         val took = clock() - started
-        if (response.code >= 400 || took > SLOW_MS)
-            runCatching { record(ApiEndpoints.template(request.method, path), request.method, response.code, took, false) }
+        if (response.code >= 400 || took > SLOW_MS) {
+            val endpoint = ApiEndpoints.template(request.method, path)
+            val method = request.method
+            val status = response.code
+            val report = { record(endpoint, method, status, took, false) }
+            val deferred = runCatching { SyncPullRecovery.defer(response, report) }.getOrDefault(false)
+            if (!deferred) runCatching { report() }
+        }
         return response
     }
     companion object { const val SLOW_MS = 3_000L }

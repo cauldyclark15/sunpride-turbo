@@ -230,6 +230,58 @@ class VisitSyncTest {
         }
     }
 
+    /** SP-0282: exercise the production session + IO sync + HTTP interceptor together.
+     * Only the HTTP replies and encrypted-store boundary are fixtures, not a live phone proof. */
+    @Test fun recoveredCursorRefreshIsNotARefusedSaveButFailedRefreshesStillReport() = runBlocking {
+        for (outcome in listOf("completed", "offline", "held", "followup_failed", "changed_scope")) {
+            MockWebServer().use { server ->
+                server.start()
+                val store = Store(); val transport = Transport()
+                val book = com.sunpride.field.census.CustomerDrafts().save(com.sunpride.field.census.CustomerCapture.Draft(
+                    com.sunpride.field.census.CustomerCapture.Form(), null, null))
+                val saved = com.sunpride.field.census.CustomerDraftSharing.changes(identity, null, book.json(), 1000).single()
+                store.enqueue(saved, 1000)
+                val reports = mutableListOf<Int>()
+                val http = okhttp3.OkHttpClient.Builder().addInterceptor(com.sunpride.field.telemetry.ApiCallInterceptor(
+                    { _, _, status, _, _ -> reports += status })).build()
+                val conflict = """{"version":2,"serverTime":123,"error":{"code":"rebootstrap_required","action":"rebootstrap","retryable":false}}"""
+                server.enqueue(MockResponse().setResponseCode(409).setBody(conflict))
+                var first = true
+                transport.handler = { path, body ->
+                    if (first) {
+                        first = false
+                        http.newCall(okhttp3.Request.Builder().url(server.url(V2Wire.PULL))
+                            .post(body.toString().toRequestBody()).build()).execute().use { it.code to it.body!!.string() }
+                    } else if (path.endsWith("push")) 200 to pushResult(body.getJSONArray("operations"))
+                    else if (outcome == "followup_failed") 503 to ""
+                    else 200 to pull("after-refresh")
+                }
+                var downloads = 0
+                val session = FieldSyncSession(identity.account, identity.deviceId, { store }, {
+                    downloads++
+                    assertTrue(store.held)
+                    assertEquals(saved, runBlocking { store.history() }.single().first)
+                    if (outcome == "offline") throw BootstrapFailure(BootstrapFailure.Kind.OFFLINE)
+                    if (outcome != "held" && outcome != "changed_scope") runBlocking { store.swap("g", "fresh", 999, 999, true) }
+                    if (outcome == "changed_scope") "new-scope" else identity.fingerprint
+                }, SignedVisitGateway(transport, Signer(), identity.deviceId, { 0L }))
+                val failure = runCatching { session.sync(identity) }.exceptionOrNull()
+                assertEquals(1, downloads)
+                assertEquals(saved, store.history().single().first) // same immutable id and bytes throughout
+                assertEquals(listOfNotNull(if (outcome == "completed") null else 409), reports)
+                when (outcome) {
+                    "completed" -> {
+                        assertNull(failure); assertFalse(store.held); assertEquals("synced", store.health)
+                        assertEquals("after-refresh", store.cursor()); assertEquals("done", store.history().single().second.state)
+                        assertEquals(saved.requestId, store.acks.keys.single())
+                    }
+                    "offline", "followup_failed" -> assertTrue(failure is BootstrapFailure)
+                    else -> { assertNull(failure); assertTrue(store.held); assertEquals("pending", store.history().single().second.state) }
+                }
+            }
+        }
+    }
+
     @Test fun expiredWorkforceDownloadAlsoSendsInTheSameAttempt() = runBlocking {
         val store = Store(); val transport = Transport(); enqueue(store, "visit.checkIn")
         store.workforceCurrent = false
