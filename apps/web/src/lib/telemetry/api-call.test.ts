@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { apiFetch } from "../api/fetch";
 import { fetchMe } from "../auth/client";
+import { recallSession, rememberSession } from "../auth/offline-session";
 import { configureTelemetry, telemetry } from "./client";
 
 function enable() {
@@ -70,36 +71,79 @@ describe("API client instrumentation", () => {
     ]);
   });
 
-  it("does not turn opening and leaving Login while signed out into an error", async () => {
-    vi.stubGlobal("window", {});
-    enable();
-    const t = telemetry();
-    t.setScreen("login");
-    const fetchImpl = vi.fn<typeof fetch>(
-      async () =>
-        new Response(JSON.stringify({ error: { code: "unauthenticated" } }), {
-          status: 401,
-        }),
-    );
+  it.each(["login", "forgot-password", "reset-password", "issues"])(
+    "does not turn repeated signed-out checks on %s into an error",
+    async (screen) => {
+      vi.stubGlobal("window", {});
+      enable();
+      const t = telemetry();
+      t.setScreen(screen);
+      const fetchImpl = vi.fn<typeof fetch>(
+        async () =>
+          new Response(JSON.stringify({ error: { code: "unauthenticated" } }), {
+            status: 401,
+          }),
+      );
 
-    // The transport must still reject; only fetchMe handles this as signed out.
-    await expect(apiFetch("/api/me", { fetchImpl })).rejects.toMatchObject({
-      status: 401,
+      // The transport must still reject; only fetchMe handles this as signed out.
+      await expect(apiFetch("/api/me", { fetchImpl })).rejects.toMatchObject({
+        status: 401,
+      });
+      await expect(fetchMe(undefined, fetchImpl)).resolves.toBeNull();
+      await expect(fetchMe(undefined, fetchImpl)).resolves.toBeNull();
+      t.pagehide();
+
+      expect(fetchImpl).toHaveBeenCalledTimes(3);
+      expect(fetchImpl).toHaveBeenCalledWith(
+        "/api/me",
+        expect.objectContaining({ method: "GET", credentials: "same-origin" }),
+      );
+      expect(t.queued().map((event) => event.type)).toEqual([
+        "session_start",
+        "screen_view",
+        "screen_leave",
+        "session_end",
+      ]);
+      expect(t.queued().at(-1)?.props).toMatchObject({ last_screen: screen });
+    },
+  );
+
+  it("still clears the remembered session after expiry without reporting a failure", async () => {
+    const map = new Map<string, string>();
+    vi.stubGlobal("window", {
+      localStorage: {
+        getItem: (key: string) => map.get(key) ?? null,
+        setItem: (key: string, value: string) => void map.set(key, value),
+        removeItem: (key: string) => void map.delete(key),
+      },
     });
-    await expect(fetchMe(undefined, fetchImpl)).resolves.toBeNull();
-    t.pagehide();
+    enable();
+    const me = {
+      profile: {
+        id: "p1",
+        subject: "u1",
+        name: "Ana Reyes",
+        role: "manager",
+        orgUnitId: "unit-1",
+        active: true,
+      },
+      scope: null,
+      permissions: ["issue.read"],
+    };
+    rememberSession(me);
+    expect(recallSession()).toEqual(me);
+    telemetry().setScreen("issues");
 
-    expect(fetchImpl).toHaveBeenCalledWith(
-      "/api/me",
-      expect.objectContaining({ method: "GET", credentials: "same-origin" }),
-    );
-    expect(t.queued().map((event) => event.type)).toEqual([
-      "session_start",
-      "screen_view",
-      "screen_leave",
-      "session_end",
-    ]);
-    expect(t.queued().at(-1)?.props).toMatchObject({ last_screen: "login" });
+    await expect(
+      fetchMe(undefined, async () => new Response("{}", { status: 401 })),
+    ).resolves.toBeNull();
+
+    expect(recallSession()).toBeNull();
+    expect(
+      telemetry()
+        .queued()
+        .filter((event) => event.type === "api_call" || event.type === "error"),
+    ).toEqual([]);
   });
 
   it.each([403, 429, 500, 503])(
