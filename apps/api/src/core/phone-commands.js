@@ -108,7 +108,15 @@ export function installPhoneChecks(router) {
         values(${s.profile_id},${s.app},${s.device_key_id},${b.unsentCount},${version},${[manufacturer, model].filter(Boolean).join(" ") || null})
         on conflict(profile_id,app,key_id) do update set checked_at=now(),unsent_count=excluded.unsent_count,
           app_version=coalesce(excluded.app_version,phone_checkins.app_version),model=coalesce(excluded.model,phone_checkins.model)`;
-        await t`update registered_devices set last_seen_at=now() where profile_id=${s.profile_id} and app=${s.app} and key_id=${s.device_key_id}`;
+        // Sync transactions hold a device FOR SHARE while applying work. This optional
+        // timestamp must not queue the control channel (and its session/command locks)
+        // behind that work. The phone_checkins report above still records this check;
+        // retry the device timestamp on a later poll if the row is busy.
+        await t`with available as (
+          select id from registered_devices
+          where profile_id=${s.profile_id} and app=${s.app} and key_id=${s.device_key_id}
+          for no key update skip locked
+        ) update registered_devices d set last_seen_at=now() from available a where d.id=a.id`;
         const pending = commands
           .filter(
             (/** @type {any} */ pc) =>

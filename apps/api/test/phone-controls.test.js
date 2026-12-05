@@ -1,4 +1,7 @@
 import { test, expect } from "bun:test";
+import { createDb, tx } from "@sunpride/db/client";
+import { actorFor } from "../src/core/context.js";
+import { reauthorizeDevice } from "../src/core/devices.js";
 import {
   startHarness,
   profileStore,
@@ -411,6 +414,80 @@ test("SP-0249 an administrator can open phone controls and end a phone sign-in",
     await f.h.close();
   }
 });
+
+for (const app of ["field-android", "van-android"]) {
+  test(`SP-0284 ${app}: phone checks deliver and acknowledge commands without waiting for an upload's device lock`, async () => {
+    const f = await fixture();
+    const uploadDb = createDb(f.h.dbUrl, { max: 1 });
+    /** @type {() => void} */ let release = () => {};
+    const work = new Promise((r) => (release = () => r(undefined)));
+    /** @type {() => void} */ let ready = () => {};
+    const locked = new Promise((r) => (ready = () => r(undefined)));
+    /** @type {Promise<any>|undefined} */ let upload;
+    /** @type {Promise<any>|undefined} */ let checks;
+    try {
+      const phone = await f.phone(app);
+      const request = await f.command("refresh", { deviceId: phone.id });
+      expect(request.status).toBe(200);
+      const id = (await request.json()).id;
+      const oldSeen = new Date("2001-01-01T00:00:00Z");
+      await f.h
+        .db`update registered_devices set last_seen_at=${oldSeen} where id=${phone.id}`;
+      const actor = await actorFor(f.h.db, f.seller.userId);
+      expect(actor).toBeTruthy();
+      // The real push/pull operation guard holds FOR SHARE until business work commits.
+      upload = tx(uploadDb, async (t) => {
+        await reauthorizeDevice(t, /** @type {any} */ (actor), phone.id);
+        ready();
+        await work;
+      });
+      await Promise.race([locked, upload]);
+      checks = (async () => {
+        const start = performance.now();
+        const delivered = await phone.check();
+        expect(delivered.status).toBe(200);
+        expect((await delivered.json()).commands).toEqual([
+          { id, kind: "refresh" },
+        ]);
+        const acknowledged = await phone.check([id], { unsentCount: 7 });
+        expect(acknowledged.status).toBe(200);
+        expect((await acknowledged.json()).commands).toEqual([]);
+        const [command] = await f.h
+          .db`select delivered_at,completed_at from phone_commands where id=${id}`;
+        expect(command.delivered_at).toBeTruthy();
+        expect(command.completed_at).toBeTruthy();
+        const [checkin] = await f.h
+          .db`select unsent_count from phone_checkins where profile_id=${f.seller.id} and app=${app} and key_id=${phone.key.keyId}`;
+        expect(checkin.unsent_count).toBe(7);
+        const [busy] = await f.h
+          .db`select last_seen_at from registered_devices where id=${phone.id}`;
+        expect(new Date(busy.last_seen_at)).toEqual(oldSeen);
+        console.info(
+          `SP-0284 ${app}: delivery + acknowledgement while upload lock remains held: ${Math.round(performance.now() - start)}ms`,
+        );
+        return "completed";
+      })();
+      // The upload is deliberately not released until both requests finish.
+      expect(
+        await Promise.race([checks, Bun.sleep(1000).then(() => "blocked")]),
+      ).toBe("completed");
+      release();
+      await upload;
+      expect((await phone.check()).status).toBe(200);
+      const [idle] = await f.h
+        .db`select last_seen_at from registered_devices where id=${phone.id}`;
+      expect(new Date(idle.last_seen_at).getTime()).toBeGreaterThan(
+        oldSeen.getTime(),
+      );
+    } finally {
+      release();
+      await upload;
+      await checks?.catch(() => {});
+      await uploadDb.close();
+      await f.h.close();
+    }
+  }, 15_000);
+}
 
 test("SP-0249 sales cannot issue controls; office keeps company-wide access and exact-person matching", async () => {
   const f = await fixture();
