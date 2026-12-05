@@ -106,6 +106,10 @@ function observeCall(
   origin: string | undefined,
 ) {
   if (origin || typeof window === "undefined") return;
+  // fetchMe deliberately maps this response to a signed-out session. It is
+  // normal on Login (and after expiry), not an error that stopped the person.
+  // Keep failed sign-ins, other refusals and actual connection failures visible.
+  if (method === "GET" && path === "/api/me" && status === 401) return;
   try {
     telemetry().apiCall({
       method,

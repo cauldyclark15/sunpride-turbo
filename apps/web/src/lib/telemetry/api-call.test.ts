@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { apiFetch } from "../api/fetch";
+import { fetchMe } from "../auth/client";
 import { configureTelemetry, telemetry } from "./client";
 
 function enable() {
@@ -68,6 +69,105 @@ describe("API client instrumentation", () => {
       expect.objectContaining({ endpoint: "POST /api/v1/orders", status: 0 }),
     ]);
   });
+
+  it("does not turn opening and leaving Login while signed out into an error", async () => {
+    vi.stubGlobal("window", {});
+    enable();
+    const t = telemetry();
+    t.setScreen("login");
+    const fetchImpl = vi.fn<typeof fetch>(
+      async () =>
+        new Response(JSON.stringify({ error: { code: "unauthenticated" } }), {
+          status: 401,
+        }),
+    );
+
+    // The transport must still reject; only fetchMe handles this as signed out.
+    await expect(apiFetch("/api/me", { fetchImpl })).rejects.toMatchObject({
+      status: 401,
+    });
+    await expect(fetchMe(undefined, fetchImpl)).resolves.toBeNull();
+    t.pagehide();
+
+    expect(fetchImpl).toHaveBeenCalledWith(
+      "/api/me",
+      expect.objectContaining({ method: "GET", credentials: "same-origin" }),
+    );
+    expect(t.queued().map((event) => event.type)).toEqual([
+      "session_start",
+      "screen_view",
+      "screen_leave",
+      "session_end",
+    ]);
+    expect(t.queued().at(-1)?.props).toMatchObject({ last_screen: "login" });
+  });
+
+  it.each([403, 429, 500, 503])(
+    "keeps real session-check failures visible (%s)",
+    async (status) => {
+      vi.stubGlobal("window", {});
+      enable();
+      await expect(
+        fetchMe(undefined, async () => new Response("{}", { status })),
+      ).rejects.toMatchObject({ status });
+      expect(
+        telemetry()
+          .queued()
+          .filter((event) => event.type === "api_call"),
+      ).toEqual([
+        expect.objectContaining({
+          props: expect.objectContaining({ endpoint: "GET /api/me", status }),
+        }),
+      ]);
+    },
+  );
+
+  it("keeps a session-check network failure visible", async () => {
+    vi.stubGlobal("window", {});
+    enable();
+    await expect(
+      fetchMe(undefined, async () => {
+        throw new TypeError("Failed to fetch");
+      }),
+    ).rejects.toMatchObject({ code: "network_error" });
+    expect(
+      telemetry()
+        .queued()
+        .filter((event) => event.type === "api_call"),
+    ).toEqual([
+      expect.objectContaining({
+        props: expect.objectContaining({ endpoint: "GET /api/me", status: 0 }),
+      }),
+    ]);
+  });
+
+  it.each([
+    { path: "/api/auth/sign-in", body: {}, method: "POST" },
+    { path: "/api/v1/orders", body: undefined, method: "GET" },
+    { path: "/api/me/other", body: undefined, method: "GET" },
+    { path: "/api/me", body: {}, method: "POST" },
+  ])(
+    "still records a 401 from $method $path",
+    async ({ path, body, method }) => {
+      vi.stubGlobal("window", {});
+      enable();
+      await expect(
+        apiFetch(path, {
+          body,
+          fetchImpl: async () => new Response("{}", { status: 401 }),
+        }),
+      ).rejects.toMatchObject({ status: 401 });
+      expect(
+        telemetry()
+          .queued()
+          .filter((event) => event.type === "api_call"),
+      ).toEqual([
+        expect.objectContaining({
+          props: expect.objectContaining({ method, status: 401 }),
+        }),
+      ]);
+    },
+  );
 
   it("does nothing on the server", async () => {
     enable();
