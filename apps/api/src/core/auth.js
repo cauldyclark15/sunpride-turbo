@@ -535,17 +535,26 @@ async function nativeMe(ctx) {
     if (!keyId || keyId !== ctx.session?.deviceKeyId)
       throw invalid("Phone key does not match the signed-in phone");
     readDeviceKey({ keyId, publicKeySpki });
-    await tx(ctx.db, async (t) => {
-      await lockPhoneKey(t, keyId);
-      await requirePhoneCustody(t, actor.userId, String(app), keyId);
-      await noteWaitingPhone(
-        t,
-        actor.userId,
-        String(app),
-        { keyId, publicKeySpki },
-        ctx.req.headers,
-      );
-    });
+    // A known phone needs no registration write. Keep custody checks, but do
+    // not wait for an office registration/custody transaction's advisory lock
+    // just to read the phone's status. Unknown keys still repair their waiting
+    // request under the same lock as sign-in and office approval.
+    const [known] = await ctx.db`select 1 from registered_devices
+      where profile_id=${actor.profileId} and key_id=${keyId} and app=${app} limit 1`;
+    if (known)
+      await requirePhoneCustody(ctx.db, actor.userId, String(app), keyId);
+    else
+      await tx(ctx.db, async (t) => {
+        await lockPhoneKey(t, keyId);
+        await requirePhoneCustody(t, actor.userId, String(app), keyId);
+        await noteWaitingPhone(
+          t,
+          actor.userId,
+          String(app),
+          { keyId, publicKeySpki },
+          ctx.req.headers,
+        );
+      });
   }
   /** @type {any} */
   let device = null;

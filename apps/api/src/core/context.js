@@ -164,7 +164,15 @@ export async function resolveAuth(db, req) {
     !row.last_seen_at ||
     Date.now() - new Date(row.last_seen_at).getTime() > 60_000
   )
-    await db`update sessions set last_seen_at = now() where id = ${row.session_id}`;
+    // Activity reporting is optional: phone checks and office actions lock this
+    // session too. Do not queue an authenticated read behind them just to update
+    // a timestamp. A later request retries; recheck the throttle under the lock
+    // so concurrent requests cannot all rewrite the same session.
+    await db`with available as (
+      select id from sessions where id=${row.session_id}
+        and (last_seen_at is null or last_seen_at < now() - interval '1 minute')
+      for no key update skip locked
+    ) update sessions s set last_seen_at=now() from available a where s.id=a.id`;
   const session = sessionInfo(row);
   const user = {
     id: row.user_id,
