@@ -4,7 +4,7 @@ import { Button, Input, Label, TextField } from "@heroui/react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
 import { PasswordInput } from "@sunpride/ui";
 import { LoadingScreen } from "./auth-gate";
 import { SsoButtons } from "./integrity/sso";
@@ -30,8 +30,12 @@ export function AuthScreen({
   const isAuthenticated =
     session.status === "authenticated" || session.status === "refused";
   const router = useRouter();
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{
+    message: string;
+    credentialsRejected: boolean;
+  } | null>(null);
   const [pending, setPending] = useState(false);
+  const [capsLock, setCapsLock] = useState(false);
   const formTelemetry = useFormTelemetry(
     mode === "login" ? "sign_in" : "register",
     {
@@ -75,7 +79,16 @@ export function AuthScreen({
           processStep("sign_in", "password", "failed", {
             error_code: result.error.code,
           });
-        setError(result.error.message ?? "Sign in failed. Try again.");
+        const credentialsRejected =
+          isSignIn &&
+          result.error.status === 401 &&
+          result.error.code === "invalid_credentials";
+        setError({
+          message: credentialsRejected
+            ? "Email or password is incorrect. Check your email and use Show password to check what you typed."
+            : (result.error.message ?? "Sign in failed. Try again."),
+          credentialsRejected,
+        });
         return;
       }
 
@@ -87,14 +100,20 @@ export function AuthScreen({
       formTelemetry.submitted("error");
       if (isSignIn)
         processStep("sign_in", "password", "failed", { error_code: "error" });
-      setError(
-        mode === "login"
-          ? "Sign in failed. Check your details."
-          : "Account unavailable. Check your invitation.",
-      );
+      setError({
+        message:
+          mode === "login"
+            ? "Sign in could not be completed. Try again."
+            : "Account unavailable. Check your invitation.",
+        credentialsRejected: false,
+      });
     } finally {
       setPending(false);
     }
+  }
+
+  function passwordKey(event: KeyboardEvent<HTMLInputElement>) {
+    setCapsLock(event.getModifierState("CapsLock"));
   }
 
   if (isLoading || isAuthenticated) return <LoadingScreen label="Loading…" />;
@@ -166,8 +185,21 @@ export function AuthScreen({
               name="password"
               minLength={8}
               autoComplete={isLogin ? "current-password" : "new-password"}
+              onKeyDown={passwordKey}
+              onKeyUp={passwordKey}
+              onBlur={() => setCapsLock(false)}
+              aria-describedby={capsLock ? "password-caps-lock" : undefined}
               required
             />
+            {capsLock ? (
+              <p
+                id="password-caps-lock"
+                role="status"
+                className="text-[13px] text-muted"
+              >
+                Caps Lock is on. Passwords are case-sensitive.
+              </p>
+            ) : null}
             {isLogin ? (
               <Link
                 href="/forgot-password"
@@ -178,12 +210,24 @@ export function AuthScreen({
             ) : null}
           </div>
           {error ? (
-            <p
+            <div
               role="alert"
-              className="rounded-md bg-danger-soft px-3 py-2 text-sm font-medium text-danger-soft-foreground"
+              className="grid gap-2 rounded-md bg-danger-soft px-3 py-2 text-sm font-medium text-danger-soft-foreground"
             >
-              {error}
-            </p>
+              <p>{error.message}</p>
+              {error.credentialsRejected ? (
+                <p>
+                  Forgot your password?{" "}
+                  <Link
+                    href="/forgot-password"
+                    className="underline underline-offset-2"
+                  >
+                    Reset password
+                  </Link>
+                  {" instead of guessing again."}
+                </p>
+              ) : null}
+            </div>
           ) : null}
           <Button
             type="submit"

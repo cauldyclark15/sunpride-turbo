@@ -16,7 +16,30 @@ import { AuthScreen } from "./auth-screen";
 const state = vi.hoisted(() => ({
   elements: [] as { type: string; props: Record<string, unknown> }[],
   replace: [] as string[],
+  values: [] as unknown[],
+  cursor: 0,
 }));
+
+// Retain component state across explicit SSR renders to inspect refusal recovery.
+vi.mock("react", async (original) => {
+  const actual = await original<typeof import("react")>();
+  return {
+    ...actual,
+    useState: (initial: unknown) => {
+      const index = state.cursor++;
+      if (!(index in state.values))
+        state.values[index] =
+          typeof initial === "function" ? initial() : initial;
+      return [
+        state.values[index],
+        (next: unknown) => {
+          state.values[index] =
+            typeof next === "function" ? next(state.values[index]) : next;
+        },
+      ];
+    },
+  };
+});
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({
@@ -31,7 +54,11 @@ vi.mock("next/image", () => ({
 }));
 
 function capture(type: unknown, props: Record<string, unknown>) {
-  if (type === "form" || typeof props?.["aria-label"] === "string")
+  if (
+    type === "form" ||
+    props.name === "password" ||
+    typeof props?.["aria-label"] === "string"
+  )
     state.elements.push({ type: String(type), props });
 }
 vi.mock("react/jsx-runtime", async (original) => {
@@ -56,6 +83,7 @@ vi.mock("react/jsx-dev-runtime", async (original) => {
 });
 
 function render(mode: "login" | "register") {
+  state.cursor = 0;
   state.elements = [];
   const store = new ApiStore();
   store.setData(SESSION_KEY, null); // signed out
@@ -97,7 +125,13 @@ afterEach(() => {
   configureTelemetry(null);
   vi.unstubAllGlobals();
   state.replace = [];
+  state.values = [];
 });
+
+function passwordProps() {
+  return state.elements.find((element) => element.props.name === "password")!
+    .props;
+}
 
 describe("AuthScreen on the Bun API", () => {
   it("links the public privacy policy from the sign-in footer (SP-0208)", () => {
@@ -158,6 +192,108 @@ describe("AuthScreen on the Bun API", () => {
       password: "secret-pass",
       name: "Ana Reyes",
     });
+  });
+
+  it("warns about Caps Lock without changing the password (SP-0292)", () => {
+    expect(render("login").markup).not.toContain("Caps Lock is on");
+    const key = (on: boolean) => ({
+      getModifierState: (modifier: string) => on && modifier === "CapsLock",
+    });
+    (passwordProps().onKeyDown as (event: unknown) => void)(key(true));
+    const warned = render("login").markup;
+    expect(warned).toContain("Caps Lock is on. Passwords are case-sensitive.");
+    expect(warned).toContain('aria-describedby="password-caps-lock"');
+    (passwordProps().onKeyUp as (event: unknown) => void)(key(false));
+    expect(render("login").markup).not.toContain("Caps Lock is on");
+    (passwordProps().onKeyDown as (event: unknown) => void)(key(true));
+    render("login");
+    (passwordProps().onBlur as () => void)();
+    expect(render("login").markup).not.toContain("Caps Lock is on");
+  });
+
+  it("offers password recovery after a confirmed credential refusal and accepts a corrected retry (SP-0292)", async () => {
+    render("login");
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            error: {
+              code: "invalid_credentials",
+              message: "Email or password is incorrect",
+            },
+          }),
+          { status: 401 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ ok: true }), { status: 200 }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+    await submitForm({ email: " Ana@Example.COM ", password: " wrong-pass " });
+    const markup = render("login").markup;
+    expect(markup).toContain('role="alert"');
+    expect(markup).toContain("use Show password to check what you typed");
+    expect(markup).toContain('href="/forgot-password"');
+    expect(markup).toContain("Reset password</a>");
+    expect(markup).toContain("instead of guessing again");
+    expect(state.replace).toEqual([]);
+    expect(JSON.parse(String(fetchMock.mock.calls[0]![1]?.body))).toEqual({
+      email: "ana@example.com",
+      password: " wrong-pass ",
+    });
+    await submitForm({
+      email: "ana@example.com",
+      password: " Corrected-pass ",
+    });
+    expect(state.replace).toEqual(["/issues"]);
+    expect(render("login").markup).not.toContain('role="alert"');
+    expect(JSON.parse(String(fetchMock.mock.calls[1]![1]?.body)).password).toBe(
+      " Corrected-pass ",
+    );
+  });
+
+  it.each([
+    [401, "temporary_password_expired", "This temporary password has expired."],
+    [403, "forbidden", "Your access has been turned off."],
+    [429, "rate_limited", "Too many attempts"],
+    [500, "invalid_credentials", "Something went wrong."],
+  ])(
+    "keeps a different refusal distinct (%i %s) (SP-0292)",
+    async (status, code, message) => {
+      render("login");
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(
+          async () =>
+            new Response(JSON.stringify({ error: { code, message } }), {
+              status,
+            }),
+        ),
+      );
+      await submitForm({ email: "ana@example.com", password: "some-password" });
+      const markup = render("login").markup;
+      expect(markup).toContain(message);
+      expect(markup).not.toContain("instead of guessing again");
+      expect(markup).not.toContain("use Show password to check");
+      expect(state.replace).toEqual([]);
+    },
+  );
+
+  it("does not blame a connection failure on the password (SP-0292)", async () => {
+    render("login");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new TypeError("Failed to fetch");
+      }),
+    );
+    await submitForm({ email: "ana@example.com", password: "some-password" });
+    const markup = render("login").markup;
+    expect(markup).toContain("Sign in could not be completed. Try again.");
+    expect(markup).not.toContain("instead of guessing again");
+    expect(markup).not.toContain("Check your details");
+    expect(state.replace).toEqual([]);
   });
 
   it("keeps incorrect sign-in details in form/process history, permits a corrected retry, and never records credentials (SP-0281)", async () => {
