@@ -1,6 +1,7 @@
 import { domainInstallers } from "../domains/index.js";
 import { enforcePartnerHttp } from "../domains/partners/boundary.js";
 import { installAuth } from "./auth.js";
+import { unreadTiming } from "./unread-timing.js";
 import { buildCtx, passwordChangeBlocks } from "./context.js";
 import { installDevices } from "./devices.js";
 import { installPhoneChecks } from "./phone-commands.js";
@@ -80,6 +81,7 @@ export function createApp(opts) {
   async function fetch(req, srv) {
     const now = Date.now();
     const url = new URL(req.url);
+    const timing = unreadTiming(req.method, url.pathname);
     let v2 = Boolean(
       req.headers.get("authorization") || req.headers.get("x-app"),
     );
@@ -164,6 +166,7 @@ export function createApp(opts) {
         publish,
         enqueue,
       });
+      timing?.phase("policy");
       // Routes open to every caller (telemetry) skip the signed-in person's restrictions.
       if (!route.options.anyCaller) {
         if (passwordChangeBlocks(ctx.user, url.pathname))
@@ -174,6 +177,7 @@ export function createApp(opts) {
           );
         await enforcePartnerHttp(ctx);
       }
+      timing?.phase("handler");
       const result = await route.handler(ctx);
       /** @type {Response} */
       let res;
@@ -184,12 +188,12 @@ export function createApp(opts) {
       for (const c of ctx.cookies) res.headers.append("set-cookie", c);
       if (ctx.actor) res.headers.set("cache-control", "private, no-store");
       noteServerError(res.status);
-      return res;
+      return timing?.finish(res) ?? res;
     } catch (error) {
       const res = errorResponse(error, ctx ? ctx.v2 : v2, now, url.pathname);
       noteServerError(res.status, error);
       if (ctx) for (const c of ctx.cookies) res.headers.append("set-cookie", c);
-      return res;
+      return timing?.finish(res) ?? res;
     }
   }
 
