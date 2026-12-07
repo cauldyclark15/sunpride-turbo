@@ -65,7 +65,9 @@ export function installPhoneChecks(router) {
         and s.device_key_id=${b.keyId}
         and (s.expires_at>now() or (s.revoked_at is not null and exists(
           select 1 from phone_command_sessions pcs where pcs.session_id=s.id)))
-        and u.disabled_at is null and p.deleted_at is null for update of s`;
+        and u.disabled_at is null and p.deleted_at is null for no key update of s`;
+        // Serialize checks with revocation and each other, but allow the FK key-share
+        // locks used to issue access tokens. This channel never changes a session key.
         if (!s) throw unauthenticated();
         // A revoked credential has no general heartbeat authority. Only terminal requests explicitly assigned to it.
         const eligible = (
@@ -103,15 +105,29 @@ export function installPhoneChecks(router) {
             : null;
         // After local sign-out the app no longer has a current work partition. Its receipt retry
         // must not replace the last real unsent count with an artificial zero.
-        if (!s.revoked_at || b.acks.length === 0)
-          await t`insert into phone_checkins(profile_id,app,key_id,unsent_count,app_version,model)
-        values(${s.profile_id},${s.app},${s.device_key_id},${b.unsentCount},${version},${[manufacturer, model].filter(Boolean).join(" ") || null})
-        on conflict(profile_id,app,key_id) do update set checked_at=now(),unsent_count=excluded.unsent_count,
-          app_version=coalesce(excluded.app_version,phone_checkins.app_version),model=coalesce(excluded.model,phone_checkins.model)`;
+        if (!s.revoked_at || b.acks.length === 0) {
+          // Reporting can wait on another session's report, or on the profile FK
+          // for a first report. Do not hold command/session locks behind it. A
+          // savepoint rolls back ONLY this optional report on lock contention;
+          // the next poll retries it. All other failures still abort the check.
+          try {
+            await tx(t, async (report) => {
+              const [previous] =
+                await report`select current_setting('lock_timeout') as value`;
+              await report`set local lock_timeout='100ms'`;
+              await report`insert into phone_checkins(profile_id,app,key_id,unsent_count,app_version,model)
+                values(${s.profile_id},${s.app},${s.device_key_id},${b.unsentCount},${version},${[manufacturer, model].filter(Boolean).join(" ") || null})
+                on conflict(profile_id,app,key_id) do update set checked_at=now(),unsent_count=excluded.unsent_count,
+                  app_version=coalesce(excluded.app_version,phone_checkins.app_version),model=coalesce(excluded.model,phone_checkins.model)`;
+              await report`select set_config('lock_timeout',${previous.value},true)`;
+            });
+          } catch (error) {
+            if (/** @type {any} */ (error).errno !== "55P03") throw error;
+          }
+        }
         // Sync transactions hold a device FOR SHARE while applying work. This optional
         // timestamp must not queue the control channel (and its session/command locks)
-        // behind that work. The phone_checkins report above still records this check;
-        // retry the device timestamp on a later poll if the row is busy.
+        // behind that work. Retry busy device/report timestamps on a later poll.
         await t`with available as (
           select id from registered_devices
           where profile_id=${s.profile_id} and app=${s.app} and key_id=${s.device_key_id}

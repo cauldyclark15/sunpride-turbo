@@ -489,6 +489,191 @@ for (const app of ["field-android", "van-android"]) {
   }, 15_000);
 }
 
+/** Keep the competing transaction open until the HTTP assertions finish.
+ * @param {any} f @param {(t:any) => Promise<any>} lock @param {() => Promise<void>} check */
+async function whileLocked(f, lock, check) {
+  const other = createDb(f.h.dbUrl, { max: 1 });
+  /** @type {() => void} */ let release = () => {};
+  const work = new Promise((r) => (release = () => r(undefined)));
+  /** @type {() => void} */ let ready = () => {};
+  const locked = new Promise((r) => (ready = () => r(undefined)));
+  const holder = tx(other, async (t) => {
+    await lock(t);
+    ready();
+    await work;
+  });
+  /** @type {Promise<void>|undefined} */ let checks;
+  let outcome;
+  try {
+    await Promise.race([locked, holder]);
+    checks = check();
+    outcome = await Promise.race([
+      checks.then(() => "completed"),
+      Bun.sleep(1000).then(() => "blocked"),
+    ]);
+  } finally {
+    release();
+    await holder;
+    await checks?.catch(() => {});
+    await other.close();
+  }
+  expect(outcome).toBe("completed");
+}
+
+for (const app of ["field-android", "van-android"]) {
+  test(`SP-0296 ${app}: access-token foreign-key locks do not delay phone controls`, async () => {
+    const f = await fixture();
+    try {
+      const phone = await f.phone(app);
+      const request = await f.command("refresh", { deviceId: phone.id });
+      expect(request.status).toBe(200);
+      const id = (await request.json()).id;
+      await whileLocked(
+        f,
+        async (t) => {
+          // The same FK key-share lock taken when issuing an access token.
+          await t`select id from sessions where device_key_id=${phone.key.keyId} for key share`;
+        },
+        async () => {
+          const start = performance.now();
+          const delivered = await phone.check();
+          expect(delivered.status).toBe(200);
+          expect((await delivered.json()).commands).toEqual([
+            { id, kind: "refresh" },
+          ]);
+          expect((await phone.check([id])).status).toBe(200);
+          const [done] = await f.h
+            .db`select completed_at from phone_commands where id=${id}`;
+          expect(done.completed_at).toBeTruthy();
+          console.info(
+            `SP-0296 ${app}: session key-share delivery + acknowledgement: ${Math.round(performance.now() - start)}ms`,
+          );
+        },
+      );
+    } finally {
+      await f.h.close();
+    }
+  }, 15_000);
+
+  for (const busy of ["profile", "checkin"]) {
+    test(`SP-0296 ${app}: busy ${busy} reporting cannot hold delivery or acknowledgements`, async () => {
+      const f = await fixture();
+      try {
+        const phone = await f.phone(app);
+        if (busy === "checkin") expect((await phone.check()).status).toBe(200);
+        const request = await f.command("resend", { deviceId: phone.id });
+        expect(request.status).toBe(200);
+        const id = (await request.json()).id;
+        await whileLocked(
+          f,
+          async (t) => {
+            if (busy === "profile")
+              await t`select id from profiles where id=${f.seller.id} for update`;
+            else
+              await t`select profile_id from phone_checkins where profile_id=${f.seller.id} and app=${app} and key_id=${phone.key.keyId} for update`;
+          },
+          async () => {
+            const start = performance.now();
+            const delivered = await phone.check([], { unsentCount: 9 });
+            expect(delivered.status).toBe(200);
+            expect((await delivered.json()).commands).toEqual([
+              { id, kind: "resend" },
+            ]);
+            const ack = await phone.check([id], { unsentCount: 9 });
+            expect(ack.status).toBe(200);
+            expect((await ack.json()).commands).toEqual([]);
+            const [done] = await f.h
+              .db`select delivered_at,completed_at from phone_commands where id=${id}`;
+            expect(done.delivered_at).toBeTruthy();
+            expect(done.completed_at).toBeTruthy();
+            console.info(
+              `SP-0296 ${app}: busy ${busy} delivery + acknowledgement: ${Math.round(performance.now() - start)}ms`,
+            );
+          },
+        );
+        // Reporting is retried on the next poll, not fabricated or permanently dropped.
+        expect((await phone.check([], { unsentCount: 9 })).status).toBe(200);
+        const [report] = await f.h
+          .db`select unsent_count,app_version,model from phone_checkins where profile_id=${f.seller.id} and app=${app} and key_id=${phone.key.keyId}`;
+        expect(report.unsent_count).toBe(9);
+        expect(report.app_version).toBe("1.0.0-sample");
+        expect(report.model).toBe("SAMPLE phone");
+      } finally {
+        await f.h.close();
+      }
+    }, 15_000);
+  }
+}
+
+test("SP-0296 revocation still serializes with a phone check and is rechecked after waiting", async () => {
+  const f = await fixture();
+  const other = createDb(f.h.dbUrl, { max: 1 });
+  /** @type {() => void} */ let release = () => {};
+  const work = new Promise((r) => (release = () => r(undefined)));
+  /** @type {() => void} */ let ready = () => {};
+  const locked = new Promise((r) => (ready = () => r(undefined)));
+  /** @type {Promise<any>|undefined} */ let holder;
+  /** @type {Promise<Response>|undefined} */ let check;
+  try {
+    const phone = await f.phone();
+    holder = tx(other, async (t) => {
+      await t`update sessions set revoked_at=now() where device_key_id=${phone.key.keyId}`;
+      ready();
+      await work;
+    });
+    await Promise.race([locked, holder]);
+    const pendingCheck = /** @type {Promise<Response>} */ (phone.check());
+    check = pendingCheck;
+    const pending = await Promise.race([
+      pendingCheck.then(() => "answered"),
+      Bun.sleep(150).then(() => "waiting"),
+    ]);
+    release();
+    await holder;
+    expect(pending).toBe("waiting");
+    expect((await pendingCheck).status).toBe(401);
+    expect(
+      (
+        await f.h
+          .db`select 1 from phone_checkins where profile_id=${f.seller.id}`
+      ).length,
+    ).toBe(0);
+  } finally {
+    release();
+    await holder;
+    await check?.catch(() => {});
+    await other.close();
+    await f.h.close();
+  }
+}, 15_000);
+
+test("SP-0296 reporting errors other than contention still roll back acknowledgements", async () => {
+  const f = await fixture();
+  try {
+    const phone = await f.phone();
+    const request = await f.command("refresh", { deviceId: phone.id });
+    expect(request.status).toBe(200);
+    const id = (await request.json()).id;
+    expect((await phone.check()).status).toBe(200);
+    // Explicit failure injection: a real PostgreSQL constraint error, not a lock timeout.
+    await f.h
+      .db`alter table phone_checkins add constraint sample_report_failure check (unsent_count <> 9)`;
+    expect((await phone.check([id], { unsentCount: 9 })).status).toBe(500);
+    const [notDone] = await f.h
+      .db`select completed_at from phone_commands where id=${id}`;
+    expect(notDone.completed_at).toBeNull();
+    const audit = await f.h
+      .db`select 1 from audit_logs where action='device.phone_command_done' and details like ${`%${id}%`}`;
+    expect(audit.length).toBe(0);
+    expect((await phone.check([id], { unsentCount: 7 })).status).toBe(200);
+    const [done] = await f.h
+      .db`select completed_at from phone_commands where id=${id}`;
+    expect(done.completed_at).toBeTruthy();
+  } finally {
+    await f.h.close();
+  }
+}, 15_000);
+
 test("SP-0249 sales cannot issue controls; office keeps company-wide access and exact-person matching", async () => {
   const f = await fixture();
   try {
