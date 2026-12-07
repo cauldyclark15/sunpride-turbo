@@ -295,10 +295,23 @@ for (const app of ["field-android", "van-android"]) {
 
   test(`SP-0297 ${app}: refresh does not wait for a routine phone check, while office sign-out still ends both tokens`, async () => {
     const who = await phone(app);
-    expect((await phoneCheck(who)).status).toBe(200);
+    const command = await tx(h.db, (t) =>
+      queuePhoneCommand(
+        t,
+        {
+          profile_id: who.profileId,
+          device_id: who.deviceId,
+          app,
+          key_id: who.key.keyId,
+        },
+        "refresh",
+        "SAMPLE office",
+      ),
+    );
+    // Hold a required command row, not the optional check-in report: that report
+    // now times out after 100ms, which is too short for deterministic ordering.
     const lock = await holdLock(
-      (t) =>
-        t`select key_id from phone_checkins where profile_id=${who.profileId} and app=${app} and key_id=${who.key.keyId} for update`,
+      (t) => t`select id from phone_commands where id=${command.id} for update`,
     );
     const check = phoneCheck(who);
     let checkDone = false;
@@ -310,7 +323,7 @@ for (const app of ["field-android", "van-android"]) {
     try {
       const checkPid = await waitForBlockedStatement(
         lock.pid,
-        "%insert into phone_checkins%",
+        "%select pc.* from phone_commands%",
       );
       const started = performance.now();
       pending = refresh(who);
