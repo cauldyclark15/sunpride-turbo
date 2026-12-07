@@ -26,13 +26,13 @@ class CustomerDraftHolder {
     /** The working form and explicitly saved drafts; persisted together in the existing encrypted phone row. */
     var customers by mutableStateOf(CustomerDrafts())
         private set
-    /** Number of saved drafts, observable by Home and Customers without polling/network. */
-    var savedCount by mutableStateOf(0)
-        private set
+    /** Unfinished customers, including the automatically kept open form. Read by Home,
+     * Customers and reminders from the same observable book, without polling/network. */
+    val savedCount: Int get() = customers.toCompleteCount
     var openList: Boolean = false
     val draft: CustomerCapture.Draft? get() = customers.active
     fun restore(json: String?) { replace(CustomerDrafts.parse(json)) }
-    fun replace(next: CustomerDrafts) { customers = next; savedCount = next.saved.size; loaded = true }
+    fun replace(next: CustomerDrafts) { customers = next; loaded = true }
     /** True once this session's form state is known here (kept, saved or discarded): the phone copy is not re-read. */
     @Volatile var loaded: Boolean = false
         private set
@@ -40,6 +40,20 @@ class CustomerDraftHolder {
     var savedNotice: String? by mutableStateOf(null)
 
     fun keep(d: CustomerCapture.Draft) { customers = customers.keep(d); loaded = true }
+
+    /** Capture on the UI thread before dispatching IO. Background/leave checkpoints use
+     * this immediately, not the typing debounce. The writer still checks authorization;
+     * numbered writes prevent a late checkpoint from undoing Save, Discard or sign-out. */
+    fun checkpoint(draft: CustomerCapture.Draft, write: (String?) -> Unit): () -> Boolean {
+        keep(draft)
+        val json = customers.json()
+        val ticket = ticket()
+        val currentSession = session
+        return { persist(ticket) {
+            check(session == currentSession) { "Session changed" }
+            write(json)
+        } }
+    }
 
     /** Submitted or discarded: remove only the open draft, keeping the rest of the draft list. */
     fun clear() { replace(customers.clear()) }
@@ -58,6 +72,6 @@ class CustomerDraftHolder {
     /** Sign-out: nothing of this session carries over. */
     fun reset() = synchronized(lock) {
         written = ++nextTicket; session++
-        customers = CustomerDrafts(); savedCount = 0; openList = false; loaded = false; savedNotice = null
+        customers = CustomerDrafts(); openList = false; loaded = false; savedNotice = null
     }
 }

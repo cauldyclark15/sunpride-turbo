@@ -199,7 +199,6 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
         }
     }
     // SP-0176: keep the draft on every change (debounced), and once more when the screen closes.
-    val latestDraft by rememberUpdatedState(CustomerCapture.Draft(form, fix, jpeg))
     val draftAllowed by rememberUpdatedState(draftLoaded && !edit && savedNotice == null && !savingDraft && !busy && !showDrafts && keep.session == draftSession)
     // SP-0196: every change is kept above the screen at once; the phone copy follows (numbered, newest wins).
     SideEffect { if (draftAllowed) keep.keep(CustomerCapture.Draft(form, fix, jpeg)) }
@@ -211,22 +210,42 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
             b.saveCustomerDraft(json)
         }) { "A newer customer draft was already saved." }
     }
+    fun draftCheckpoint(): (() -> Boolean)? {
+        val b = backend ?: return null
+        if (!draftAllowed || busy || savingDraft || showDrafts || savedNotice != null || keep.session != draftSession) return null
+        // Read the current input states even if the last keystroke has not recomposed yet.
+        return keep.checkpoint(CustomerCapture.Draft(form, fix, jpeg)) { json ->
+            check(keep.session == draftSession && b.authorizationEpoch == draftEpoch) { "Session changed" }
+            b.saveCustomerDraft(json)
+        }
+    }
+    fun draftWriteFailed(e: Exception) {
+        Telemetry.error("storage", "customer_draft_write_failed", e)
+        message = "Could not keep your latest changes. Tap Save as draft to try again."
+    }
     LaunchedEffect(form, fix, jpeg, draftLoaded, savingDraft, busy, showDrafts) {
         if (!draftAllowed || backend == null) return@LaunchedEffect
         delay(400)
-        val json = keep.customers.keep(latestDraft).json(); val ticket = keep.ticket()
-        try { withContext(Dispatchers.IO) { persistDraft(json, ticket) } }
+        val write = draftCheckpoint() ?: return@LaunchedEffect
+        try { withContext(Dispatchers.IO) { write() } }
         catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
-            message = "Could not keep your latest changes. Tap Save as draft to try again."
+            draftWriteFailed(e)
         }
     }
-    DisposableEffect(backend) {
-        onDispose {
-            if (draftAllowed && !busy && !savingDraft && !showDrafts && savedNotice == null && backend != null) { val d = latestDraft; keep.keep(d)
-                val json = keep.customers.json(); val ticket = keep.ticket()
-                Thread { runCatching { persistDraft(json, ticket) } }.start() }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(backend, lifecycle) {
+        // Home/app switching does not dispose Compose. Checkpoint now rather than wait
+        // for the typing debounce; leave uses the same numbered snapshot and guards.
+        fun flushDraft() {
+            val write = draftCheckpoint() ?: return
+            Thread {
+                try { write() }
+                catch (e: Exception) { scope.launch { draftWriteFailed(e) } }
+            }.start()
         }
+        val checkpoints = CustomerDraftLifecycle(lifecycle, ::flushDraft)
+        onDispose { checkpoints.close() }
     }
     // Sales Organization defaults from the agent's assignment once the setup is known.
     LaunchedEffect(setup) { if (setup != null && form.salesOrgCode.isEmpty()) form = CustomerCapture.start(setup, form.customerName).let { form.copy(salesOrgCode = it.salesOrgCode) } }
@@ -522,8 +541,12 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
                 glyph = if (config == null) GlyphKind.INFO else GlyphKind.LOCK, textTag = "census-message")
             if (!edit && draftLoaded) {
                 StatusChip("Draft · not sent for approval", Look.Tone.NEUTRAL, textTag = "customer-draft-state")
-                if (!showDrafts) TonalButton("Save as draft", ::saveAsDraft, Modifier.fillMaxWidth().testTag("customer-save-draft-top"),
-                    !busy && backend != null)
+                if (!showDrafts) {
+                    Text("Entries are kept automatically on this phone. Continue later from Drafts.",
+                        style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("customer-draft-help"))
+                    TonalButton("Save as draft", ::saveAsDraft, Modifier.fillMaxWidth().testTag("customer-save-draft-top"),
+                        !busy && backend != null)
+                }
                 if (showDrafts) {
                     SectionCard("Drafts") {
                         Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

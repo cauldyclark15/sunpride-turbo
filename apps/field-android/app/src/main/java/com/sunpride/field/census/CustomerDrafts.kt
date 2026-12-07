@@ -12,6 +12,10 @@ data class CustomerDrafts(
     val saved: List<Entry> = emptyList(),
     val awaitingConfirmation: List<Entry> = emptyList(),
 ) {
+    /** The automatically kept open form is unfinished work too, but an opened saved
+     * draft is already in the list. Untouched defaults and submitted forms do not count. */
+    val toCompleteCount: Int get() = saved.size + if (activeId == null && active?.isEmpty() == false) 1 else 0
+
     data class Entry(val id: String, val draft: CustomerCapture.Draft,
         val captureRequestId: String? = null, val revision: Int = 0, val previousRequestId: String? = null,
         val existingCustomerId: String? = null, val expectedUpdatedAt: Long? = null, val downloaded: String? = null) {

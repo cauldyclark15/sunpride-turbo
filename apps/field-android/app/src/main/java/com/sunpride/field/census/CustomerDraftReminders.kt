@@ -72,7 +72,7 @@ class CustomerDraftReminderWorker(context: Context, parameters: WorkerParameters
             KeystoreDeviceKey.loadOrCreate(app)
         }
         val epoch = backend.authorizationEpoch
-        val count = if (backend.isSignedIn) CustomerDrafts.parse(backend.customerDraft()).saved.size else 0
+        val count = if (backend.isSignedIn) CustomerDrafts.parse(backend.customerDraft()).toCompleteCount else 0
         if (backend.authorizationEpoch == epoch) {
             CustomerDraftReminders.update(app, count, announce = true)
             // KEEP during the current run cannot enqueue tomorrow: append after this bounded run.
