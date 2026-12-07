@@ -50,6 +50,8 @@ export async function schemeAccountKey(db, outletId, at) {
 
 /** Native cached context is opt-in; frozen v1 clients keep their unchanged DTO.
  * It carries no approval tokens and grants no new outlet, product or financial access.
+ * `quotedAt` pins only quote metadata/maximum age across signed snapshot pages;
+ * eligibility, account links and effective authority still resolve at the current `at`.
  * @param {any} c @param {{outletId:string,channelKey:string|null,orgUnitId?:string,products:any[],prices:any[],at?:number,quotedAt?:number}} q */
 export async function nativeSchemeContext(c, q) {
   const at = q.at ?? c.now,

@@ -13,6 +13,7 @@ import {
   startHarness,
   profileStore,
   boundDevice,
+  challenge,
   signedPost,
 } from "./harness.js";
 import { install } from "../src/domains/fieldsync/index.js";
@@ -1238,6 +1239,137 @@ describe("projection completeness, scheduled fences and authorized inventory", (
     });
     expect(suspended.res.status).toBe(403);
     expect(suspended.body.error.code).toBe("device_suspended");
+  });
+
+  test("SP-0294 negotiated Android snapshot survives advancing time without renewing quote metadata", async () => {
+    await h.db`insert into employee_assignments(profile_id,org_unit_id,role,effective_from,actor_subject,reason)
+      values (${who.profile.id},${f.unit},'sales',${new Date(now - DAY_MS)},'test','SP-0294 fixture')`;
+    const params = { dayFrom: date, includeWorkforce: true, schemeEngine: 1 };
+    const first = await pull("field.bundle", params, { limit: 1 });
+    expect(first.body.error).toBeUndefined();
+    expect(first.res.status).toBe(200);
+    expect(first.body.hasMore).toBe(true);
+    const quote = first.body.bundles[0].data.orderTerms[0].schemes;
+    expect(quote.quotedAt).toBe(now);
+    expect(quote.validUntil).toBe(now + DAY_MS);
+    let page = first;
+    let pages = 1;
+    const photos = [...first.body.bundles[0].data.photoTypes];
+    while (page.body.hasMore) {
+      setSystemTime(new Date(now + pages * 1000));
+      page = await pull("field.bundle", params, {
+        limit: 1,
+        pageCursor: page.body.nextPageCursor,
+      });
+      expect(page.res.status).toBe(200);
+      expect(page.body.snapshotId).toBe(first.body.snapshotId);
+      photos.push(...page.body.bundles[0].data.photoTypes);
+      pages++;
+      if (pages > 20) throw new Error("Unbounded snapshot");
+    }
+    expect(photos.map((/** @type {any} */ p) => p.code)).toEqual([
+      "storefront",
+      "shelf_display",
+      "price_tag",
+      "promotion",
+      "other",
+    ]);
+    expect(page.body.nextCursor).toBeString();
+    setSystemTime(new Date(now + pages * 1000));
+    const delta = await pull("field.bundle", params, {
+      since: page.body.nextCursor,
+    });
+    expect(delta.res.status).toBe(200);
+    // A new download gets a new quote; continuation pages must not extend the prior one.
+    const fresh = await pull("field.bundle", params, { limit: 1 });
+    expect(fresh.res.status).toBe(200);
+    expect(fresh.body.bundles[0].data.orderTerms[0].schemes.quotedAt).toBe(
+      Date.now(),
+    );
+  });
+
+  test("SP-0294 refreshed quote clock does not admit changed content or withdrawn device access", async () => {
+    await h.db`insert into employee_assignments(profile_id,org_unit_id,role,effective_from,actor_subject,reason)
+      values (${who.profile.id},${f.unit},'sales',${new Date(now - DAY_MS)},'test','SP-0294 fixture')`;
+    const params = { dayFrom: date, includeWorkforce: true, schemeEngine: 1 };
+    const first = await pull("field.bundle", params, { limit: 1 });
+    expect(first.res.status).toBe(200);
+    await h.db`update products set name='Changed sample product' where id=${f.product}`;
+    setSystemTime(new Date(now + 1000));
+    const changed = await pull("field.bundle", params, {
+      limit: 1,
+      pageCursor: first.body.nextPageCursor,
+    });
+    expect(changed.res.status).toBe(409);
+    expect(changed.body.error.action).toBe("rebootstrap");
+    const fresh = await pull("field.bundle", params, { limit: 1 });
+    expect(fresh.res.status).toBe(200);
+    const nonce = await challenge(h, who.access, who.deviceId);
+    expect(nonce.res.status).toBe(200);
+    await h.db`update registered_devices set status='suspended' where id=${who.deviceId}`;
+    setSystemTime(new Date(now + 2000));
+    const withdrawn = await signedPost(
+      h,
+      who,
+      "/api/sync/pull",
+      {
+        version: 2,
+        app: who.app,
+        deviceId: who.deviceId,
+        scopes: [{ scopeId: f.unit, projection: "field.bundle", params }],
+        limit: 1,
+        pageCursor: fresh.body.nextPageCursor,
+      },
+      { nonce: nonce.body.nonce },
+    );
+    expect(withdrawn.res.status).toBe(403);
+    expect(withdrawn.body.error.code).toBe("device_suspended");
+    expect(withdrawn.body.bundles).toBeUndefined();
+  });
+
+  test("SP-0294 a newly effective discount policy still restarts a negotiated download", async () => {
+    await h.db`insert into employee_assignments(profile_id,org_unit_id,role,effective_from,actor_subject,reason)
+      values (${who.profile.id},${f.unit},'sales',${new Date(now - DAY_MS)},'test','SP-0294 fixture')`;
+    await h.db`insert into fiscal_authority_rules(org_unit_id,kind,role,channel,min_centavos,max_centavos,self_limit_centavos,approver_roles,effective_from,sample)
+      values (${f.unit},'discount','sales','*',0,10000,100,${["super_admin"]},${new Date(now + 1000)},true)`;
+    const params = { dayFrom: date, includeWorkforce: true, schemeEngine: 1 };
+    const first = await pull("field.bundle", params, { limit: 1 });
+    expect(first.res.status).toBe(200);
+    expect(first.body.bundles[0].data.orderTerms[0].schemes.validUntil).toBe(
+      now + 1000,
+    );
+    setSystemTime(new Date(now + 2000));
+    // Pin metadata, not authorization/effectivity: the helper must see the new rule now.
+    const quote = await nativeSchemeContext(
+      {
+        db: h.db,
+        actor: await actorFor(h.db, who.userId),
+        env: h.env,
+        now: Date.now(),
+      },
+      {
+        outletId: f.outlet,
+        channelKey: "GT",
+        products: [],
+        prices: [],
+        quotedAt: now,
+      },
+    );
+    expect(quote.quotedAt).toBe(now);
+    expect(quote.authority[0].selfLimitCentavos).toBe("100");
+    expect(quote.validUntil).toBe(now + DAY_MS);
+    const changed = await pull("field.bundle", params, {
+      limit: 1,
+      pageCursor: first.body.nextPageCursor,
+    });
+    expect(changed.res.status).toBe(409);
+    expect(changed.body.error.action).toBe("rebootstrap");
+    const fresh = await pull("field.bundle", params, { limit: 1 });
+    expect(fresh.res.status).toBe(200);
+    expect(
+      fresh.body.bundles[0].data.orderTerms[0].schemes.authority[0]
+        .selfLimitCentavos,
+    ).toBe("100");
   });
 
   test("an assignment becoming effective after snapshot forces resnapshot without a new write", async () => {
