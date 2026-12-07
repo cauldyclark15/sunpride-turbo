@@ -116,7 +116,10 @@ export const api = {
     },
   },
   sfa: {
-    positions: { list: "catalog/positions" },
+    positions: {
+      list: "catalog/positions",
+      create: "catalog/createPosition",
+    },
     standards: { current: "catalog/standards" },
   },
   mobile: {

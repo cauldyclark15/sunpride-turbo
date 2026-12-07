@@ -437,6 +437,49 @@ describe("People list", () => {
   const admin = () => {
     state.values["domains/profiles:current"] = { role: "admin" };
   };
+  it("SP-0287 offers Add position only to administrators without widening permissions", () => {
+    for (const role of ["super_admin", "admin"]) {
+      state.values["lib/capabilities:currentPermissions"] = {
+        ...permissions,
+        role,
+      };
+      expect(html(createElement(PeopleAdmin))).toContain(
+        ">Add position</button>",
+      );
+    }
+    for (const role of [
+      "operations",
+      "manager",
+      "approver",
+      "sales",
+      "analyst",
+      "viewer",
+    ]) {
+      state.values["lib/capabilities:currentPermissions"] = {
+        ...permissions,
+        role,
+        capabilities: ["org.read", "people.read"],
+      };
+      expect(html(createElement(PeopleAdmin))).not.toContain(
+        ">Add position</button>",
+      );
+    }
+  });
+  it("SP-0287 includes newly added catalog titles in both People position pickers", () => {
+    admin();
+    state.values["sfa/positions:list"] = [
+      { _id: "junior", label: "Junior Salesman" },
+    ];
+    state.addingOverride = "";
+    expect(html(createElement(PeopleAdmin))).toContain(
+      'value="junior">Junior Salesman</option>',
+    );
+    state.addingOverride = null;
+    state.selectedOverride = person._id;
+    expect(html(createElement(PeopleAdmin))).toContain(
+      'value="junior">Junior Salesman</option>',
+    );
+  });
   it("SP-0200 shows the Share the Field app card above the list with both copyable links", () => {
     admin();
     const view = html(createElement(PeopleAdmin));

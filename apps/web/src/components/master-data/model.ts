@@ -422,6 +422,11 @@ type OutletProfile = {
   contacts?: { name: string; phone?: string }[];
 };
 export type CommandMap = {
+  "catalog/createPosition": {
+    code: string;
+    label: string;
+    category: string;
+  };
   "org/create": Future & {
     parentId: string;
     code: string;

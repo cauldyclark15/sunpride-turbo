@@ -55,6 +55,7 @@ import {
   pinCommand,
 } from "./outlets.js";
 import { catalogCommand } from "./catalog.js";
+import { createPosition } from "./positions.js";
 import { currentStandards, foundation, setStandard } from "./standards.js";
 import { deviceCommand, deviceReport, registerDevice } from "./devices.js";
 import { losePhone, reassignPhone, reregisterPhone } from "./phone-custody.js";
@@ -557,6 +558,7 @@ export function install(router, platform) {
     command(`catalog/${action}`, "masterdata.manage", (c, b) =>
       catalogCommand(c, action, b),
     );
+  command("catalog/createPosition", "admin.manage", createPosition);
   command("catalog/foundation", "admin.manage", foundation);
   command("catalog/set-standard", "admin.manage", setStandard);
   read("people/phone-controls", phoneControls);

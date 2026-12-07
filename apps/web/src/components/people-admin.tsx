@@ -22,6 +22,7 @@ import {
   invitationEmailLabel,
   invitationEmailNotice,
 } from "./people/invitation-email";
+import { AddPosition } from "./people/add-position";
 import { LatestFieldApp } from "./latest-field-app";
 import { useFormTelemetry } from "../lib/telemetry";
 
@@ -594,6 +595,7 @@ export function PeopleAdmin() {
   return (
     <div className="grid gap-4">
       <h2 className="text-[20px] font-semibold text-foreground">People</h2>
+      {canManage ? <AddPosition /> : null}
       <ShareFieldAppCard />
       <LatestFieldApp />
       {invited && canManage ? (
