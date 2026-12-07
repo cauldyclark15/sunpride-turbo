@@ -41,13 +41,16 @@ export function phoneModelLabel(device) {
  */
 export async function recordPhoneHardware(db, deviceId, headers) {
   const { manufacturer, model } = phoneHardware(headers);
-  // Refresh runs alongside sync transactions holding this phone FOR SHARE. An
-  // unchanged report must not take an UPDATE lock (or fire the updated_at trigger)
-  // and wait for that unrelated work. Keep the comparison in SQL so concurrent
-  // reports still preserve fields omitted by this request.
+  // Display metadata must not queue refresh behind a sync's FOR SHARE lock,
+  // even when an older registration is missing details or the model changed.
+  // Retry busy rows on the next report; keep the comparison and omitted-field
+  // merge in SQL so concurrent reports preserve each other's known facts.
   if (manufacturer || model)
-    await db`update registered_devices set manufacturer=coalesce(${manufacturer},manufacturer),model=coalesce(${model},model)
-      where id=${deviceId} and (
+    await db`with available as (
+      select id from registered_devices where id=${deviceId} and (
         manufacturer is distinct from coalesce(${manufacturer},manufacturer)
-        or model is distinct from coalesce(${model},model))`;
+        or model is distinct from coalesce(${model},model))
+      for no key update skip locked
+    ) update registered_devices d set manufacturer=coalesce(${manufacturer},d.manufacturer),model=coalesce(${model},d.model)
+      from available a where d.id=a.id`;
 }

@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { tx } from "@sunpride/db/client";
+import { queuePhoneCommand } from "../src/core/phone-commands.js";
 import { install as org } from "../src/domains/org/index.js";
 import {
   createUser,
@@ -41,7 +42,7 @@ async function phone(app = "field-android") {
   await h.db`update registered_devices set manufacturer='Xiaomi',model='Redmi Note 13' where id=${deviceId}`;
   const login = await nativeSignIn(h, email, password, app, key);
   expect(login.res.status).toBe(200);
-  return { userId, deviceId, key, app, ...login.body };
+  return { userId, profileId: p.id, deviceId, key, app, ...login.body };
 }
 
 /** @param {any} who @param {Record<string,string>} [headers] @param {any} [body] */
@@ -188,3 +189,190 @@ test("SP-0285 refresh still checks phone status and fresh integrity reports", as
   await h.db`update registered_devices set status='revoked' where id=${who.deviceId}`;
   expect((await refresh(who)).status).toBe(403);
 });
+
+/** Hold a real SQL lock until the test explicitly releases it.
+ * @param {(t:any)=>Promise<any>} lock */
+async function holdLock(lock) {
+  let release = () => {};
+  let ready = (/** @type {number} */ _pid) => {};
+  const held = new Promise((resolve) => (release = () => resolve(undefined)));
+  const locked = new Promise((resolve) => (ready = resolve));
+  const holder = tx(h.db, async (t) => {
+    const [row] = await t`select pg_backend_pid() as pid`;
+    await lock(t);
+    ready(row.pid);
+    await held;
+  });
+  const pid = await Promise.race([locked, holder]);
+  return {
+    pid,
+    async release() {
+      release();
+      await holder;
+    },
+  };
+}
+
+/** @param {any} who */
+function phoneCheck(who) {
+  return h.fetch("/api/auth/phone-check", {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${who.sessionToken}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      version: 2,
+      app: who.app,
+      keyId: who.key.keyId,
+      unsentCount: 3,
+      acks: [],
+    }),
+  });
+}
+
+/** Observe a real blocked handler statement before exercising the competing request.
+ * @param {unknown} pid @param {string} statement */
+async function waitForBlockedStatement(pid, statement) {
+  const until = performance.now() + 2000;
+  while (performance.now() < until) {
+    const [row] = await h.db`select pid from pg_stat_activity
+      where datname=current_database() and ${pid}::int=any(pg_blocking_pids(pid))
+      and query like ${statement}`;
+    if (row) return row.pid;
+    await Bun.sleep(10);
+  }
+  throw new Error("Handler did not reach the expected held row");
+}
+
+for (const app of ["field-android", "van-android"]) {
+  test(`SP-0297 ${app}: changed phone details skip a busy sync row and retry later without skipping integrity checks`, async () => {
+    const who = await phone(app);
+    const headers = { "x-device-model": "Redmi%20Note%2014" };
+    const [before] =
+      await h.db`select updated_at::text as stamp from registered_devices where id=${who.deviceId}`;
+    const [assessments] =
+      await h.db`select count(*)::int as n from device_integrity_assessments where device_id=${who.deviceId}`;
+    const lock = await holdLock(
+      (t) =>
+        t`select id from registered_devices where id=${who.deviceId} for share`,
+    );
+    const started = performance.now();
+    const pending = refresh(who, headers);
+    try {
+      const early = await Promise.race([
+        pending,
+        Bun.sleep(1000).then(() => null),
+      ]);
+      console.info(
+        `SP-0297 ${app}: changed-details refresh while sync lock held: ${early ? Math.round(performance.now() - started) + "ms" : "blocked"}`,
+      );
+      expect(early).not.toBeNull();
+      if (!early) throw new Error("Refresh waited for an unrelated lock");
+      expect(early.status).toBe(200);
+      const [busy] =
+        await h.db`select model,updated_at::text as stamp from registered_devices where id=${who.deviceId}`;
+      expect(busy).toEqual({ model: "Redmi Note 13", stamp: before.stamp });
+      const [after] =
+        await h.db`select count(*)::int as n from device_integrity_assessments where device_id=${who.deviceId}`;
+      expect(after.n).toBe(assessments.n + 1);
+      const flagged = await refresh(who, headers, {
+        integrity: { rooted: true, tampered: false },
+      });
+      expect(flagged.status).toBe(403);
+      expect((await flagged.json()).error.code).toBe(
+        "device_integrity_blocked",
+      );
+    } finally {
+      await lock.release();
+      await pending;
+    }
+    expect((await refresh(who, headers)).status).toBe(200);
+    const [idle] =
+      await h.db`select manufacturer,model from registered_devices where id=${who.deviceId}`;
+    expect(idle).toEqual({ manufacturer: "Xiaomi", model: "Redmi Note 14" });
+  }, 10000);
+
+  test(`SP-0297 ${app}: refresh does not wait for a routine phone check, while office sign-out still ends both tokens`, async () => {
+    const who = await phone(app);
+    expect((await phoneCheck(who)).status).toBe(200);
+    const lock = await holdLock(
+      (t) =>
+        t`select key_id from phone_checkins where profile_id=${who.profileId} and app=${app} and key_id=${who.key.keyId} for update`,
+    );
+    const check = phoneCheck(who);
+    let checkDone = false;
+    void check.then(() => {
+      checkDone = true;
+    });
+    /** @type {Promise<Response>|undefined} */ let pending;
+    /** @type {Promise<any>|undefined} */ let signout;
+    try {
+      const checkPid = await waitForBlockedStatement(
+        lock.pid,
+        "%insert into phone_checkins%",
+      );
+      const started = performance.now();
+      pending = refresh(who);
+      const early = await Promise.race([
+        pending,
+        Bun.sleep(1000).then(() => null),
+      ]);
+      console.info(
+        `SP-0297 ${app}: refresh while phone check holds session: ${early ? Math.round(performance.now() - started) + "ms" : "blocked"}`,
+      );
+      expect(early).not.toBeNull();
+      if (!early) throw new Error("Refresh waited for an unrelated lock");
+      expect(early.status).toBe(200);
+      const fresh = await early.json();
+      expect(checkDone).toBe(false);
+      expect(
+        (
+          await h.fetch("/api/me", {
+            headers: {
+              authorization: `Bearer ${fresh.accessToken}`,
+              "x-app": app,
+            },
+          })
+        ).status,
+      ).toBe(200);
+      // Terminal office actions retain their strong session lock and serialize with
+      // the poll. Even an access token issued during the poll ends on sign-out.
+      signout = tx(h.db, (t) =>
+        queuePhoneCommand(
+          t,
+          {
+            profile_id: who.profileId,
+            device_id: who.deviceId,
+            app,
+            key_id: who.key.keyId,
+          },
+          "sign_out",
+          "SAMPLE office",
+        ),
+      );
+      await waitForBlockedStatement(checkPid, "%for update of s%");
+      await lock.release();
+      expect((await check).status).toBe(200);
+      await signout;
+      expect((await refresh(who)).status).toBe(401);
+      for (const token of [who.accessToken, fresh.accessToken]) {
+        expect(
+          (
+            await h.fetch("/api/me", {
+              headers: { authorization: `Bearer ${token}`, "x-app": app },
+            })
+          ).status,
+        ).toBe(401);
+      }
+      const terminal = await phoneCheck(who);
+      expect(terminal.status).toBe(200);
+      expect((await terminal.json()).commands[0].kind).toBe("sign_out");
+    } finally {
+      await lock.release();
+      await check;
+      await pending;
+      await signout;
+    }
+  }, 10000);
+}
