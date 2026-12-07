@@ -415,6 +415,8 @@ function CustomersListTab({
       rows={result.data?.rows ?? (result.error ? [] : null)}
       statusCounts={result.data?.statusCounts ?? null}
       canManageFrequency={can("outlet.frequency.manage")}
+      canExport={can("masterdata.manage")}
+      awaitingApproval={awaitingApproval}
       adders={result.data?.adders ?? []}
       total={
         result.data ? (result.data.total ?? result.data.rows.length) : null

@@ -11,6 +11,8 @@ import {
   visitFrequencySummary,
 } from "@sunpride/customer-master";
 import { CustomerFrequencyEditor } from "./visit-frequency";
+import { CustomerExport } from "./customer-export";
+import { customerListQuery } from "./export";
 import { apiFetch, useApi } from "../../lib/api";
 import {
   ListPage,
@@ -358,10 +360,7 @@ export function useCustomerList(
   awaitingApproval = false,
 ) {
   const query = {
-    q: q || undefined,
-    status: status ?? undefined,
-    awaitingApproval: awaitingApproval ? "true" : undefined,
-    ...filters,
+    ...customerListQuery(q, status, filters, awaitingApproval),
     limit: PAGE_SIZE,
     offset: (page - 1) * PAGE_SIZE,
   };
@@ -393,9 +392,13 @@ export function CustomerListView({
   customerHref,
   adders = [],
   canManageFrequency = false,
+  canExport = false,
+  awaitingApproval = false,
   enrollmentFields = [],
 }: {
   canManageFrequency?: boolean;
+  canExport?: boolean;
+  awaitingApproval?: boolean;
   enrollmentFields?: EnrollmentField[];
   adders?: Adder[];
   index: ReferenceIndex;
@@ -424,8 +427,42 @@ export function CustomerListView({
   }>({ page: "", ids: [] });
   const frequencyCustomers =
     frequencySelection.page === pageKey ? frequencySelection.ids : [];
+  const columns: ListColumn<CustomerRow>[] = [
+    ...customerColumns(index),
+    ...enrollmentFields.map((f) => {
+      const text = (r: CustomerRow) =>
+        f.kind === "photo"
+          ? r.customFields?.[f.key]
+            ? "Photo attached"
+            : ""
+          : f.kind === "boolean"
+            ? r.customFields?.[f.key] === "true"
+              ? "Yes"
+              : r.customFields?.[f.key] === "false"
+                ? "No"
+                : ""
+            : (r.customFields?.[f.key] ?? "");
+      return { key: f.key, label: f.label, render: text, text };
+    }),
+  ];
   return (
     <div className="grid gap-4">
+      {canExport ? (
+        <CustomerExport
+          query={customerListQuery(q, status, filters, awaitingApproval)}
+          columns={[
+            ...columns,
+            { label: "Customer Address", text: (r) => r.customerAddress ?? "" },
+            { label: "Territory", text: (r) => r.territoryName ?? "" },
+            { label: "Barangay", text: (r) => r.barangayName ?? "" },
+            {
+              label: "Completeness",
+              text: (r) =>
+                r.completeness === "complete" ? "Complete" : "Incomplete",
+            },
+          ]}
+        />
+      ) : null}
       {canManageFrequency && frequencyCustomers.length ? (
         <CustomerFrequencyEditor
           key={frequencyCustomers.join("|")}
@@ -457,26 +494,7 @@ export function CustomerListView({
         searchPlaceholder="Search by Customer Code, Customer Name or Registered Name"
         onAdd={canAdd ? onAdd : undefined}
         addLabel="Add customer"
-        columns={[
-          ...customerColumns(index),
-          ...enrollmentFields.map((f) => ({
-            key: f.key,
-            label: f.label,
-            render: (r: CustomerRow) =>
-              f.kind === "photo"
-                ? r.customFields?.[f.key]
-                  ? "Photo attached"
-                  : ""
-                : f.kind === "boolean"
-                  ? r.customFields?.[f.key] === "true"
-                    ? "Yes"
-                    : r.customFields?.[f.key] === "false"
-                      ? "No"
-                      : ""
-                  : (r.customFields?.[f.key] ?? ""),
-            text: (r: CustomerRow) => r.customFields?.[f.key] ?? "",
-          })),
-        ]}
+        columns={columns}
         rowKey={(r) => r.id}
         rowHref={customerHref}
         filters={statusFilters(statusCounts)}
