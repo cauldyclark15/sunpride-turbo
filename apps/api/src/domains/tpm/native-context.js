@@ -50,9 +50,12 @@ export async function schemeAccountKey(db, outletId, at) {
 
 /** Native cached context is opt-in; frozen v1 clients keep their unchanged DTO.
  * It carries no approval tokens and grants no new outlet, product or financial access.
- * @param {any} c @param {{outletId:string,channelKey:string|null,orgUnitId?:string,products:any[],prices:any[],at?:number}} q */
+ * @param {any} c @param {{outletId:string,channelKey:string|null,orgUnitId?:string,products:any[],prices:any[],at?:number,quotedAt?:number}} q */
 export async function nativeSchemeContext(c, q) {
   const at = q.at ?? c.now,
+    // Paged downloads share their quote clock, but every source/access read below
+    // still uses the current request time so effective changes invalidate them.
+    quotedAt = q.quotedAt ?? at,
     date = new Date(at);
   const facts = await eligibilityFacts(c, {
     outletId: q.outletId,
@@ -78,7 +81,7 @@ export async function nativeSchemeContext(c, q) {
   if (rules.length > 500)
     fail("Narrow the effective discount authority configuration");
   const validUntil = Math.min(
-    at + 86400000,
+    quotedAt + 86400000,
     ...rules.flatMap((/** @type {any} */ r) => [
       ...(+new Date(r.effective_from) > at
         ? [+new Date(r.effective_from)]
@@ -90,7 +93,7 @@ export async function nativeSchemeContext(c, q) {
     engineVersion: ENGINE_VERSION,
     outletId: q.outletId,
     accountLinked: Boolean(accountKey),
-    quotedAt: at,
+    quotedAt,
     validUntil,
     channelKey: facts.channelKey,
     products: q.products.map((p) => ({

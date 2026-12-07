@@ -1117,6 +1117,97 @@ describe("projection completeness, scheduled fences and authorized inventory", (
     expect(refused.body.error.code).toBe("rebootstrap_required");
   });
 
+  test("SP-0291 negotiated phone download survives clock movement between pages and still sends saved work", async () => {
+    const params = { dayFrom: date, includeWorkforce: true, schemeEngine: 1 };
+    await h.db`insert into employee_assignments(profile_id,org_unit_id,role,effective_from,actor_subject,reason) values (${who.profile.id},${f.unit},'sales',${new Date(midnight(date))},'test','Sample current assignment')`;
+    let page = await pull("field.bundle", params, { limit: 1 });
+    expect({ status: page.res.status, error: page.body.error }).toEqual({
+      status: 200,
+      error: undefined,
+    });
+    expect(page.body.hasMore).toBe(true);
+    const snapshotId = page.body.snapshotId;
+    const schemes = page.body.bundles[0].data.orderTerms[0].schemes;
+    expect(schemes.quotedAt).toBe(now);
+    expect(schemes.validUntil).toBe(now + DAY_MS);
+    const photos = [...page.body.bundles[0].data.photoTypes];
+    let pages = 1;
+    while (page.body.hasMore) {
+      setSystemTime(new Date(now + pages * 1000));
+      page = await pull("field.bundle", params, {
+        limit: 1,
+        pageCursor: page.body.nextPageCursor,
+      });
+      expect(page.res.status).toBe(200);
+      expect(page.body.snapshotId).toBe(snapshotId);
+      photos.push(...page.body.bundles[0].data.photoTypes);
+      if (++pages > 20) throw new Error("Unbounded snapshot");
+    }
+    expect(pages).toBeGreaterThan(1);
+    expect(photos).toHaveLength(5);
+    expect(page.body.nextCursor).toBeString();
+    const op = ping();
+    const sent = await push([op]);
+    expect(sent.res.status).toBe(200);
+    expect(sent.body.results[0].status).toBe("applied");
+    const replay = await push([op]);
+    expect(replay.body.results[0].status).toBe("duplicate");
+    expect(
+      await h.db`select id from location_pings where profile_id=${who.profile.id}`,
+    ).toHaveLength(1);
+    const delta = await pull("field.bundle", params, {
+      since: page.body.nextCursor,
+    });
+    expect(delta.res.status).toBe(200);
+    expect(delta.body.bundles[0].mode).toBe("delta");
+    setSystemTime(new Date(now + 60_000));
+    const fresh = await pull("field.bundle", params);
+    expect(fresh.res.status).toBe(200);
+    expect(fresh.body.bundles[0].data.orderTerms[0].schemes.quotedAt).toBe(
+      now + 60_000,
+    );
+  });
+
+  test("SP-0291 quote clock does not conceal effective policy, content or device changes", async () => {
+    const params = { dayFrom: date, includeWorkforce: true, schemeEngine: 1 };
+    await h.db`insert into employee_assignments(profile_id,org_unit_id,role,effective_from,actor_subject,reason) values (${who.profile.id},${f.unit},'sales',${new Date(midnight(date))},'test','Sample current assignment')`;
+    await h.db`insert into fiscal_authority_rules(org_unit_id,kind,role,channel,min_centavos,max_centavos,self_limit_centavos,approver_roles,effective_from,effective_to,sample) values (${f.unit},'discount','sales','*',0,10000,200,${["super_admin"]},${new Date(now + 2000)},${new Date(now + 3_600_000)},true)`;
+    const first = await pull("field.bundle", params, { limit: 1 });
+    expect(first.res.status).toBe(200);
+    expect(first.body.bundles[0].data.orderTerms[0].schemes.validUntil).toBe(
+      now + 2000,
+    );
+    setSystemTime(new Date(now + 3000));
+    const changedPolicy = await pull("field.bundle", params, {
+      limit: 1,
+      pageCursor: first.body.nextPageCursor,
+    });
+    expect(changedPolicy.res.status).toBe(409);
+    expect(changedPolicy.body.error.code).toBe("rebootstrap_required");
+    const renewed = await pull("field.bundle", params, { limit: 1 });
+    expect(renewed.res.status).toBe(200);
+    expect(
+      renewed.body.bundles[0].data.orderTerms[0].schemes.authority[0]
+        .selfLimitCentavos,
+    ).toBe("200");
+    await h.db`update products set name='Changed sample product' where id=${f.product}`;
+    const changedContent = await pull("field.bundle", params, {
+      limit: 1,
+      pageCursor: renewed.body.nextPageCursor,
+    });
+    expect(changedContent.res.status).toBe(409);
+    expect(changedContent.body.error.code).toBe("rebootstrap_required");
+    const current = await pull("field.bundle", params, { limit: 1 });
+    expect(current.res.status).toBe(200);
+    await h.db`update registered_devices set status='suspended' where id=${who.deviceId}`;
+    const suspended = await pull("field.bundle", params, {
+      limit: 1,
+      pageCursor: current.body.nextPageCursor,
+    });
+    expect(suspended.res.status).toBe(403);
+    expect(suspended.body.error.code).toBe("device_suspended");
+  });
+
   test("an assignment becoming effective after snapshot forces resnapshot without a new write", async () => {
     await h.db`insert into employee_assignments(profile_id,org_unit_id,role,effective_from,actor_subject,reason) values (${who.profile.id},${f.unit},'sales',${new Date(now + 60_000)},'test','scheduled')`;
     const first = await pull();

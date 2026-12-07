@@ -181,8 +181,8 @@ async function suggestedOrder(ctx) {
   };
 }
 
-/** @param {ProjectionCtx} ctx */
-async function bundleData(ctx) {
+/** @param {ProjectionCtx} ctx @param {number} quotedAt */
+async function bundleData(ctx, quotedAt) {
   await requireCapability(ctx, "visit.record");
   if (ctx.app === "van-android")
     throw rebootstrap("Use the van bundle for this app");
@@ -662,6 +662,7 @@ async function bundleData(ctx) {
               { ...ctx, db },
               {
                 outletId: id,
+                quotedAt,
                 channelKey:
                   outlets.get(id)?.channel ?? customer?.channel ?? null,
                 products: priceLines.map((p) => ({
@@ -901,7 +902,10 @@ async function fieldSnapshot(ctx) {
   await checkDayManifest(ctx);
   return tx(ctx.db, async (db) => {
     await db`set transaction isolation level repeatable read`;
-    const data = await bundleData({ ...ctx, db });
+    // SP-0291: quote metadata belongs to the whole signed download, not each page.
+    // Keep ctx.now current for scope, effective-policy and content-change checks.
+    const quotedAt = ctx.state?.quotedAt ?? ctx.now;
+    const data = await bundleData({ ...ctx, db }, quotedAt);
     const {
       accountSummaries: _summaries,
       daySales: _sales,
@@ -920,7 +924,10 @@ async function fieldSnapshot(ctx) {
           offset + ctx.limit,
         );
       }
-    return { data, next: more ? { offset: offset + ctx.limit, hash } : null };
+    return {
+      data,
+      next: more ? { offset: offset + ctx.limit, hash, quotedAt } : null,
+    };
   });
 }
 /** @param {ProjectionCtx} ctx @param {string} entity @param {string[]} ids */
