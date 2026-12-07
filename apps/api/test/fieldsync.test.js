@@ -25,6 +25,8 @@ import {
   DAY_MS,
 } from "../src/domains/fieldsync/model.js";
 import { recordChange } from "../src/core/sync.js";
+import { actorFor } from "../src/core/context.js";
+import { nativeSchemeContext } from "../src/domains/tpm/native-context.js";
 
 mock.module("../src/domains/org/scope.js", () => ({
   scopeFilterForActor: async (
@@ -1172,12 +1174,42 @@ describe("projection completeness, scheduled fences and authorized inventory", (
     const params = { dayFrom: date, includeWorkforce: true, schemeEngine: 1 };
     await h.db`insert into employee_assignments(profile_id,org_unit_id,role,effective_from,actor_subject,reason) values (${who.profile.id},${f.unit},'sales',${new Date(midnight(date))},'test','Sample current assignment')`;
     await h.db`insert into fiscal_authority_rules(org_unit_id,kind,role,channel,min_centavos,max_centavos,self_limit_centavos,approver_roles,effective_from,effective_to,sample) values (${f.unit},'discount','sales','*',0,10000,200,${["super_admin"]},${new Date(now + 2000)},${new Date(now + 3_600_000)},true)`;
+    const quoteContext = {
+      db: h.db,
+      actor: await actorFor(h.db, who.userId),
+      now,
+    };
+    const quoteInput = {
+      outletId: f.outlet,
+      channelKey: null,
+      orgUnitId: f.unit,
+      products: [],
+      prices: [],
+      quotedAt: now,
+    };
+    const beforePolicy = await nativeSchemeContext(quoteContext, quoteInput);
+    expect(beforePolicy.quotedAt).toBe(now);
+    expect(beforePolicy.validUntil).toBe(now + 2000);
+    expect(beforePolicy.authority).toHaveLength(0);
     const first = await pull("field.bundle", params, { limit: 1 });
     expect(first.res.status).toBe(200);
     expect(first.body.bundles[0].data.orderTerms[0].schemes.validUntil).toBe(
       now + 2000,
     );
     setSystemTime(new Date(now + 3000));
+    // Exercise the quote helper itself, independently of the manifest fence.
+    const afterPolicy = await nativeSchemeContext(
+      { ...quoteContext, now: Date.now() },
+      quoteInput,
+    );
+    expect(afterPolicy.quotedAt).toBe(now);
+    expect(afterPolicy.validUntil).toBe(now + 3_600_000);
+    expect(afterPolicy.authority[0].selfLimitCentavos).toBe("200");
+    const defaultQuote = await nativeSchemeContext(
+      { ...quoteContext, now: Date.now() },
+      { ...quoteInput, quotedAt: undefined },
+    );
+    expect(defaultQuote.quotedAt).toBe(now + 3000);
     const changedPolicy = await pull("field.bundle", params, {
       limit: 1,
       pageCursor: first.body.nextPageCursor,
