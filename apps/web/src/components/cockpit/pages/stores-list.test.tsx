@@ -89,6 +89,20 @@ describe("stores tab in the URL", () => {
     expect(out).toContain('href="/customers?tab=performance"');
     expect(out).toMatch(/aria-selected="true"[^>]*>Prospects<span[^>]*>3</);
   });
+  it("shows known zero counts but hides unknown counts", () => {
+    const out = renderToStaticMarkup(
+      <StoresTabs
+        tab="drafts"
+        onTab={() => {}}
+        hrefFor={(t) => `/customers?tab=${t}`}
+        badges={{ new: 0, drafts: 0, not_approved: null }}
+      />,
+    );
+    expect(out).toMatch(/>Prospects<span[^>]*>0<\/span>/);
+    expect(out).toMatch(/aria-selected="true"[^>]*>Drafts<span[^>]*>0<\/span>/);
+    expect(out).toMatch(/>Not Approved<\/a>/);
+    expect(out).toMatch(/>Customer List<\/a>/);
+  });
 });
 
 describe("pagination params", () => {

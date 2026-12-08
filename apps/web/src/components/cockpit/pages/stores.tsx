@@ -22,7 +22,7 @@ import {
 import { CustomerDraftList } from "../../customers/customer-drafts";
 import { CustomerUpload } from "../../customer-upload/customer-upload";
 import { usePermissions } from "../../../lib/auth";
-import { useApi } from "../../../lib/api";
+import { useApi, useLive } from "../../../lib/api";
 import { Drawer } from "../kit/drawer";
 import {
   StoresTabs,
@@ -250,6 +250,13 @@ export function StoresPage() {
     ["masters", "prospects", "waiting-count"],
     "/api/v1/customers?awaitingApproval=true&limit=1&offset=0",
   ).data?.total;
+  const drafts = useApi<{ total: number }>(
+    hidden.includes("drafts") ? null : ["masters", "customer-drafts", "count"],
+    "/api/v1/customers/drafts?countOnly=true",
+  );
+  useLive(hidden.includes("drafts") ? null : "masters", [
+    ["masters", "customer-drafts"],
+  ]);
   const go = (next: StoresTab) =>
     set(
       next === "list"
@@ -283,7 +290,10 @@ export function StoresPage() {
         tab={tab}
         onTab={go}
         hrefFor={(t) => hrefWith(t === "list" ? { tab: null } : { tab: t })}
-        badges={{ new: waiting ?? null }}
+        badges={{
+          new: waiting ?? null,
+          drafts: drafts.error ? null : (drafts.data?.total ?? null),
+        }}
         hidden={hidden}
       />
       {tab === "list" ? (

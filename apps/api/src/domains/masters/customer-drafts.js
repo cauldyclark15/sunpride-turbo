@@ -113,7 +113,8 @@ export async function listCustomerDrafts(ctx) {
     0,
     1000000,
   );
-  const rows = await ctx.db`select * from (
+  // Both the tab count and the pages use this same scoped, deduplicated set.
+  const drafts = ctx.db`
     select d.draft_id as id,d.device_id::text as source,d.profile,p.name as "addedByName",d.updated_at as "updatedAt",null::uuid as "customerId"
     from customer_enrollment_drafts d join profiles p on p.id=d.actor_profile_id
     where d.status='draft' and (${unitIds === null} or d.org_unit_id::text=any(${ctx.db.array(unitIds ?? [], "TEXT")}))
@@ -128,8 +129,13 @@ export async function listCustomerDrafts(ctx) {
     where lifecycle.customer_state='draft'
       and (${unitIds === null} or s.owner_unit_id::text=any(${ctx.db.array(unitIds ?? [], "TEXT")}))
       and not exists(select 1 from customer_enrollment_drafts d where d.status='draft' and
-        (d.draft_id=o.id or exists(select 1 from customer_capture_revisions r where r.outlet_id=o.id and r.draft_id=d.draft_id and r.profile_id=d.actor_profile_id)))
-    ) drafts order by "updatedAt" desc,id,source limit 51 offset ${offset}`;
+        (d.draft_id=o.id or exists(select 1 from customer_capture_revisions r where r.outlet_id=o.id and r.draft_id=d.draft_id and r.profile_id=d.actor_profile_id)))`;
+  const [count] =
+    await ctx.db`select count(*) as total from (${drafts}) drafts`;
+  const total = Number(count.total);
+  if (ctx.url.searchParams.get("countOnly") === "true") return { total };
+  const rows = await ctx.db`select * from (${drafts}) drafts
+    order by "updatedAt" desc,id,source limit 51 offset ${offset}`;
   const page = [];
   for (const r of rows.slice(0, 50)) {
     let profile = r.profile;
@@ -162,5 +168,5 @@ export async function listCustomerDrafts(ctx) {
       ...(code ? { customerCode: code } : {}),
     });
   }
-  return { rows: page, hasMore: rows.length > 50 };
+  return { rows: page, hasMore: rows.length > 50, total };
 }

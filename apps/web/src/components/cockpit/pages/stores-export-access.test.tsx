@@ -16,7 +16,10 @@ vi.mock("../../../lib/auth", () => ({
         ["super_admin", "admin", "operations"].includes(state.role)),
   }),
 }));
-vi.mock("../../../lib/api", () => ({ useApi: () => ({ data: { total: 0 } }) }));
+vi.mock("../../../lib/api", () => ({
+  useApi: () => ({ data: { total: 0 } }),
+  useLive: vi.fn(),
+}));
 vi.mock("./shared", () => ({
   buttonClass: "",
   usePageQuery: () => ({

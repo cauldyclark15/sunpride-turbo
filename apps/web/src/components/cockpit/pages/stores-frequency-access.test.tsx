@@ -20,6 +20,7 @@ vi.mock("../../../lib/auth", () => ({
 }));
 vi.mock("../../../lib/api", () => ({
   useApi: () => ({ data: undefined }),
+  useLive: vi.fn(),
 }));
 vi.mock("../../store-gathering/tab", () => ({
   useWaitingCount: () => 0,

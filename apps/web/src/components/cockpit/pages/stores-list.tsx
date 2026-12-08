@@ -213,7 +213,7 @@ export function StoresTabs({
             className={`-mb-px inline-flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 text-[14px] font-medium ${on ? "border-foreground text-foreground" : "border-transparent text-muted hover:text-foreground"}`}
           >
             {t.label}
-            {badge ? (
+            {badge !== null && badge !== undefined ? (
               <span className="rounded-full bg-foreground px-1.5 text-[11px] leading-[18px] text-background tabular-nums">
                 {badge}
               </span>

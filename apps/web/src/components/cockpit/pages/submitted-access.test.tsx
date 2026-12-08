@@ -7,7 +7,10 @@ vi.mock("../../../lib/auth", () => ({
     can: (c: string) => ["outlet.read", "outlet.enrol.propose"].includes(c),
   }),
 }));
-vi.mock("../../../lib/api", () => ({ useApi: () => ({ data: { total: 1 } }) }));
+vi.mock("../../../lib/api", () => ({
+  useApi: () => ({ data: { total: 1 } }),
+  useLive: vi.fn(),
+}));
 vi.mock("./shared", () => ({
   buttonClass: "",
   usePageQuery: () => ({
