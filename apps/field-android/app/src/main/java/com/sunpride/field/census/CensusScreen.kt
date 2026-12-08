@@ -396,7 +396,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
     }
     fun queue(p: JSONObject) {
         val backendNow = backend ?: return
-        val complete = !CensusRules.isChange(p) // this screen now queues only explicit submissions
+        val complete = !CensusRules.isChange(p) && p.optBoolean("submitForApproval")
         val completed = if (CensusRules.isChange(p)) keep.customers else
             keep.customers.queued(p, CustomerCapture.Draft(form, fix, jpeg), complete)
         val ticket = keep.ticket()
@@ -420,7 +420,8 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
                             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
                             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                         reset(); draftRestored = false
-                        savedNotice = if (isOnline(context)) SAVED_ONLINE else SAVED_OFFLINE
+                        savedNotice = if (!complete) "Saved in Drafts. Add the location before submitting for approval."
+                            else if (isOnline(context)) SAVED_ONLINE else SAVED_OFFLINE
                     }
                 }
                 Telemetry.formSubmit(telemetryForm, if (isOnline(context)) "success" else "queued_offline")
@@ -432,7 +433,8 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
                     onChangeSaved?.invoke()
                     return@launch
                 }
-                message = "Customer saved on this phone. The CDM reviews and verifies it after sync."
+                message = if (complete) "Customer saved on this phone. The CDM reviews and verifies it after sync."
+                    else "Saved in Drafts. Add the location, then submit for approval. Your saved details are kept."
 
             } catch (e: Exception) {
                 Telemetry.formSubmit(telemetryForm, if (e is IllegalArgumentException) "validation_failed" else "error")
@@ -453,7 +455,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
             fix, jpeg?.let { Base64.getEncoder().encodeToString(it) }, acknowledged).also { p ->
                 keep.customers.activeId?.let { p.put("customerDraftId", it) }
                 keep.customers.preparePayload(p)
-                p.put("submitForApproval", true)
+                p.put("submitForApproval", !p.isNull("location"))
             }
         if (edit) return CensusRules.changePayload(CensusRules.captureId(), editing!!.outletId, name,
             CensusRules.addressLine(form, geography).ifEmpty { form.street1 }, owner, phone,

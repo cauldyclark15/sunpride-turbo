@@ -128,12 +128,13 @@ beforeEach(() => {
 });
 it("only office pin editors get Set location and Move pin for missing and existing stores", () => {
   const readonly = render(createElement(LocationCoverage));
-  expect(readonly).toContain("Location not tagged yet");
+  expect(readonly).not.toContain("Location not tagged yet");
+  expect(readonly).toContain("Location verified");
   expect(readonly).not.toContain(">Set location<");
   expect(readonly).not.toContain(">Move pin<");
   state.canEdit = true;
   const office = render(createElement(LocationCoverage));
-  expect(office).toContain(">Set location<");
+  expect(office).not.toContain(">Set location<");
   expect(office).toContain(">Move pin<");
 });
 it("no default fabricated pin is saved: map selection is required, then the real chosen point is sent", async () => {

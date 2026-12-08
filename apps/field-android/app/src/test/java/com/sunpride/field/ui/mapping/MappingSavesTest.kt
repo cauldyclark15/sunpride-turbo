@@ -71,10 +71,22 @@ class MappingSavesTest {
         val saves = load { decisions(capture to "accepted", "rejected" to "rejected") }
         assertEquals(4, saves.size)
         val waiting = MappingHome.waiting(saves, "")
-        assertEquals(setOf("Pending store", "Unsent store", "Rejected store"), waiting.map { it.name }.toSet())
+        assertEquals(setOf("Pending store", "Unsent store"), waiting.map { it.name }.toSet())
+        assertEquals(listOf("Rejected store"), MappingHome.notApproved(saves, "").map { it.name })
         assertEquals("Waiting for approval", MappingHome.waitingLabel(waiting.single { it.name == "Pending store" }))
         assertEquals("Waiting to send", MappingHome.waitingLabel(waiting.single { it.name == "Unsent store" }))
-        assertEquals("Not approved", MappingHome.waitingLabel(waiting.single { it.name == "Rejected store" }))
+        assertEquals("Not approved", MappingHome.waitingLabel(MappingHome.notApproved(saves, "").single()))
+    }
+
+    @Test fun missingLocationStateStaysOutOfProspectsAcrossOfflineReopen(): Unit = runBlocking {
+        val states = decisions().put("customerStates", JSONArray().put(JSONObject().put("captureId", capture).put("customerState", "draft")))
+        val saves = load { states }
+        assertTrue(MappingHome.waiting(saves, "").isEmpty())
+        assertEquals("draft", saves.single().customerState)
+        val offline = load { throw java.io.IOException("Synthetic no connection") }
+        assertTrue(MappingHome.waiting(offline, "").isEmpty())
+        assertEquals("draft", offline.single().customerState)
+        assertEquals(1, store.history().size)
     }
 
     @Test fun noConnectionBeforeDecisionDoesNotInventAnApproval(): Unit = runBlocking {

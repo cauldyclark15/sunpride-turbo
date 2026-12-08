@@ -71,10 +71,12 @@ fun CustomerSearchScreen(data: TodayData, onOpen: (String) -> Unit, modifier: Mo
     draftCount: Int = 0, onDrafts: (() -> Unit)? = null,
     onOpenSubmitted: ((String) -> Unit)? = null) {
     var query by rememberSaveable { mutableStateOf("") }
+    val approvedCustomers = remember(data.customers) { CustomerDirectory.approved(data.customers) }
     var onlyToday by rememberSaveable { mutableStateOf(false) }
-    val found = remember(data.customers, query) { CustomerDirectory.search(data.customers, query) }
-    val todayCount = remember(data.customers, mapping) { if (mapping) 0 else data.customers.count { it.today != null } }
+    val found = remember(approvedCustomers, query) { CustomerDirectory.search(approvedCustomers, query) }
+    val todayCount = remember(approvedCustomers, mapping) { if (mapping) 0 else approvedCustomers.count { it.today != null } }
     val results = if (onlyToday && !mapping) found.filter { it.today != null } else found
+    val rejected = remember(waiting, query, mapping) { if (mapping) com.sunpride.field.ui.mapping.MappingHome.notApproved(waiting, query) else emptyList() }
     val pending = remember(waiting, query, mapping) { if (mapping) com.sunpride.field.ui.mapping.MappingHome.waiting(waiting, query) else emptyList() }
     // Long-press a store to pick it. No bulk action exists for field stores yet, so the bar only counts and cancels.
     val selection = com.sunpride.field.ui.rememberSelection<String>()
@@ -99,7 +101,7 @@ fun CustomerSearchScreen(data: TodayData, onOpen: (String) -> Unit, modifier: Mo
         }
         if (todayCount > 0) item(key = "filters") {
             androidx.compose.foundation.layout.Row(Modifier.padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterPill("All", !onlyToday, { onlyToday = false }, count = data.customers.size)
+                FilterPill("All", !onlyToday, { onlyToday = false }, count = approvedCustomers.size)
                 FilterPill("On today's route", onlyToday, { onlyToday = true }, count = todayCount)
             }
         }
@@ -113,19 +115,25 @@ fun CustomerSearchScreen(data: TodayData, onOpen: (String) -> Unit, modifier: Mo
                 WaitingRow(save, save.profileId?.let { id -> onOpenSubmitted?.let { open -> { open(id) } } })
             }
         }
+        if (rejected.isNotEmpty()) {
+            item(key = "not-approved-title") { Text("Not Approved (${rejected.size})", style = MaterialTheme.typography.titleSmall) }
+            items(rejected, key = { "rejected-${it.savedAt}-${it.name}" }) { save ->
+                WaitingRow(save, save.profileId?.let { id -> onOpenSubmitted?.let { open -> { open(id) } } })
+            }
+        }
         item(key = "count") {
             Text(listOfNotNull(
                 when {
-                    data.customers.isEmpty() -> "No customers on this phone"
-                    query.isBlank() -> "${data.customers.size} customers"
-                    else -> "${found.size} of ${data.customers.size} customers"
+                    approvedCustomers.isEmpty() -> "No customers on this phone"
+                    query.isBlank() -> "${approvedCustomers.size} customers"
+                    else -> "${found.size} of ${approvedCustomers.size} customers"
                 },
                 "Saved on this phone".takeIf { offline || data.stale },
             ).joinToString(" · "), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp, top = 4.dp).testTag("customer-count"))
         }
         when {
-            data.customers.isEmpty() -> item(key = "empty") {
+            approvedCustomers.isEmpty() -> item(key = "empty") {
                 EmptyState(if (data.lastSynced != null) "No customers on your plan for the next three days"
                     else "Sync to download the customers on your plan",
                     "They stay searchable with no signal.", GlyphKind.STORE,

@@ -62,7 +62,9 @@ export async function customerEditAccess(
     c,
     "outlets",
     id,
-    own && waiting && c.actor.role === "sales"
+    own &&
+      (waiting || o.enrolment_status === "rejected") &&
+      c.actor.role === "sales"
       ? "outlet.enrol.propose"
       : "outlet.read",
   );

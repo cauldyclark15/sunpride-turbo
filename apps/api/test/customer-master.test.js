@@ -11,6 +11,7 @@ import { install as org } from "../src/domains/org/index.js";
 import { install as masters } from "../src/domains/masters/index.js";
 import {
   readCustomer,
+  customerMasterSummaries,
   referenceRows,
   resolveGeography,
 } from "../src/domains/masters/customers.js";
@@ -2117,4 +2118,129 @@ describe("SP-0239 automatic customer numbers", () => {
       await h.db`select next_sequence from outlet_code_settings where organization_id='sunpride'`;
     expect(after).toEqual(before);
   });
+});
+
+// SP-0300: synthetic state fixtures, exercised through the real authorized readers.
+test("SP-0300 disjoint customer sections, unchanged activity status and approved verified locations", async () => {
+  const prefix = "SP300 lifecycle fixture";
+  /** @type {[string,string,string|null,boolean,string|null][]} */
+  const cases = [
+    ["active", "active", null, true, "verified"],
+    ["inactive", "inactive", "approved", true, "verified"],
+    ["prospect", "prospect", null, true, "pending"],
+    ["draft", "prospect", null, false, "pending"],
+    ["no-location", "active", "provisional", true, null],
+    ["not-approved", "inactive", "rejected", true, "pending"],
+    ["unverified", "active", "approved", true, "pending"],
+  ];
+  /** @type {Record<string,string>} */ const ids = {};
+  for (const [name, status, enrollment, submitted, pin] of cases) {
+    const created = await call("admin", "POST", "/api/v1/customers", {
+      custodianOrgUnitId: UNIT,
+      customer: customer({
+        customerName: `${prefix} ${name}`,
+        registeredName: `${prefix} ${name}`,
+        street1: null,
+        postalCode: null,
+      }),
+    });
+    expect(created.status, JSON.stringify(created.body)).toBe(200);
+    ids[name] = created.body.id;
+    await h.db`update outlets set status=${status},enrolment_status=${enrollment} where id=${created.body.id}`;
+    await h.db`update customer_profiles set approval_requested=${submitted} where outlet_id=${created.body.id}`;
+    await h.db`update outlet_pins set status=${pin ?? "rejected"} where outlet_id=${created.body.id}`;
+  }
+  /** @param {string} name */
+  const section = async (name, extra = "") => {
+    const response = await call(
+      "manager",
+      "GET",
+      `/api/v1/customers?section=${name}&offset=0&q=${encodeURIComponent(prefix)}${extra}`,
+    );
+    expect(response.status).toBe(200);
+    expect(response.body.total).toBe(response.body.rows.length);
+    for (const row of response.body.rows) expect(row.addedByName).toBeTruthy();
+    return response.body.rows.map((/** @type {any} */ r) => r.id).sort();
+  };
+  const summaries = await customerMasterSummaries(h.db, Object.values(ids));
+  expect(summaries.get(ids.active)?.customerState).toBe("active");
+  expect(summaries.get(ids["no-location"])?.customerState).toBe("draft");
+  expect(summaries.get(ids["not-approved"])?.customerState).toBe(
+    "not_approved",
+  );
+  expect(await section("approved")).toEqual(
+    [ids.active, ids.inactive, ids.unverified].sort(),
+  );
+  expect(await section("prospects")).toEqual([ids.prospect]);
+  expect(await section("drafts")).toEqual(
+    [ids.draft, ids["no-location"]].sort(),
+  );
+  expect(await section("not_approved")).toEqual([ids["not-approved"]]);
+  const rejected = await call(
+    "manager",
+    "GET",
+    `/api/v1/customers?status=inactive&offset=0&q=${encodeURIComponent(prefix)}`,
+  );
+  expect(rejected.body.rows.map((/** @type {any} */ r) => r.id)).toEqual([
+    ids.inactive,
+  ]);
+  const locations = await call(
+    "manager",
+    "GET",
+    `/api/v1/masters/store-locations?q=${encodeURIComponent(prefix)}`,
+  );
+  expect(
+    locations.body.rows.map((/** @type {any} */ r) => r.id).sort(),
+  ).toEqual([ids.active, ids.inactive].sort());
+  expect(locations.body.rows.every((/** @type {any} */ r) => r.located)).toBe(
+    true,
+  );
+  const drafts = await call("manager", "GET", "/api/v1/customers/drafts");
+  expect(drafts.body.rows.map((/** @type {any} */ r) => r.id)).toContain(
+    ids["no-location"],
+  );
+  const denied = await call(
+    "viewer",
+    "POST",
+    `/api/v1/customers/${ids.prospect}/approve`,
+    {},
+  );
+  expect(denied.status).toBe(403);
+  const cannotDeactivate = await call(
+    "admin",
+    "POST",
+    `/api/v1/customers/${ids.prospect}/deactivate`,
+    {},
+  );
+  expect(cannotDeactivate.status).toBe(422);
+  const notApproved = await call(
+    "manager",
+    "POST",
+    `/api/v1/customers/${ids.prospect}/reject`,
+    { reason: "Evaluation not accepted" },
+    "sp300-office-reject",
+  );
+  expect(notApproved.status).toBe(200);
+  expect(notApproved.body.customerState).toBe("not_approved");
+  expect((await accounting(ids.prospect))[0].active).toBe(false);
+  const retry = await call(
+    "manager",
+    "POST",
+    `/api/v1/customers/${ids.prospect}/reject`,
+    { reason: "Evaluation not accepted" },
+    "sp300-office-reject",
+  );
+  expect(retry.body.id).toBe(ids.prospect);
+  const noLocation = await call(
+    "manager",
+    "POST",
+    `/api/v1/customers/${ids["no-location"]}/approve`,
+    {},
+  );
+  expect(noLocation.status).toBe(422);
+  expect(
+    (
+      await h.db`select enrolment_status,status from outlets where id=${ids["no-location"]}`
+    )[0],
+  ).toMatchObject({ enrolment_status: "provisional", status: "active" });
 });

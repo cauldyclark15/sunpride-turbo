@@ -69,6 +69,7 @@ export type Customer = Record<string, unknown> & {
   visitFrequencyPerMonth?: number | null;
   completeness: "draft" | "complete";
   enrolmentStatus: string | null;
+  customerState?: string;
   approvalRequested?: boolean;
   canEdit?: boolean;
   missingFields?: FieldMissing[];
@@ -105,6 +106,8 @@ export type Customer = Record<string, unknown> & {
 export type FieldMissing = { field: string; label: string; message: string };
 
 export type CustomerRow = {
+  customerState?: string;
+  approvalRequested?: boolean;
   customFields?: Record<string, string>;
   id: string;
   code: string;
@@ -600,8 +603,11 @@ export function sectionFields(section: Section): FieldSpec[] {
 export function awaitsApproval(c: {
   status: string;
   enrolmentStatus: string | null;
+  customerState?: string;
   approvalRequested?: boolean;
 }): boolean {
+  if (c.customerState) return c.customerState === "prospect";
+  if (c.enrolmentStatus === "rejected") return false;
   return (
     c.approvalRequested !== false &&
     (c.status === "prospect" ||
@@ -620,8 +626,12 @@ export const STATUS_LABEL: Record<CustomerStatus, string> = {
 export function statusLabel(c: {
   status: CustomerStatus;
   enrolmentStatus: string | null;
+  customerState?: string;
   approvalRequested?: boolean;
 }): string {
+  if (c.customerState === "not_approved" || c.enrolmentStatus === "rejected")
+    return "Not Approved";
+  if (c.customerState === "draft") return "Draft";
   if (
     c.approvalRequested === false &&
     (c.status === "prospect" || c.enrolmentStatus === "provisional")
@@ -634,6 +644,7 @@ export function statusLabel(c: {
 export function statusTone(c: {
   status: CustomerStatus;
   enrolmentStatus: string | null;
+  customerState?: string;
   approvalRequested?: boolean;
 }): "good" | "wait" | "off" {
   return statusLabel(c) === "Draft" || awaitsApproval(c)

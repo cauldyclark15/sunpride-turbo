@@ -73,6 +73,14 @@ export function CustomerDraftRows({
               {r.customerCode
                 ? `Previously saved as ${r.customerCode}.`
                 : "No customer code has been assigned."}
+              {r.customerCode ? (
+                <a
+                  className="underline"
+                  href={`/customers?tab=drafts&edit=${encodeURIComponent(r.id)}`}
+                >
+                  Open saved customer
+                </a>
+              ) : null}
             </p>
             <dl className="grid gap-2 text-[13px] sm:grid-cols-2">
               {specs

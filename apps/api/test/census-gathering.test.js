@@ -968,7 +968,8 @@ test("SP-0162 office Add store uses the outlet writer, proposes the office pin f
     "admin",
     "/api/v1/masters/store-locations?q=Office%20Added",
   );
-  expect(pending.body.total).toBe(before.body.total + 1);
+  expect(pending.body.total).toBe(before.body.total);
+  expect(pending.body.rows).toEqual([]);
   expect(pending.body.located).toBe(before.body.located);
   const queue = await as(
     "manager",

@@ -785,7 +785,7 @@ export function CustomerEditorView({
     canApprove &&
     !!onReject &&
     customer.status !== "inactive" &&
-    customer.enrolmentStatus === "provisional";
+    awaitsApproval(customer);
   // Loosened (jc): whoever added a customer may approve it too.
   const ownProposal = false;
   const ownNote = ownProposal ? (
@@ -940,7 +940,11 @@ export function CustomerEditorView({
           {(customer ? awaitsApproval(customer) : false) && canApprove
             ? ownNote
             : null}
-          {customer && canDeactivate ? (
+          {customer &&
+          canDeactivate &&
+          !awaitsApproval(customer) &&
+          customer.customerState !== "draft" &&
+          customer.approvalRequested !== false ? (
             deactivating ? (
               <span className="flex flex-wrap items-center gap-2">
                 <input

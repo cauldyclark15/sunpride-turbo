@@ -26,14 +26,10 @@ export type Locations = {
 
 const button =
   "inline-flex h-8 items-center rounded-lg border border-border bg-surface px-3 text-[13px] font-medium text-foreground hover:bg-default-soft";
-const on =
-  "inline-flex h-8 items-center rounded-lg border border-foreground bg-foreground px-3 text-[13px] font-medium text-background";
 
 /** Pure view: coverage line, "No location yet" filter and the store list. */
 export function LocationCoverageView({
   data,
-  missingOnly,
-  onMissingOnly,
   term = "",
   onEdit,
   storeHref = (id) => `/customers/customer?storeId=${encodeURIComponent(id)}`,
@@ -64,66 +60,49 @@ export function LocationCoverageView({
           <div className="h-full bg-foreground" style={{ width: `${pct}%` }} />
         </div>
       </div>
-      <div role="tablist" aria-label="Location filter" className="flex gap-2">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={!missingOnly}
-          className={!missingOnly ? on : button}
-          onClick={() => onMissingOnly(false)}
-        >
-          All stores
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={missingOnly}
-          className={missingOnly ? on : button}
-          onClick={() => onMissingOnly(true)}
-        >
-          No location yet ({(data.total - data.located).toLocaleString("en-PH")}
-          )
-        </button>
-      </div>
-      {data.rows.length ? (
+      <p className="text-sm text-muted">
+        Approved customers with verified locations only. Complete missing
+        locations in Drafts.
+      </p>
+      {data.rows.filter((r) => r.located).length ? (
         <ul className="divide-y divide-border rounded-lg border border-border">
-          {data.rows.map((r) => (
-            <li
-              key={r.id}
-              className="flex items-center justify-between gap-3 px-3 py-2"
-            >
-              <a className="min-w-0" href={storeHref(r.id)}>
-                <span className="block truncate text-sm font-medium">
-                  {r.name}
-                </span>
-                <span className="block truncate text-xs text-muted">
-                  {r.address || "No address"}
-                </span>
-              </a>
-              <span
-                className={`shrink-0 text-xs ${r.located ? "text-muted" : "font-medium text-foreground"}`}
+          {data.rows
+            .filter((r) => r.located)
+            .map((r) => (
+              <li
+                key={r.id}
+                className="flex items-center justify-between gap-3 px-3 py-2"
               >
-                {r.located ? "Location verified" : "Location not tagged yet"}
-              </span>
-              {onEdit ? (
-                <button
-                  type="button"
-                  className={button}
-                  onClick={() => onEdit(r)}
+                <a className="min-w-0" href={storeHref(r.id)}>
+                  <span className="block truncate text-sm font-medium">
+                    {r.name}
+                  </span>
+                  <span className="block truncate text-xs text-muted">
+                    {r.address || "No address"}
+                  </span>
+                </a>
+                <span
+                  className={`shrink-0 text-xs ${r.located ? "text-muted" : "font-medium text-foreground"}`}
                 >
-                  {r.located ? "Move pin" : "Set location"}
-                </button>
-              ) : null}
-            </li>
-          ))}
+                  {r.located ? "Location verified" : "Location not tagged yet"}
+                </span>
+                {onEdit ? (
+                  <button
+                    type="button"
+                    className={button}
+                    onClick={() => onEdit(r)}
+                  >
+                    {r.located ? "Move pin" : "Set location"}
+                  </button>
+                ) : null}
+              </li>
+            ))}
         </ul>
       ) : (
         <p className="text-sm text-muted">
           {term
             ? `No store named “${term}”.`
-            : missingOnly
-              ? "Every store has a verified location."
-              : "No stores yet."}
+            : "No approved customers with verified locations yet."}
         </p>
       )}
       {data.truncated ? (

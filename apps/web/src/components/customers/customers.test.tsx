@@ -168,8 +168,12 @@ describe("Customers label (customer = store)", () => {
     const page = OWNER_PAGES.find((p) => p.id === "stores")!;
     expect(page.label).toBe("Customers");
     expect(page.href).toBe("/customers");
-    expect(STORE_TABS[0].label).toBe("Customers");
-    expect(STORE_TABS[1].label).toBe("New customers");
+    expect(STORE_TABS[0].label).toBe("Customer List");
+    expect(STORE_TABS[1].label).toBe("Prospects");
+    expect(STORE_TABS.slice(2, 4).map((t) => t.label)).toEqual([
+      "Drafts",
+      "Not Approved",
+    ]);
     const row: CustomerRow = {
       id: "o1",
       code: "SP000123",
@@ -225,7 +229,7 @@ describe("Customers label (customer = store)", () => {
       expect(html).toContain(h);
     expect(html).toContain("General Trade (30)");
     expect(html).toContain("SFI Cebu (100)");
-    expect(html).toContain("Prospect");
+    expect(html).toContain("Waiting for approval");
     expect(html).toContain('href="/customers/customer?storeId=o1"');
     expect(html).toContain(">Complete<");
     expect(html).not.toMatch(/>Stores?</);
@@ -741,13 +745,16 @@ describe("approval errors land next to the field", () => {
     const ship = html.slice(html.indexOf('data-ship-to="0"'));
     expect(ship).toContain("must be a Philippine mobile number");
     expect(html).toContain(">Approve<");
-    expect(html).toContain(">Deactivate<");
+    expect(html).not.toContain(">Deactivate<");
     expect(view(false)).not.toContain(">Approve<");
     // Read-only role: no save/approve/deactivate, every input disabled.
     const ro = view(false, false);
     expect(ro).not.toContain(">Save<");
     expect(ro).not.toContain(">Deactivate<");
     expect(ro).toContain("Read only");
+    customer.status = "active";
+    customer.enrolmentStatus = "approved";
+    expect(view(true)).toContain(">Deactivate<");
   });
 
   it("a field Add customer (active, provisional code) waits for approval like a prospect", () => {
@@ -845,7 +852,7 @@ describe("approval errors land next to the field", () => {
           onReject={() => undefined}
         />,
       ),
-    ).not.toContain(">Reject<");
+    ).toContain(">Reject<");
     // Loosened (jc): your own proposal can be approved or rejected by you.
     const own = renderToStaticMarkup(
       <CustomerEditorView
@@ -971,12 +978,35 @@ describe("WEB-040 status chips show their counts", () => {
         customerHref={(r) => `/c/${r.id}`}
       />,
     );
-    const chips = html.slice(html.indexOf('aria-label="Filter"'));
-    const text = chips.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
-    expect(text).toContain("All 309");
-    expect(text).toContain("Prospect 4");
-    expect(text).toContain("Active 305");
-    expect(text).toContain("Inactive 0");
+    expect(html).not.toContain('aria-label="Filter"');
+    expect(html).not.toContain("Prospect 4");
+    expect(html).not.toContain("Active 305");
+    expect(html).not.toContain("Inactive 0");
+  });
+});
+
+describe("SP-0300 lifecycle labels", () => {
+  it("never equates rejection with inactivity and recognizes location drafts", () => {
+    expect(
+      statusLabel({ status: "inactive", enrolmentStatus: "rejected" }),
+    ).toBe("Not Approved");
+    expect(
+      statusLabel({ status: "inactive", enrolmentStatus: "approved" }),
+    ).toBe("Inactive");
+    expect(statusLabel({ status: "active", enrolmentStatus: "approved" })).toBe(
+      "Active",
+    );
+    const noLocation = {
+      status: "active" as const,
+      enrolmentStatus: "provisional",
+      approvalRequested: true,
+      customerState: "draft",
+    };
+    expect(statusLabel(noLocation)).toBe("Draft");
+    expect(awaitsApproval(noLocation)).toBe(false);
+    expect(awaitsApproval({ ...noLocation, customerState: "prospect" })).toBe(
+      true,
+    );
   });
 });
 

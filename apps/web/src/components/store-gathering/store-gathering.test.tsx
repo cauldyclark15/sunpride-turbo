@@ -277,7 +277,8 @@ describe("office Add store and location coverage views", () => {
       }),
     );
     expect(m).toContain("212 of 300 stores have a verified location");
-    expect(m).toContain("No location yet (88)");
+    expect(m).toContain("Approved customers with verified locations only");
+    expect(m).not.toContain("No location yet (");
     expect(m).toContain('aria-valuenow="71"');
     noIds(m);
   });

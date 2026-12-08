@@ -285,7 +285,8 @@ export function installCustomers(router, platform) {
             draftId: row.draft_id,
             revision: row.revision,
             completeness: customer.completeness,
-            approvalRequested: customer.approvalRequested,
+            approvalRequested:
+              customer.customerState !== "draft" && customer.approvalRequested,
             canEdit,
           });
         } catch (e) {
@@ -307,10 +308,18 @@ export function installCustomers(router, platform) {
     await requireCapability(c, "outlet.read");
     const cursor = c.url.searchParams.get("cursor");
     if (cursor) uuid(cursor);
+    const recoverTracked = c.url.searchParams.get("recoverTracked") === "true";
+    const knownDrafts = (c.url.searchParams.get("knownDraftIds") ?? "")
+      .split(",")
+      .filter(Boolean);
+    if (knownDrafts.length > 100) rule("Choose up to 100 drafts.");
+    for (const id of knownDrafts) uuid(id);
     const limit = 25;
-    const candidates = await c.db`select o.id from outlets o
+    const candidates =
+      await c.db`select o.id,array(select r.draft_id::text from customer_capture_revisions r where r.profile_id=${c.actor.profileId} and r.outlet_id=o.id) prior_drafts from outlets o
       join customer_profiles p on p.outlet_id=o.id and p.deleted_at is null
-      where o.deleted_at is null and o.status<>'inactive' and p.approval_requested=false
+      join customer_lifecycle lifecycle on lifecycle.id=o.id
+      where o.deleted_at is null and o.status<>'inactive' and lifecycle.customer_state='draft'
         and (o.status='prospect' or o.enrolment_status='provisional')
         and (${cursor}::uuid is null or o.id>${cursor}::uuid)
         and (exists(select 1 from outlet_enrolments e where e.outlet_id=o.id
@@ -318,13 +327,23 @@ export function installCustomers(router, platform) {
           and (e.proposed_by_profile_id=${c.actor.profileId} or e.proposed_by=${c.actor.subject}))
           or o.created_by in (${c.actor.userId},${c.actor.subject}))
         and not exists(select 1 from customer_capture_revisions r
-          where r.profile_id=${c.actor.profileId} and r.outlet_id=o.id)
+          where r.profile_id=${c.actor.profileId} and r.outlet_id=o.id
+          and (${!recoverTracked} or r.draft_id::text=any(${c.db.array(knownDrafts, "TEXT")})))
       order by o.id limit ${limit + 1}`;
     const rows = [];
     for (const row of candidates.slice(0, limit)) {
       try {
         if (await customerEditAccess(c, row.id))
-          rows.push(await readCustomer(c.db, row.id));
+          rows.push({
+            ...(await readCustomer(c.db, row.id)),
+            // A lost old submission gets a new editable draft identity, never a second customer.
+            ...(recoverTracked && row.prior_drafts.length
+              ? {
+                  recoveryDraftId: crypto.randomUUID(),
+                  recoveryOriginalDraftIds: row.prior_drafts,
+                }
+              : {}),
+          });
       } catch (e) {
         if (!(e instanceof ApiError) || ![403, 404].includes(e.status)) throw e;
       }

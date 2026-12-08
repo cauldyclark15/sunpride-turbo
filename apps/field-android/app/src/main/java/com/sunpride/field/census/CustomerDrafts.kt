@@ -86,10 +86,16 @@ data class CustomerDrafts(
     }
     /** A complete downloaded list replaces only unchanged imported forms. Never erase a
      * newer local edit, queued revision, or an open form when office work finishes it. */
-    fun mergeDownloaded(rows: List<JSONObject>): CustomerDrafts = mergeImported(rows.map { customer ->
+    fun mergeDownloaded(rows: List<JSONObject>): CustomerDrafts = mergeImported(rows.filterNot { customer ->
+        val known = (saved + awaitingConfirmation).map { it.id }.toSet()
+        customer.optJSONArray("recoveryOriginalDraftIds")?.let { a ->
+            (0 until a.length()).any { a.getString(it) in known }
+        } == true
+    }.map { customer ->
         val id = customer.getString("id")
         val draft = CustomerCapture.downloadedDraft(customer)
-        Entry(id, draft, existingCustomerId = id, expectedUpdatedAt = customer.getLong("updatedAt"),
+        val draftId = customer.optString("recoveryDraftId").takeIf { it.isNotBlank() && it != "null" } ?: id
+        Entry(draftId, draft, existingCustomerId = id, expectedUpdatedAt = customer.getLong("updatedAt"),
             downloaded = CustomerCapture.draftJson(draft))
     })
 
@@ -99,7 +105,10 @@ data class CustomerDrafts(
                 entry.downloaded == CustomerCapture.draftJson(entry.draft)
         }
         val known = (retained + awaitingConfirmation).map { it.id }.toSet()
-        return copy(saved = retained + incoming.distinctBy { it.id }.filterNot { it.id in known })
+        val knownCustomers = (retained + awaitingConfirmation).mapNotNull { it.existingCustomerId }.toSet()
+        return copy(saved = retained + incoming.distinctBy { it.id }.filterNot {
+            it.id in known || it.existingCustomerId != null && it.existingCustomerId in knownCustomers
+        })
     }
 
     fun json(): String? {

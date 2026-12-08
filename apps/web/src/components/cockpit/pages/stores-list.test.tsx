@@ -87,7 +87,7 @@ describe("stores tab in the URL", () => {
     );
     expect(out).toContain('href="/customers"');
     expect(out).toContain('href="/customers?tab=performance"');
-    expect(out).toMatch(/aria-selected="true"[^>]*>New customers<span[^>]*>3</);
+    expect(out).toMatch(/aria-selected="true"[^>]*>Prospects<span[^>]*>3</);
   });
 });
 

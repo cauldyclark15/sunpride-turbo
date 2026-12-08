@@ -144,6 +144,7 @@ interface FieldBackend {
     fun catalogueProducts(): List<com.sunpride.field.storage.CatalogProduct> = emptyList()
     fun catalogueImage(image:com.sunpride.catalogue.CatalogueImage):ByteArray? = null
     fun warmCatalogueImages(isActive:()->Boolean = {true}) {}
+    fun submittedCustomerSection(query: String, section: String, cursor: String?): JSONObject = submittedCustomers(query, section == "prospects", cursor)
     fun submittedCustomers(query: String, waitingOnly: Boolean, cursor: String?): JSONObject = error("Connect to view submitted customers")
     fun customerProfile(id: String, preview: JSONObject? = null): JSONObject = error("Connect to open the customer")
     fun queueCustomerProfile(id: String, body: JSONObject) { saveCustomerProfile(id,body) }
@@ -565,6 +566,9 @@ class LiveFieldBackend(
         check(epoch==authorizationEpoch) { "Session changed" }
         result
     }
+    override fun submittedCustomerSection(query: String, section: String, cursor: String?): JSONObject =
+        functions.api.get("/api/v1/customers?limit=50&q=${java.net.URLEncoder.encode(query, "UTF-8")}&section=$section" +
+            (cursor?.let { "&cursor=${java.net.URLEncoder.encode(it, "UTF-8")}" } ?: ""))
     override fun submittedCustomers(query: String, waitingOnly: Boolean, cursor: String?): JSONObject =
         functions.api.get("/api/v1/customers?limit=50&q=${java.net.URLEncoder.encode(query, "UTF-8")}&awaitingApproval=$waitingOnly" +
             (if (waitingOnly) "" else "&status=active") +
@@ -648,9 +652,13 @@ class LiveFieldBackend(
         val epoch = authorizationEpoch
         // Stage every page before replacing imported entries. A failed/partial download
         // cannot erase the phone's previous list or edits made while the request was running.
+        val knownDraftIds = com.sunpride.field.census.CustomerDrafts.parse(customerDraft()).let { book ->
+            (book.saved + book.awaitingConfirmation).map { it.id }.distinct()
+        }
+        val recoveryQuery = if (knownDraftIds.size <= 100) "recoverTracked=true&knownDraftIds=${knownDraftIds.joinToString(",")}" else "recoverTracked=false"
         runCatching {
             val downloaded = com.sunpride.field.census.CustomerDraftDownload.load { cursor ->
-                functions.api.get("/api/v1/customers/unfinished" + (cursor?.let { "?cursor=$it" } ?: ""))
+                functions.api.get("/api/v1/customers/unfinished?$recoveryQuery" + (cursor?.let { "&cursor=$it" } ?: ""))
             }
             withStore { store -> store.retailTransaction {
                 check(epoch == authorizationEpoch && storedScope() == partition && !store.isHeld()) { "Session changed" }

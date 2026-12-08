@@ -283,7 +283,7 @@ function invalid(errorsHolder) {
 /** @param {any} db @param {string} outletId */
 async function currentPin(db, outletId) {
   const [pin] =
-    await db`select * from outlet_pins where outlet_id=${outletId} and deleted_at is null and status in ('verified','pending')
+    await db`select * from outlet_pins where outlet_id=${outletId} and deleted_at is null and status in ('verified','pending') and effective_from<=statement_timestamp() and (effective_to is null or effective_to>statement_timestamp())
       order by (status='verified' and effective_from<=now() and (effective_to is null or effective_to>now())) desc, proposed_at desc limit 1`;
   return pin ?? null;
 }
@@ -359,6 +359,9 @@ export async function readCustomer(db, id) {
   out.latitude = pin ? Number(pin.latitude) : null;
   out.longitude = pin ? Number(pin.longitude) : null;
   out.pinStatus = pin?.status ?? null;
+  const [lifecycle] =
+    await db`select customer_state from customer_lifecycle where id=${id}`;
+  out.customerState = lifecycle?.customer_state ?? o.status;
   out.shipTos = (
     await db`select * from customer_ship_tos where outlet_id=${o.id} and deleted_at is null order by ordinal`
   ).map((/** @type {any} */ s) => ({
@@ -907,7 +910,10 @@ export async function requestCustomerApproval(c, outletId, opts = {}) {
       ),
   );
   if (errors.length) invalid({ errors });
-  await c.db`update customer_profiles set approval_requested=true where outlet_id=${outletId}`;
+  // Older queued submissions without GPS are acknowledged and retained as drafts.
+  // Actual approval still checks every required field, including location.
+  const hasLocation = customer.latitude != null && customer.longitude != null;
+  await c.db`update customer_profiles set approval_requested=${hasLocation} where outlet_id=${outletId}`;
 }
 
 /** Approval/activation: only a `complete` customer becomes active (SPEC rule 10). A pending
@@ -970,15 +976,19 @@ export async function rejectCustomer(c, outletId, b) {
   const reason = optionalReason(b.reason, "Reason for rejecting");
   const [enrolment] =
     await c.db`select id from outlet_enrolments where outlet_id=${outletId} and status='pending' and deleted_at is null`;
-  if (!enrolment)
-    rule(
-      "Only a new customer from the field app waiting for approval can be rejected. Deactivate other customers.",
-    );
-  await enrolmentCommand(c, "decide", {
-    enrolmentId: enrolment.id,
-    decision: "rejected",
-    reason,
-  });
+  const customer = await readCustomer(c.db, outletId);
+  if (customer.customerState !== "prospect")
+    rule("Only a customer waiting for approval can be marked Not Approved.");
+  if (enrolment) {
+    await enrolmentCommand(c, "decide", {
+      enrolmentId: enrolment.id,
+      decision: "rejected",
+      reason,
+    });
+  } else {
+    await c.db`update outlets set status='inactive',enrolment_status='rejected' where id=${outletId}`;
+    await syncAccountingCustomer(c, outletId);
+  }
   await c.db`insert into audit_logs(subject,action,entity_type,entity_id,details) values(${c.actor?.subject ?? "system"},'customer.reject','outlets',${outletId},${JSON.stringify({ reason })})`;
   return outletId;
 }
@@ -1034,6 +1044,12 @@ export async function listCustomers(c) {
   const status = param("status");
   if (status && !["prospect", "active", "inactive"].includes(status))
     throw new ApiError("invalid_request", 400, "Unknown status.");
+  const section = param("section");
+  if (
+    section &&
+    !["approved", "prospects", "drafts", "not_approved"].includes(section)
+  )
+    throw new ApiError("invalid_request", 400, "Unknown customer section.");
   const completeness = param("completeness");
   // The office approval queue: prospects plus field enrolments still provisional (the phone's
   // "Add customer" store is active with a provisional code so the rep can visit it at once).
@@ -1048,16 +1064,21 @@ export async function listCustomers(c) {
     throw new ApiError("invalid_request", 400, "Choose a valid date.");
   const nationwide = unitIds === null;
   const rows =
-    await c.db`select x.*,count(*) over() as total_count from (select o.id,o.code,o.name,o.address,o.status,o.enrolment_status,o.visit_frequency_days,o.visit_frequency_per_month,p.approval_requested,p.completeness,p.registered_name,p.field_missing,p.custom_fields,
-      (case when p.approval_requested=false and (o.status='prospect' or o.enrolment_status='provisional') then 'draft' when o.status='active' and o.enrolment_status='provisional' then 'prospect' else o.status end) as list_status,
-      count(*) over() as n_all,count(*) filter (where (case when p.approval_requested=false and (o.status='prospect' or o.enrolment_status='provisional') then 'draft' when o.status='active' and o.enrolment_status='provisional' then 'prospect' else o.status end)='prospect') over() as n_prospect,
-      count(*) filter (where (case when p.approval_requested=false and (o.status='prospect' or o.enrolment_status='provisional') then 'draft' when o.status='active' and o.enrolment_status='provisional' then 'prospect' else o.status end)='active') over() as n_active,count(*) filter (where o.status='inactive') over() as n_inactive,count(*) filter (where coalesce(p.completeness,'draft')='draft') over() as n_draft,
+    await c.db`with lifecycle as materialized (select * from customer_lifecycle) select x.*,count(*) over() as total_count from (select o.id,o.code,o.name,o.address,o.status,o.enrolment_status,lifecycle.customer_state,o.visit_frequency_days,o.visit_frequency_per_month,p.approval_requested,p.completeness,p.registered_name,p.field_missing,p.custom_fields,
+      lifecycle.customer_state as list_status,
+      count(*) over() as n_all,count(*) filter (where lifecycle.customer_state='prospect') over() as n_prospect,
+      count(*) filter (where lifecycle.customer_state='active') over() as n_active,count(*) filter (where lifecycle.customer_state='inactive') over() as n_inactive,count(*) filter (where coalesce(p.completeness,'draft')='draft') over() as n_draft,
       p.sales_org_code,p.distribution_channel_code,p.customer_group1_code,p.customer_group2_code,p.customer_group_code,
       p.sales_office_code,p.municipality_name,p.barangay_name,s.channel as distribution_channel_name,s.subchannel as customer_group1_name,
       s.customer_group2_name,s.customer_group_name,s.territory_id,s.territory_name
-    from analytics_store_scope s join outlets o on o.id=s.id left join customer_profiles p on p.outlet_id=o.id and p.deleted_at is null
+    from analytics_store_scope s join outlets o on o.id=s.id join lifecycle on lifecycle.id=o.id left join customer_profiles p on p.outlet_id=o.id and p.deleted_at is null
     where (${nationwide} or s.owner_unit_id::text=any(${c.db.array(unitIds ?? [], "TEXT")}))
-      and (${!awaiting} or ((o.status='prospect' or (o.status='active' and o.enrolment_status='provisional')) and coalesce(p.approval_requested,true)))
+      and (${!awaiting} or lifecycle.customer_state='prospect')
+      and (${section}::text is null or
+        (${section}='approved' and lifecycle.customer_state in ('active','inactive')) or
+        (${section}='prospects' and lifecycle.customer_state='prospect') or
+        (${section}='drafts' and lifecycle.customer_state='draft') or
+        (${section}='not_approved' and lifecycle.customer_state='not_approved'))
       and (${completeness}::text is null or coalesce(p.completeness,'draft')=${completeness})
       and (${addedBy}::uuid is null or exists(select 1 from outlet_enrolments e where e.outlet_id=o.id and e.deleted_at is null and e.proposed_by_profile_id=${addedBy}::uuid)
         or exists(select 1 from census_reviews r join census_captures cc on cc.id=r.capture_id where r.outlet_id=o.id and r.decision='accept' and cc.actor_profile_id=${addedBy}::uuid)
@@ -1086,9 +1107,14 @@ export async function listCustomers(c) {
       rows[0] ??
       (status || completeness || offset > 0
         ? (
-            await c.db`select count(*) as n_all,count(*) filter (where (case when p.approval_requested=false and (o.status='prospect' or o.enrolment_status='provisional') then 'draft' when o.status='active' and o.enrolment_status='provisional' then 'prospect' else o.status end)='prospect') as n_prospect,count(*) filter (where (case when p.approval_requested=false and (o.status='prospect' or o.enrolment_status='provisional') then 'draft' when o.status='active' and o.enrolment_status='provisional' then 'prospect' else o.status end)='active') as n_active,count(*) filter (where o.status='inactive') as n_inactive,count(*) filter (where coalesce(p.completeness,'draft')='draft') as n_draft from analytics_store_scope s join outlets o on o.id=s.id left join customer_profiles p on p.outlet_id=o.id and p.deleted_at is null
+            await c.db`with lifecycle as materialized (select * from customer_lifecycle) select count(*) as n_all,count(*) filter (where lifecycle.customer_state='prospect') as n_prospect,count(*) filter (where lifecycle.customer_state='active') as n_active,count(*) filter (where lifecycle.customer_state='inactive') as n_inactive,count(*) filter (where coalesce(p.completeness,'draft')='draft') as n_draft from analytics_store_scope s join outlets o on o.id=s.id join lifecycle on lifecycle.id=o.id left join customer_profiles p on p.outlet_id=o.id and p.deleted_at is null
               where (${nationwide} or s.owner_unit_id::text=any(${c.db.array(unitIds ?? [], "TEXT")}))
-                and (${!awaiting} or ((o.status='prospect' or (o.status='active' and o.enrolment_status='provisional')) and coalesce(p.approval_requested,true)))
+                and (${!awaiting} or lifecycle.customer_state='prospect')
+      and (${section}::text is null or
+        (${section}='approved' and lifecycle.customer_state in ('active','inactive')) or
+        (${section}='prospects' and lifecycle.customer_state='prospect') or
+        (${section}='drafts' and lifecycle.customer_state='draft') or
+        (${section}='not_approved' and lifecycle.customer_state='not_approved'))
                 and (${completeness}::text is null or coalesce(p.completeness,'draft')=${completeness})
                 and (${addedBy}::uuid is null or exists(select 1 from outlet_enrolments e where e.outlet_id=o.id and e.deleted_at is null and e.proposed_by_profile_id=${addedBy}::uuid)
                   or exists(select 1 from census_reviews r join census_captures cc on cc.id=r.capture_id where r.outlet_id=o.id and r.decision='accept' and cc.actor_profile_id=${addedBy}::uuid)
@@ -1167,6 +1193,7 @@ export async function listCustomers(c) {
       customerAddress: r.address ?? null,
       status: r.status,
       enrolmentStatus: r.enrolment_status ?? null,
+      customerState: r.customer_state,
       approvalRequested: r.approval_requested !== false,
       completeness: r.completeness ?? "draft",
       fieldMissing: currentFieldMissing(r.field_missing),
@@ -1216,18 +1243,19 @@ export function fieldList() {
  * Channel name (the old display key, now from the client's data) and `customerMaster` carries the
  * client's classification. Price keys (`channelKey`) are untouched.
  * @param {any} db @param {string[]} ids
- * @returns {Promise<Map<string, {channel:string|null, customerMaster:Record<string, string|null>}>>} */
+ * @returns {Promise<Map<string, {channel:string|null, customerState:string, customerMaster:Record<string, string|null>}>>} */
 export async function customerMasterSummaries(db, ids) {
   /** @type {Map<string, any>} */ const out = new Map();
   if (!ids.length) return out;
   const rows =
-    await db`select s.id,s.channel,s.subchannel,s.sales_org_code,s.distribution_channel_code,s.customer_group1_code,
+    await db`select s.id,s.channel,s.subchannel,lifecycle.customer_state,s.sales_org_code,s.distribution_channel_code,s.customer_group1_code,
       s.customer_group2_code,s.customer_group2_name,s.customer_group_code,s.customer_group_name,p.completeness,
       p.outlet_id profile_id,p.region_code,p.province_code,p.municipality_code,p.barangay_code,p.house_no,p.street1,p.street2,p.floor,p.room_stall_no,p.postal_code
-      from analytics_store_scope s left join customer_profiles p on p.outlet_id=s.id and p.deleted_at is null
+      from analytics_store_scope s join customer_lifecycle lifecycle on lifecycle.id=s.id left join customer_profiles p on p.outlet_id=s.id and p.deleted_at is null
       where s.id in ${db(ids)}`;
   for (const r of rows)
     out.set(r.id, {
+      customerState: r.customer_state,
       channel: r.distribution_channel_code ? r.channel : null,
       customerMaster: {
         salesOrgCode: r.sales_org_code ?? null,

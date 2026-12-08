@@ -121,8 +121,11 @@ export async function listCustomerDrafts(ctx) {
     select o.id,'customer',null::jsonb,pr.name,o.updated_at,o.id
     from analytics_store_scope s join outlets o on o.id=s.id
     join customer_profiles cp on cp.outlet_id=o.id and cp.deleted_at is null
-    left join lateral(select p.name from profiles p where o.created_by in (p.user_id::text,p.auth_subject) order by p.id limit 1) pr on true
-    where cp.approval_requested=false and (o.status='prospect' or o.enrolment_status='provisional')
+            left join lateral(select coalesce(
+      (select pr.name from outlet_enrolments e join profiles pr on pr.id=e.proposed_by_profile_id where e.outlet_id=o.id and e.deleted_at is null order by e.proposed_at limit 1),
+      (select p.name from profiles p where o.created_by in (p.user_id::text,p.auth_subject) order by p.id limit 1)) name) pr on true
+    join customer_lifecycle lifecycle on lifecycle.id=o.id
+    where lifecycle.customer_state='draft'
       and (${unitIds === null} or s.owner_unit_id::text=any(${ctx.db.array(unitIds ?? [], "TEXT")}))
       and not exists(select 1 from customer_enrollment_drafts d where d.status='draft' and
         (d.draft_id=o.id or exists(select 1 from customer_capture_revisions r where r.outlet_id=o.id and r.draft_id=d.draft_id and r.profile_id=d.actor_profile_id)))

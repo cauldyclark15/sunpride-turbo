@@ -7,6 +7,43 @@ import java.io.File
 
 /** SP-0241: the real draft book/holder and enrollment validator; phone storage is substituted with a file. */
 class CustomerDraftsTest {
+    @Test fun recoveryCannotDuplicateOrOverwriteAnOpenOriginalOrRecoveredDraft() {
+        val original = CustomerDrafts().save(partial("Original"))
+        val id = original.saved.single().id
+        val serverId = java.util.UUID.randomUUID().toString()
+        val customer = JSONObject().put("id", serverId).put("updatedAt", 123L).put("customerName", "Recovered Owner")
+            .put("registeredName", "Recovered store").put("shipTos", org.json.JSONArray())
+            .put("recoveryDraftId", java.util.UUID.randomUUID().toString())
+            .put("recoveryOriginalDraftIds", org.json.JSONArray().put(id))
+        val openOriginal = original.open(id)
+        assertEquals(1, openOriginal.mergeDownloaded(listOf(customer)).saved.size)
+        assertEquals("Original", openOriginal.mergeDownloaded(listOf(customer)).active!!.form.registeredName)
+        val recovered = CustomerDrafts.parse(CustomerDrafts().mergeDownloaded(listOf(customer)).json())
+        val entry = recovered.saved.single()
+        assertEquals(serverId, entry.existingCustomerId)
+        assertNotEquals(serverId, entry.id)
+        val open = recovered.open(entry.id).keep(entry.draft.copy(form = entry.draft.form.copy(street1 = "New local work")))
+        customer.put("recoveryDraftId", java.util.UUID.randomUUID().toString())
+        val merged = open.mergeDownloaded(listOf(customer))
+        assertEquals(1, merged.saved.size)
+        assertEquals("New local work", merged.active!!.form.street1)
+    }
+
+    @Test fun oldNoLocationSubmissionReturnsToDraftsWithoutErasingNewerOrOpenWork() {
+        val draft = partial("Retained customer")
+        val payload = JSONObject().put("captureId", java.util.UUID.randomUUID().toString())
+        val submitted = CustomerDrafts().queued(payload, draft, true)
+        val entry = submitted.awaitingConfirmation.single()
+        val state = org.json.JSONArray().put(JSONObject().put("draftId", entry.id).put("revision", entry.revision)
+            .put("approvalRequested", false).put("completeness", "draft"))
+        val recovered = CustomerDrafts.parse(submitted.json()).reconcile(state)
+        assertEquals(draft.form, recovered.saved.single().draft.form)
+        assertTrue(recovered.awaitingConfirmation.isEmpty())
+        assertEquals(1, recovered.reconcile(state).saved.size)
+        val open = recovered.open(entry.id).keep(draft.copy(form = draft.form.copy(street1 = "New work")))
+        assertEquals("New work", open.reconcile(state).active!!.form.street1)
+    }
+
     private fun partial(name: String = "Nena Store") = CustomerCapture.Draft(
         CustomerCapture.Form(registeredName = name, mobileNo = "0917", email = "unfinished@",
             sameAsCustomer = false, shipToParty = "Warehouse", customFields = mapOf("cf_sample" to "In progress")), null, null)

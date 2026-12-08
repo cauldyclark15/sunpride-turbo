@@ -11,6 +11,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CustomerDirectoryTest {
+    @Test fun approvedDirectoryKeepsOnlyApprovedActivityStatesAndPreservesOtherCachedWork() {
+        val rows = listOf("active", "inactive", "prospect", "draft", "not_approved").map { state ->
+            val base = outlet(state, "State $state")
+            base.copy(json = JSONObject(base.json).put("customerState", state).toString())
+        }
+        val records = CustomerDirectory.build(rows, emptyMap(), emptyList(), null, emptyMap(), emptyList(), emptyList())
+        assertEquals(listOf("active", "inactive"), CustomerDirectory.approved(records).map { it.outletId })
+        assertEquals(5, records.size) // Hiding from the master list never deletes visit/draft data.
+        val legacy = CustomerDirectory.build(listOf(outlet("old", "Legacy waiting", "PROV-0001")), emptyMap(), emptyList(), null, emptyMap(), emptyList(), emptyList())
+        assertTrue(CustomerDirectory.approved(legacy).isEmpty())
+    }
+
     private fun outlet(id: String, name: String, code: String? = null, customerId: String? = null,
         address: String? = null, routeId: String? = null, lat: Double? = null, lng: Double? = null) =
         SnapshotItem(id, JSONObject().put("id", id).put("name", name).put("routeId", routeId ?: JSONObject.NULL).apply {

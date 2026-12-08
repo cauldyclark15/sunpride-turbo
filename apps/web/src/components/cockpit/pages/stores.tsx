@@ -3,8 +3,6 @@ import { useUrlTab } from "../../../lib/use-url-tab";
 
 import { RetailWorkspace } from "../../storepos/retail-workspace";
 import { DormancyPanel } from "../../dormancy-panel";
-import { useWaitingCount } from "../../store-gathering/tab";
-import { StoreGatheringReview } from "../../store-gathering/review";
 import { LocationCoverage } from "../../store-gathering/location-coverage";
 import {
   CustomerEditor,
@@ -245,10 +243,11 @@ export function StoresPage() {
   const [adding, setAdding] = useState<string | null>(null);
   const canUpload = can("masterdata.manage");
   const [uploading, setUploading] = useState(false);
-  const editing = tab === "list" || tab === "new" ? params.get("edit") : null;
-  const waiting = useWaitingCount();
-  const waitingProspects = useApi<{ total?: number }>(
-    tab === "new" ? ["masters", "prospects", "waiting-count"] : null,
+  const editing = ["list", "new", "drafts", "not_approved"].includes(tab)
+    ? params.get("edit")
+    : null;
+  const waiting = useApi<{ total?: number }>(
+    ["masters", "prospects", "waiting-count"],
     "/api/v1/customers?awaitingApproval=true&limit=1&offset=0",
   ).data?.total;
   const go = (next: StoresTab) =>
@@ -284,7 +283,7 @@ export function StoresPage() {
         tab={tab}
         onTab={go}
         hrefFor={(t) => hrefWith(t === "list" ? { tab: null } : { tab: t })}
-        badges={{ new: waiting }}
+        badges={{ new: waiting ?? null }}
         hidden={hidden}
       />
       {tab === "list" ? (
@@ -298,17 +297,6 @@ export function StoresPage() {
         />
       ) : tab === "new" ? (
         <div className="grid gap-8">
-          {/* SP-0175: the agents' stores from the phone come first; office prospects second. */}
-          {can("outlet.verify") ? (
-            <section className="grid gap-3" data-testid="new-field-section">
-              <h2 className="text-[17px] font-semibold text-foreground">
-                Gathered stores and changes to review
-              </h2>
-              <StoreGatheringReview
-                emptyHint={gatheredEmptyHint(waitingProspects)}
-              />
-            </section>
-          ) : null}
           <section className="grid gap-3" data-testid="new-prospects-section">
             <h2 className="text-[17px] font-semibold text-foreground">
               {newTabHeading(
@@ -327,6 +315,16 @@ export function StoresPage() {
             />
           </section>
         </div>
+      ) : tab === "not_approved" ? (
+        <CustomersListTab
+          params={params}
+          set={set}
+          link={link}
+          canAdd={false}
+          section="not_approved"
+          onAdd={() => {}}
+          onEdit={canOpenEditor ? (id) => set({ edit: id }) : undefined}
+        />
       ) : tab === "drafts" ? (
         <CustomerDraftList />
       ) : tab === "map" ? (
@@ -383,6 +381,7 @@ function CustomersListTab({
   onAdd,
   onEdit,
   awaitingApproval = false,
+  section = "approved",
 }: {
   params: URLSearchParams;
   set: ReturnType<typeof usePageQuery>["set"];
@@ -392,11 +391,14 @@ function CustomersListTab({
   onEdit?: (customerId: string) => void;
   /** The approval queue: prospects and provisional field captures, whatever their status. */
   awaitingApproval?: boolean;
+  section?: CustomerFilters["section"];
 }) {
   const page = readPage(params);
-  const status = awaitingApproval ? null : readCustomerStatus(params);
+  const status = null;
   const q = params.get("q") ?? "";
-  const filters: CustomerFilters = {};
+  const filters: CustomerFilters = {
+    section: awaitingApproval ? "prospects" : section,
+  };
   for (const k of LIST_FILTER_KEYS) {
     const v = params.get(k);
     if (v) filters[k] = v;

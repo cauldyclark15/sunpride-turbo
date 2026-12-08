@@ -2,7 +2,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 import { StoresPage } from "./stores";
 
-const state = vi.hoisted(() => ({ role: "admin", tab: "" }));
+const state = vi.hoisted(() => ({
+  role: "admin",
+  tab: "",
+  sections: [] as string[],
+}));
 vi.mock("../../../lib/auth", () => ({
   usePermissions: () => ({
     role: state.role,
@@ -29,7 +33,14 @@ vi.mock("../../customers/customer-editor", () => ({
 }));
 vi.mock("../../customers/customer-list", () => ({
   FILTER_DEPENDENTS: {},
-  useCustomerList: () => ({ data: { rows: [], total: 0 } }),
+  useCustomerList: (
+    _q: string,
+    _status: string | null,
+    filters: { section: string },
+  ) => {
+    state.sections.push(filters.section);
+    return { data: { rows: [], total: 0 } };
+  },
   CustomerListView: ({
     canExport,
     awaitingApproval,
@@ -60,6 +71,19 @@ it.each(["super_admin", "admin", "operations"])(
     );
   },
 );
+it("SP-0300 main tabs send disjoint sections to both the visible list and exports", () => {
+  state.role = "admin";
+  state.sections = [];
+  for (const tab of ["", "new", "not_approved"]) {
+    state.tab = tab;
+    const html = renderToStaticMarkup(<StoresPage />);
+    expect(html).toContain("Customer List");
+    expect(html).toContain("Not Approved");
+    expect(html).not.toContain("Gathered stores and changes to review");
+  }
+  expect(state.sections).toEqual(["approved", "prospects", "not_approved"]);
+});
+
 it.each(["sales", "viewer", "analyst", "manager", "approver"])(
   "SP-0289 %s keeps the read-only list without the office export tools",
   (role) => {

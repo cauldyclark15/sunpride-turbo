@@ -33,8 +33,11 @@ object MappingSaves {
             Triple(p, outbox, intent)
         }
         // Only acknowledged captures can have an office decision. Keep unsent work entirely local.
-        val decided = if (rows.none { it.second.state == "done" }) emptyMap() else
-            CensusRules.customerDecisions(decisions(store, current, fetch))
+        val response = if (rows.none { it.second.state == "done" }) null else decisions(store, current, fetch)
+        val decided = CensusRules.customerDecisions(response)
+        val states = response?.optJSONArray("customerStates")?.let { a -> (0 until a.length()).associate { i ->
+            val state = a.getJSONObject(i); state.getString("captureId") to state.getString("customerState")
+        } }.orEmpty()
         val newest = rows.sortedByDescending { it.third.createdAt }.take(5).map { it.first }.toSet()
         val barangays = HashMap<String, Map<String, String>>()
         suspend fun barangay(customer: JSONObject?): String? {
@@ -52,7 +55,10 @@ object MappingSaves {
             val (name, owner) = CustomerCapture.savedNames(p)
             MappingSave(name, if (p in newest) barangay(p.optJSONObject("customer")) else null,
                 sent = outbox.state == "done" || OutboxState.refused(outbox.state), savedAt = intent.createdAt,
-                owner = owner, accepted = decided[p.optString("captureId")]?.accepted, profileId = profileId)
+                owner = owner, accepted = decided[p.optString("captureId")]?.accepted, profileId = profileId,
+                customerState = states[p.optString("captureId")] ?: "draft".takeIf {
+                    p.has("location") && p.isNull("location") && decided[p.optString("captureId")] == null
+                })
         }
         check(current()) { "Session changed" }
         return saves

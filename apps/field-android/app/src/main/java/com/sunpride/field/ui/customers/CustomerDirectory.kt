@@ -51,6 +51,7 @@ data class CustomerRecord(
     val addressParts: Map<String, String> = emptyMap(),
     val draft: Boolean = false,
     val serverOutletId: String? = null,
+    val customerState: String = "active",
 ) {
     /** The chip on the Stores row: today's planned status, else "In progress" for an open unplanned call. */
     val visitStatus: String? get() = today?.status?.takeIf { it in setOf("Done", "In progress") }
@@ -64,6 +65,7 @@ data class CustomerRecord(
 }
 
 object CustomerDirectory {
+    fun approved(records: List<CustomerRecord>) = records.filter { it.customerState in setOf("active", "inactive") }
     /**
      * FLD-052: the account rows under Summary, then the note shown when none of them can be drawn.
      * The Account row is skipped when it only repeats the store name.
@@ -136,7 +138,12 @@ object CustomerDirectory {
                 o.text("ownerName"), o.text("ownerPhone"), callOpen = row.id in open,
                 addressParts = o.optJSONObject("addressParts")?.let { a -> a.keys().asSequence()
                     .mapNotNull { k -> a.text(k)?.let { k to it } }.toMap() }.orEmpty(), draft = o.optString("completeness") == "draft",
-                serverOutletId=o.text("serverOutletId"))
+                serverOutletId=o.text("serverOutletId"),
+                customerState=o.text("customerState") ?: when {
+                    o.optString("completeness") == "draft" -> "draft"
+                    o.text("code")?.startsWith("PROV-") == true -> "prospect"
+                    else -> "active"
+                })
         }.distinctBy { it.outletId }
     }
 

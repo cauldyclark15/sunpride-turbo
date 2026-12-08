@@ -9,6 +9,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SubmittedCustomerEditsTest {
+    @Test fun lifecycleSeparatesDraftRejectedAndApprovedActivityWithoutGuessingSalesRules() {
+        fun row(state: String, status: String = "active", enrollment: String = "provisional") = JSONObject()
+            .put("customerState", state).put("status", status).put("enrolmentStatus", enrollment)
+        assertEquals("Draft", SubmittedCustomerEdits.stateLabel(row("draft")))
+        assertEquals("Not Approved", SubmittedCustomerEdits.stateLabel(row("not_approved", "inactive", "rejected")))
+        assertEquals("Inactive", SubmittedCustomerEdits.stateLabel(row("inactive", "inactive", "approved")))
+        assertEquals("Active", SubmittedCustomerEdits.stateLabel(row("active", "active", "approved")))
+        assertEquals("Waiting for approval", SubmittedCustomerEdits.stateLabel(row("prospect")))
+        assertFalse(SubmittedCustomerEdits.waiting(row("draft")))
+        assertFalse(SubmittedCustomerEdits.waiting(row("not_approved", "inactive", "rejected")))
+    }
+
     @Test fun partialEditsPreserveNestedPathsExplicitBlanksAndVersion() {
         val body = SubmittedCustomerEdits.body(mapOf("street1" to "Sample Road", "shipTos[0].contactPerson" to "Sample Owner", "email" to ""), 123L)
         assertEquals(123L, body.getLong("expectedUpdatedAt"))

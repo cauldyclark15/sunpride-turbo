@@ -37,10 +37,11 @@ class MappingHomeTest {
             MappingSave("Mang Ben Variety Store", "Camputhaw", false, 2L, owner = "Benjamin Cruz"),
             MappingSave("Approved Store", null, true, 4L, accepted = true),
             MappingSave("Refused Store", null, true, 1L, accepted = false))
-        assertEquals(listOf("Aling Nena Sari-Sari Store", "Mang Ben Variety Store", "Refused Store"), MappingHome.waiting(saves, "").map { it.name })
+        assertEquals(listOf("Aling Nena Sari-Sari Store", "Mang Ben Variety Store"), MappingHome.waiting(saves, "").map { it.name })
+        assertEquals(listOf("Refused Store"), MappingHome.notApproved(saves, "").map { it.name })
         assertEquals(listOf("Mang Ben Variety Store"), MappingHome.waiting(saves, "benjamin").map { it.name })
         assertEquals(listOf("Aling Nena Sari-Sari Store"), MappingHome.waiting(saves, "lahug store").map { it.name })
-        assertEquals(listOf("Waiting for approval", "Waiting to send", "Not approved"),
+        assertEquals(listOf("Waiting for approval", "Waiting to send"),
             MappingHome.waiting(saves, "").map(MappingHome::waitingLabel))
     }
 }

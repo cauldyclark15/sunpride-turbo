@@ -877,6 +877,15 @@ export async function myStoreChanges(ctx) {
     })),
     // E2E-008: the office's decision on this person's Add customer captures (field enrolments keyed by the
     // capture id), so the phone's Saved customers row stops reading "Sent for review" once it is decided.
+    customerStates: (
+      await ctx.db`select e.client_request_id,l.customer_state from outlet_enrolments e
+        join customer_lifecycle l on l.id=e.outlet_id
+        where e.proposed_by=${actor.subject} and e.client_request_id is not null
+        and e.deleted_at is null order by e.updated_at desc limit 1000`
+    ).map((/** @type {any} */ r) => ({
+      captureId: String(r.client_request_id),
+      customerState: r.customer_state,
+    })),
     customers: (
       await ctx.db`select e.client_request_id,e.outlet_id,e.status,e.decision_reason,e.updated_at,o.code from outlet_enrolments e
         left join outlets o on o.id=e.outlet_id

@@ -402,7 +402,24 @@ test("SP-0251 save without signal, later GPS, best-reading replacement, replay a
     "manager",
     "/api/v1/masters/store-locations?q=Delayed%20GPS",
   );
-  expect(list.body.rows[0]).toMatchObject({
+  expect(list.body.rows).toEqual([]); // SP-0300: a verified pin alone is not customer approval.
+  const finished = await locationOffice(
+    "manager",
+    `/api/v1/customers/${enrolment.outlet_id}/amend`,
+    { edits: { tradeName: "Delayed GPS corrected" } },
+  );
+  expect(finished.status).toBe(200);
+  const approved = await locationOffice(
+    "manager",
+    `/api/v1/customers/${enrolment.outlet_id}/approve`,
+    {},
+  );
+  expect(approved.status).toBe(200);
+  const approvedList = await locationOffice(
+    "manager",
+    "/api/v1/masters/store-locations?q=Delayed%20GPS",
+  );
+  expect(approvedList.body.rows[0]).toMatchObject({
     located: true,
     latitude: 10.32,
     longitude: 123.91,
@@ -1610,22 +1627,61 @@ test("SP-0244 draft, submit, correct, approve keep separate lists and lock the a
   expect((await readCustomer(h.db, id)).tradeName).toBe(before.tradeName);
 });
 
-test("SP-0244 explicit submission keeps best-effort GPS without allowing other incomplete answers", async () => {
+test("SP-0300 old best-effort GPS submissions are retained as drafts without allowing other incomplete answers", async () => {
   const own = await fieldRep();
   const p = capture({
     submitForApproval: true,
     location: null,
     photoJpegBase64: null,
   });
-  const result = await own.push(p);
+  const retryKey = crypto.randomUUID();
+  const result = await own.push(p, retryKey);
   expect(result.status, JSON.stringify(result)).toBe("applied");
+  expect((await own.push(p, retryKey)).status).toBe("duplicate");
   const saved = await readCustomer(h.db, result.ack.entityId);
-  expect(saved.approvalRequested).toBe(true);
+  expect(saved.approvalRequested).toBe(false);
+  expect(saved.customerState).toBe("draft");
   expect(saved.latitude).toBeNull();
   const pending = await own.get("/api/v1/customers?awaitingApproval=true");
-  expect(pending.body.rows.map((/** @type {any} */ r) => r.id)).toContain(
+  expect(pending.body.rows.map((/** @type {any} */ r) => r.id)).not.toContain(
     saved.id,
   );
+  const unfinished = await own.get("/api/v1/customers/unfinished");
+  expect(unfinished.body.rows.map((/** @type {any} */ r) => r.id)).toContain(
+    saved.id,
+  );
+  const refused = await locationOffice(
+    "manager",
+    `/api/v1/customers/${saved.id}/approve`,
+    {},
+  );
+  expect(refused.status).toBe(422);
+  const [enrollment] =
+    await h.db`select id from outlet_enrolments where outlet_id=${saved.id}`;
+  const legacy = await locationOffice(
+    "manager",
+    "/api/v1/outlets/enrolment/decide",
+    {
+      enrolmentId: enrollment.id,
+      decision: "approved",
+      reason: "Missing location must be refused",
+    },
+  );
+  expect(legacy.status).toBe(422);
+  const officeDrafts = await locationOffice(
+    "manager",
+    "/api/v1/customers/drafts",
+  );
+  expect(
+    officeDrafts.body.rows.find((/** @type {any} */ r) => r.id === saved.id)
+      ?.addedByName,
+  ).toBe("Capture rep");
+  const another = await fieldRep();
+  expect(
+    (await another.get("/api/v1/customers/unfinished")).body.rows.map(
+      (/** @type {any} */ r) => r.id,
+    ),
+  ).not.toContain(saved.id);
   for (const customer of [
     { ...p.customer, email: "unfinished@" },
     { ...p.customer, mobileNo: "" },
@@ -1636,6 +1692,65 @@ test("SP-0244 explicit submission keeps best-effort GPS without allowing other i
       await h.db`select id from outlet_enrolments where client_request_id=${invalid.captureId}`,
     ).toHaveLength(0);
   }
+});
+
+test("SP-0300 recover a previously acknowledged no-location submission without creating another customer", async () => {
+  const own = await fieldRep();
+  const draftId = crypto.randomUUID();
+  const p = capture({
+    customerDraftId: draftId,
+    draftRevision: 1,
+    submitForApproval: true,
+    location: null,
+    photoJpegBase64: null,
+  });
+  const first = await own.push(p, p.captureId);
+  expect(first.status).toBe("applied");
+  const id = first.ack.entityId;
+  // Historical applications could mark this submitted and discard their local editable copy.
+  await h.db`update customer_profiles set approval_requested=true where outlet_id=${id}`;
+  const state = await own.post("/api/v1/customers/draft-states", {
+    draftIds: [draftId],
+  });
+  expect(state.body.states[0].approvalRequested).toBe(false);
+  expect(
+    (await own.get("/api/v1/customers/unfinished")).body.rows.map(
+      (/** @type {any} */ r) => r.id,
+    ),
+  ).not.toContain(id);
+  const recovered = (
+    await own.get("/api/v1/customers/unfinished?recoverTracked=true")
+  ).body.rows.find((/** @type {any} */ r) => r.id === id);
+  expect(recovered.customerState).toBe("draft");
+  expect(recovered.recoveryDraftId).not.toBe(draftId);
+  expect(recovered.recoveryOriginalDraftIds).toContain(draftId);
+  const known = await own.get(
+    `/api/v1/customers/unfinished?recoverTracked=true&knownDraftIds=${draftId}`,
+  );
+  expect(known.body.rows.map((/** @type {any} */ r) => r.id)).not.toContain(id);
+  const completed = capture({
+    customerDraftId: recovered.recoveryDraftId,
+    draftRevision: 1,
+    submitForApproval: true,
+    existingCustomerId: id,
+    expectedUpdatedAt: recovered.updatedAt,
+    photoJpegBase64: null,
+  });
+  const saved = await own.push(completed, completed.captureId);
+  expect(saved.status, JSON.stringify(saved)).toBe("applied");
+  expect(saved.ack.entityId).toBe(id);
+  expect((await own.push(completed, completed.captureId)).status).toBe(
+    "duplicate",
+  );
+  expect((await readCustomer(h.db, id)).fieldSubmitted).toEqual(
+    recovered.fieldSubmitted,
+  );
+  expect((await readCustomer(h.db, id)).customerState).toBe("prospect");
+  expect(
+    (
+      await h.db`select count(*)::int n from outlet_enrolments where proposed_by_profile_id=${own.profileId}`
+    )[0].n,
+  ).toBe(1);
 });
 
 test("SP-0244 older incomplete saves are drafts, not waiting or approved customers", async () => {

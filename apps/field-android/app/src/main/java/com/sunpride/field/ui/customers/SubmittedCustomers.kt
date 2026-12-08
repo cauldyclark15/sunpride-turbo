@@ -36,7 +36,14 @@ object SubmittedCustomerEdits {
     fun items(o: JSONObject, key: String): List<JSONObject> = o.optJSONArray(key)?.let { a ->
         (0 until a.length()).map { a.getJSONObject(it) }
     }.orEmpty()
-    fun waiting(c: JSONObject) = c.optBoolean("approvalRequested", true) &&
+    fun stateLabel(c: JSONObject): String = when {
+        c.optString("customerState") == "not_approved" || c.optString("enrolmentStatus") == "rejected" -> "Not Approved"
+        c.optString("customerState") == "draft" || !c.optBoolean("approvalRequested", true) -> "Draft"
+        waiting(c) -> "Waiting for approval"
+        c.optString("status") == "inactive" -> "Inactive"
+        else -> "Active"
+    }
+    fun waiting(c: JSONObject) = if (c.has("customerState")) c.optString("customerState") == "prospect" else c.optBoolean("approvalRequested", true) &&
         (c.optString("status") == "prospect" || c.optString("enrolmentStatus") == "provisional")
 }
 
@@ -52,7 +59,8 @@ fun SubmittedCustomersScreen(backend: FieldBackend?, onBack: () -> Unit, modifie
     var queuedSubmissions by remember { mutableStateOf<List<com.sunpride.field.census.CustomerDrafts.Entry>>(emptyList()) }
     var cursor by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
-    var waitingOnly by remember { mutableStateOf(true) }
+    var section by remember { mutableStateOf("prospects") }
+    val waitingOnly = section == "prospects"
     var edits by remember(selected) { mutableStateOf<Map<String, String>>(emptyMap()) }
     val draft = rememberFormDraft(backend,"profile:${selected ?: "list"}") { o ->
         val saved=o.optJSONObject("edits") ?: JSONObject()
@@ -71,7 +79,7 @@ fun SubmittedCustomersScreen(backend: FieldBackend?, onBack: () -> Unit, modifie
         finally { busy = false }
     } }
     fun loadList(more: Boolean = false) = run {
-        val result = withContext(Dispatchers.IO) { backend!!.submittedCustomers(query, waitingOnly, if (more) cursor else null) }
+        val result = withContext(Dispatchers.IO) { backend!!.submittedCustomerSection(query, section, if (more) cursor else null) }
         if (stillCurrent()) { rows = (if (more) rows else emptyList()) + SubmittedCustomerEdits.items(result, "rows")
             cursor = result.optString("nextCursor").takeUnless { it.isBlank() || it == "null" } }
     }
@@ -125,18 +133,19 @@ fun SubmittedCustomersScreen(backend: FieldBackend?, onBack: () -> Unit, modifie
                 FieldTextField(query, { query = it }, label = { Text("Search customer") }, modifier = Modifier.fillMaxWidth(), field = null)
                 onDrafts?.let { SecondaryButton("Drafts", it, Modifier.testTag("profiles-drafts"), enabled = !busy) }
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    FilterChip(waitingOnly, { waitingOnly = true; rows = emptyList(); cursor = null; loadList() }, label = { Text("Submitted for Approval") }, enabled = !busy)
-                    FilterChip(!waitingOnly, { waitingOnly = false; rows = emptyList(); cursor = null; loadList() }, label = { Text("Approved Customers") }, enabled = !busy)
+                    listOf("approved" to "Customer List", "prospects" to "Prospects", "not_approved" to "Not Approved").forEach { (value, label) ->
+                        FilterChip(section == value, { section = value; rows = emptyList(); cursor = null; loadList() }, label = { Text(label) }, enabled = !busy)
+                    }
                 }
                 if (waitingOnly) queuedSubmissions.filter { it.name.contains(query, ignoreCase = true) }.forEach { entry ->
                     Text("${entry.name} · Submitted for Approval — waiting to sync", Modifier.testTag("profile-queued-submission"))
                 }
                 SecondaryButton("Search / refresh", { loadList() }, enabled = !busy)
-                rows.forEach { row -> SecondaryButton("${row.optString("registeredName").takeUnless { it == "null" || it.isBlank() } ?: row.optString("customerName")} · ${if (SubmittedCustomerEdits.waiting(row)) "Waiting for approval" else "Approved / closed"}", { open(row.getString("id")) }, Modifier.fillMaxWidth(), enabled = !busy) }
+                rows.forEach { row -> SecondaryButton("${row.optString("registeredName").takeUnless { it == "null" || it.isBlank() } ?: row.optString("customerName")} · ${SubmittedCustomerEdits.stateLabel(row)}", { open(row.getString("id")) }, Modifier.fillMaxWidth(), enabled = !busy) }
                 if (!busy && rows.isEmpty() && (!waitingOnly || queuedSubmissions.isEmpty())) Text("No customers found.")
                 if (cursor != null) SecondaryButton("Load more", { loadList(true) }, enabled = !busy)
             } else if (customer != null) {
-                Text(if (SubmittedCustomerEdits.waiting(customer)) "Waiting for approval" else "Approved / closed", Modifier.testTag("profile-status"))
+                Text(SubmittedCustomerEdits.stateLabel(customer), Modifier.testTag("profile-status"))
                 if (!editable) Text("Read only. After approval only admins can edit.")
                 SubmittedCustomerEdits.items(response!!, "missingFields").takeIf { it.isNotEmpty() }?.let { missing ->
                     Text("Still to complete: " + missing.map { it.getString("label") }.distinct().joinToString(", "), color = MaterialTheme.colorScheme.error)

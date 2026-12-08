@@ -9,9 +9,10 @@ import type { StoreRow, StoreStatus } from "../types";
 
 /** /customers tabs, persisted as ?tab=. The default list carries no tab param. */
 export const STORE_TABS = [
-  { id: "list", label: "Customers" },
-  { id: "new", label: "New customers" },
+  { id: "list", label: "Customer List" },
+  { id: "new", label: "Prospects" },
   { id: "drafts", label: "Drafts" },
+  { id: "not_approved", label: "Not Approved" },
   { id: "map", label: "Locations" },
   { id: "performance", label: "Performance" },
   { id: "winback", label: "Win-back" },

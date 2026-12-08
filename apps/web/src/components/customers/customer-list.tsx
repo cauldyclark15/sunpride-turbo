@@ -45,6 +45,7 @@ export const CUSTOMER_STATUS_FILTERS: ListFilter[] = [
 ];
 
 export type CustomerFilters = {
+  section?: "approved" | "prospects" | "drafts" | "not_approved";
   salesOrgCode?: string;
   salesOfficeCode?: string;
   distributionChannelCode?: string;
@@ -380,13 +381,11 @@ export function CustomerListView({
   q,
   status,
   filters,
-  statusCounts = null,
   loading = false,
   canAdd,
   onSearch,
   onPage,
   onAdd,
-  onStatus,
   onFilter,
   onEdit,
   customerHref,
@@ -483,7 +482,9 @@ export function CustomerListView({
               adders={adders}
             />
           ),
-          active: Object.values(filters).filter(Boolean).length,
+          active: Object.entries(filters).filter(
+            ([key, value]) => key !== "section" && value,
+          ).length,
         }}
         rows={rows}
         total={total}
@@ -497,10 +498,7 @@ export function CustomerListView({
         columns={columns}
         rowKey={(r) => r.id}
         rowHref={customerHref}
-        filters={statusFilters(statusCounts)}
-        allCount={statusCounts?.all ?? null}
-        filter={status}
-        onFilter={(id) => onStatus((id as CustomerStatus | null) ?? null)}
+        // Main tabs select the lifecycle; no second All/Prospect/Active/Inactive strip.
         exportName="customers"
         bulkActions={
           canManageFrequency

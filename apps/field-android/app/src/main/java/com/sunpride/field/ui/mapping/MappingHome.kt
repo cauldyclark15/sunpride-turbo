@@ -39,7 +39,7 @@ import java.time.temporal.TemporalAdjusters
  * SP-0196: [name] is the store (Registered Name), [owner] the Customer Name when it differs; [accepted] is the office's
  * decision once this phone has it (null = still waiting). */
 data class MappingSave(val name: String, val barangay: String?, val sent: Boolean, val savedAt: Long,
-    val owner: String? = null, val accepted: Boolean? = null, val profileId: String? = null)
+    val owner: String? = null, val accepted: Boolean? = null, val profileId: String? = null, val customerState: String? = null)
 
 /** SP-0195 Customer mapping Home: counted from the phone's own saves, so it works offline. */
 object MappingHome {
@@ -64,11 +64,15 @@ object MappingHome {
      * name, owner or barangay, for the Customers tab in Customer mapping. */
     fun waiting(saves: List<MappingSave>, query: String): List<MappingSave> {
         val words = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
-        return saves.filter { it.accepted != true }.filter { s ->
+        return saves.filter { it.accepted == null && it.customerState !in setOf("draft", "not_approved", "active", "inactive") }.filter { s ->
             val text = listOfNotNull(s.name, s.owner, s.barangay).joinToString(" ").lowercase()
             words.all { text.contains(it) }
         }.sortedByDescending { it.savedAt }
     }
+    fun notApproved(saves: List<MappingSave>, query: String): List<MappingSave> =
+        saves.filter { it.accepted == false || it.customerState == "not_approved" }
+            .filter { listOfNotNull(it.name, it.owner, it.barangay).joinToString(" ").contains(query.trim(), true) }
+            .sortedByDescending { it.savedAt }
     fun waitingLabel(save: MappingSave): String = when {
         save.accepted == false -> "Not approved"
         !save.sent -> "Waiting to send"

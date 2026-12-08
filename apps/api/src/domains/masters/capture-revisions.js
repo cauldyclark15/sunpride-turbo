@@ -12,7 +12,7 @@ import {
 /** Include all canonical facts, not an HTTP timestamp, so an office edit or approval
  * cannot be overwritten by an old phone. @param {any} value */
 function fingerprint(value) {
-  const { updatedAt, ...facts } = value;
+  const { updatedAt, customerState, ...facts } = value;
   return new Bun.CryptoHasher("sha256")
     .update(canonicalJson(facts))
     .digest("hex");
