@@ -300,6 +300,26 @@ object CustomerCapture {
         else refOptions(s.options("customer_group_2", f.salesOrgCode, f.distributionChannelCode, f.customerGroup1Code))
     fun customerGroups(s: Setup) = refOptions(s.options("customer_group"))
     fun typesOfBusiness(s: Setup) = refOptions(s.options("type_of_business"))
+    /** SP-0310: older drafts may contain a typed code, description or displayed label.
+     * Resolve only an unambiguous exact match under valid parents; never infer a parent,
+     * accept a partial search or replace unknown text that the person still needs to correct. */
+    fun resolveAssignment(f: Form, s: Setup?): Form {
+        if (s == null) return f
+        fun resolve(value: String, options: List<Option>): String {
+            val matches = options.filter { option -> value.trim().equals(option.code, ignoreCase = true) ||
+                value.trim().equals(option.label, ignoreCase = true) ||
+                value.trim().equals(option.label.removeSuffix(" (${option.code})"), ignoreCase = true) }
+                .map { it.code }.distinct()
+            return matches.singleOrNull() ?: value
+        }
+        var out = f.copy(salesOrgCode = resolve(f.salesOrgCode, salesOrgs(s)))
+        if (salesOrgs(s).none { it.code == out.salesOrgCode }) return out
+        out = out.copy(distributionChannelCode = resolve(out.distributionChannelCode, channels(s, out)))
+        if (channels(s, out).none { it.code == out.distributionChannelCode }) return out
+        out = out.copy(customerGroup1Code = resolve(out.customerGroup1Code, group1s(s, out)))
+        if (group1s(s, out).none { it.code == out.customerGroup1Code }) return out
+        return out.copy(customerGroup2Code = resolve(out.customerGroup2Code, group2s(s, out)))
+    }
     /** Rule 6: whether Customer Grp 1 / Grp 2 apply to the chosen chain (null = choose the channel first). */
     fun applicability(s: Setup, f: Form) = CustomerMaster.applicability(s.index, f.salesOrgCode, f.distributionChannelCode,
         f.customerGroup1Code.ifEmpty { null })

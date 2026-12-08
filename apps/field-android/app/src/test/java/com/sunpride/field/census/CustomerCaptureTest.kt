@@ -227,6 +227,24 @@ class CustomerCaptureTest {
         assertEquals(emptyList<Any>(), CustomerCapture.group1s(setup, f.withChannel("")))
     }
 
+    @Test fun recognizableTypedGroupAnswersCanCompleteEnrollmentAndKeepCanonicalOutboxBytes() {
+        for (answer in listOf(" rss ", "Sari-Sari Store", "Sari-Sari Store (RSS)")) {
+            val kept = CustomerCapture.parseDraft(CustomerCapture.draftJson(CustomerCapture.Draft(
+                complete().copy(customerGroup2Code = answer), fix, null)))!!
+            val corrected = CustomerCapture.resolveAssignment(kept.form, setup)
+            assertTrue(CustomerCapture.missing(corrected, setup, geography, true, false).isEmpty())
+            assertTrue(CustomerCapture.draftErrors(corrected, setup, geography, 10.3312, 123.9056).isEmpty())
+            val payload = CustomerCapture.payload(UUID.randomUUID().toString(), corrected, geography, 5000L, kept.fix, null)
+                .put("submitForApproval", true)
+            CensusRules.validate(payload)
+            val intent = CensusRules.intent(StoreScope("account", "device", "scope"), payload, 5000L)
+            val sent = JSONObject(intent.serializedOperation).getJSONObject("payload")
+            assertEquals("RSS", sent.getJSONObject("customer").getString("customerGroup2Code"))
+            assertTrue(sent.getBoolean("submitForApproval"))
+            assertEquals(plain(payload), plain(sent))
+        }
+    }
+
     @Test fun conditionalRequiredFollowsTheChain() {
         fun missing(f: CustomerCapture.Form) = CustomerCapture.missing(f, setup, geography, hasFix = true, hasPhoto = true).map { it.key }
         assertEquals(emptyList<String>(), missing(complete()))

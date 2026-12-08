@@ -248,7 +248,12 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
         onDispose { checkpoints.close() }
     }
     // Sales Organization defaults from the agent's assignment once the setup is known.
-    LaunchedEffect(setup) { if (setup != null && form.salesOrgCode.isEmpty()) form = CustomerCapture.start(setup, form.customerName).let { form.copy(salesOrgCode = it.salesOrgCode) } }
+    LaunchedEffect(setup) {
+        if (!edit && setup != null) {
+            if (form.salesOrgCode.isEmpty()) form = form.copy(salesOrgCode = CustomerCapture.start(setup).salesOrgCode)
+            form = CustomerCapture.resolveAssignment(form, setup)
+        }
+    }
     LaunchedEffect(backend, setup) {
         if (backend == null) return@LaunchedEffect
         val provinces = (setup?.provinceCodes.orEmpty() + listOfNotNull(editing?.addressParts?.get("provinceCode"))).distinct()
@@ -390,7 +395,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
         val next = keep.customers.open(id)
         val d = checkNotNull(next.active)
         reset(keepLocation = false); keep.replace(next)
-        form = d.form; fix = d.fix; jpeg = d.photo; mode = if (d.fix == null) "" else "gps"
+        form = CustomerCapture.resolveAssignment(d.form, setup); fix = d.fix; jpeg = d.photo; mode = if (d.fix == null) "" else "gps"
         camera = false; showDrafts = false
         draftRestored = true; message = DRAFT_KEPT
     }
@@ -477,6 +482,8 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
         if (!edit) {
             if (setup == null) { saveNote = "Connect once to download the customer lists, or use Save as draft to finish later."
                 Telemetry.formSubmit(telemetryForm, "error"); return }
+            // Resolve recognizable typed answers before both validation and payload creation.
+            form = CustomerCapture.resolveAssignment(form, setup)
             val miss = customerMissing()
             val errors = CustomerCapture.draftErrors(form, setup, geography, fix?.optDouble("latitude"), fix?.optDouble("longitude"))
                 .associate { it.field to it.message }
@@ -747,14 +754,16 @@ private fun Marked(field: CensusRules.Field, marked: Set<CensusRules.Field>, req
 private const val OFFLINE_SEARCH = "Address search needs internet. Use my location instead."
 @Composable
 internal fun CensusPicker(label: String, choices: List<Pair<String, String>>, value: String, onChange: (String) -> Unit, tag: String,
-    empty: String = "Choose…") {
+    empty: String = "Choose…", enabled: Boolean = true, selectionOnly: Boolean = false) {
     // SP-0277: a picked value touches the form under the field's key (from its tag), never the value.
     val tracked = com.sunpride.field.telemetry.LocalTrackedForm.current
     val onChange: (String) -> Unit = { tracked?.touch(tag.removePrefix("customer-").removePrefix("census-")); onChange(it) }
-    var expanded by remember { mutableStateOf(false) }
-    var manual by remember { mutableStateOf(false) }
+    // Retire any menu opened under a previous parent selection.
+    var expanded by remember(choices, enabled) { mutableStateOf(false) }
+    var manual by remember(choices, enabled) { mutableStateOf(false) }
     Box {
-        PickerField(label, choices.firstOrNull { it.first == value }?.second ?: value.takeIf { it.isNotBlank() }, empty, { manual = false; expanded = true }, Modifier.testTag(tag))
+        PickerField(label, choices.firstOrNull { it.first == value }?.second ?: value.takeIf { it.isNotBlank() }, empty,
+            { manual = false; expanded = true }, Modifier.testTag(tag), enabled = enabled)
         // SP-0241: missing lists are never a dead end. A blank can also be collected later.
         if (expanded && (choices.isEmpty() || manual)) {
             var typed by remember(value) { mutableStateOf(value) }
@@ -766,9 +775,10 @@ internal fun CensusPicker(label: String, choices: List<Pair<String, String>>, va
                 confirmButton = { TextButton({ onChange(typed.trim()); expanded = false }) { Text("Use value") } },
                 dismissButton = { TextButton({ onChange(""); expanded = false }) { Text("Leave blank") } })
         } else
-        // SP-0176: long lists (Barangay, Customer Group ~90) open a type-to-search list.
-        if (choices.size > SEARCH_PICKER_MIN) {
-            if (expanded) SearchPickerDialog(label, choices, { onChange(it); expanded = false }, { expanded = false }, tag)
+        // SP-0310: groups always search official choices, even for a short list.
+        if (selectionOnly || choices.size > SEARCH_PICKER_MIN) {
+            if (expanded) SearchPickerDialog(label, choices, { onChange(it); expanded = false }, { expanded = false }, tag,
+                allowCustom = !selectionOnly)
         } else DropdownMenu(expanded, { expanded = false }) {
             DropdownMenuItem(text = { Text("Leave blank") }, onClick = { onChange(""); expanded = false })
             choices.forEach { choice -> DropdownMenuItem(text = { Text(choice.second) }, onClick = { onChange(choice.first); expanded = false }) }
@@ -783,7 +793,8 @@ internal fun pickerMatches(label: String, query: String): Boolean {
     val l = norm(label); return norm(query).split(Regex("\\s+")).filter { it.isNotEmpty() }.all { l.contains(it) }
 }
 @Composable
-private fun SearchPickerDialog(label: String, choices: List<Pair<String, String>>, onPick: (String) -> Unit, onDismiss: () -> Unit, tag: String) {
+private fun SearchPickerDialog(label: String, choices: List<Pair<String, String>>, onPick: (String) -> Unit, onDismiss: () -> Unit, tag: String,
+    allowCustom: Boolean = true) {
     var q by remember { mutableStateOf("") }
     val shown = remember(q, choices) { choices.filter { pickerMatches(it.second, q) } }
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
@@ -799,8 +810,11 @@ private fun SearchPickerDialog(label: String, choices: List<Pair<String, String>
                             .clickable { onPick(c.first) }.padding(vertical = 12.dp).testTag("$tag-option"))
                     }
                 }
-                if (shown.isEmpty() && q.isNotBlank()) TextButton({ onPick(q.trim()) }, Modifier.testTag("$tag-use-typed")) {
-                    Text("Use typed value: ${q.trim()}")
+                if (shown.isEmpty() && q.isNotBlank()) {
+                    if (allowCustom) TextButton({ onPick(q.trim()) }, Modifier.testTag("$tag-use-typed")) {
+                        Text("Use typed value: ${q.trim()}")
+                    } else Text("No matching choice. Search by name or code, or check the parent selection.",
+                        style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("$tag-no-match"))
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton({ onPick("") }) { Text("Leave blank") }
@@ -868,9 +882,9 @@ private fun CmText(key: String, value: String, onChange: (String) -> Unit, marks
 @Composable
 private fun CmPicker(key: String, options: List<CustomerCapture.Option>, value: String, onChange: (String) -> Unit,
     marks: Map<String, String>, requester: (String) -> BringIntoViewRequester, empty: String = "Choose…",
-    label: String = CustomerCapture.formLabel(key)) {
+    label: String = CustomerCapture.formLabel(key), enabled: Boolean = true, selectionOnly: Boolean = false) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        CensusPicker(label, options.map { it.code to it.label }, value, onChange, "customer-$key", empty)
+        CensusPicker(label, options.map { it.code to it.label }, value, onChange, "customer-$key", empty, enabled, selectionOnly)
         KeyMark(key, marks, requester)
     }
 }
@@ -972,12 +986,14 @@ private fun CustomerSections(setup: CustomerCapture.Setup?, geography: CustomerC
                     { onChange(form.withChannel(it)) }, marks, requester, if (form.salesOrgCode.isEmpty()) "Choose Sales Organization first" else "Choose…")
                 if (app.group1 != false) CmPicker("customerGroup1Code", CustomerCapture.group1s(setup, form), form.customerGroup1Code,
                     { onChange(form.withGroup1(it)) }, marks, requester, if (form.distributionChannelCode.isEmpty()) "Choose Distribution Channel first" else "Choose…",
-                    CustomerCapture.formLabel("customerGroup1Code", setup, form))
+                    CustomerCapture.formLabel("customerGroup1Code", setup, form),
+                    enabled = CustomerCapture.channels(setup, form).any { it.code == form.distributionChannelCode }, selectionOnly = true)
                 else NotApplicable("customerGroup1Code")
                 if (app.group1 != false && app.group2 != false) CmPicker("customerGroup2Code", CustomerCapture.group2s(setup, form),
                     form.customerGroup2Code, { onChange(form.copy(customerGroup2Code = it)) }, marks, requester,
                     if (form.customerGroup1Code.isEmpty()) "Choose Customer Grp 1 first" else "Choose…",
-                    CustomerCapture.formLabel("customerGroup2Code", setup, form))
+                    CustomerCapture.formLabel("customerGroup2Code", setup, form),
+                    enabled = CustomerCapture.group1s(setup, form).any { it.code == form.customerGroup1Code }, selectionOnly = true)
                 else NotApplicable("customerGroup2Code")
                 CmPicker("customerGroupCode", CustomerCapture.customerGroups(setup), form.customerGroupCode,
                     { onChange(form.copy(customerGroupCode = it)) }, marks, requester)

@@ -4,6 +4,9 @@ import android.Manifest
 import android.graphics.Bitmap
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -144,6 +147,36 @@ class AddCustomerScreenTest {
         for (key in listOf("taxClassificationCode", "salesOfficeCode", "paymentTermsCode", "pricingProcedureCode", "deliveringPlantCode")) assertTrue(c.has(key))
         assertEquals("Nena Warehouse", c.getJSONArray("shipTos").getJSONObject(0).getString("shipToParty"))
         shot("05-saved")
+    }
+
+    @Test fun groupPickersWaitForParentsAndSearchOfficialNamesOrCodes() {
+        val backend = Backend(config, geography); show(backend); waitTag("customer-firstName")
+        rule.onNodeWithTag("customer-customerGroup1Code").performScrollTo().assertIsNotEnabled()
+        rule.onNodeWithTag("customer-customerGroup2Code").performScrollTo().assertIsNotEnabled()
+        rule.onNodeWithTag("customer-customerGroup2Code").assertTextContains("Choose Customer Grp 1 first")
+        rule.onAllNodesWithTag("customer-customerGroup2Code-manual").assertCountEquals(0)
+        choose("customer-distributionChannelCode", "Route Sales (41)")
+        rule.onNodeWithTag("customer-customerGroup1Code").performScrollTo().assertIsEnabled().performClick()
+        waitTag("customer-customerGroup1Code-search")
+        rule.onNodeWithTag("customer-customerGroup1Code-search").performTextInput("rsf")
+        rule.onNodeWithText("RS Frozen (RSF)").performClick()
+        rule.onNodeWithTag("customer-customerGroup2Code").performScrollTo().assertIsEnabled().performClick()
+        waitTag("customer-customerGroup2Code-search")
+        rule.onNodeWithTag("customer-customerGroup2Code-search").performTextInput("not a group")
+        rule.onNodeWithTag("customer-customerGroup2Code-no-match").assertExists()
+        rule.onNodeWithTag("customer-customerGroup2Code-use-typed").assertDoesNotExist()
+        rule.onNodeWithTag("customer-customerGroup2Code-search").performTextReplacement("rss")
+        rule.onNodeWithText("Sari-Sari Store (RSS)").performClick()
+        rule.onNodeWithTag("customer-customerGroup2Code").assertTextContains("Sari-Sari Store (RSS)")
+        // A name search returns the same official choice; blank remains available for drafts.
+        rule.onNodeWithTag("customer-customerGroup2Code").performClick()
+        rule.onNodeWithTag("customer-customerGroup2Code-search").performTextInput("sari")
+        rule.onNodeWithText("Sari-Sari Store (RSS)").assertExists()
+        rule.onNodeWithText("Leave blank").performClick()
+        rule.onNodeWithTag("customer-customerGroup2Code").assertTextContains("Choose…")
+        choose("customer-distributionChannelCode", "Services (50)")
+        rule.onNodeWithTag("customer-na-customerGroup2Code").assertExists()
+        assertTrue(backend.queued.isEmpty())
     }
 
     @Test fun completionMarkersAppearOnTextAndDropdownLabelsBeforeSubmitting() {
