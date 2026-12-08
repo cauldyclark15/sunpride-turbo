@@ -101,6 +101,30 @@ class CustomerLifecycleFoldersTest {
         }
     }
 
+    @Test fun legacySnapshotFallbackMatchesRecordConstructionAndNeverApprovesALocalCapture() {
+        val records = listOf(
+            CustomerRecord("office-draft", "Office draft", draft = true),
+            CustomerRecord("provisional", "Provisional", outletCode = "PROV-01"),
+            CustomerRecord(LocalCustomers.reference(root), "Local capture"),
+            CustomerRecord("approved", "Approved"))
+        val snapshots = records.map { record -> SnapshotItem(record.outletId, JSONObject()
+            .put("name", record.name).put("code", record.outletCode)
+            .put("completeness", if (record.draft) "draft" else "complete").toString()) }
+        val downloaded = CustomerDirectory.build(snapshots, emptyMap(), emptyList(), null, emptyMap(), emptyList(), emptyList())
+        assertEquals(listOf("draft", "prospect", "prospect", "active"), downloaded.map { it.customerState })
+        assertEquals(records.map { it.customerState }, downloaded.map { it.customerState })
+        assertEquals(listOf("Approved"), CustomerDirectory.approved(downloaded).map { it.name })
+        val entries = CustomerFolders.build(downloaded, emptyList(), CustomerDrafts())
+        assertEquals(listOf(2, 1, 1), CustomerFolder.primary.map { CustomerFolders.list(entries, it).size })
+    }
+
+    @Test fun unknownFutureLifecycleIsNotIncludedInAnyStatusCount() {
+        val records = listOf(CustomerRecord("unknown", "Future customer", customerState = "future_state"))
+        val saves = listOf(MappingSave("Future save", null, true, 1, customerState = "future_state"))
+        assertTrue(CustomerFolders.build(records, saves, CustomerDrafts()).isEmpty())
+        assertTrue(CustomerDirectory.approved(records).isEmpty())
+    }
+
     @Test fun profileLabelsDistinguishRejectionFromInactiveAndPendingEvenOnLegacyResponses() {
         assertEquals("Not Approved", SubmittedCustomerEdits.stateLabel(JSONObject()
             .put("status", "inactive").put("enrolmentStatus", "rejected")))

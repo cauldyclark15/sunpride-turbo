@@ -51,7 +51,7 @@ data class CustomerRecord(
     val addressParts: Map<String, String> = emptyMap(),
     val draft: Boolean = false,
     val serverOutletId: String? = null,
-    val customerState: String = "active",
+    val customerState: String = CustomerDirectory.legacyState(outletId, outletCode, draft),
 ) {
     /** The chip on the Stores row: today's planned status, else "In progress" for an open unplanned call. */
     val visitStatus: String? get() = today?.status?.takeIf { it in setOf("Done", "In progress") }
@@ -65,6 +65,13 @@ data class CustomerRecord(
 }
 
 object CustomerDirectory {
+    /** Older snapshots have no lifecycle. A phone-owned capture is not proof of office approval. */
+    internal fun legacyState(outletId: String, code: String?, draft: Boolean): String = when {
+        draft -> "draft"
+        code?.startsWith("PROV-") == true || com.sunpride.field.census.LocalCustomers.requestId(outletId) != null -> "prospect"
+        else -> "active"
+    }
+
     fun approved(records: List<CustomerRecord>) = records.filter { it.customerState in setOf("active", "inactive") }
     /**
      * FLD-052: the account rows under Summary, then the note shown when none of them can be drawn.
@@ -139,11 +146,7 @@ object CustomerDirectory {
                 addressParts = o.optJSONObject("addressParts")?.let { a -> a.keys().asSequence()
                     .mapNotNull { k -> a.text(k)?.let { k to it } }.toMap() }.orEmpty(), draft = o.optString("completeness") == "draft",
                 serverOutletId=o.text("serverOutletId"),
-                customerState=o.text("customerState") ?: when {
-                    o.optString("completeness") == "draft" -> "draft"
-                    o.text("code")?.startsWith("PROV-") == true -> "prospect"
-                    else -> "active"
-                })
+                customerState=o.text("customerState") ?: legacyState(row.id, o.text("code"), o.optString("completeness") == "draft"))
         }.distinctBy { it.outletId }
     }
 

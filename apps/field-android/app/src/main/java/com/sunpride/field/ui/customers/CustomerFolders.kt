@@ -57,7 +57,7 @@ object CustomerFolders {
                 save.customerState != null -> fromState(save.customerState)
                 record?.customerState == "not_approved" -> CustomerFolder.NOT_APPROVED
                 save.accepted == true -> CustomerFolder.APPROVED
-                record?.customerState != null -> fromState(record.customerState)
+                record != null -> fromState(record.customerState)
                 save.incomplete -> CustomerFolder.DRAFTS
                 else -> CustomerFolder.WAITING
             } ?: return@forEach
@@ -67,11 +67,7 @@ object CustomerFolders {
         records.filterNot { it.outletId in claimed }.distinctBy { it.outletId }.forEach { record ->
             if (record.outletId in draftIds || record.serverOutletId in draftIds || LocalCustomers.requestId(record.outletId) in draftRoots)
                 return@forEach
-            val folder = if (record.customerState != null) fromState(record.customerState) else when {
-                record.draft -> CustomerFolder.DRAFTS
-                LocalCustomers.requestId(record.outletId) != null || record.outletCode?.startsWith("PROV-") == true -> CustomerFolder.WAITING
-                else -> CustomerFolder.APPROVED
-            }
+            val folder = fromState(record.customerState)
             if (folder != null) entries += Entry("record:${record.outletId}", folder, record.name, record = record)
         }
         return entries
