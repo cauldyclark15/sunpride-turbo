@@ -912,7 +912,12 @@ export async function geographyCommand(c, kind, action, b) {
   const rows = await history(c.db, assignmentTable, field, id);
   if (action === "endSalespersonAssignment") {
     const assignment = rows.find(
-      (r) => r.profile_id === profileId && activeAt(r, from),
+      (r) =>
+        !r.deleted_at &&
+        (b.assignmentId
+          ? r.id === b.assignmentId
+          : r.profile_id === profileId) &&
+        activeAt(r, from),
     );
     if (!assignment || ms(assignment.effective_from) >= from)
       rule("No open salesperson assignment");
@@ -925,9 +930,30 @@ export async function geographyCommand(c, kind, action, b) {
       from + 1,
       cap,
     );
+    const replacementProfileId =
+      !isRoute &&
+      b.replacementProfileId != null &&
+      b.replacementProfileId !== ""
+        ? uuid(b.replacementProfileId, "New salesperson")
+        : null;
+    if (replacementProfileId === profileId)
+      rule("Choose a different new salesperson.");
+    if (replacementProfileId)
+      await access(c, "people", replacementProfileId, cap);
     await update(c.db, assignmentTable, assignment.id, {
       effective_to: instant(from),
     });
+    // The enclosing org command makes removal and replacement all-or-nothing.
+    // Reuse assignment validation and retain this slot’s kind and scheduled end.
+    if (replacementProfileId)
+      await geographyCommand(c, kind, "assignSalesperson", {
+        territoryId: id,
+        profileId: replacementProfileId,
+        kind: assignment.kind,
+        effectiveFrom: from,
+        effectiveTo: ms(assignment.effective_to) ?? undefined,
+        reason,
+      });
     return null;
   }
   let owner;

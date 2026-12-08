@@ -501,7 +501,10 @@ export type CommandMap = {
     profileId: string;
     kind?: "primary" | "secondary";
   };
-  "territories/endSalespersonAssignment": End & { assignmentId: string };
+  "territories/endSalespersonAssignment": End & {
+    assignmentId: string;
+    replacementProfileId?: string;
+  };
   "territories/deactivate": End & { territoryId: string };
   "territories/routes/create": Future & {
     territoryId: string;

@@ -317,7 +317,105 @@ describe("unmounted territory and route administration", () => {
       /<select[^>]*name="profileId"[^>]*required=""[^>]*><option value="" selected="">Select person<\/option><\/select>/,
     );
   });
-  it("does not fetch assignment options outside the Add salesperson form", () => {
+  it("SP-0305 offers an optional new salesperson in removal with one shared effective date", () => {
+    state.selection = territory._id;
+    state.action = "end";
+    state.removal = {
+      assignmentId: "old-assignment",
+      name: "Original salesperson",
+    };
+    state.effectiveDate = "2099-01-02";
+    state.values["territories/queries:salespeopleAt"] = [
+      {
+        _id: "old-assignment",
+        profileId: "old-person",
+        personName: "Original salesperson",
+        kind: "primary",
+      },
+    ];
+    state.personOptions = {
+      page: [
+        { _id: "old-person", name: "Original salesperson" },
+        { _id: "new-person", name: "Replacement salesperson" },
+      ],
+      continueCursor: "new-person",
+      isDone: false,
+    };
+    const html = render(createElement(TerritoryAdmin));
+    expect(html).toContain("Remove salesperson: Original salesperson");
+    expect(html).toContain("New salesperson (optional)");
+    expect(html).toContain(
+      "Leave blank to remove without assigning a replacement.",
+    );
+    const picker = html.match(
+      /<select[^>]*name="replacementProfileId"[^>]*>[\s\S]*?<\/select>/,
+    )?.[0];
+    expect(picker).toContain("Replacement salesperson");
+    expect(picker).toContain(
+      '<option value="" selected="">No new salesperson</option>',
+    );
+    expect(picker).not.toContain("Original salesperson");
+    expect(picker).not.toContain('required=""');
+    expect(html.match(/name="effectiveDate"/g)).toHaveLength(1);
+    expect(html).toContain("Search salespeople");
+    expect(html).toContain("Salespeople pages");
+    expect(state.calls).toContainEqual({
+      name: "people/queries:list",
+      args: {
+        territoryId: territory._id,
+        asOf: Date.parse("2099-01-01T16:00:00Z"),
+        paginationOpts: { numItems: 50, cursor: null },
+      },
+    });
+  });
+  it.each([undefined, { page: [], continueCursor: "", isDone: true }])(
+    "SP-0305 still allows removal when replacement choices are loading or empty (%j)",
+    (options) => {
+      state.selection = territory._id;
+      state.action = "end";
+      state.removal = {
+        assignmentId: "old-assignment",
+        name: "Original salesperson",
+      };
+      state.personOptions = options;
+      const html = render(createElement(TerritoryAdmin));
+      expect(html).toContain("No new salesperson");
+      expect(html).not.toMatch(/name="replacementProfileId"[^>]*required=""/);
+      expect(html).not.toMatch(/disabled=""[^>]*>Save<\/button>/);
+    },
+  );
+  it("SP-0305 submits replacement and removal together and propagates a failed save", async () => {
+    const actions = {
+      create: vi.fn(),
+      edit: vi.fn(),
+      transferOwner: vi.fn(),
+      assignSalesperson: vi.fn(),
+      endSalespersonAssignment: vi.fn(),
+      deactivate: vi.fn(),
+    };
+    const data = form({
+      assignmentId: "old-assignment",
+      replacementProfileId: "new-person",
+      effectiveDate: "2099-01-02",
+      reason: "Realignment of Agents",
+    });
+    await performTerritoryAction("end", data, actions, territory._id);
+    expect(actions.endSalespersonAssignment).toHaveBeenCalledExactlyOnceWith({
+      assignmentId: "old-assignment",
+      replacementProfileId: "new-person",
+      effectiveTo: Date.parse("2099-01-01T16:00:00Z"),
+      reason: "Realignment of Agents",
+    });
+    expect(actions.assignSalesperson).not.toHaveBeenCalled();
+    actions.endSalespersonAssignment.mockRejectedValueOnce(
+      new Error("Person is not active"),
+    );
+    await expect(
+      performTerritoryAction("end", data, actions, territory._id),
+    ).rejects.toThrow("Person is not active");
+    expect(actions.assignSalesperson).not.toHaveBeenCalled();
+  });
+  it("does not fetch assignment options outside salesperson forms", () => {
     render(createElement(TerritoryAdmin));
     expect(state.calls).not.toContainEqual({
       name: "people/queries:list",

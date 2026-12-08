@@ -113,6 +113,9 @@ export async function performTerritoryAction(
     return mutations.endSalespersonAssignment({
       assignmentId: assignmentId as Id<"territorySalespeople">,
       effectiveTo: date,
+      ...(get("replacementProfileId")
+        ? { replacementProfileId: get("replacementProfileId") }
+        : {}),
       reason,
     });
   }
@@ -167,7 +170,15 @@ function TerritoryListRow({
   );
 }
 
-function TerritorySalespersonField({ territoryId }: { territoryId: string }) {
+function TerritorySalespersonField({
+  territoryId,
+  optional = false,
+  excludeProfileId,
+}: {
+  territoryId: string;
+  optional?: boolean;
+  excludeProfileId?: string;
+}) {
   const [search, setSearch] = useState<string | undefined>(undefined);
   const [effectiveDate, setEffectiveDate] = useState("");
   const [cursors, setCursors] = useState<(string | null)[]>([null]);
@@ -205,22 +216,31 @@ function TerritorySalespersonField({ territoryId }: { territoryId: string }) {
           setCursors([null]);
         }}
       />
-      <FormField label="Salesperson">
+      <FormField
+        label={optional ? "New salesperson (optional)" : "Salesperson"}
+      >
         <select
           key={`${effectiveDate}:${search ?? ""}:${cursors.at(-1) ?? ""}`}
-          name="profileId"
-          required
+          name={optional ? "replacementProfileId" : "profileId"}
+          required={!optional}
           aria-busy={!people}
           defaultValue=""
         >
-          <option value="">Select person</option>
-          {people?.page.map((person) => (
-            <option key={person._id} value={person._id}>
-              {person.name}
-            </option>
-          ))}
+          <option value="">
+            {optional ? "No new salesperson" : "Select person"}
+          </option>
+          {people?.page
+            .filter((person) => person._id !== excludeProfileId)
+            .map((person) => (
+              <option key={person._id} value={person._id}>
+                {person.name}
+              </option>
+            ))}
         </select>
       </FormField>
+      {optional && (
+        <p>Leave blank to remove without assigning a replacement.</p>
+      )}
       {!people ? (
         <p>Loading salespeople…</p>
       ) : !people.page.length ? (
@@ -576,10 +596,18 @@ export function TerritoryAdmin() {
                       </select>
                     </FormField>
                   )}
-                  {action === "assign" && selected && (
+                  {(action === "assign" || action === "end") && selected && (
                     <TerritorySalespersonField
-                      key={selected}
+                      key={`${action}:${selected}:${removal.assignmentId}`}
                       territoryId={selected}
+                      optional={action === "end"}
+                      excludeProfileId={
+                        action === "end"
+                          ? salespeople?.find(
+                              (row) => row._id === removal.assignmentId,
+                            )?.profileId
+                          : undefined
+                      }
                     />
                   )}
                   {action === "end" && (
@@ -592,11 +620,13 @@ export function TerritoryAdmin() {
                       <p>Remove salesperson: {removal.name}</p>
                     </div>
                   )}
-                  {action !== "edit" && action !== "assign" && (
-                    <FormField label="Effective date">
-                      <input type="date" name="effectiveDate" required />
-                    </FormField>
-                  )}
+                  {action !== "edit" &&
+                    action !== "assign" &&
+                    action !== "end" && (
+                      <FormField label="Effective date">
+                        <input type="date" name="effectiveDate" required />
+                      </FormField>
+                    )}
                   {action === "create" && (
                     <FormField label="End date">
                       <input type="date" name="endDate" />

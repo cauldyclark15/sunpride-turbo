@@ -143,6 +143,12 @@ export function install(router, platform) {
           await access(current, "outlets", uuid(body.outletId), cap);
         if (body.profileId && path !== "people/invite")
           await access(current, "people", uuid(body.profileId), cap);
+        if (
+          path === "territories/endSalespersonAssignment" &&
+          body.replacementProfileId != null &&
+          body.replacementProfileId !== ""
+        )
+          await access(current, "people", uuid(body.replacementProfileId), cap);
         if (body.orgUnitId)
           await requireCapability(current, cap, uuid(body.orgUnitId));
         if (body.unitId)
