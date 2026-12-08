@@ -546,8 +546,6 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
                 if (!showDrafts) {
                     Text("Entries are kept automatically on this phone. Continue later from Drafts.",
                         style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("customer-draft-help"))
-                    TonalButton("Save as draft", ::saveAsDraft, Modifier.fillMaxWidth().testTag("customer-save-draft-top"),
-                        !busy && backend != null)
                 }
                 if (showDrafts) {
                     SectionCard("Drafts") {

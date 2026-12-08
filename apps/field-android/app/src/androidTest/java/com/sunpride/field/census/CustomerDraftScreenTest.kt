@@ -2,7 +2,10 @@ package com.sunpride.field.census
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -54,9 +57,15 @@ class CustomerDraftScreenTest {
             }
         }
         waitTag("customer-save-draft")
+        rule.onAllNodesWithText("Save as draft").assertCountEquals(1)
+        rule.onNodeWithTag("customer-save-draft-top").assertDoesNotExist()
+        rule.onNodeWithTag("customer-save-draft").assertIsDisplayed()
         rule.onNodeWithTag("customer-firstName").performScrollTo().performTextInput("First customer")
-        rule.onNodeWithTag("customer-save-draft").performClick()
+        rule.onNodeWithTag("census-camera").performScrollTo()
+        rule.onAllNodesWithText("Save as draft").assertCountEquals(1)
+        rule.onNodeWithTag("customer-save-draft").assertIsDisplayed().performClick()
         waitTag("customer-drafts-new")
+        rule.onAllNodesWithText("Save as draft").assertCountEquals(0)
         rule.onNodeWithTag("customer-drafts-new").performClick()
         rule.onNodeWithTag("customer-firstName").performScrollTo().performTextInput("Second customer")
         rule.onNodeWithTag("customer-save-draft").performClick()
@@ -64,6 +73,8 @@ class CustomerDraftScreenTest {
         rule.runOnIdle { generation.value++ }
         waitTag("customer-drafts-new")
         rule.onNodeWithTag("customer-draft-${CustomerDrafts.parse(backend.disk).saved.first().id}").performScrollTo().performClick()
+        rule.onAllNodesWithText("Save as draft").assertCountEquals(1)
+        rule.onNodeWithTag("customer-save-draft").assertIsDisplayed()
         rule.onNodeWithTag("customer-firstName").assertTextContains("First customer")
         rule.onNodeWithTag("census-save").performClick()
         waitTag("customer-missing-registeredName")

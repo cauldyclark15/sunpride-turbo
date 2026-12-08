@@ -29,6 +29,16 @@ class SafeSurfacesAuditTest {
         assertFalse(census.contains("testTag(\"census-moved\")"))
     }
 
+    @Test fun sp0307AddCustomerHasOneDraftButtonInTheFixedActionBar() {
+        val census = File(main, "census/CensusScreen.kt").readText()
+        val buttons = Regex("""TonalButton\("Save as draft", ::saveAsDraft,""")
+        assertEquals("Add customer must offer Save as draft only once", 1, buttons.findAll(census).count())
+        val actions = census.substringAfter("ActionBar {").substringBefore("savedNotice?.let")
+        assertEquals("Keep the draft action reachable while scrolling", 1, buttons.findAll(actions).count())
+        assertTrue(actions.contains("testTag(\"customer-save-draft\")"))
+        assertTrue(actions.contains("!busy && draftLoaded && backend != null && !camera"))
+    }
+
     @Test fun draftButtonNeverQueuesNamedFormsOrRunsSubmissionValidation() {
         val census = File(main, "census/CensusScreen.kt").readText()
         val action = census.substringAfter("fun saveAsDraft()").substringBefore("fun save()")
