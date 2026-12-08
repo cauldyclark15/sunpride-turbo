@@ -1,0 +1,60 @@
+package com.sunpride.field.ui.mapping
+
+import com.sunpride.field.census.CensusRules
+import com.sunpride.field.census.CustomerCapture
+import com.sunpride.field.storage.FieldStore
+import com.sunpride.field.storage.OutboxState
+import com.sunpride.field.ui.customers.SubmittedCustomerProfiles
+import kotlinx.coroutines.CancellationException
+import org.json.JSONObject
+
+/** Approval decisions share the existing encrypted cache with Saved customers and Edit store. */
+object MappingSaves {
+    private const val DECISIONS = "local.storechanges"
+    private const val GEOGRAPHY = "local.geography"
+
+    suspend fun decisions(store: FieldStore, current: () -> Boolean, fetch: () -> JSONObject): JSONObject? {
+        check(current()) { "Session changed" }
+        val live = try { fetch().toString() }
+        catch (e: CancellationException) { throw e }
+        catch (_: Exception) { null }
+        check(current()) { "Session changed" }
+        if (live != null) store.putLocalCache(DECISIONS, "decisions", live, System.currentTimeMillis(), "decisions")
+        val text = live ?: store.localCache(DECISIONS, "decisions")?.takeUnless { it.tombstone }?.json
+        return text?.let { runCatching { JSONObject(it) }.getOrNull() }
+    }
+
+    /** Reopening mapping or syncing must fetch decisions, not depend on visiting another screen first. */
+    suspend fun load(store: FieldStore, current: () -> Boolean, fetch: () -> JSONObject): List<MappingSave> {
+        check(current()) { "Session changed" }
+        val rows = store.history().filter { it.first.kind == CensusRules.KIND }.mapNotNull { (intent, outbox) ->
+            val p = runCatching { JSONObject(intent.serializedOperation).getJSONObject("payload") }.getOrNull() ?: return@mapNotNull null
+            if (CensusRules.isChange(p)) return@mapNotNull null
+            Triple(p, outbox, intent)
+        }
+        // Only acknowledged captures can have an office decision. Keep unsent work entirely local.
+        val decided = if (rows.none { it.second.state == "done" }) emptyMap() else
+            CensusRules.customerDecisions(decisions(store, current, fetch))
+        val newest = rows.sortedByDescending { it.third.createdAt }.take(5).map { it.first }.toSet()
+        val barangays = HashMap<String, Map<String, String>>()
+        suspend fun barangay(customer: JSONObject?): String? {
+            val province = customer?.optString("provinceCode")?.takeIf { it.isNotBlank() } ?: return null
+            val code = customer.optString("barangayCode").takeIf { it.isNotBlank() } ?: return null
+            val names = barangays.getOrPut(province) {
+                store.localCache(GEOGRAPHY, "brgy:$province")?.takeUnless { it.tombstone }?.json?.let { text ->
+                    runCatching { CustomerCapture.Geography.barangays(JSONObject(text)) }.getOrNull()
+                }.orEmpty().associate { it.code to it.name }
+            }
+            return names[code]
+        }
+        val saves = rows.map { (p, outbox, intent) ->
+            val profileId = SubmittedCustomerProfiles.profileId(store, intent.requestId, outbox.state)
+            val (name, owner) = CustomerCapture.savedNames(p)
+            MappingSave(name, if (p in newest) barangay(p.optJSONObject("customer")) else null,
+                sent = outbox.state == "done" || OutboxState.refused(outbox.state), savedAt = intent.createdAt,
+                owner = owner, accepted = decided[p.optString("captureId")]?.accepted, profileId = profileId)
+        }
+        check(current()) { "Session changed" }
+        return saves
+    }
+}

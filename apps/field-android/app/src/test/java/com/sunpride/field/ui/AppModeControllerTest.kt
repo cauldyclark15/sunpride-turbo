@@ -23,6 +23,7 @@ class AppModeControllerTest {
         var choice: AppMode? = null
         var onChoiceRead: (() -> Unit)? = null
         var saves = listOf<MappingSave>()
+        var onSavesRead: (() -> Unit)? = null
         override val isSignedIn get() = signedIn
         override fun loadSigner(): DeviceSigner = JcaDeviceSigner(CryptoVectors.privateKey, CryptoVectors.publicKey, KeyProtection.STRONGBOX)
         override fun signIn(email: String, password: String) { signedIn = true }
@@ -33,7 +34,7 @@ class AppModeControllerTest {
         override fun appModes(): AppModes = modes ?: super.appModes()
         override fun appModeChoice(): AppMode? { val got = choice; onChoiceRead?.invoke(); return got }
         override fun saveAppModeChoice(mode: AppMode?) { choice = mode }
-        override fun mappingSaves() = saves
+        override fun mappingSaves(): List<MappingSave> { val got = saves; onSavesRead?.invoke(); return got }
     }
 
     private fun run(block: suspend (FieldController, Backend) -> Unit) = runBlocking {
@@ -131,6 +132,32 @@ class AppModeControllerTest {
         b.modes = AppModes(AppMode.MAPPING)
         c.signIn("a@example.test", "fake").join()
         assertFalse(c.needsModeChoice)
+    }
+
+    @Test fun oldMappingReadCannotRestoreWaitingAfterANewerApprovalRefresh() = run { c, b ->
+        b.modes = AppModes(AppMode.MAPPING)
+        b.saves = listOf(MappingSave("Sample store", null, true, 1L))
+        c.signIn("a@example.test", "fake").join()
+        b.onSavesRead = {
+            b.onSavesRead = null
+            b.saves = listOf(b.saves.single().copy(accepted = true))
+            runBlocking { c.refreshMappingSaves().join() }
+        }
+        c.refreshMappingSaves().join()
+        assertEquals(b.saves, c.mappingSaves)
+        assertTrue(com.sunpride.field.ui.mapping.MappingHome.waiting(c.mappingSaves, "").isEmpty())
+    }
+
+    @Test fun oldMappingReadCannotReturnAfterSignOutAndSameAccountSignIn() = run { c, b ->
+        b.modes = AppModes(AppMode.MAPPING)
+        b.saves = listOf(MappingSave("Previous session store", null, true, 1L))
+        c.signIn("a@example.test", "fake").join()
+        b.onSavesRead = {
+            b.onSavesRead = null
+            runBlocking { c.signOut().join(); c.signIn("a@example.test", "fake").join() }
+        }
+        c.refreshMappingSaves().join()
+        assertEquals(emptyList<MappingSave>(), c.mappingSaves)
     }
 
     @Test fun mappingHomeReadsTheSavesOnThisPhoneAndSignOutClearsThem() = run { c, b ->

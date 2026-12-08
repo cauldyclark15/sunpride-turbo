@@ -282,9 +282,6 @@ private const val SALES_CACHE = "local.daysales"
  * The encrypted store only keeps `local.` summaries, so the server topic is never the cache entity.
  */
 internal fun domainFormsCacheEntity(topic: String): String = "local.$topic"
-// Edit store: office decisions on this person's changes, and the rejections already shown (separate entities:
-// putLocalCache keeps only one key prefix per entity).
-private const val STORE_CHANGES = "local.storechanges"
 /** SP-0170 offline PSGC geography for Add customer (public reference data; see docs/runbooks/CUSTOMER_MASTER.md). */
 private const val GEOGRAPHY = "local.geography"
 private const val CUSTOMER_DRAFT = "local.customerdraft"
@@ -736,10 +733,10 @@ class LiveFieldBackend(
     }
     /** GET my-changes when online (saved on the phone), else the saved copy. */
     private suspend fun myChanges(store: com.sunpride.field.storage.FieldStore): JSONObject? {
-        val live = runCatching { functions.api.get("/api/v1/masters/census/my-changes").toString() }.getOrNull()
-        if (live != null) store.putLocalCache(STORE_CHANGES, "decisions", live, System.currentTimeMillis(), "decisions")
-        val text = live ?: store.localCache(STORE_CHANGES, "decisions")?.takeUnless { it.tombstone }?.json
-        return text?.let { runCatching { JSONObject(it) }.getOrNull() }
+        val epoch = authorizationEpoch
+        return com.sunpride.field.ui.mapping.MappingSaves.decisions(store, { isSignedIn && epoch == authorizationEpoch }) {
+            functions.api.get("/api/v1/masters/census/my-changes")
+        }
     }
     override fun storeChanges(): List<Triple<JSONObject, String, Long>> = if (storedScope() == null) emptyList() else withStore { store ->
         store.history().filter { it.first.kind == com.sunpride.field.census.CensusRules.KIND }.map {
@@ -1415,35 +1412,16 @@ class LiveFieldBackend(
         val key = modeChoiceKey() ?: return
         prefs.edit().apply { if (mode == null) remove(key) else putString(key, mode.wire) }.apply()
     }
-    override fun mappingSaves(): List<com.sunpride.field.ui.mapping.MappingSave> = if (storedScope() == null) emptyList() else withStore { store ->
-        val rows = store.history().filter { it.first.kind == com.sunpride.field.census.CensusRules.KIND }.mapNotNull { (intent, outbox) ->
-            val p = runCatching { JSONObject(intent.serializedOperation).getJSONObject("payload") }.getOrNull() ?: return@mapNotNull null
-            if (com.sunpride.field.census.CensusRules.isChange(p)) return@mapNotNull null
-            Triple(p, outbox, intent)
-        }
-        // The office's decisions already saved on this phone (no network here): approved stores leave the waiting list.
-        val decided = com.sunpride.field.census.CensusRules.customerDecisions(
-            store.localCache(STORE_CHANGES, "decisions")?.takeUnless { it.tombstone }?.json?.let { runCatching { JSONObject(it) }.getOrNull() })
-        // Barangay names only for the newest five, from the geography already on this phone (never downloaded here).
-        val newest = rows.sortedByDescending { it.third.createdAt }.take(5).map { it.first }.toSet()
-        val barangays = HashMap<String, Map<String, String>>()
-        suspend fun barangay(customer: JSONObject?): String? {
-            val province = customer?.optString("provinceCode")?.takeIf { it.isNotBlank() } ?: return null
-            val code = customer.optString("barangayCode").takeIf { it.isNotBlank() } ?: return null
-            val names = barangays.getOrPut(province) {
-                store.localCache(GEOGRAPHY, "brgy:$province")?.takeUnless { it.tombstone }?.json?.let { text ->
-                    runCatching { com.sunpride.field.census.CustomerCapture.Geography.barangays(JSONObject(text)) }.getOrNull()
-                }.orEmpty().associate { it.code to it.name }
+    private val mappingReads = java.util.concurrent.atomic.AtomicLong()
+    override fun mappingSaves(): List<com.sunpride.field.ui.mapping.MappingSave> {
+        val partition = storedScope() ?: return emptyList()
+        val epoch = authorizationEpoch
+        val request = mappingReads.incrementAndGet()
+        return withStore { store ->
+            com.sunpride.field.ui.mapping.MappingSaves.load(store,
+                { isSignedIn && epoch == authorizationEpoch && storedScope() == partition && request == mappingReads.get() }) {
+                functions.api.get("/api/v1/masters/census/my-changes")
             }
-            return names[code]
-        }
-        rows.map { (p, outbox, intent) ->
-            val profileId = com.sunpride.field.ui.customers.SubmittedCustomerProfiles.profileId(store, intent.requestId, outbox.state)
-            // SP-0196: listed by the store (Registered Name), the owner (Customer Name) underneath.
-            val (name, owner) = com.sunpride.field.census.CustomerCapture.savedNames(p)
-            com.sunpride.field.ui.mapping.MappingSave(name, if (p in newest) barangay(p.optJSONObject("customer")) else null,
-                sent = outbox.state == "done" || com.sunpride.field.storage.OutboxState.refused(outbox.state), savedAt = intent.createdAt,
-                owner = owner, accepted = decided[p.optString("captureId")]?.accepted, profileId = profileId)
         }
     }
     override fun sellAccess(): com.sunpride.field.sell.auth.SellAccess =
@@ -1646,9 +1624,17 @@ class FieldController(
     }
     /** SP-0195: Add customer saves on this phone for the Customer mapping Home (re-read after a save or a sync). */
     var mappingSaves by mutableStateOf<List<com.sunpride.field.ui.mapping.MappingSave>>(emptyList()); private set
+    private var mappingRefreshVersion = 0L
     fun refreshMappingSaves() = scope.launch(ui) {
-        val got = runCatching { withContext(io) { backend.mappingSaves() } }.getOrNull() ?: return@launch
-        if (state is EnrollmentState.Ready) mappingSaves = got
+        if (state !is EnrollmentState.Ready) return@launch
+        val version = ++mappingRefreshVersion
+        val generation = sessionGeneration
+        val epoch = backend.authorizationEpoch
+        val got = try { withContext(io) { backend.mappingSaves() } }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: Exception) { return@launch }
+        if (state is EnrollmentState.Ready && generation == sessionGeneration && epoch == backend.authorizationEpoch && version == mappingRefreshVersion)
+            mappingSaves = got
     }
     /** SP-0192: the Field session lent to the Sell area (only asked for while [selling]). */
     fun sellAccess(): com.sunpride.field.sell.auth.SellAccess? = backend.sellAccess()
