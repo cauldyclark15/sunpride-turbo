@@ -241,6 +241,14 @@ object CustomerCapture {
     fun start(setup: Setup?, customerName: String = ""): Form = Form(customerName = customerName.take(200),
         salesOrgCode = setup?.salesOrgCode?.takeIf { code -> setup.options("sales_organization").any { it.code == code } }.orEmpty())
 
+    const val REGISTERED_NAME_HELP = "Enter the store's registered business name, not the person's name. If you do not have it yet, use Save as draft and complete it later."
+    const val REGISTERED_NAME_REQUIRED = "Registered Name is required. Enter the store's registered business name, or use Save as draft to finish later."
+
+    /** Search can also contain an address or code: use it as a name only after the agent confirms.
+     * Never replace an entered name or copy store-search text into the person's name. */
+    fun useSearchedRegisteredName(f: Form, searched: String): Form =
+        if (f.registeredName.isNotBlank()) f else f.copy(registeredName = searched.trim().take(200))
+
     /** Customer Address: normalize typed parts, preserving official geography labels. A cleared field still sends the
      * address built from the location pickers (the server needs one), but the field itself stays as the agent left it. */
     fun address(f: Form, g: Geography?): String = normalizeAddress(f, g, f.detail("customerAddress").trim()).ifEmpty { builtAddress(f, g) }
@@ -335,7 +343,7 @@ object CustomerCapture {
             if (values[key].isNullOrBlank()) {
                 val download = if (key == "barangayCode" && g?.barangaysOf(f.municipalityCode) == null)
                     " Connect once to download this province's barangays." else ""
-                add(Missing(key, "${label(key)} is required.$download"))
+                add(Missing(key, if (key == "registeredName") REGISTERED_NAME_REQUIRED else "${label(key)} is required.$download"))
             }
         }
         val ship = shipTo(f, g)
@@ -350,7 +358,7 @@ object CustomerCapture {
     /** Saving work and submitting a complete profile are separate actions. Lists, camera and
      * GPS are not prerequisites for saving; the office still checks completeness on approval. */
     fun saveMissing(f: Form): List<Missing> = buildList {
-        if (f.registeredName.isBlank()) add(Missing("registeredName", "Registered Name is required."))
+        if (f.registeredName.isBlank()) add(Missing("registeredName", REGISTERED_NAME_REQUIRED))
         if (customerName(f).isBlank()) add(Missing("firstName", "Enter the person's name."))
     }
 

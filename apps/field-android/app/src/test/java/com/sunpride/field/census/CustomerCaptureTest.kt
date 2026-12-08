@@ -78,6 +78,51 @@ class CustomerCaptureTest {
         assertTrue(reopened.keep(draft.copy(form = corrected)).clear().saved.isEmpty())
     }
 
+    @Test fun confirmedSearchTextFillsOnlyAnEmptyRegisteredName() {
+        val form = CustomerCapture.start(setup).copy(firstName = "Ana", lastName = "Cruz", tradeName = "Corner shop")
+        val confirmed = CustomerCapture.useSearchedRegisteredName(form, "  Sample Store Inc.  ")
+        assertEquals(form.copy(registeredName = "Sample Store Inc."), confirmed)
+        assertSame(confirmed, CustomerCapture.useSearchedRegisteredName(confirmed, "Another search"))
+        assertEquals("", CustomerCapture.start(setup).customerName)
+        assertEquals("", form.registeredName)
+        assertEquals(200, CustomerCapture.useSearchedRegisteredName(form, "A".repeat(201)).registeredName.length)
+    }
+
+    @Test fun registeredNamesSurviveDraftReopenAndImmutableOutboxWithoutAnAlphabetOnlyRule() {
+        for (name in listOf("A", "7-Eleven #12", "Peña & O’Neil's Store (Cebu)", "商店", "A".repeat(200))) {
+            val f = complete().copy(registeredName = name)
+            val book = CustomerDrafts.parse(CustomerDrafts().save(CustomerCapture.Draft(f, fix, null)).json())
+            val reopened = book.open(book.saved.single().id).active!!.form
+            assertEquals(name, reopened.registeredName)
+            assertTrue(CustomerCapture.missing(reopened, setup, geography, true, false).isEmpty())
+            assertTrue(CustomerCapture.draftErrors(reopened, setup, geography, 10.3312, 123.9056).isEmpty())
+            val p = CustomerCapture.payload(UUID.randomUUID().toString(), reopened, geography, 5000L, fix, null)
+            val operation = CensusRules.intent(StoreScope("account", "device", "scope"), p, 5000L)
+            val queued = JSONObject(operation.serializedOperation).getJSONObject("payload")
+            assertEquals(CustomerCapture.normalizeText("registeredName", name), queued.getJSONObject("customer").getString("registeredName"))
+            assertEquals(queued.getJSONObject("customer").getString("registeredName"), queued.getString("name"))
+            assertEquals("Aling Nena Store", queued.getJSONObject("customer").getString("customerName"))
+        }
+    }
+
+    @Test fun missingRegisteredNameGivesARecoveryWithoutInventingItFromAnotherName() {
+        for (blank in listOf("", " ", "\t\n")) {
+            val f = complete().copy(registeredName = blank, tradeName = "Sample trading name")
+            val book = CustomerDrafts.parse(CustomerDrafts().save(CustomerCapture.Draft(f, null, null)).json())
+            val reopened = book.open(book.saved.single().id).active!!.form
+            val missing = CustomerCapture.missing(reopened, setup, geography, false, false).single()
+            assertEquals("registeredName", missing.key)
+            assertEquals(CustomerCapture.REGISTERED_NAME_REQUIRED, missing.message)
+            assertTrue(missing.message.contains("Save as draft"))
+            assertEquals("", reopened.registeredName)
+            val premature = CustomerCapture.payload(UUID.randomUUID().toString(), reopened, geography, 5000L, null, null)
+            assertThrows(IllegalArgumentException::class.java) { CensusRules.validate(premature) }
+            val corrected = CustomerCapture.useSearchedRegisteredName(reopened, "Sample Store Inc.")
+            assertTrue(CustomerCapture.missing(corrected, setup, geography, false, false).isEmpty())
+            CensusRules.validate(CustomerCapture.payload(UUID.randomUUID().toString(), corrected, geography, 5000L, null, null))
+        }
+    }
+
     @Test fun optionalStorePhotoSurvivesDraftAndImmutableOutbox() {
         assertTrue(CustomerCapture.missing(complete(), setup, geography, true, false).isEmpty())
         val restored = CustomerCapture.parseDraft(CustomerCapture.draftJson(CustomerCapture.Draft(complete(), fix, null)))!!
@@ -265,7 +310,7 @@ class CustomerCaptureTest {
         assertEquals(listOf("registeredName", "firstName", "lastName", "mobileNo", "taxClassificationCode", "regionCode", "provinceCode", "municipalityCode", "barangayCode",
             "salesOrgCode", "salesOfficeCode", "distributionChannelCode", "customerGroup1Code", "customerGroup2Code", "customerGroupCode", "typeOfBusiness",
             "paymentTermsCode", "pricingProcedureCode", "deliveringPlantCode", "contactPerson"), blank.map { it.key })
-        assertEquals("Registered Name is required.", blank.first().message)
+        assertEquals(CustomerCapture.REGISTERED_NAME_REQUIRED, blank.first().message)
         assertEquals("Contact Person is required.", blank.first { it.key == "contactPerson" }.message)
     }
 

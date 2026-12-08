@@ -132,8 +132,11 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
     var pending by remember { mutableStateOf<JSONObject?>(null) }
     // SP-0170 Add customer: the client's fields; reference lists from the census setup, geography kept on the phone.
     val setup = remember(config) { CustomerCapture.setup(config) }
-    var form by remember { mutableStateOf(held?.form?.let { if (it.customerName.isBlank()) it.copy(customerName = initialName.take(200)) else it }
-        ?: CustomerCapture.Form(customerName = initialName.take(200))) }
+    var form by remember { mutableStateOf(held?.form ?: CustomerCapture.Form()) }
+    // Search text may be a store, code or address. Offer it explicitly, never as the person's name.
+    var searchedName by remember { mutableStateOf(initialName.trim().take(200).takeIf {
+        !edit && held?.isEmpty() != false && keep.customers.activeId == null && it.isNotEmpty()
+    }) }
     // SP-0220: Edit customer edits the same structured address as Add customer, starting from the saved parts.
     LaunchedEffect(editKey) { if (edit) form = CensusRules.formFromParts(editing!!.addressParts, form) }
     var geography by remember { mutableStateOf<CustomerCapture.Geography?>(null) }
@@ -181,7 +184,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
                 showDrafts = requestedDrafts || (keep.customers.active == null && initialName.isBlank() && savedDrafts.isNotEmpty())
                 val kept = keep.draft
                 if (kept != null && (!kept.isEmpty() || keep.customers.activeId != null)) {
-                    form = kept.form.let { if (it.customerName.isBlank()) it.copy(customerName = initialName.take(200)) else it }
+                    form = kept.form; searchedName = null
                     fix = kept.fix; jpeg = kept.photo ?: jpeg; if (kept.fix != null) mode = "gps"; draftRestored = true
                 }
             }
@@ -342,7 +345,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
         locationJob?.cancel(); locationJob = null
         name = ""; address = ""; owner = ""; phone = ""; fix = null; jpeg = null; landmark = ""; mode = ""; picked = null
         reverse = null; autoAddress = null; query = ""; predictions = emptyList(); locationNote = null; searchNote = null
-        duplicates = emptyList(); pending = null; attempted = false; saveNote = null
+        duplicates = emptyList(); pending = null; attempted = false; saveNote = null; searchedName = null
         form = if (keepLocation) CustomerCapture.start(setup).copy(regionCode = form.regionCode, provinceCode = form.provinceCode,
             municipalityCode = form.municipalityCode) else CustomerCapture.start(setup)
         formErrors = emptyMap()
@@ -570,7 +573,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
             }
             if (edit || !showDrafts) {
             if (!edit) CustomerSections(setup ?: CustomerCapture.Setup("", emptyList(), CustomerMaster.ReferenceIndex(emptyList())), geography, form, { formErrors = formErrors - changedKeys(form, it); form = it }, customerMarks, ::requester,
-                geoNote, fix, busy, ::useMyLocation, locationNote)
+                geoNote, fix, busy, ::useMyLocation, locationNote, searchedName)
             if (edit) {
             SectionCard("Customer") {
                 Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -933,7 +936,7 @@ private fun AddressFields(geography: CustomerCapture.Geography?, form: CustomerC
 @Composable
 private fun CustomerSections(setup: CustomerCapture.Setup?, geography: CustomerCapture.Geography?, form: CustomerCapture.Form,
     onChange: (CustomerCapture.Form) -> Unit, marks: Map<String, String>, requester: (String) -> BringIntoViewRequester,
-    geoNote: String?, fix: JSONObject?, busy: Boolean, useMyLocation: () -> Unit, locationNote: String?) {
+    geoNote: String?, fix: JSONObject?, busy: Boolean, useMyLocation: () -> Unit, locationNote: String?, searchedName: String?) {
     val pad = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
     val phone = androidx.compose.ui.text.input.KeyboardType.Phone
     Text("* Required to complete the customer profile. Save as draft keeps unfinished details for later. Location is captured when available; Street 1, postal code and storefront photo are optional.",
@@ -941,7 +944,16 @@ private fun CustomerSections(setup: CustomerCapture.Setup?, geography: CustomerC
         modifier = Modifier.testTag("customer-required-help"))
     SectionCard(CustomerMaster.GENERAL) {
         Column(pad, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            CmText("registeredName", form.registeredName, { onChange(form.copy(registeredName = it)) }, marks, requester, 200)
+            CmText("registeredName", form.registeredName, { onChange(form.copy(registeredName = it)) }, marks, requester, 200,
+                hint = "Store's registered business name")
+            Text(CustomerCapture.REGISTERED_NAME_HELP, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("customer-registeredName-help"))
+            if (form.registeredName.isBlank() && !searchedName.isNullOrBlank()) {
+                Text("You searched for: $searchedName", style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.testTag("customer-registeredName-search"))
+                TextButton({ onChange(CustomerCapture.useSearchedRegisteredName(form, searchedName)) },
+                    Modifier.testTag("customer-use-searched-name"), enabled = !busy) { Text("Use searched text as Registered Name") }
+            }
             CmText("tradeName", form.tradeName, { onChange(form.copy(tradeName = it)) }, marks, requester, 200)
             if (form.customerName.isNotBlank() && form.firstName.isBlank() && form.lastName.isBlank())
                 Text("Previous Customer Name: ${form.customerName}. Enter the names separately.", style = MaterialTheme.typography.bodySmall)
