@@ -908,7 +908,8 @@ private fun CmPicker(key: String, options: List<CustomerCapture.Option>, value: 
     label: String = CustomerCapture.formLabel(key), enabled: Boolean = true, selectionOnly: Boolean = false,
     requiredForSubmission: Boolean = CustomerCapture.requiredForCompletion(key), searchable: Boolean = false) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        CensusPicker(label, options.map { it.code to it.label }, value, onChange, "customer-$key", empty,
+        if (key == "pricingProcedureCode") PricingProcedurePicker(label, options, value, onChange)
+        else CensusPicker(label, options.map { it.code to it.label }, value, onChange, "customer-$key", empty,
             enabled = enabled, selectionOnly = selectionOnly, requiredForSubmission = requiredForSubmission, searchable = searchable)
         KeyMark(key, marks, requester)
     }

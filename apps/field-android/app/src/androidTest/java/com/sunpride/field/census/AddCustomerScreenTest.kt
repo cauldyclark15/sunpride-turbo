@@ -122,6 +122,7 @@ class AddCustomerScreenTest {
         choose("customer-paymentTermsCode", "Due in 7 days (0003)")
         type("creditLimit", "1000.50")
         choose("customer-pricingProcedureCode", "Standard Inclusive Tax (2)")
+        rule.onNodeWithTag("customer-pricingProcedureCode-confirm").performClick()
         choose("customer-deliveringPlantCode", "Cebu Production (1000)")
         rule.onNodeWithTag("customer-sameAsCustomer").performScrollTo().performClick()
         type("shipToParty", "Nena Warehouse"); type("shipToAddress", "99 Delivery Road")
