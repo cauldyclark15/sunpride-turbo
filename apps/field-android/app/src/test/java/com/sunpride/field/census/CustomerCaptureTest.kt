@@ -395,6 +395,58 @@ class CustomerCaptureTest {
         }
     }
 
+    @Test fun everyOfficialTaxClassificationIncludingZeroSurvivesDraftReopenAndImmutableOutbox() {
+        val choices = CustomerCapture.refOptions(setup.options("tax_classification"))
+        assertEquals(listOf("0", "1", "2", "3", "4"), choices.map { it.code })
+        assertEquals("Tax Exempt (0)", choices.first().label)
+        assertEquals("", CustomerCapture.start(setup).detail("taxClassificationCode"))
+        for (choice in choices) {
+            val form = complete().withDetail("taxClassificationCode", choice.code)
+            val book = CustomerDrafts().save(CustomerCapture.Draft(form, fix, null))
+            val reopened = CustomerDrafts.parse(book.json()).open(book.saved.single().id).active!!.form
+            assertEquals(choice.code, reopened.detail("taxClassificationCode"))
+            assertTrue(CustomerCapture.missing(reopened, setup, geography, true, false).isEmpty())
+            assertTrue(CustomerCapture.draftErrors(reopened, setup, geography, 10.3312, 123.9056).isEmpty())
+            val input = HashMap<String, Any?>(reopened.values()).apply {
+                put("customerName", CustomerCapture.customerName(reopened))
+                put("latitude", 10.3312); put("longitude", 123.9056)
+                put("shipTos", listOf(CustomerCapture.shipTo(reopened, geography)))
+            }
+            assertTrue(CustomerMaster.validate(input, "complete", setup.index, geography.resolve(reopened)).ok)
+            val payload = CustomerCapture.payload(UUID.randomUUID().toString(), reopened, geography, 5000L, fix, null)
+            val intent = CensusRules.intent(StoreScope("account", "device", "scope"), payload, 5000L)
+            val queued = JSONObject(intent.serializedOperation).getJSONObject("payload")
+            CensusRules.validate(queued)
+            assertEquals(choice.code, queued.getJSONObject("customer").getString("taxClassificationCode"))
+            assertEquals(choice.code, reopened.withSalesOrg("2000").withChannel("20").detail("taxClassificationCode"))
+        }
+    }
+
+    @Test fun unknownOrMissingTaxClassificationStaysInTheDraftWithoutGuessingOrWaivingCompletion() {
+        val noTaxLists = setup.copy(index = CustomerMaster.ReferenceIndex(setup.index.all("sales_organization")))
+        for (value in listOf("", " \t ", "Not sure yet", "Tax Exempt (0)")) {
+            val form = complete().withDetail("taxClassificationCode", value)
+            val book = CustomerDrafts().save(CustomerCapture.Draft(form, null, null))
+            val reopened = CustomerDrafts.parse(book.json()).open(book.saved.single().id).active!!.form
+            assertEquals(value, reopened.detail("taxClassificationCode"))
+            assertTrue(CustomerCapture.saveMissing(reopened).isEmpty())
+            assertTrue(CustomerCapture.saveErrors(reopened, noTaxLists, geography).isEmpty())
+            if (value.isBlank()) {
+                assertTrue(CustomerCapture.missing(reopened, setup, geography, false, false).any { it.key == "taxClassificationCode" })
+                val payload = CustomerCapture.payload(UUID.randomUUID().toString(), reopened, geography, 5000L, null, null)
+                assertThrows(IllegalArgumentException::class.java) { CensusRules.validate(payload) }
+            } else {
+                assertTrue(CustomerCapture.draftErrors(reopened, setup, geography, null, null)
+                    .any { it.field == "taxClassificationCode" && it.code == "invalid_option" })
+            }
+        }
+        assertEquals("", CustomerCapture.start(noTaxLists).detail("taxClassificationCode"))
+        val kept = complete().withDetail("taxClassificationCode", "0")
+        assertTrue(CustomerCapture.draftErrors(kept, noTaxLists, geography, null, null)
+            .any { it.field == "taxClassificationCode" && it.code == "invalid_option" })
+        assertFalse(CustomerCapture.isComplete(kept, noTaxLists, geography, fix))
+    }
+
     @Test fun formerOfficeFieldsAreRequiredAndValidatedAndDependentSelectionsClear() {
         val f = complete()
         for (key in listOf("taxClassificationCode", "salesOfficeCode", "paymentTermsCode", "pricingProcedureCode", "deliveringPlantCode")) {

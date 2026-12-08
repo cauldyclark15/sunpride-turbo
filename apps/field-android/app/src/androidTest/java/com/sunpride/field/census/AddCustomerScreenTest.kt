@@ -106,7 +106,7 @@ class AddCustomerScreenTest {
         rule.onNodeWithTag("customer-middleName").performScrollTo().assertTextContains("Middle Name")
         rule.onNodeWithTag("customer-lastName").performScrollTo().assertTextContains("Last Name *")
         type("firstName", "Aling Nena"); type("lastName", "Store"); type("tradeName", "Nena's"); type("mobileNo", "09175550101")
-        choose("customer-taxClassificationCode", "Liable for Taxes (1)")
+        rule.onNodeWithTag("customer-taxClassificationCode-option-1").performScrollTo().performClick()
         choose("customer-regionCode", "Region VII (Central Visayas)"); choose("customer-provinceCode", "Cebu")
         choose("customer-municipalityCode", "City of Cebu"); choose("customer-barangayCode", "Apas")
         rule.onNodeWithTag("customer-postalCode").performScrollTo().assertTextContains("6000", substring = true)
