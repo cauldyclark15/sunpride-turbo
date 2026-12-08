@@ -103,6 +103,7 @@ class VisitSync(private val gateway: SignedVisitGateway, private val store: Fiel
     private val pause: suspend (Long) -> Unit = { kotlinx.coroutines.delay(it) },
     private val jitter: () -> Long = { Random.nextLong(250) }) {
     companion object {
+        private const val MAX_REFRESH_ATTEMPTS = 2
         private val flights = java.util.concurrent.ConcurrentHashMap<StoreScope, Mutex>()
         private val attempts = java.util.concurrent.ConcurrentHashMap<StoreScope, java.util.concurrent.atomic.AtomicInteger>()
     }
@@ -137,17 +138,7 @@ class VisitSync(private val gateway: SignedVisitGateway, private val store: Fiel
                     BootstrapFailure.Kind.REMOVED -> store.purgeCacheForReview()
                     BootstrapFailure.Kind.UNAUTHORIZED,
                     BootstrapFailure.Kind.UPDATE_REQUIRED -> store.holdForReview()
-                    BootstrapFailure.Kind.RESTART -> {
-                        store.holdForReview()
-                        // Bootstrap's verified same-partition swap alone releases this hold.
-                        bootstrap()
-                        if (store.syncHealth() != "held_for_review") {
-                            freezeInvalidAfterBootstrap()
-                            push()
-                            pull()
-                            store.markSyncSuccess(now())
-                        }
-                    }
+                    BootstrapFailure.Kind.RESTART -> recoverRestart()
                     else -> backoff()
                 }
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
@@ -156,6 +147,38 @@ class VisitSync(private val gateway: SignedVisitGateway, private val store: Fiel
         } finally {
             kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { store.resetSending() }
             flight.unlock()
+        }
+    }
+    /** SP-0309: the refresh itself or the pull after sending can need another verified download.
+     * Bound retries, keep acknowledged work done, and never certify an unresolved/changed partition. */
+    private suspend fun recoverRestart() {
+        repeat(MAX_REFRESH_ATTEMPTS) { attempt ->
+            store.holdForReview()
+            // A push may have requested the refresh while its rows were marked sending.
+            store.resetSending()
+            try {
+                // Bootstrap's verified same-partition swap alone releases this hold.
+                bootstrap()
+                if (store.syncHealth() == "held_for_review") return
+                freezeInvalidAfterBootstrap()
+                push()
+                pull()
+                retry.set(0)
+                store.markSyncSuccess(now())
+                return
+            } catch (e: BootstrapFailure) {
+                when (e.kind) {
+                    BootstrapFailure.Kind.RESTART -> {
+                        store.holdForReview()
+                        if (attempt == MAX_REFRESH_ATTEMPTS - 1) throw e
+                    }
+                    BootstrapFailure.Kind.REMOVED -> { store.purgeCacheForReview(); throw e }
+                    BootstrapFailure.Kind.UNAUTHORIZED,
+                    BootstrapFailure.Kind.UPDATE_REQUIRED -> { store.holdForReview(); throw e }
+                    else -> { backoff(); throw e }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { backoff(); throw e }
         }
     }
     private suspend fun freezeInvalidAfterBootstrap() {

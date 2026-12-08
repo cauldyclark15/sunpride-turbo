@@ -80,7 +80,9 @@ class VisitSyncTest {
         override suspend fun cursor() = token
         override suspend fun setCursor(cursor: String?) { token = cursor }
         override suspend fun syncHealth() = health
-        override suspend fun setSyncHealth(value: String) { health = value }
+        override suspend fun setSyncHealth(value: String) { check(!held || value == "held_for_review"); health = value }
+        var successes = 0
+        override suspend fun markSyncSuccess(now: Long) { check(!held); health = "synced"; successes++ }
         override suspend fun holdForReview() { held = true; token = null; health = "held_for_review" }
         var purged = false
         override suspend fun purgeCacheForReview() { holdForReview(); purged = true; visits = emptyList(); outlets = emptyList() }
@@ -279,6 +281,189 @@ class VisitSyncTest {
                     else -> { assertNull(failure); assertTrue(store.held); assertEquals("pending", store.history().single().second.state) }
                 }
             }
+        }
+    }
+
+    /** SP-0309: a second refresh can follow a successful upload; only the full recovered sync is success.
+     * Runs the session, signed gateway, bootstrap decoder and HTTP reporting with fixture network/store boundaries. */
+    @Test fun secondRefreshAfterSendCompletesWithoutResendingAcknowledgedWork() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val store = Store(); val transport = Transport()
+            val book = com.sunpride.field.census.CustomerDrafts().save(com.sunpride.field.census.CustomerCapture.Draft(
+                com.sunpride.field.census.CustomerCapture.Form(), null, null))
+            val saved = com.sunpride.field.census.CustomerDraftSharing.changes(identity, null, book.json(), 1000).single()
+            store.enqueue(saved, 1000)
+            val reports = mutableListOf<Int>()
+            val http = okhttp3.OkHttpClient.Builder().addInterceptor(com.sunpride.field.telemetry.ApiCallInterceptor(
+                { _, _, status, _, _ -> reports += status })).build()
+            repeat(2) { server.enqueue(MockResponse().setResponseCode(409).setBody(
+                """{"version":2,"serverTime":123,"error":{"code":"rebootstrap_required","action":"rebootstrap","retryable":false}}""")) }
+            var pulls = 0
+            transport.handler = { path, body ->
+                if (path.endsWith("push")) 200 to pushResult(body.getJSONArray("operations"))
+                else if (++pulls <= 2) http.newCall(okhttp3.Request.Builder().url(server.url(V2Wire.PULL))
+                    .post(body.toString().toRequestBody()).build()).execute().use { it.code to it.body!!.string() }
+                else 200 to pull("after-second-refresh")
+            }
+            var downloads = 0
+            val bootstrapTransport = object : BootstrapTransport {
+                override fun token(refresh: Boolean) = "test-only"
+                override fun challenge(deviceId: String) = UUID.randomUUID().toString() to 1790380860000L
+                override fun post(body: ByteArray, headers: Map<String, String>, bearer: String): Pair<Int, String> {
+                    val response = JSONObject(fixture("bootstrap-response.json"))
+                        .put("page", 1).put("nextPageCursor", JSONObject.NULL).put("syncCursor", "fresh-$downloads")
+                    response.getJSONObject("scope").put("fingerprint", identity.fingerprint)
+                    return 200 to response.toString()
+                }
+            }
+            val result = FieldSyncSession(identity.account, identity.deviceId, { store }, {
+                downloads++
+                assertTrue(store.held)
+                BootstrapClient(bootstrapTransport, Signer(), identity.deviceId, { store }, { 0L })
+                    .fetch(subject = identity.account).fingerprint
+            }, SignedVisitGateway(transport, Signer(), identity.deviceId, { 0L })).sync(identity)
+            assertEquals(identity, result)
+            assertEquals(2, downloads)
+            assertEquals(3, pulls)
+            assertEquals(1, transport.sent.count { it.first.endsWith("push") })
+            assertEquals(saved, store.history().single().first)
+            assertEquals("done", store.history().single().second.state)
+            assertEquals(saved.requestId, store.acks.keys.single())
+            assertFalse(store.held)
+            assertEquals("synced", store.health)
+            assertEquals("after-second-refresh", store.cursor())
+            assertEquals(1, store.successes)
+            assertTrue("a fully recovered refresh is not a refused save", reports.isEmpty())
+        }
+    }
+
+    @Test fun refreshDuringSendRetriesTheSameImmutableRequest() = runBlocking {
+        val store = Store(); val transport = Transport()
+        val book = com.sunpride.field.census.CustomerDrafts().save(com.sunpride.field.census.CustomerCapture.Draft(
+            com.sunpride.field.census.CustomerCapture.Form(), null, null))
+        val saved = com.sunpride.field.census.CustomerDraftSharing.changes(identity, null, book.json(), 1000).single()
+        store.enqueue(saved, 1000)
+        var pulls = 0; var pushes = 0; var downloads = 0
+        transport.handler = { path, body ->
+            if (path.endsWith("pull")) {
+                if (++pulls == 1) 409 to fixture("error-rebootstrap-required.json") else 200 to pull("done")
+            } else if (++pushes == 1) 409 to fixture("error-rebootstrap-required.json")
+            else 200 to pushResult(body.getJSONArray("operations"))
+        }
+        engine(store, transport) {
+            downloads++; store.swap("g", "fresh-$downloads", 999, 999, true)
+        }.sync()
+        assertEquals(2, downloads)
+        val requests = transport.sent.filter { it.first.endsWith("push") }
+        assertEquals(2, requests.size)
+        assertArrayEquals(requests[0].second, requests[1].second)
+        assertEquals(saved, store.history().single().first)
+        assertEquals("done", store.history().single().second.state)
+        assertEquals(saved.requestId, store.acks.keys.single())
+        assertFalse(store.held)
+        assertEquals(1, store.successes)
+    }
+
+    @Test fun repeatedRefreshIsBoundedAndKeepsWorkHeldUntilLaterVerifiedRecovery() = runBlocking {
+        for (duringBootstrap in listOf(false, true)) {
+            val store = Store(); val transport = Transport()
+            val book = com.sunpride.field.census.CustomerDrafts().save(com.sunpride.field.census.CustomerCapture.Draft(
+                com.sunpride.field.census.CustomerCapture.Form(), null, null))
+            val saved = com.sunpride.field.census.CustomerDraftSharing.changes(identity, null, book.json(), 1000).single()
+            store.enqueue(saved, 1000)
+            var downloads = 0
+            transport.handler = { path, body ->
+                if (path.endsWith("push")) 200 to pushResult(body.getJSONArray("operations"))
+                else 409 to fixture("error-rebootstrap-required.json")
+            }
+            val failure = runCatching { engine(store, transport) {
+                downloads++
+                if (duringBootstrap) throw BootstrapFailure(BootstrapFailure.Kind.RESTART)
+                store.swap("g", "fresh-$downloads", 999, 999, true)
+            }.sync() }.exceptionOrNull()
+            assertEquals(BootstrapFailure.Kind.RESTART, (failure as BootstrapFailure).kind)
+            assertEquals(2, downloads)
+            assertTrue(store.held)
+            assertNull(store.cursor())
+            assertEquals(0, store.successes)
+            assertEquals(saved, store.history().single().first)
+            assertTrue(store.history().single().second.state in setOf("pending", "done"))
+            transport.handler = { path, body ->
+                if (path.endsWith("push")) 200 to pushResult(body.getJSONArray("operations")) else 200 to pull("recovered")
+            }
+            FieldSyncSession(identity.account, identity.deviceId, { store }, {
+                runBlocking { store.swap("g", "verified", 999, 999, true) }; identity.fingerprint
+            }, SignedVisitGateway(transport, Signer(), identity.deviceId, { 0L })).sync(identity)
+            assertEquals(saved, store.history().single().first)
+            assertEquals("done", store.history().single().second.state)
+            assertEquals(saved.requestId, store.acks.keys.single())
+            assertEquals(1, transport.sent.count { it.first.endsWith("push") })
+            assertEquals(1, store.successes)
+        }
+    }
+
+    @Test fun secondRefreshScopeChangeOrCancellationNeverSendsHeldWork() = runBlocking {
+        for (cancelled in listOf(false, true)) {
+            val store = Store(); val transport = Transport()
+            val book = com.sunpride.field.census.CustomerDrafts().save(com.sunpride.field.census.CustomerCapture.Draft(
+                com.sunpride.field.census.CustomerCapture.Form(), null, null))
+            val saved = com.sunpride.field.census.CustomerDraftSharing.changes(identity, null, book.json(), 1000).single()
+            store.enqueue(saved, 1000)
+            transport.handler = { _, _ -> 409 to fixture("error-rebootstrap-required.json") }
+            var downloads = 0
+            val changed = identity.copy(fingerprint = "changed-scope")
+            val cancellation = kotlinx.coroutines.CancellationException("fixture cancellation")
+            val result = runCatching { FieldSyncSession(identity.account, identity.deviceId, { store }, {
+                downloads++
+                assertTrue(store.held)
+                if (downloads == 1) {
+                    runBlocking { store.swap("g", "fresh", 999, 999, true) }
+                    identity.fingerprint
+                } else {
+                    if (cancelled) throw cancellation
+                    changed.fingerprint // Only a different partition was verified; the old one stays held.
+                }
+            }, SignedVisitGateway(transport, Signer(), identity.deviceId, { 0L })).sync(identity) }
+            if (cancelled) {
+                assertTrue(result.exceptionOrNull() is kotlinx.coroutines.CancellationException)
+                assertEquals(cancellation.message, result.exceptionOrNull()?.message)
+            } else assertEquals(changed, result.getOrThrow())
+            assertEquals(2, downloads)
+            assertTrue(store.held)
+            assertNull(store.cursor())
+            assertEquals(0, store.successes)
+            assertEquals(saved, store.history().single().first)
+            assertEquals("pending", store.history().single().second.state)
+            assertTrue(store.acks.isEmpty())
+            assertEquals(1, transport.sent.count { it.first.endsWith("push") })
+            // Cancellation must not leave the shared single-flight mutex locked.
+            assertTrue(engine(store, transport).sync())
+            assertEquals(2, transport.sent.size)
+        }
+    }
+
+    @Test fun terminalFailureDuringRefreshStillHoldsOrPurgesThePartition() = runBlocking {
+        for ((reason, kind) in listOf("device_revoked" to BootstrapFailure.Kind.REMOVED,
+            "unauthorized" to BootstrapFailure.Kind.UNAUTHORIZED, "version_unsupported" to BootstrapFailure.Kind.UPDATE_REQUIRED)) {
+            val store = Store(); val transport = Transport(); val saved = enqueue(store, "visit.checkIn")
+            store.outlets = listOf(SnapshotItem("outlet-1", "{}"))
+            var pulls = 0
+            transport.handler = { _, _ ->
+                if (++pulls == 1) 409 to fixture("error-rebootstrap-required.json")
+                else (if (kind == BootstrapFailure.Kind.UNAUTHORIZED) 401 else 403) to
+                    JSONObject().put("version", 2).put("serverTime", 123)
+                        .put("error", JSONObject().put("code", reason).put("retryable", false)).toString()
+            }
+            val failure = runCatching { engine(store, transport) {
+                store.swap("g", "fresh", 999, 999, true)
+            }.sync() }.exceptionOrNull()
+            assertEquals(kind, (failure as BootstrapFailure).kind)
+            assertTrue(store.held)
+            assertNull(store.cursor())
+            assertEquals(kind == BootstrapFailure.Kind.REMOVED, store.purged)
+            assertEquals(saved, store.history().single().first)
+            assertEquals(0, store.successes)
         }
     }
 
