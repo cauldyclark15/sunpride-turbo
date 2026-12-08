@@ -98,6 +98,18 @@ class AddStoreSmoothTest {
         assertEquals("Accepted by office", CensusRules.savedLabel(CensusRules.Saved("Nena", "done", prov[newCapture])))
     }
 
+    @Test fun deliveringPlantSearchConfirmsOnlyOneListedAnswerWithoutInventingACode() {
+        val choices = listOf("1000" to "Cebu Production (1000)", "1010" to "Cebu Dry House (1010)",
+            "1060" to "Bacolod (1060)", "0010" to "Sample plant (0010)")
+        assertEquals(choices[0], pickerConfirmation(choices, "production"))
+        assertEquals(choices[2], pickerConfirmation(choices, "1060"))
+        assertEquals(choices[2], pickerConfirmation(choices, "1060 BACOLOD"))
+        assertEquals("0010", pickerConfirmation(choices, "0010")!!.first)
+        for (query in listOf("", "  ", "Cebu", "9999")) assertNull(query, pickerConfirmation(choices, query))
+        assertEquals("Leave blank for draft", pickerBlankLabel(true))
+        assertEquals("Leave blank", pickerBlankLabel(false))
+    }
+
     @Test fun longPickersSearchByAnyWordIgnoringCaseAndAccents() {
         assertTrue(pickerMatches("Sto. Niño (Pob.)", "nino sto"))
         assertTrue(pickerMatches("NO GROUP (74)", "group"))

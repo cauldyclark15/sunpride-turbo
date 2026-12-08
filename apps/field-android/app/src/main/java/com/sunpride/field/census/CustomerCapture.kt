@@ -328,6 +328,19 @@ object CustomerCapture {
         if (group1s(s, out).none { it.code == out.customerGroup1Code }) return out
         return out.copy(customerGroup2Code = resolve(out.customerGroup2Code, group2s(s, out)))
     }
+    /** Sales Office and Delivering Plant share the Sales Organization parent, never the channel. */
+    fun detailOptions(key: String, s: Setup?, f: Form): List<Option> {
+        val field = CustomerMaster.field(key)
+        val orgScoped = key in listOf("salesOfficeCode", "deliveringPlantCode")
+        if (orgScoped && f.salesOrgCode.isBlank()) return emptyList()
+        return refOptions(s?.options(field.list!!, if (orgScoped) f.salesOrgCode else null).orEmpty())
+    }
+    fun deliveringPlantHelp(s: Setup?, f: Form): String = when {
+        f.salesOrgCode.isBlank() -> "Choose Sales Organization first to see its delivering plants."
+        detailOptions("deliveringPlantCode", s, f).isEmpty() ->
+            "The delivering plant list is not saved on this phone. Use Save as draft, then connect and refresh the customer lists before submitting."
+        else -> "Choose the plant supplying this customer. Search by name or number, then tap a result or Use. If unsure, use Save as draft; a plant is needed before Submit for approval."
+    }
     /** Rule 6: whether Customer Grp 1 / Grp 2 apply to the chosen chain (null = choose the channel first). */
     fun applicability(s: Setup, f: Form) = CustomerMaster.applicability(s.index, f.salesOrgCode, f.distributionChannelCode,
         f.customerGroup1Code.ifEmpty { null })

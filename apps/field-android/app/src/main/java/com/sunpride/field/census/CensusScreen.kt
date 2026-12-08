@@ -757,7 +757,8 @@ private fun Marked(field: CensusRules.Field, marked: Set<CensusRules.Field>, req
 private const val OFFLINE_SEARCH = "Address search needs internet. Use my location instead."
 @Composable
 internal fun CensusPicker(label: String, choices: List<Pair<String, String>>, value: String, onChange: (String) -> Unit, tag: String,
-    empty: String = "Choose…", enabled: Boolean = true, selectionOnly: Boolean = false) {
+    empty: String = "Choose…", enabled: Boolean = true, selectionOnly: Boolean = false,
+    requiredForSubmission: Boolean = false, searchable: Boolean = false) {
     // SP-0277: a picked value touches the form under the field's key (from its tag), never the value.
     val tracked = com.sunpride.field.telemetry.LocalTrackedForm.current
     val onChange: (String) -> Unit = { tracked?.touch(tag.removePrefix("customer-").removePrefix("census-")); onChange(it) }
@@ -772,24 +773,31 @@ internal fun CensusPicker(label: String, choices: List<Pair<String, String>>, va
             var typed by remember(value) { mutableStateOf(value) }
             AlertDialog(onDismissRequest = { expanded = false }, title = { Text(label) },
                 text = { Column {
-                    Text("This list is not saved on the phone yet. Type a value, or leave it blank and complete it later.")
+                    Text(if (choices.isEmpty()) "This list is not saved on the phone yet. Type a value, or use Save as draft and connect to download the list before submitting."
+                        else "Choose a listed answer before submitting. Use Save as draft to keep a different answer for later.")
                     FieldTextField(typed, { typed = it.take(200) }, singleLine = true, modifier = Modifier.testTag("$tag-manual"), field = null)
                 } },
                 confirmButton = { TextButton({ onChange(typed.trim()); expanded = false }) { Text("Use value") } },
-                dismissButton = { TextButton({ onChange(""); expanded = false }) { Text("Leave blank") } })
+                dismissButton = { TextButton({ onChange(""); expanded = false }) { Text(pickerBlankLabel(requiredForSubmission)) } })
         } else
-        // SP-0310: groups always search official choices, even for a short list.
-        if (selectionOnly || choices.size > SEARCH_PICKER_MIN) {
+        // Short official-choice and explicitly searchable lists use the same search as long lists.
+        if (selectionOnly || searchable || choices.size > SEARCH_PICKER_MIN) {
             if (expanded) SearchPickerDialog(label, choices, { onChange(it); expanded = false }, { expanded = false }, tag,
-                allowCustom = !selectionOnly)
+                allowCustom = !selectionOnly, requiredForSubmission = requiredForSubmission)
         } else DropdownMenu(expanded, { expanded = false }) {
-            DropdownMenuItem(text = { Text("Leave blank") }, onClick = { onChange(""); expanded = false })
+            // Required lists lead with actual choices, not an easy-to-tap blank answer.
+            if (!requiredForSubmission) DropdownMenuItem(text = { Text("Leave blank") }, onClick = { onChange(""); expanded = false })
             choices.forEach { choice -> DropdownMenuItem(text = { Text(choice.second) }, onClick = { onChange(choice.first); expanded = false }) }
             DropdownMenuItem(text = { Text("Type another value") }, onClick = { manual = true })
+            if (requiredForSubmission) DropdownMenuItem(text = { Text(pickerBlankLabel(true)) }, onClick = { onChange(""); expanded = false })
         }
     }
 }
 internal const val SEARCH_PICKER_MIN = 12
+internal fun pickerBlankLabel(requiredForSubmission: Boolean) = if (requiredForSubmission) "Leave blank for draft" else "Leave blank"
+/** Searching alone is not a selection. Offer an explicit confirmation only for one unambiguous match. */
+internal fun pickerConfirmation(choices: List<Pair<String, String>>, query: String): Pair<String, String>? =
+    if (query.isBlank()) null else choices.filter { pickerMatches(it.second, query) }.distinctBy { it.first }.singleOrNull()
 /** Words in any order, case and accents ignored ("sto nino" finds "Santo Niño"? no: "sto" must be in the label). */
 internal fun pickerMatches(label: String, query: String): Boolean {
     fun norm(t: String) = java.text.Normalizer.normalize(t, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase()
@@ -797,21 +805,27 @@ internal fun pickerMatches(label: String, query: String): Boolean {
 }
 @Composable
 private fun SearchPickerDialog(label: String, choices: List<Pair<String, String>>, onPick: (String) -> Unit, onDismiss: () -> Unit, tag: String,
-    allowCustom: Boolean = true) {
+    allowCustom: Boolean = true, requiredForSubmission: Boolean = false) {
     var q by remember { mutableStateOf("") }
     val shown = remember(q, choices) { choices.filter { pickerMatches(it.second, q) } }
+    val confirmation = remember(q, choices) { pickerConfirmation(choices, q) }
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
         Surface(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().fillMaxHeight(0.85f).testTag("$tag-dialog")) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.padding(16.dp).imePadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(label, style = MaterialTheme.typography.titleMedium)
-                FieldTextField(q, { q = it.take(60) }, label = { Text("Type to search") }, singleLine = true, field = null,
+                if (requiredForSubmission) Text("Choose an answer before Submit for approval, or use Save as draft to finish later.",
+                    style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("$tag-required-help"))
+                FieldTextField(q, { q = it.take(60) }, label = { Text("Search by name or number") }, singleLine = true, field = null,
                     modifier = Modifier.fillMaxWidth().testTag("$tag-search"))
-                Text("${shown.size} of ${choices.size}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("${shown.size} of ${choices.size} · Tap a result to choose it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f)) {
                     items(shown.size) { i -> val c = shown[i]
                         Text(c.second, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.fillMaxWidth()
                             .clickable { onPick(c.first) }.padding(vertical = 12.dp).testTag("$tag-option"))
                     }
+                }
+                confirmation?.let { choice ->
+                    PrimaryBottomButton("Use ${choice.second}", { onPick(choice.first) }, Modifier.fillMaxWidth().testTag("$tag-confirm"))
                 }
                 if (shown.isEmpty() && q.isNotBlank()) {
                     if (allowCustom) TextButton({ onPick(q.trim()) }, Modifier.testTag("$tag-use-typed")) {
@@ -820,7 +834,7 @@ private fun SearchPickerDialog(label: String, choices: List<Pair<String, String>
                         style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("$tag-no-match"))
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton({ onPick("") }) { Text("Leave blank") }
+                    TextButton({ onPick("") }, Modifier.testTag("$tag-blank")) { Text(pickerBlankLabel(requiredForSubmission)) }
                     TextButton(onDismiss) { Text("Cancel") }
                 }
             }
@@ -885,9 +899,11 @@ private fun CmText(key: String, value: String, onChange: (String) -> Unit, marks
 @Composable
 private fun CmPicker(key: String, options: List<CustomerCapture.Option>, value: String, onChange: (String) -> Unit,
     marks: Map<String, String>, requester: (String) -> BringIntoViewRequester, empty: String = "Choose…",
-    label: String = CustomerCapture.formLabel(key), enabled: Boolean = true, selectionOnly: Boolean = false) {
+    label: String = CustomerCapture.formLabel(key), enabled: Boolean = true, selectionOnly: Boolean = false,
+    requiredForSubmission: Boolean = CustomerCapture.requiredForCompletion(key), searchable: Boolean = false) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        CensusPicker(label, options.map { it.code to it.label }, value, onChange, "customer-$key", empty, enabled, selectionOnly)
+        CensusPicker(label, options.map { it.code to it.label }, value, onChange, "customer-$key", empty,
+            enabled = enabled, selectionOnly = selectionOnly, requiredForSubmission = requiredForSubmission, searchable = searchable)
         KeyMark(key, marks, requester)
     }
 }
@@ -904,16 +920,16 @@ private fun AddressFields(geography: CustomerCapture.Geography?, form: CustomerC
         geoNote?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.testTag("customer-geo-note")) }
         CmPicker("regionCode", geoOptions(g?.regions.orEmpty().map { it.code to it.name }), form.regionCode,
-            { onChange(form.withRegion(it)) }, marks, requester, label = label("regionCode"))
+            { onChange(form.withRegion(it)) }, marks, requester, label = label("regionCode"), requiredForSubmission = completionIndicators)
         CmPicker("provinceCode", geoOptions(g?.provincesOf(form.regionCode).orEmpty().map { it.code to it.name }), form.provinceCode,
-            { onChange(form.withProvince(it)) }, marks, requester, if (form.regionCode.isEmpty()) "Choose Region first" else "Choose…", label("provinceCode"))
+            { onChange(form.withProvince(it)) }, marks, requester, if (form.regionCode.isEmpty()) "Choose Region first" else "Choose…", label("provinceCode"), requiredForSubmission = completionIndicators)
         CmPicker("municipalityCode", geoOptions(g?.municipalitiesOf(form.provinceCode).orEmpty().map { it.code to it.name }),
             form.municipalityCode, { onChange(form.withMunicipality(it, g)) }, marks, requester,
-            if (form.provinceCode.isEmpty()) "Choose Province first" else "Choose…", label("municipalityCode"))
+            if (form.provinceCode.isEmpty()) "Choose Province first" else "Choose…", label("municipalityCode"), requiredForSubmission = completionIndicators)
         val barangays = g?.barangaysOf(form.municipalityCode)
         CmPicker("barangayCode", geoOptions(barangays.orEmpty().map { it.code to it.name }), form.barangayCode,
             { onChange(form.withBarangay(it, g)) }, marks, requester,
-            when { form.municipalityCode.isEmpty() -> "Choose Municipality first"; barangays == null -> "Not on this phone yet"; else -> "Choose…" }, label("barangayCode"))
+            when { form.municipalityCode.isEmpty() -> "Choose Municipality first"; barangays == null -> "Not on this phone yet"; else -> "Choose…" }, label("barangayCode"), requiredForSubmission = completionIndicators)
         CmText("houseNo", form.houseNo, { onChange(form.copy(houseNo = it)) }, marks, requester, 60)
         CmText("street1", form.street1, { onChange(form.copy(street1 = it)) }, marks, requester, 200)
         CmText("street2", form.street2, { onChange(form.copy(street2 = it)) }, marks, requester, 200)
@@ -1060,11 +1076,13 @@ private fun CustomerDetailFields(keys: List<String>, setup: CustomerCapture.Setu
         val field = CustomerMaster.field(key)
         if (field.kind == CustomerMaster.Kind.LIST) {
             val orgScoped = key in listOf("salesOfficeCode", "deliveringPlantCode")
-            val rows = if (orgScoped && form.salesOrgCode.isEmpty()) emptyList() else
-                setup?.options(field.list!!, if (orgScoped) form.salesOrgCode else null).orEmpty()
-            CmPicker(key, CustomerCapture.refOptions(rows), form.detail(key), { onChange(form.withDetail(key, it)) }, marks, requester,
+            CmPicker(key, CustomerCapture.detailOptions(key, setup, form), form.detail(key), { onChange(form.withDetail(key, it)) }, marks, requester,
                 if (orgScoped && form.salesOrgCode.isEmpty()) "Choose Sales Organization first" else "Choose…",
-                CustomerCapture.formLabel(key, setup, form))
+                CustomerCapture.formLabel(key, setup, form), requiredForSubmission = CustomerCapture.requiredForCompletion(key, setup, form),
+                searchable = key == "deliveringPlantCode")
+            if (key == "deliveringPlantCode") Text(CustomerCapture.deliveringPlantHelp(setup, form),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("customer-deliveringPlantCode-help"))
         } else CmText(key, form.detail(key), { onChange(form.withDetail(key, it)) }, marks, requester, field.max ?: 20,
             if (field.kind == CustomerMaster.Kind.MONEY) androidx.compose.ui.text.input.KeyboardType.Decimal else androidx.compose.ui.text.input.KeyboardType.Text,
             label = CustomerCapture.formLabel(key, setup, form))

@@ -75,7 +75,7 @@ fun EnrollmentFieldsSection(fields: List<EnrollmentFields.Field>, form: Customer
                 val label = f.label + if (f.required(form)) " *" else " (optional)"
                 val tag = "customFields.${f.key}"
                 when (f.kind) {
-                    "boolean", "choice" -> CensusPicker(label,(if(f.kind=="boolean") listOf("true" to "Yes","false" to "No") else f.choices.map { it to it }),value,{set(f.key,it)},"customer-$tag")
+                    "boolean", "choice" -> CensusPicker(label,(if(f.kind=="boolean") listOf("true" to "Yes","false" to "No") else f.choices.map { it to it }),value,{set(f.key,it)},"customer-$tag", requiredForSubmission = f.required(form))
                     "photo" -> {
                         Text(label)
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {

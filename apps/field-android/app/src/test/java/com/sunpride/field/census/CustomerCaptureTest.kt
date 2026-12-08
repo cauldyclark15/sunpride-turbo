@@ -447,6 +447,55 @@ class CustomerCaptureTest {
         assertFalse(CustomerCapture.isComplete(kept, noTaxLists, geography, fix))
     }
 
+    @Test fun deliveringPlantChoicesFollowSalesOrganizationButNotChannelAndExplainMissingLists() {
+        val f = complete()
+        val plants = CustomerCapture.detailOptions("deliveringPlantCode", setup, f)
+        assertEquals(15, plants.size)
+        assertTrue(plants.any { it.code == "1000" && it.label == "Cebu Production (1000)" })
+        assertEquals(plants, CustomerCapture.detailOptions("deliveringPlantCode", setup, f.withChannel("50")))
+        assertEquals("1000", f.withChannel("50").detail("deliveringPlantCode"))
+        val ari = f.withSalesOrg("2000")
+        val ariPlants = CustomerCapture.detailOptions("deliveringPlantCode", setup, ari)
+        assertEquals(11, ariPlants.size)
+        assertTrue(ariPlants.any { it.code == "2000" })
+        assertTrue(ariPlants.none { it.code in plants.map { p -> p.code } })
+        assertEquals("", ari.detail("deliveringPlantCode"))
+        assertTrue(CustomerCapture.detailOptions("deliveringPlantCode", setup, f.withSalesOrg("")).isEmpty())
+        assertTrue(CustomerCapture.deliveringPlantHelp(setup, f.withSalesOrg("")).contains("Choose Sales Organization first"))
+        val noPlants = setup.copy(index = CustomerMaster.ReferenceIndex(setup.index.all("sales_organization")))
+        assertTrue(CustomerCapture.detailOptions("deliveringPlantCode", noPlants, f).isEmpty())
+        assertTrue(CustomerCapture.deliveringPlantHelp(noPlants, f).contains("connect and refresh"))
+        assertTrue(CustomerCapture.deliveringPlantHelp(setup, f).contains("Search by name or number"))
+    }
+
+    @Test fun missingDeliveringPlantCanBeKeptInDraftThenEveryListedPlantSubmitsUnchanged() {
+        for (blank in listOf("", " \t ")) {
+            val f = complete().withDetail("deliveringPlantCode", blank)
+            assertEquals(listOf("deliveringPlantCode"), CustomerCapture.missing(f, setup, geography, true, true).map { it.key })
+            val book = CustomerDrafts().save(CustomerCapture.Draft(f, fix, null))
+            val reopenedBook = CustomerDrafts.parse(book.json()).open(book.saved.single().id)
+            val reopened = reopenedBook.active!!.form
+            assertTrue(reopened.detail("deliveringPlantCode").isBlank())
+            val incomplete = CustomerCapture.payload(UUID.randomUUID().toString(), reopened, geography, 5000L, fix, null)
+            assertThrows(IllegalArgumentException::class.java) { CensusRules.validate(incomplete) }
+            for (plant in CustomerCapture.detailOptions("deliveringPlantCode", setup, reopened)) {
+                val corrected = reopened.withDetail("deliveringPlantCode", plant.code)
+                assertTrue(CustomerCapture.missing(corrected, setup, geography, true, true).isEmpty())
+                assertTrue(CustomerCapture.draftErrors(corrected, setup, geography, 10.3312, 123.9056).isEmpty())
+                val p = CustomerCapture.payload(UUID.randomUUID().toString(), corrected, geography, 5000L, fix, null)
+                val intent = CensusRules.intent(StoreScope("account", "device", "scope"), p, 5000L)
+                val queued = JSONObject(intent.serializedOperation).getJSONObject("payload")
+                assertEquals(plant.code, queued.getJSONObject("customer").getString("deliveringPlantCode"))
+                CensusRules.validate(queued)
+            }
+        }
+        // No automatic plant or invented number when a reference list has not been downloaded.
+        val withoutLists = setup.copy(index = CustomerMaster.ReferenceIndex(emptyList()))
+        assertTrue(CustomerCapture.detailOptions("deliveringPlantCode", withoutLists, complete()).isEmpty())
+        assertTrue(CustomerCapture.missing(complete().withDetail("deliveringPlantCode", ""), withoutLists, geography, true, true)
+            .any { it.key == "deliveringPlantCode" })
+    }
+
     @Test fun formerOfficeFieldsAreRequiredAndValidatedAndDependentSelectionsClear() {
         val f = complete()
         for (key in listOf("taxClassificationCode", "salesOfficeCode", "paymentTermsCode", "pricingProcedureCode", "deliveringPlantCode")) {

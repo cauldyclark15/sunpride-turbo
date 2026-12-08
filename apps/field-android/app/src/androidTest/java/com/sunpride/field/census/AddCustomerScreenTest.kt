@@ -82,8 +82,8 @@ class AddCustomerScreenTest {
         File(dir, "field-$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
     private fun waitTag(tag: String, ms: Long = 10_000) = rule.waitUntil(ms) { rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
-    private fun show(backend: Backend) = rule.setContent {
-        MaterialTheme(colorScheme = SunprideTokens.lightColors) { CensusScreenForTest(backend, gps, {}, photoForTest = jpeg) }
+    private fun show(backend: Backend, holder: CustomerDraftHolder = CustomerDraftHolder()) = rule.setContent {
+        MaterialTheme(colorScheme = SunprideTokens.lightColors) { CensusScreenForTest(backend, gps, {}, photoForTest = jpeg, draftHolder = holder) }
     }
     private fun choose(tag: String, option: String) {
         rule.onNodeWithTag(tag).performScrollTo().performClick(); rule.waitForIdle()
@@ -172,11 +172,41 @@ class AddCustomerScreenTest {
         rule.onNodeWithTag("customer-customerGroup2Code").performClick()
         rule.onNodeWithTag("customer-customerGroup2Code-search").performTextInput("sari")
         rule.onNodeWithText("Sari-Sari Store (RSS)").assertExists()
-        rule.onNodeWithText("Leave blank").performClick()
+        rule.onNodeWithTag("customer-customerGroup2Code-blank").performClick()
         rule.onNodeWithTag("customer-customerGroup2Code").assertTextContains("Choose…")
         choose("customer-distributionChannelCode", "Services (50)")
         rule.onNodeWithTag("customer-na-customerGroup2Code").assertExists()
         assertTrue(backend.queued.isEmpty())
+    }
+
+    @Test fun deliveringPlantSearchNeedsConfirmationAndBlankIsClearlyDraftOnly() {
+        val backend = Backend(config, geography); val holder = CustomerDraftHolder(); show(backend, holder)
+        waitTag("customer-firstName")
+        val tag = "customer-deliveringPlantCode"
+        rule.onNodeWithTag("$tag-help").performScrollTo().assertTextContains("Search by name or number", substring = true)
+        // This fixture has only one plant: search must not depend on the long-list threshold.
+        rule.onNodeWithTag(tag).performScrollTo().performClick()
+        waitTag("$tag-dialog")
+        rule.onNodeWithTag("$tag-required-help").assertTextContains("Submit for approval", substring = true)
+        rule.onNodeWithTag("$tag-blank").assertTextContains("Leave blank for draft")
+        rule.onNodeWithTag("$tag-search").performTextInput("1000")
+        rule.onNodeWithTag("$tag-confirm").assertTextContains("Use Cebu Production (1000)")
+        rule.runOnIdle { assertEquals("", holder.draft!!.form.detail("deliveringPlantCode")) }
+        rule.onNodeWithTag("$tag-confirm").performClick()
+        rule.onNodeWithTag(tag).assertTextContains("Cebu Production (1000)", substring = true)
+        rule.runOnIdle { assertEquals("1000", holder.draft!!.form.detail("deliveringPlantCode")) }
+        // Cancelling a later search must never clear the previously confirmed plant.
+        rule.onNodeWithTag(tag).performClick()
+        rule.onNodeWithTag("$tag-search").performTextInput("Bacolod")
+        rule.onNodeWithText("Cancel").performClick()
+        rule.runOnIdle { assertEquals("1000", holder.draft!!.form.detail("deliveringPlantCode")) }
+        rule.onNodeWithTag(tag).performClick()
+        rule.onNodeWithTag("$tag-blank").performClick()
+        rule.runOnIdle { assertEquals("", holder.draft!!.form.detail("deliveringPlantCode")) }
+        rule.onNodeWithTag("census-save").performClick()
+        waitTag("customer-missing-deliveringPlantCode")
+        assertTrue(backend.queued.isEmpty())
+        rule.onNodeWithTag("customer-save-draft").assertExists()
     }
 
     @Test fun completionMarkersAppearOnTextAndDropdownLabelsBeforeSubmitting() {
