@@ -37,7 +37,7 @@ object LocalCustomers {
                 .put("addressParts", JSONObject().apply { CensusRules.ADDRESS_PART_KEYS.forEach { key -> put(key, c.opt(key) ?: JSONObject.NULL) } })
                 .apply {
                     checked?.optString("completeness")?.takeIf { it in setOf("draft","complete") }?.let { put("completeness",it) }
-                    if(state.state=="done" && canonical!=null) for(key in listOf("name","address","ownerName","ownerPhone","completeness","addressParts","latitude","longitude","code"))
+                    if(state.state=="done" && canonical!=null) for(key in listOf("name","address","ownerName","ownerPhone","completeness","customerState","addressParts","latitude","longitude","code"))
                         if(canonical.has(key))put(key,canonical.get(key))
                 }
                 .toString())

@@ -415,7 +415,12 @@ fun FieldApp(
                 customerId = entry.record.outletId; page = "customer"
             }
             entry.save?.profileId != null -> { censusEdit = entry.save.profileId; go("customer-profiles") }
-            entry.record != null -> { customerId = entry.record.outletId; page = "customer" }
+            entry.record != null -> {
+                // Unapproved records open their profile, never the approved-customer visit/order screen.
+                val record = entry.record
+                val id = record.serverOutletId ?: record.outletId.takeIf { com.sunpride.field.census.LocalCustomers.requestId(it) == null }
+                if (id != null) { censusEdit = id; go("customer-profiles") } else openDrafts()
+            }
         }
     }
     // SP-0192: one sync badge for the whole phone: the Sell area's waiting sales count as "Waiting to send" too.

@@ -83,7 +83,7 @@ class WaitingCustomerProfilesTest {
 
     @Test fun approvalSinceTheListWasSavedOpensReadOnlyForTheSalesman() {
         openFromCustomers(Backend(approved = true))
-        rule.onNodeWithTag("profile-status").assertTextContains("Approved / closed")
+        rule.onNodeWithTag("profile-status").assertTextContains("Active")
         rule.onNodeWithTag("profile-mobileNo").performScrollTo().assertIsNotEnabled()
         rule.onNodeWithText("Read only. After approval only admins can edit.").performScrollTo().assertExists()
         rule.onNodeWithText("Save details").assertDoesNotExist()
@@ -91,7 +91,7 @@ class WaitingCustomerProfilesTest {
 
     @Test fun adminCanStillEditAfterApproval() {
         openFromCustomers(Backend(approved = true, admin = true))
-        rule.onNodeWithTag("profile-status").assertTextContains("Approved / closed")
+        rule.onNodeWithTag("profile-status").assertTextContains("Active")
         rule.onNodeWithTag("profile-mobileNo").performScrollTo().assertIsEnabled()
         rule.onNodeWithText("Save details").assertExists()
     }

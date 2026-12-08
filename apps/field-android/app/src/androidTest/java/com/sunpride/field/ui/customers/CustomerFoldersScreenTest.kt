@@ -37,12 +37,13 @@ class CustomerFoldersScreenTest {
                 else CustomerFolderListScreen(entries, folder, onOpen = { opened += it })
             }
         }
-        CustomerFolder.entries.forEach { folder ->
+        CustomerFolder.primary.forEach { folder ->
             rule.onNodeWithTag("customer-folder-${folder.key}").assertTextContains("1 customer").performClick()
             val expected = when (folder) {
                 CustomerFolder.WAITING -> "Waiting sample"
                 CustomerFolder.DRAFTS -> "Draft Sample"
                 CustomerFolder.APPROVED -> "Approved sample"
+                CustomerFolder.NOT_APPROVED -> error("Not a primary folder")
             }
             rule.onNodeWithText(expected).assertExists()
             listOf("Waiting sample", "Draft Sample", "Approved sample").filterNot { it == expected }.forEach {
@@ -52,6 +53,26 @@ class CustomerFoldersScreenTest {
             rule.runOnIdle { select!!(null) }
         }
         assertEquals(listOf(CustomerFolder.DRAFTS, CustomerFolder.APPROVED), opened.map { it.folder })
+    }
+
+    @Test fun rejectedCustomersHaveASeparateActionAndNeverAppearInTheThreeFolders() {
+        val entries = CustomerFolders.build(listOf(CustomerRecord("rejected", "Rejected sample", customerState = "not_approved")),
+            emptyList(), CustomerDrafts())
+        var opened: CustomerFolders.Entry? = null
+        rule.setContent {
+            var selected by remember { mutableStateOf<CustomerFolder?>(null) }
+            MaterialTheme {
+                if (selected == null) CustomerFoldersScreen(entries, onSelect = { selected = it })
+                else CustomerFolderListScreen(entries, selected!!, onOpen = { opened = it })
+            }
+        }
+        CustomerFolder.primary.forEach {
+            rule.onNodeWithTag("customer-folder-${it.key}").assertTextContains("0 customers")
+        }
+        rule.onNodeWithTag("customer-folder-not-approved").assertDoesNotExist()
+        rule.onNodeWithTag("customer-not-approved").assertTextContains("Not Approved (1)").performClick()
+        rule.onNodeWithTag("customer-not-approved-result").assertTextContains("Rejected sample").performClick()
+        rule.runOnIdle { assertEquals(CustomerFolder.NOT_APPROVED, opened!!.folder) }
     }
 
     @Test fun emptyFolderAndNoSearchMatchAreDifferentStates() {

@@ -35,7 +35,7 @@ object MappingSaves {
         // Only acknowledged captures can have an office decision. Keep unsent work entirely local.
         val response = if (rows.none { it.second.state == "done" }) null else decisions(store, current, fetch)
         val decided = CensusRules.customerDecisions(response)
-        val states = response?.optJSONArray("customerStates")?.let { a -> (0 until a.length()).associate { i ->
+        val lifecycle = response?.optJSONArray("customerStates")?.let { a -> (0 until a.length()).associate { i ->
             val state = a.getJSONObject(i); state.getString("captureId") to state.getString("customerState")
         } }.orEmpty()
         val newest = rows.sortedByDescending { it.third.createdAt }.take(5).map { it.first }.toSet()
@@ -65,9 +65,10 @@ object MappingSaves {
             MappingSave(name, if (p in newest) barangay(p.optJSONObject("customer")) else null,
                 sent = outbox.state == "done" || OutboxState.refused(outbox.state), savedAt = intent.createdAt,
                 owner = owner, accepted = (decided[p.optString("captureId")] ?: decided[root])?.accepted, profileId = profileId,
-                customerState = states[p.optString("captureId")] ?: states[root] ?: "draft".takeIf {
+                captureRequestId = root, draftId = draftId, incomplete = incomplete, revision = revision,
+                customerState = lifecycle[p.optString("captureId")] ?: lifecycle[root] ?: "draft".takeIf {
                     p.has("location") && p.isNull("location") && decided[p.optString("captureId")] == null && decided[root] == null
-                }, captureRequestId = root, draftId = draftId, incomplete = incomplete, revision = revision)
+                })
         }
         check(current()) { "Session changed" }
         return saves

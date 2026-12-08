@@ -65,7 +65,7 @@ object MappingHome {
      * name, owner or barangay, for the Customers tab in Customer mapping. */
     fun waiting(saves: List<MappingSave>, query: String): List<MappingSave> {
         val words = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
-        return saves.filter { it.accepted == null && it.customerState !in setOf("draft", "not_approved", "active", "inactive") }.filter { s ->
+        return saves.filter { it.accepted == null && (it.customerState == "prospect" || it.customerState == null && !it.incomplete) }.filter { s ->
             val text = listOfNotNull(s.name, s.owner, s.barangay).joinToString(" ").lowercase()
             words.all { text.contains(it) }
         }.sortedByDescending { it.savedAt }
@@ -75,7 +75,7 @@ object MappingHome {
             .filter { listOfNotNull(it.name, it.owner, it.barangay).joinToString(" ").contains(query.trim(), true) }
             .sortedByDescending { it.savedAt }
     fun waitingLabel(save: MappingSave): String = when {
-        save.accepted == false -> "Not approved"
+        save.accepted == false || save.customerState == "not_approved" -> "Not approved"
         !save.sent -> "Waiting to send"
         else -> "Waiting for approval"
     }

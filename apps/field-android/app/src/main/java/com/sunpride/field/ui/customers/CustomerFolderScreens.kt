@@ -42,11 +42,17 @@ fun CustomerFoldersScreen(entries: List<CustomerFolders.Entry>, onSelect: (Custo
                 bottom = if (onAdd != null) AddFabListPadding else 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item { Text("Choose a customer status", style = MaterialTheme.typography.bodyLarge) }
-            items(CustomerFolder.entries, key = { it.key }) { folder ->
+            items(CustomerFolder.primary, key = { it.key }) { folder ->
                 LookCard {
                     val count = counts[folder] ?: 0
                     ListRow(folder.label, "$count ${if (count == 1) "customer" else "customers"}", "store",
                         Modifier.testTag("customer-folder-${folder.key}"), onClick = { onSelect(folder) })
+                }
+            }
+            if ((counts[CustomerFolder.NOT_APPROVED] ?: 0) > 0) item(key = "not-approved") {
+                androidx.compose.material3.TextButton(onClick = { onSelect(CustomerFolder.NOT_APPROVED) },
+                    modifier = Modifier.testTag("customer-not-approved")) {
+                    Text("Not Approved (${counts[CustomerFolder.NOT_APPROVED]})")
                 }
             }
             item { Text("Customers available to you on this phone. Sync for the latest approval status.",
@@ -96,6 +102,7 @@ fun CustomerFolderListScreen(entries: List<CustomerFolders.Entry>, folder: Custo
                         CustomerFolder.WAITING -> "No customers waiting for approval."
                         CustomerFolder.DRAFTS -> "No customer drafts yet."
                         CustomerFolder.APPROVED -> "No approved customers on this phone yet."
+                        CustomerFolder.NOT_APPROVED -> "No customers marked Not Approved."
                     } else if (query.isNotBlank()) "No customer matches \"${query.trim()}\"."
                     else "No customers on today's route. Choose All.", Modifier.testTag("customer-folder-empty"))
                     if (onAdd != null && query.isNotBlank()) com.sunpride.field.ui.TonalButton("Add customer",
@@ -110,6 +117,7 @@ fun CustomerFolderListScreen(entries: List<CustomerFolders.Entry>, folder: Custo
                     val meta = when (entry.folder) {
                         CustomerFolder.DRAFTS -> "Draft · Continue customer details"
                         CustomerFolder.APPROVED -> "Approved"
+                        CustomerFolder.NOT_APPROVED -> "Not Approved"
                         CustomerFolder.WAITING -> entry.save?.let(MappingHome::waitingLabel) ?: "Waiting for approval"
                     }
                     // Unsent captures without a downloaded record cannot open a made-up customer ID.
@@ -119,6 +127,7 @@ fun CustomerFolderListScreen(entries: List<CustomerFolders.Entry>, folder: Custo
                             CustomerFolder.WAITING -> "customer-waiting"
                             CustomerFolder.DRAFTS -> "customer-draft-result"
                             CustomerFolder.APPROVED -> "customer-approved-result"
+                            CustomerFolder.NOT_APPROVED -> "customer-not-approved-result"
                         }), onClick = if (canOpen) ({ onOpen(entry) }) else null)
                     }
                 }

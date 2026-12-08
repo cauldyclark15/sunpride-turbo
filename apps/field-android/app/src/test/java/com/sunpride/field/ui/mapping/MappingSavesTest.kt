@@ -87,6 +87,7 @@ class MappingSavesTest {
         assertTrue(MappingHome.waiting(offline, "").isEmpty())
         assertEquals("draft", offline.single().customerState)
         assertEquals(1, store.history().size)
+
     }
 
     @Test fun noConnectionBeforeDecisionDoesNotInventAnApproval(): Unit = runBlocking {
@@ -122,6 +123,29 @@ class MappingSavesTest {
         val approved = load { decisions(capture to "accepted") }.single()
         assertEquals(true, approved.accepted)
         assertEquals(approved, load { throw java.io.IOException("Synthetic no connection") }.single())
+    }
+
+    @Test fun lifecycleUsesRootCaptureIdentityAndRetainsRefusalAcrossOfflineReopen(): Unit = runBlocking {
+        val (intent, outbox) = row("revision-2", "Revised store", "done")
+        val operation = JSONObject(intent.serializedOperation)
+        operation.getJSONObject("payload").put("customerCaptureRequestId", capture).put("draftIncomplete", true)
+        rows = listOf(intent.copy(serializedOperation = operation.toString()) to outbox)
+        fun response(state: String) = decisions().put("customerStates", JSONArray().put(
+            JSONObject().put("captureId", capture).put("customerState", state)))
+        val rejected = load { response("not_approved") }
+        assertEquals("not_approved", rejected.single().customerState)
+        assertEquals(profile, rejected.single().profileId)
+        assertTrue(MappingHome.waiting(rejected, "").isEmpty())
+        assertEquals(rejected, MappingHome.notApproved(rejected, ""))
+        assertEquals(rejected, load { throw java.io.IOException("Synthetic no connection") })
+        val draft = load { response("draft") }
+        assertTrue(MappingHome.waiting(draft, "").isEmpty())
+        val pending = load { response("prospect") }
+        assertEquals(pending, MappingHome.waiting(pending, "")) // Lifecycle beats old incomplete capture flags.
+        val approved = load { response("active") }
+        assertTrue(MappingHome.waiting(approved, "").isEmpty())
+        assertTrue(MappingHome.notApproved(approved, "").isEmpty())
+        assertEquals("active", approved.single().customerState)
     }
 
     @Test fun endedSessionCannotWriteDecisionsOrReturnOldSaves(): Unit = runBlocking {

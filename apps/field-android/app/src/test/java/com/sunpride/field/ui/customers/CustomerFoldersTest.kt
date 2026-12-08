@@ -18,7 +18,7 @@ class CustomerFoldersTest {
         MappingSave(name, "Lahug", true, 100, accepted = approved, profileId = profile, captureRequestId = root)
 
     @Test fun foldersAreExactlyTheThreeRequestedChoicesAndEmptyCountsAreZero() {
-        assertEquals(listOf("Waiting for Approval", "Drafts", "Approved"), CustomerFolder.entries.map { it.label })
+        assertEquals(listOf("Waiting for Approval", "Drafts", "Approved"), CustomerFolder.primary.map { it.label })
         val entries = CustomerFolders.build(emptyList(), emptyList(), CustomerDrafts())
         CustomerFolder.entries.forEach { assertEquals(0, CustomerFolders.list(entries, it).size) }
     }
@@ -78,7 +78,8 @@ class CustomerFoldersTest {
             listOf(MappingSave("Unsent", null, false, 1), MappingSave("Refused", null, true, 2, accepted = false),
                 MappingSave("Incomplete", null, true, 3, incomplete = true)), CustomerDrafts())
         assertEquals(2, CustomerFolders.list(entries, CustomerFolder.DRAFTS).size)
-        assertEquals(4, CustomerFolders.list(entries, CustomerFolder.WAITING).size)
+        assertEquals(3, CustomerFolders.list(entries, CustomerFolder.WAITING).size)
+        assertEquals(listOf("Refused"), CustomerFolders.list(entries, CustomerFolder.NOT_APPROVED).map { it.name })
         assertTrue(CustomerFolders.list(entries, CustomerFolder.APPROVED).isEmpty())
     }
 
