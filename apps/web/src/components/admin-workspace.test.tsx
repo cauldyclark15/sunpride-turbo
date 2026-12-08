@@ -927,6 +927,61 @@ describe("People admin", () => {
     );
     expect(assign.mock.calls[0]?.[0]).not.toHaveProperty("employeeCode");
   });
+  it.each([
+    ["branch", area._id, "sales"],
+    ["role", region._id, "manager"],
+    ["branch and role", area._id, "manager"],
+  ])(
+    "WEB-020 refuses a %s change without a reason before saving",
+    async (_change, orgUnitId, role) => {
+      const assign = vi.fn();
+      for (const reason of [undefined, "", " \t\n "]) {
+        await expect(
+          performPeopleAssignment(
+            person,
+            form({
+              orgUnitId,
+              role,
+              ...(reason === undefined ? {} : { reason }),
+            }),
+            assign,
+          ),
+        ).rejects.toThrow("Reason required");
+      }
+      expect(assign).not.toHaveBeenCalled();
+      expect(person).toMatchObject({ orgUnitId: region._id, role: "sales" });
+      await performPeopleAssignment(
+        person,
+        form({ orgUnitId, role, reason: "  Team transfer  " }),
+        assign,
+      );
+      expect(assign).toHaveBeenCalledExactlyOnceWith({
+        profileId: person._id,
+        orgUnitId,
+        role,
+        reason: "Team transfer",
+      });
+    },
+  );
+  it("WEB-020 keeps a reason optional when branch and role are unchanged", async () => {
+    const assign = vi.fn();
+    await performPeopleAssignment(
+      person,
+      form({ orgUnitId: region._id, role: "sales", phone: "0917 123 4567" }),
+      assign,
+    );
+    expect(assign).toHaveBeenCalledExactlyOnceWith({
+      profileId: person._id,
+      orgUnitId: region._id,
+      role: "sales",
+      phone: "0917 123 4567",
+      reason: "",
+    });
+    state.selectedOverride = person._id;
+    expect(html(createElement(PeopleAdmin))).toContain(
+      'placeholder="Required when changing branch or role"',
+    );
+  });
   it("IP-INT2 ask 6: sends the staff phone number only when it changed; blank clears it", async () => {
     const assign = vi.fn();
     const base = { orgUnitId: region._id, role: "sales", reason: "Phone" };

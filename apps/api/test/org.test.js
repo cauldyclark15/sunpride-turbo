@@ -285,6 +285,94 @@ describe("ORG scope and tree", () => {
 });
 
 describe("people, invitations and teams", () => {
+  test.each(["branch", "role", "branch and role"])(
+    "WEB-020 refuses a %s change without a reason and leaves the person unchanged",
+    async (change) => {
+      const target = await person(`Reason ${change}`, "sales", regionA.id);
+      const body = {
+        profileId: target.profileId,
+        ...(change.includes("branch") ? { orgUnitId: regionB.id } : {}),
+        ...(change.includes("role") ? { role: "viewer" } : {}),
+      };
+      const snapshot = async () => ({
+        profiles:
+          await h.db`select * from profiles where id=${target.profileId}`,
+        assignments:
+          await h.db`select * from employee_assignments where profile_id=${target.profileId} order by effective_from,id`,
+        audits:
+          await h.db`select * from audit_logs where entity_id=${target.profileId}`,
+        receipts:
+          await h.db`select * from org_command_receipts where command='people/assign' and request_key=${target.profileId}`,
+      });
+      const before = await snapshot();
+      const listPath = `people/list?q=${encodeURIComponent(target.email)}`;
+      const listedBefore = await call(listPath, admin);
+      expect(listedBefore.status).toBe(200);
+      for (const reason of [undefined, null, "", " \t\n ", 42]) {
+        const refused = await call(
+          "people/assign",
+          admin,
+          { ...body, ...(reason === undefined ? {} : { reason }) },
+          target.profileId,
+        );
+        expect(refused.status, JSON.stringify(refused.body)).toBe(422);
+        expect(refused.body.error).toMatchObject({
+          code: "reason_required",
+          message: "Reason required",
+        });
+        expect(await snapshot()).toEqual(before);
+        expect((await call(listPath, admin)).body).toEqual(listedBefore.body);
+      }
+      const saved = await call(
+        "people/assign",
+        admin,
+        { ...body, reason: "  Team transfer  " },
+        target.profileId,
+      );
+      expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+      const listedAfter = await call(listPath, admin);
+      expect(listedAfter.body.page).toContainEqual(
+        expect.objectContaining({
+          _id: target.profileId,
+          orgUnitId: body.orgUnitId ?? regionA.id,
+          role: body.role ?? "sales",
+        }),
+      );
+      const history = await call(
+        `people/history?profileId=${target.profileId}`,
+        admin,
+      );
+      expect(history.body).toHaveLength(2);
+      expect(history.body).toContainEqual(
+        expect.objectContaining({ reason: "Team transfer" }),
+      );
+      expect((await snapshot()).audits).toHaveLength(1);
+    },
+  );
+  test("WEB-020 keeps reasons optional for staff phone edits without a branch or role change", async () => {
+    const target = await person("Phone only reason", "sales", regionA.id);
+    const saved = await call("people/assign", admin, {
+      profileId: target.profileId,
+      orgUnitId: regionA.id,
+      role: "sales",
+      phone: "0917 123 4567",
+    });
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    const [stored] =
+      await h.db`select phone,org_unit_id,role from profiles where id=${target.profileId}`;
+    expect(stored).toEqual({
+      phone: "0917 123 4567",
+      org_unit_id: regionA.id,
+      role: "sales",
+    });
+    const history = await call(
+      `people/history?profileId=${target.profileId}`,
+      admin,
+    );
+    expect(history.body).toContainEqual(
+      expect.objectContaining({ reason: NO_REASON }),
+    );
+  });
   test("assignment appends history, denies supervisor cycle and admin escalation", async () => {
     const b = {
       profileId: sales.profileId,

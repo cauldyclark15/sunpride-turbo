@@ -63,14 +63,18 @@ export async function performPeopleAssignment(
   ) => Promise<unknown>,
 ) {
   const reason = String(data.get("reason") ?? "").trim();
+  const orgUnitId = String(data.get("orgUnitId")) as Id<"orgUnits">;
+  const role = String(data.get("role")) as Role;
+  if (!reason && (orgUnitId !== selected.orgUnitId || role !== selected.role))
+    throw new Error("Reason required");
   const positionId = String(data.get("positionId") ?? "");
   const supervisorId = String(data.get("supervisorId") ?? "");
   const employeeCode = String(data.get("employeeCode") ?? "").trim();
   const phone = String(data.get("phone") ?? "").trim();
   return assign({
     profileId: selected._id,
-    orgUnitId: String(data.get("orgUnitId")) as Id<"orgUnits">,
-    role: String(data.get("role")) as Role,
+    orgUnitId,
+    role,
     ...(positionId ? { positionId: positionId as Id<"positions"> } : {}),
     ...(supervisorId ? { supervisorId: supervisorId as Id<"profiles"> } : {}),
     ...(!selected.employeeCode && employeeCode ? { employeeCode } : {}),
@@ -838,6 +842,8 @@ export function PeopleAdmin() {
                 <textarea
                   className="min-h-20 rounded-[10px] border border-border bg-surface p-3 text-sm"
                   name="reason"
+                  placeholder="Required when changing branch or role"
+                  maxLength={500}
                   rows={2}
                 />
               </FormField>

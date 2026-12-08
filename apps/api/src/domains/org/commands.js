@@ -186,6 +186,13 @@ export async function assignPerson(c, b) {
   const requestedFrom = b.effectiveFrom;
   if (requestedFrom !== undefined) instant(requestedFrom, c.now);
   const unitId = b.orgUnitId ?? target.org_unit_id;
+  // WEB-020: branch and role changes need an explanation; other edits keep optional reasons.
+  if (
+    (unitId !== target.org_unit_id || role !== target.role) &&
+    (typeof b.reason !== "string" || !b.reason.trim())
+  )
+    rule("Reason required", "reason_required");
+  const reason = optionalReason(b.reason, "Reason");
   if (unitId) {
     await requireCapability(c, "admin.manage", uuid(unitId));
     await activeUnit(
@@ -256,7 +263,7 @@ export async function assignPerson(c, b) {
       position_id: b.positionId ?? target.position_id,
       supervisor_id: supervisorId,
       actor_subject: actor.subject,
-      reason: optionalReason(b.reason, "Reason"),
+      reason,
       effective_to: b.effectiveTo === undefined ? null : instant(b.effectiveTo),
     },
   );
