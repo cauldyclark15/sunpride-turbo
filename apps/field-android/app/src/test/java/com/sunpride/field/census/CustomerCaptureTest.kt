@@ -730,6 +730,31 @@ class CustomerCaptureTest {
             .any { it.key == "deliveringPlantCode" })
     }
 
+    @Test fun salesOfficeSelectionSurvivesDraftReopenAndCompleteOutboxWithoutChangingItsCode() {
+        val blank = complete().withDetail("salesOfficeCode", "")
+        assertTrue(CustomerCapture.missing(blank, setup, geography, true, true).any { it.key == "salesOfficeCode" })
+        val options = SalesOfficeSelection.state(setup, blank).options
+        val selected = SalesOfficeSelection.search(options, "100").single { it.code == "100" }
+        val form = blank.withDetail("salesOfficeCode", selected.code)
+        val book = CustomerDrafts.parse(CustomerDrafts().save(CustomerCapture.Draft(form, fix, null)).json())
+        val reopened = book.open(book.saved.single().id).active!!.form
+        assertEquals("100", reopened.detail("salesOfficeCode"))
+        assertTrue(CustomerCapture.missing(reopened, setup, geography, true, false).isEmpty())
+        assertTrue(CustomerCapture.draftErrors(reopened, setup, geography, 10.3312, 123.9056).isEmpty())
+        assertTrue(CustomerCapture.isComplete(reopened, setup, geography, fix))
+        val payload = CustomerCapture.payload(UUID.randomUUID().toString(), reopened, geography, 5000L, fix, null)
+            .put("submitForApproval", true)
+        val intent = CensusRules.intent(StoreScope("account", "device", "scope"), payload, 5000L)
+        val queued = JSONObject(intent.serializedOperation).getJSONObject("payload")
+        CensusRules.validate(queued)
+        assertEquals("100", queued.getJSONObject("customer").getString("salesOfficeCode"))
+        val changedOrg = reopened.withSalesOrg("2000")
+        assertEquals("", changedOrg.detail("salesOfficeCode"))
+        assertTrue(CustomerCapture.missing(changedOrg, setup, geography, true, true).any { it.key == "salesOfficeCode" })
+        assertTrue(CustomerCapture.draftErrors(changedOrg.withDetail("salesOfficeCode", "100"), setup, geography, 10.3312, 123.9056)
+            .any { it.field == "salesOfficeCode" && it.code == "not_for_sales_org" })
+    }
+
     @Test fun formerOfficeFieldsAreRequiredAndValidatedAndDependentSelectionsClear() {
         val f = complete()
         for (key in listOf("taxClassificationCode", "salesOfficeCode", "paymentTermsCode", "pricingProcedureCode", "deliveringPlantCode")) {

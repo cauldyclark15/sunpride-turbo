@@ -413,6 +413,21 @@ class AddCustomerScreenTest {
         assertTrue(backend.queued.isEmpty())
     }
 
+    @Test fun salesOfficeMissingMarkClearsAfterSelectionAndReturnsWhenOrganizationChanges() {
+        val backend = Backend(config, geography); show(backend); waitTag("customer-firstName")
+        rule.onNodeWithTag("census-save").performClick()
+        waitTag("customer-missing-salesOfficeCode")
+        rule.onNodeWithTag("customer-salesOfficeCode").performScrollTo().performClick()
+        rule.onNodeWithTag("customer-salesOfficeCode-search").performTextInput("100")
+        rule.onNodeWithTag("customer-salesOfficeCode-option").performClick()
+        rule.onNodeWithTag("customer-missing-salesOfficeCode").assertDoesNotExist()
+        choose("customer-salesOrgCode", "ARI (2000)")
+        rule.onNodeWithTag("customer-missing-salesOfficeCode").assertExists()
+        rule.onNodeWithTag("customer-salesOfficeCode-help").performScrollTo()
+            .assertTextContains("No sales offices are saved for ARI (2000)", substring = true)
+        assertTrue(backend.queued.isEmpty())
+    }
+
     @Test fun completionMarkersAppearOnTextAndDropdownLabelsBeforeSubmitting() {
         val backend = Backend(config, geography); show(backend); waitTag("customer-firstName")
         rule.onNodeWithTag("customer-required-help").assertTextContains("* Required to complete the customer profile.", substring = true)

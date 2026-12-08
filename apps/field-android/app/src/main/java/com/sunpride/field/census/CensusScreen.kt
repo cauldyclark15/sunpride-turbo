@@ -1128,7 +1128,10 @@ private fun CustomerDetailFields(keys: List<String>, setup: CustomerCapture.Setu
     onChange: (CustomerCapture.Form) -> Unit, marks: Map<String, String>, requester: (String) -> BringIntoViewRequester) {
     for (key in keys) {
         val field = CustomerMaster.field(key)
-        if (field.kind == CustomerMaster.Kind.LIST) {
+        if (key == "salesOfficeCode") {
+            SalesOfficePicker(setup, form) { onChange(form.withDetail(key, it)) }
+            KeyMark(key, marks, requester)
+        } else if (field.kind == CustomerMaster.Kind.LIST) {
             val orgScoped = key in listOf("salesOfficeCode", "deliveringPlantCode")
             val options = CustomerCapture.detailOptions(key, setup, form)
             CmPicker(key, options, form.detail(key), { onChange(form.withDetail(key, it)) }, marks, requester,
