@@ -115,5 +115,9 @@ class AddStoreSmoothTest {
         assertTrue(pickerMatches("NO GROUP (74)", "group"))
         assertTrue(pickerMatches("Anything", "  "))
         assertFalse(pickerMatches("Lahug", "mabolo"))
+        assertTrue(pickerMatches("Cash upon delivery (ZC03)", "cash DELIVERY"))
+        assertTrue(pickerMatches("Due in 7 days (0003)", "7 days"))
+        assertTrue(pickerMatches("Due in 7 days (0003)", "0003"))
+        assertFalse(pickerMatches("Due in 7 days (0003)", "30 days"))
     }
 }

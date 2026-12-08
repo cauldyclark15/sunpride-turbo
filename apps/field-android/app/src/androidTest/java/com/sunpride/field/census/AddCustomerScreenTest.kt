@@ -209,6 +209,72 @@ class AddCustomerScreenTest {
         rule.onNodeWithTag("customer-save-draft").assertExists()
     }
 
+    @Test fun paymentTermsSearchChoosesTheListedCodeInsteadOfTheTypedDescription() {
+        val holder = CustomerDraftHolder()
+        val backend = Backend(config, geography); show(backend, holder); waitTag("customer-firstName")
+        rule.onNodeWithTag("customer-paymentTermsCode").performScrollTo().performClick()
+        waitTag("customer-paymentTermsCode-search")
+        rule.onNodeWithTag("customer-paymentTermsCode-search").performTextInput("not a payment term")
+        rule.onNodeWithTag("customer-paymentTermsCode-no-match").assertExists()
+        rule.onNodeWithTag("customer-paymentTermsCode-use-typed").assertDoesNotExist()
+        rule.onNodeWithTag("customer-paymentTermsCode-manual").assertDoesNotExist()
+        rule.runOnIdle { assertEquals("", holder.draft!!.form.detail("paymentTermsCode")) }
+        rule.onNodeWithText("Cancel").performClick()
+        rule.onNodeWithTag("customer-paymentTermsCode").performClick()
+        rule.onNodeWithTag("customer-paymentTermsCode-search").performTextInput("7 days")
+        rule.onNodeWithTag("customer-paymentTermsCode-required-help").assertTextContains("Submit for approval", substring = true)
+        rule.onNodeWithTag("customer-paymentTermsCode-blank").assertTextContains("Leave blank for draft")
+        rule.onNodeWithTag("customer-paymentTermsCode-confirm").assertTextContains("Use Due in 7 days (0003)")
+        rule.runOnIdle { assertEquals("", holder.draft!!.form.detail("paymentTermsCode")) }
+        rule.onNodeWithTag("customer-paymentTermsCode-confirm").performClick()
+        rule.onNodeWithTag("customer-paymentTermsCode").assertTextContains("Due in 7 days (0003)")
+        rule.runOnIdle { assertEquals("0003", holder.draft!!.form.detail("paymentTermsCode")) }
+        // A later search is not a replacement until the person confirms a choice.
+        rule.onNodeWithTag("customer-paymentTermsCode").performClick()
+        rule.onNodeWithTag("customer-paymentTermsCode-search").performTextInput("cash")
+        rule.onNodeWithText("Cancel").performClick()
+        rule.runOnIdle { assertEquals("0003", holder.draft!!.form.detail("paymentTermsCode")) }
+        rule.onNodeWithTag("customer-paymentTermsCode").performClick()
+        rule.onNodeWithTag("customer-paymentTermsCode-blank").performClick()
+        rule.runOnIdle { assertEquals("", holder.draft!!.form.detail("paymentTermsCode")) }
+        rule.onNodeWithTag("census-save").performClick()
+        waitTag("customer-missing-paymentTermsCode")
+        rule.onNodeWithTag("customer-save-draft").assertExists()
+        assertTrue(backend.queued.isEmpty())
+    }
+
+    @Test fun oldUnlistedPaymentTermsStayInTheDraftUntilAnOfficialOptionIsChosen() {
+        val holder = CustomerDraftHolder().apply {
+            keep(CustomerCapture.Draft(CustomerCapture.Form(details = mapOf("paymentTermsCode" to "7 days")), null, null))
+        }
+        val backend = Backend(config, geography); show(backend, holder); waitTag("customer-firstName")
+        rule.onNodeWithTag("customer-paymentTermsCode-help").performScrollTo()
+            .assertTextContains("The saved payment terms are not in the current list.", substring = true)
+        rule.runOnIdle { assertEquals("7 days", holder.draft!!.form.detail("paymentTermsCode")) }
+        rule.onNodeWithTag("customer-paymentTermsCode").performScrollTo().performClick()
+        rule.onNodeWithTag("customer-paymentTermsCode-search").performTextInput("0003")
+        rule.onNodeWithText("Due in 7 days (0003)").performClick()
+        rule.runOnIdle { assertEquals("0003", holder.draft!!.form.detail("paymentTermsCode")) }
+    }
+
+    @Test fun missingPaymentTermsListExplainsHowToDownloadItWithoutOfferingMadeUpTerms() {
+        val cfg = JSONObject(config.toString())
+        val rows = cfg.getJSONObject("customerMaster").getJSONArray("lists")
+        val kept = JSONArray()
+        for (i in 0 until rows.length()) if (rows.getJSONObject(i).getString("list") != "payment_terms") kept.put(rows.getJSONObject(i))
+        cfg.getJSONObject("customerMaster").put("lists", kept)
+        val backend = Backend(cfg, geography); show(backend); waitTag("customer-firstName")
+        rule.onNodeWithTag("customer-paymentTermsCode-help").performScrollTo()
+            .assertTextContains("Payment terms are not saved on this phone yet.", substring = true)
+        rule.onNodeWithTag("customer-paymentTermsCode").performScrollTo().performClick()
+        rule.onNodeWithText("This list is not saved on this phone yet. Connect to the internet and reopen Add customer to download it. You can use Save as draft to keep your entries for later.").assertExists()
+        rule.onNodeWithTag("customer-paymentTermsCode-manual").assertDoesNotExist()
+        rule.onNodeWithText("Use value").assertDoesNotExist()
+        rule.onNodeWithText("Close").performClick()
+        rule.onNodeWithTag("customer-save-draft").assertExists()
+        assertTrue(backend.queued.isEmpty())
+    }
+
     @Test fun completionMarkersAppearOnTextAndDropdownLabelsBeforeSubmitting() {
         val backend = Backend(config, geography); show(backend); waitTag("customer-firstName")
         rule.onNodeWithTag("customer-required-help").assertTextContains("* Required to complete the customer profile.", substring = true)

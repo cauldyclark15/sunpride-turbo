@@ -206,6 +206,60 @@ class CustomerCaptureTest {
         assertEquals(listOf("SFI (1000)", "ARI (2000)"), CustomerCapture.salesOrgs(setup).map { it.label })
     }
 
+    @Test fun everyListedPaymentTermSurvivesDraftReopenAndSubmissionWithoutChangingItsCode() {
+        val terms = CustomerCapture.refOptions(setup.options("payment_terms"))
+        assertEquals(5, terms.size)
+        assertTrue(terms.any { it.code == "0003" && it.label == "Due in 7 days (0003)" })
+        for (term in terms) {
+            val form = complete().withDetail("paymentTermsCode", term.code)
+            val saved = CustomerDrafts.parse(CustomerDrafts().save(CustomerCapture.Draft(form, fix, null)).json())
+            val restored = saved.open(saved.saved.single().id).active!!.form
+            assertEquals(term.code, restored.detail("paymentTermsCode"))
+            assertTrue(CustomerCapture.missing(restored, setup, geography, true, false).isEmpty())
+            assertTrue(CustomerCapture.draftErrors(restored, setup, geography, 10.3312, 123.9056).isEmpty())
+            val payload = CustomerCapture.payload(UUID.randomUUID().toString(), restored, geography, 5000L, fix, null)
+                .put("submitForApproval", true)
+            val intent = CensusRules.intent(StoreScope("account", "device", "scope"), payload, 5000L)
+            val queued = JSONObject(intent.serializedOperation).getJSONObject("payload")
+            assertTrue(queued.getBoolean("submitForApproval"))
+            assertEquals(plain(payload), plain(queued))
+            assertEquals(term.code, queued.getJSONObject("customer").get("paymentTermsCode"))
+        }
+    }
+
+    @Test fun blankAndUnlistedPaymentTermsStayEditableInDraftsButCannotCompleteEnrollment() {
+        for (term in listOf("", " \t ", "Due in 7 days", "Due in 7 days (0003)", "3", "UNKNOWN")) {
+            val form = complete().withDetail("paymentTermsCode", term)
+            val book = CustomerDrafts.parse(CustomerDrafts().save(CustomerCapture.Draft(form, fix, null)).json())
+            val restored = book.open(book.saved.single().id).active!!.form
+            assertEquals(term, restored.detail("paymentTermsCode"))
+            assertFalse(CustomerCapture.isComplete(restored, setup, geography, fix))
+            if (term.isBlank()) assertTrue(CustomerCapture.missing(restored, setup, geography, true, false).any { it.key == "paymentTermsCode" })
+            else assertTrue(CustomerCapture.draftErrors(restored, setup, geography, 10.3312, 123.9056)
+                .any { it.field == "paymentTermsCode" && it.code == "invalid_option" })
+            val corrected = restored.withDetail("paymentTermsCode", "0003")
+            assertTrue(CustomerCapture.missing(corrected, setup, geography, true, false).isEmpty())
+            assertTrue(CustomerCapture.draftErrors(corrected, setup, geography, 10.3312, 123.9056).isEmpty())
+            CensusRules.validate(CustomerCapture.payload(UUID.randomUUID().toString(), corrected, geography, 5000L, fix, null))
+        }
+    }
+
+    @Test fun absentPaymentListNeverInventsTermsOrChangesTheSavedDraft() {
+        val cfg = JSONObject(config.toString())
+        val rows = cfg.getJSONObject("customerMaster").getJSONArray("lists")
+        val withoutTerms = JSONArray()
+        for (i in 0 until rows.length()) if (rows.getJSONObject(i).getString("list") != "payment_terms") withoutTerms.put(rows.getJSONObject(i))
+        cfg.getJSONObject("customerMaster").put("lists", withoutTerms)
+        val unavailable = CustomerCapture.setup(cfg)!!
+        assertTrue(unavailable.options("payment_terms").isEmpty())
+        val form = CustomerCapture.start(unavailable).copy(registeredName = "Sample Store", firstName = "Ana")
+        assertEquals("", form.detail("paymentTermsCode"))
+        val saved = CustomerCapture.parseDraft(CustomerCapture.draftJson(CustomerCapture.Draft(form, null, null)))!!.form
+        assertEquals(form, saved)
+        assertTrue(CustomerCapture.missing(saved, unavailable, geography, false, false).any { it.key == "paymentTermsCode" })
+        assertFalse(CustomerCapture.isComplete(complete(), unavailable, geography, fix))
+    }
+
     @Test fun geographyPickersAreDependentAndClearChildren() {
         val g = geography
         assertEquals(listOf("Bohol", "Cebu"), g.provincesOf("0700000000").map { it.name })

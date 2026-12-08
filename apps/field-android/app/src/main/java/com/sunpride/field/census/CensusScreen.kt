@@ -768,6 +768,12 @@ internal fun CensusPicker(label: String, choices: List<Pair<String, String>>, va
     Box {
         PickerField(label, choices.firstOrNull { it.first == value }?.second ?: value.takeIf { it.isNotBlank() }, empty,
             { manual = false; expanded = true }, Modifier.testTag(tag), enabled = enabled)
+        // SP-0312: an absent governed list explains recovery, never offers terms that submission will reject.
+        if (expanded && selectionOnly && choices.isEmpty()) {
+            AlertDialog(onDismissRequest = { expanded = false }, title = { Text(label) },
+                text = { Text("This list is not saved on this phone yet. Connect to the internet and reopen Add customer to download it. You can use Save as draft to keep your entries for later.") },
+                confirmButton = { TextButton({ expanded = false }) { Text("Close") } })
+        } else
         // SP-0241: missing lists are never a dead end. A blank can also be collected later.
         if (expanded && (choices.isEmpty() || manual)) {
             var typed by remember(value) { mutableStateOf(value) }
@@ -830,7 +836,7 @@ private fun SearchPickerDialog(label: String, choices: List<Pair<String, String>
                 if (shown.isEmpty() && q.isNotBlank()) {
                     if (allowCustom) TextButton({ onPick(q.trim()) }, Modifier.testTag("$tag-use-typed")) {
                         Text("Use typed value: ${q.trim()}")
-                    } else Text("No matching choice. Search by name or code, or check the parent selection.",
+                    } else Text("No matching choice. Search by name or code, check any parent selection, or save as draft and check with the office.",
                         style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("$tag-no-match"))
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -1076,13 +1082,22 @@ private fun CustomerDetailFields(keys: List<String>, setup: CustomerCapture.Setu
         val field = CustomerMaster.field(key)
         if (field.kind == CustomerMaster.Kind.LIST) {
             val orgScoped = key in listOf("salesOfficeCode", "deliveringPlantCode")
-            CmPicker(key, CustomerCapture.detailOptions(key, setup, form), form.detail(key), { onChange(form.withDetail(key, it)) }, marks, requester,
+            val options = CustomerCapture.detailOptions(key, setup, form)
+            CmPicker(key, options, form.detail(key), { onChange(form.withDetail(key, it)) }, marks, requester,
                 if (orgScoped && form.salesOrgCode.isEmpty()) "Choose Sales Organization first" else "Choose…",
-                CustomerCapture.formLabel(key, setup, form), requiredForSubmission = CustomerCapture.requiredForCompletion(key, setup, form),
+                CustomerCapture.formLabel(key, setup, form), selectionOnly = key == "paymentTermsCode",
+                requiredForSubmission = CustomerCapture.requiredForCompletion(key, setup, form),
                 searchable = key == "deliveringPlantCode")
             if (key == "deliveringPlantCode") Text(CustomerCapture.deliveringPlantHelp(setup, form),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.testTag("customer-deliveringPlantCode-help"))
+            if (key == "paymentTermsCode") Text(when {
+                options.isEmpty() -> "Payment terms are not saved on this phone yet. Connect to the internet and reopen Add customer to download them, or use Save as draft to finish later."
+                form.detail(key).isNotBlank() && options.none { it.code == form.detail(key).trim() } ->
+                    "The saved payment terms are not in the current list. Tap Terms of payment and choose the agreed terms, or use Save as draft to check later."
+                else -> "Choose the agreed payment terms by description or code. If you are unsure, use Save as draft and check with the office."
+            }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("customer-paymentTermsCode-help"))
         } else CmText(key, form.detail(key), { onChange(form.withDetail(key, it)) }, marks, requester, field.max ?: 20,
             if (field.kind == CustomerMaster.Kind.MONEY) androidx.compose.ui.text.input.KeyboardType.Decimal else androidx.compose.ui.text.input.KeyboardType.Text,
             label = CustomerCapture.formLabel(key, setup, form))
