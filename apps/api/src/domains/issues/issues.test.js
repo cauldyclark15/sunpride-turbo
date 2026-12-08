@@ -143,6 +143,75 @@ describe("issue permissions and transactions", () => {
         200,
       );
   });
+  test("reporter choices include non-triagers and past reporters without exposing foreign field feedback", async () => {
+    const issue = await create("viewer", { title: "Past reporter sample" });
+    await post("archive", { issueId: issue.issueId });
+    await h.db`update profiles set status='disabled' where id=${users.viewer.id}`;
+    try {
+      const result = await get("reporters");
+      expect(result.status).toBe(200);
+      expect(result.body).toContainEqual({
+        _id: users.viewer.id,
+        name: "viewer",
+      });
+      expect(result.body).toContainEqual({
+        _id: users.sales.id,
+        name: "sales",
+      });
+      const ids = result.body.map((/** @type {any} */ p) => p._id);
+      expect(new Set(ids).size).toBe(ids.length);
+      expect(ids).not.toContain(users.approver.id);
+      expect((await get("reporters", "sales")).body).toEqual([
+        { _id: users.sales.id, name: "sales" },
+      ]);
+      expect((await get("reporters", null)).status).toBe(401);
+    } finally {
+      await h.db`update profiles set status='active' where id=${users.viewer.id}`;
+    }
+  });
+  test("reporter filtering reconciles rows, counts and history and combines with other filters", async () => {
+    const milestone = "reporter-filter-sample";
+    const first = await create("sales", {
+      milestone,
+      area: "Issues",
+      priority: "high",
+    });
+    const second = await create("sales", {
+      milestone,
+      area: "Issues",
+      priority: "high",
+    });
+    await create("viewer", { milestone, area: "Issues", priority: "high" });
+    await post("move", { issueId: second.issueId, status: "completed" });
+    const params = `reporterId=${users.sales.id}&milestone=${milestone}&area=Issues&priority=high`;
+    const result = (await get(`board?${params}`)).body;
+    expect(
+      result.issues.map((/** @type {any} */ i) => i.number).sort(),
+    ).toEqual([first.number, second.number].sort());
+    expect(result.total).toBe(2);
+    expect(result.counts.draft).toBe(1);
+    expect(result.counts.completed).toBe(1);
+    expect(result.summary.open).toBe(1);
+    expect(result.summary.completedThisWeek).toBe(1);
+    expect(
+      (await get(`board?${params}&status=draft`)).body.issues.map(
+        (/** @type {any} */ i) => i.number,
+      ),
+    ).toEqual([first.number]);
+    expect(
+      (await get(`board?${params}&search=does-not-match`)).body.total,
+    ).toBe(0);
+    expect(
+      (await get(`board?${params}&assigneeId=unassigned`)).body.total,
+    ).toBe(2);
+    await post("archive", { issueId: first.issueId });
+    expect(
+      (await get(`board?${params}&archived=true`)).body.issues.map(
+        (/** @type {any} */ i) => i.number,
+      ),
+    ).toEqual([first.number]);
+    expect((await get("board?reporterId=invalid")).status).toBe(400);
+  });
   test("anonymous cannot read, create, comment, move, or archive", async () => {
     expect((await get("board", null)).status).toBe(401);
     for (const action of ["create", "addComment", "move", "archive"])
@@ -719,13 +788,26 @@ describe("issue files", () => {
 
 describe("backup and agent API", () => {
   test("display cap retains full counts and filters before limiting", async () => {
-    await h.db`insert into issues(number,title,area,priority,status,sort_order,archived,search_text,comment_count,attachment_count,milestone)
-      select 100000+n,'Bound fixture '||n,'Issues','medium','draft',n*1024,false,'bound fixture '||n,0,0,'bound-fixture' from generate_series(1,510) n`;
+    const [reporter] = await h.db`insert into profiles (name,email,role,status)
+      values ('Late reporter sample','late-reporter@issues.example.test','viewer','active') returning id`;
+    await h.db`insert into issues(number,title,area,priority,status,sort_order,archived,search_text,comment_count,attachment_count,milestone,reporter_id)
+      select 100000+n,'Bound fixture '||n,'Issues','medium','draft',n*1024,false,'bound fixture '||n,0,0,'bound-fixture',case when n=1 then ${reporter.id}::uuid else null end from generate_series(1,510) n`;
     const b = (await get("board?milestone=bound-fixture")).body;
     expect(b.total).toBe(510);
     expect(b.issues.length).toBe(500);
     expect(b.counts.draft).toBe(510);
     expect(b.truncated).toBe(true);
+    expect(
+      b.issues.some((/** @type {any} */ i) => i.reporterId === reporter.id),
+    ).toBe(false);
+    expect((await get("reporters")).body).toContainEqual({
+      _id: reporter.id,
+      name: "Late reporter sample",
+    });
+    const reported = (await get(`board?reporterId=${reporter.id}`)).body;
+    expect(reported.total).toBe(1);
+    expect(reported.issues[0].number).toBe(100001);
+    expect(reported.truncated).toBe(false);
     const late = (
       await get("board?milestone=bound-fixture&search=fixture%20510")
     ).body;

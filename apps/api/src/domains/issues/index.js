@@ -118,6 +118,15 @@ export function install(router, platform) {
       /** @type {S.Actor} */ (ctx.actor),
     ),
   );
+  get("reporters", async (ctx) => {
+    const actor = /** @type {S.Actor} */ (ctx.actor);
+    // Include past reporters and archived issues, independently of board filters
+    // and the display cap. Field users may discover only their own identity.
+    return ctx.db`select p.id as _id,p.name from profiles p
+      where (${actor.role !== "sales"} or p.id=${actor.profileId})
+      and exists (select 1 from issues i where i.reporter_id=p.id)
+      order by p.name,p.id`;
+  });
   get("assignees", async (ctx) => {
     const rows =
       await ctx.db`select id as _id,name,role from profiles where status='active' order by name,id`;

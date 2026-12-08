@@ -7,6 +7,7 @@ export type IssueAccess = {
   maxVideoBytes: number;
 };
 export type IssueAssignee = { _id: string; name: string; role: string };
+export type IssueReporter = { _id: string; name: string };
 export type Issue = {
   _id: string;
   number: number;

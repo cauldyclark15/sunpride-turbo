@@ -4,7 +4,7 @@ import { formatDate } from "../../lib/format";
 import { Button, Tooltip } from "@heroui/react";
 import { useIssueQuery, useIssueCommand } from "./data";
 import { useLive } from "../../lib/api";
-import type { IssueBoard, IssueAssignee } from "./model";
+import type { IssueBoard, IssueAssignee, IssueReporter } from "./model";
 import { Notice, WorkspaceIcon } from "@sunpride/ui";
 
 import { useRouter } from "next/navigation";
@@ -29,6 +29,7 @@ const initialFilters = {
   status: "",
   priority: "",
   assignee: "",
+  reporter: "",
   milestone: "",
   archived: false,
   attention: "",
@@ -56,6 +57,7 @@ export function IssuesPage() {
             IssuePriority | undefined,
           assigneeId: (filters.assignee || undefined) as
             string | "unassigned" | undefined,
+          reporterId: filters.reporter || undefined,
           milestone: filters.milestone || undefined,
         }
       : null,
@@ -66,6 +68,10 @@ export function IssuesPage() {
     canRead ? {} : null,
   );
   const assignees = assigneesQuery.data;
+  const reportersQuery = useIssueQuery<IssueReporter[]>(
+    "reporters",
+    canRead ? {} : null,
+  );
   useLive(canRead ? ["issues"] : [], [["issues"]]);
   const move = useIssueCommand("move");
   const [refreshing, setRefreshing] = useState(false);
@@ -74,7 +80,11 @@ export function IssuesPage() {
     if (refreshing) return;
     setRefreshing(true);
     try {
-      await Promise.all([query.refetch(), assigneesQuery.refetch()]);
+      await Promise.all([
+        query.refetch(),
+        assigneesQuery.refetch(),
+        reportersQuery.refetch(),
+      ]);
     } finally {
       setRefreshing(false);
     }
@@ -237,7 +247,7 @@ export function IssuesPage() {
       ) : null}
       <section
         aria-label="Issue filters"
-        className="grid gap-3 rounded-2xl border border-border bg-surface p-3 sm:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-7"
+        className="grid gap-3 rounded-2xl border border-border bg-surface p-3 sm:grid-cols-2 xl:grid-cols-4"
       >
         <div className="relative">
           <WorkspaceIcon
@@ -301,6 +311,18 @@ export function IssuesPage() {
           ))}
         </select>
         <select
+          aria-label="Filter reporter"
+          value={filters.reporter}
+          onChange={(event) => filter("reporter", event.target.value)}
+        >
+          <option value="">All reporters</option>
+          {reportersQuery.data?.map((person) => (
+            <option key={person._id} value={person._id}>
+              {person.name}
+            </option>
+          ))}
+        </select>
+        <select
           aria-label="Filter milestone"
           value={filters.milestone}
           onChange={(event) => filter("milestone", event.target.value)}
@@ -328,6 +350,12 @@ export function IssuesPage() {
           <option value="archived">Archived issues</option>
         </select>
       </section>
+      {reportersQuery.error ? (
+        <p role="alert" className="text-[13px] text-danger">
+          Could not load reporters: {reportersQuery.error.message} Use Refresh
+          to try again.
+        </p>
+      ) : null}
       <div className="flex items-center justify-between gap-3 text-[13px] text-muted">
         <p aria-live="polite">
           {total === undefined || done === undefined

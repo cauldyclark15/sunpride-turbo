@@ -23,6 +23,8 @@ const state = vi.hoisted(() => ({
   pushes: [] as string[],
   tab: "discussion",
   filters: {} as Record<string, unknown>,
+  filterUpdates: [] as Record<string, unknown>[],
+  view: "board",
   fields: {} as Record<string, unknown>,
   reject: "",
   page: 1,
@@ -99,7 +101,8 @@ vi.mock("../../lib/auth", () => ({
 }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: (href: string) => state.pushes.push(href) }),
-  useSearchParams: () => new URLSearchParams(`tab=${state.tab}`),
+  useSearchParams: () =>
+    new URLSearchParams(`tab=${state.tab}&view=${state.view}`),
   usePathname: () => "/issues",
 }));
 vi.mock("react", async (original) => {
@@ -125,7 +128,18 @@ vi.mock("react", async (original) => {
         value = { ...value, ...state.filters };
       if (value && typeof value === "object" && "title" in value)
         value = { ...value, ...state.fields };
-      return [value, vi.fn()];
+      return [
+        value,
+        vi.fn((next: unknown) => {
+          if (value && typeof value === "object" && "archived" in value)
+            state.filterUpdates.push(
+              (typeof next === "function" ? next(value) : next) as Record<
+                string,
+                unknown
+              >,
+            );
+        }),
+      ];
     },
   };
 });
@@ -425,6 +439,10 @@ beforeEach(() => {
       truncated: false,
     },
     "/api/v1/issues/assignees": [{ _id: "ben", name: "Ben", role: "admin" }],
+    "/api/v1/issues/reporters": [
+      { _id: "ana", name: "Ana" },
+      { _id: "suecelle", name: "Suecelle Licayan" },
+    ],
     "/api/v1/issues/detail": detail,
   };
   state.queryCalls = [];
@@ -438,6 +456,8 @@ beforeEach(() => {
   state.pushes = [];
   state.tab = "discussion";
   state.filters = {};
+  state.filterUpdates = [];
+  state.view = "board";
   state.fields = {};
   state.reject = "";
   state.page = 1;
@@ -529,7 +549,71 @@ describe("issue board and list", () => {
       expect(html).toContain(label);
     expect((html.match(/<h1/g) ?? []).length).toBe(1);
   });
-  it("refreshes the board and assignees in place from an icon button", async () => {
+  it.each(["board", "list"])(
+    "selects and resets a reporter in the %s view",
+    (view) => {
+      state.view = view;
+      state.filters = { priority: "high" };
+      const html = render(<IssuesPage />);
+      expect(html).toContain(
+        view === "board"
+          ? 'aria-label="Issue board"'
+          : 'aria-label="Issue list"',
+      );
+      expect(html).toContain('value="suecelle">Suecelle Licayan');
+      expect(html).toContain("All reporters");
+      const reporter = state.elements.find(
+        (element) => element.props["aria-label"] === "Filter reporter",
+      )!;
+      (reporter.props.onChange as (event: unknown) => void)(event("suecelle"));
+      expect(state.filterUpdates.at(-1)).toMatchObject({
+        reporter: "suecelle",
+        priority: "high",
+      });
+      state.filters = state.filterUpdates.at(-1)!;
+      render(<IssuesPage />);
+      expect(
+        state.queryCalls
+          .filter((call) => call.name === "/api/v1/issues/board")
+          .at(-1)?.args,
+      ).toMatchObject({ reporterId: "suecelle", priority: "high" });
+      expect(
+        state.queryCalls.find(
+          (call) => call.name === "/api/v1/issues/reporters",
+        )?.args,
+      ).toEqual({});
+      state.buttons.find((button) => button.label === "Reset filters")!
+        .onPress!();
+      expect(state.filterUpdates.at(-1)).toMatchObject({
+        reporter: "",
+        priority: "",
+      });
+      state.filters = state.filterUpdates.at(-1)!;
+      render(<IssuesPage />);
+      expect(
+        state.queryCalls
+          .filter((call) => call.name === "/api/v1/issues/board")
+          .at(-1)?.args,
+      ).toMatchObject({ reporterId: undefined });
+    },
+  );
+  it("keeps reporter choices when no issues match and explains a failed reporter lookup", () => {
+    state.filters = { reporter: "suecelle" };
+    state.values["/api/v1/issues/board"] = {
+      issues: [],
+      counts,
+      total: 0,
+      milestones: [],
+      truncated: false,
+    };
+    let html = render(<IssuesPage />);
+    expect(html).toContain('value="suecelle" selected="">Suecelle Licayan');
+    state.readError = "/api/v1/issues/reporters";
+    html = render(<IssuesPage />);
+    expect(html).toContain("Could not load reporters: Connection lost");
+    expect(html).toContain("Use Refresh to try again.");
+  });
+  it("refreshes the board, assignees and reporters in place from an icon button", async () => {
     const html = render(<IssuesPage />);
     expect(html).toContain('aria-label="Refresh issues"');
     expect(html).toContain('data-icon="sync"');
@@ -543,6 +627,7 @@ describe("issue board and list", () => {
     expect(state.refetches.sort()).toEqual([
       "/api/v1/issues/assignees",
       "/api/v1/issues/board",
+      "/api/v1/issues/reporters",
     ]);
   });
   it("keeps the loaded issues on screen when a refresh fails", () => {
@@ -560,6 +645,7 @@ describe("issue board and list", () => {
       priority: "high",
       area: "Orders",
       assignee: "unassigned",
+      reporter: "ana",
       milestone: "Launch",
       search: "total",
     };
@@ -576,6 +662,7 @@ describe("issue board and list", () => {
       status: "draft",
       priority: "high",
       assigneeId: "unassigned",
+      reporterId: "ana",
       milestone: "Launch",
     });
   });
