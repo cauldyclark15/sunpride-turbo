@@ -33,7 +33,7 @@ import {
   readHistory,
   enrichProduct,
 } from "./readers.js";
-import { rootUnitId } from "./scope.js";
+import { rootUnitId, subtree } from "./scope.js";
 import {
   territoryReasons,
   selectedTerritoryReason,
@@ -297,6 +297,14 @@ export function install(router, platform) {
     return rows.map(dto);
   });
   read("org/setup-health", setupHealth);
+  read("org/teams/supervisor-options", async (c, p) => {
+    await requireCapability(c, "admin.manage", uuid(p.orgUnitId));
+    return list(c, "people", {
+      ...p,
+      supervisorUnits: await subtree(c.db, p.orgUnitId),
+      status: "active",
+    });
+  });
   read("territories/places", coveragePlaces);
   read("territories/reasons", territoryReasons);
   read("customer-groups/list", listCustomerGroups);
@@ -360,6 +368,7 @@ export function install(router, platform) {
     ["org/history", "org", "org_unit_parent_edges", "unit_id"],
     ["people/history", "people", "employee_assignments", "profile_id"],
     ["org/teams/member-history", "teams", "team_memberships", "team_id"],
+    ["org/teams/change-history", "teams", "team_versions", "team_id"],
     [
       "territories/ownership-history",
       "territories",

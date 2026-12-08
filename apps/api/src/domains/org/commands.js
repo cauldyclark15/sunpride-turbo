@@ -1,4 +1,5 @@
 import { optionalReason } from "../../core/reason.js";
+import { teamAt, teamSupervisor } from "./teams.js";
 import { saveCoverage } from "./territory-coverage.js";
 import {
   requireCapability,
@@ -550,54 +551,93 @@ export async function teamCommand(c, action, b) {
   const reason = optionalReason(b.reason, "Reason");
   if (action === "create") {
     await activeUnit(c, b.orgUnitId, from);
-    if (b.supervisorProfileId)
-      await personWindow(
-        c,
-        b.supervisorProfileId,
-        b.orgUnitId,
-        from,
-        Infinity,
-        "admin.manage",
-      );
-    return (
-      await insert(c.db, "teams", {
-        code: code(b.code),
-        name: required(b.name, "Name", 200),
-        org_unit_id: b.orgUnitId,
-        status: "active",
-        supervisor_profile_id: b.supervisorProfileId,
-        effective_from: instant(from),
-        created_by: actor.subject,
-      })
-    ).id;
+    await teamSupervisor(c, b.supervisorProfileId, b.orgUnitId, from, Infinity);
+    const team = await insert(c.db, "teams", {
+      code: code(b.code),
+      name: required(b.name, "Name", 200),
+      org_unit_id: b.orgUnitId,
+      status: "active",
+      supervisor_profile_id: b.supervisorProfileId,
+      effective_from: instant(from),
+      created_by: actor.subject,
+    });
+    await insert(c.db, "team_versions", {
+      team_id: team.id,
+      name: team.name,
+      supervisor_profile_id: b.supervisorProfileId,
+      effective_from: team.effective_from,
+      actor_subject: actor.subject,
+      reason,
+    });
+    return team.id;
   }
   const team = await access(c, "teams", uuid(b.teamId), "admin.manage");
   if (action === "edit") {
-    if (b.supervisorProfileId)
-      await personWindow(
-        c,
-        b.supervisorProfileId,
-        team.org_unit_id,
-        c.now,
-        Infinity,
-        "admin.manage",
-      );
-    await update(c.db, "teams", team.id, {
+    const at = b.effectiveFrom ?? Math.max(c.now, ms(team.effective_from));
+    instant(at, c.now);
+    if (!activeAt(team, at) || team.status !== "active")
+      rule("Team not active at effective time");
+    const current = await teamAt(c.db, team, at);
+    const supervisor =
+      b.supervisorProfileId === undefined
+        ? current.supervisor_profile_id
+        : b.supervisorProfileId;
+    await teamSupervisor(
+      c,
+      supervisor,
+      team.org_unit_id,
+      at,
+      ms(team.effective_to) ?? Infinity,
+    );
+    const versions = await history(c.db, "team_versions", "team_id", team.id);
+    if (!versions.length && ms(team.effective_from) < at)
+      await insert(c.db, "team_versions", {
+        team_id: team.id,
+        name: team.name,
+        supervisor_profile_id: team.supervisor_profile_id,
+        effective_from: team.effective_from,
+        effective_to: instant(at),
+        actor_subject: team.created_by,
+        reason: "Existing team",
+      });
+    // Keep same-date corrections as zero-length audited rows instead of deleting history.
+    const sameStart = versions.find(
+      (v) =>
+        !v.deleted_at &&
+        ms(v.effective_from) === at &&
+        ms(v.effective_to) !== at,
+    );
+    if (sameStart)
+      await update(c.db, "team_versions", sameStart.id, {
+        effective_to: instant(at),
+      });
+    await replaceInterval(c.db, "team_versions", "team_id", team.id, at, {
       name: required(b.name, "Name", 200),
-      supervisor_profile_id:
-        b.supervisorProfileId ?? team.supervisor_profile_id,
+      supervisor_profile_id: supervisor,
+      effective_to: team.effective_to,
+      actor_subject: actor.subject,
+      reason,
+    });
+    const effective = await teamAt(c.db, team, c.now);
+    await update(c.db, "teams", team.id, {
+      name: effective.name,
+      supervisor_profile_id: effective.supervisor_profile_id,
     });
     return null;
   }
   if (!activeAt(team, from) || team.status !== "active")
     rule("Team not active at effective time");
   if (action === "deactivate") {
-    const members = await history(c.db, "team_memberships", "team_id", team.id);
-    for (const row of members)
-      if (overlaps(row, from))
-        await update(c.db, "team_memberships", row.id, {
-          effective_to: instant(Math.max(from, ms(row.effective_from) ?? from)),
-        });
+    for (const table of ["team_memberships", "team_versions"]) {
+      const rows = await history(c.db, table, "team_id", team.id);
+      for (const row of rows)
+        if (overlaps(row, from))
+          await update(c.db, table, row.id, {
+            effective_to: instant(
+              Math.max(from, ms(row.effective_from) ?? from),
+            ),
+          });
+    }
     await update(c.db, "teams", team.id, { effective_to: instant(from) });
     return null;
   }

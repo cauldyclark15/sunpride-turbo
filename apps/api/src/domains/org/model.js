@@ -149,6 +149,7 @@ export const TABLES = new Set([
   "position_standards",
   "teams",
   "team_memberships",
+  "team_versions",
   "territories",
   "territory_ownerships",
   "territory_salespeople",

@@ -58,6 +58,14 @@ export async function roster(c, f = {}, allRoles = false) {
  left join positions pos on pos.id=coalesce(a.position_id,p.position_id)
  left join org_units u on u.id=coalesce(a.org_unit_id,p.org_unit_id)
  where p.status='active' and p.deleted_at is null and (${allRoles} or coalesce(a.role,p.role)='sales') order by p.name,p.id`;
+  const teamMembers = new Set(
+    (
+      await c.db`select m.profile_id from teams t join team_memberships m on m.team_id=t.id
+    where t.status='active' and team_supervisor_at(t.id,${new Date(c.now)})=${c.actor.profileId}
+      and t.effective_from<=${new Date(c.now)} and (t.effective_to is null or t.effective_to>${new Date(c.now)})
+      and m.effective_from<=${new Date(c.now)} and (m.effective_to is null or m.effective_to>${new Date(c.now)})`
+    ).map((/** @type {any} */ m) => m.profile_id),
+  );
   const result = [];
   for (const p of rows) {
     if (unitIds !== null && !unitIds.includes(p.current_unit)) continue;
@@ -68,7 +76,8 @@ export async function roster(c, f = {}, allRoles = false) {
         continue;
     }
     const channel = p.channel_scope || p.position_label || "Unassigned";
-    const direct = p.supervisor_id === c.actor.profileId;
+    const direct =
+      p.supervisor_id === c.actor.profileId || teamMembers.has(p.id);
     if ((f.channel && f.channel !== channel) || (f.directOnly && !direct))
       continue;
     result.push({

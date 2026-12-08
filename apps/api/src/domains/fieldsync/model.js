@@ -84,8 +84,8 @@ export async function visiblePeople(
       select profile_id, supervisor_id from employee_assignments
       where effective_from <= ${new Date(ctx.now)} and (effective_to is null or effective_to > ${new Date(ctx.now)}) and deleted_at is null
       union
-      select m.profile_id, t.supervisor_profile_id from teams t join team_memberships m on m.team_id = t.id
-      where t.status = 'active' and t.supervisor_profile_id is not null
+      select m.profile_id, team_supervisor_at(t.id, ${new Date(ctx.now)}) from teams t join team_memberships m on m.team_id = t.id
+      where t.status = 'active'
         and t.effective_from <= ${new Date(ctx.now)} and (t.effective_to is null or t.effective_to > ${new Date(ctx.now)})
         and m.effective_from <= ${new Date(ctx.now)} and (m.effective_to is null or m.effective_to > ${new Date(ctx.now)})
     ), reports as (

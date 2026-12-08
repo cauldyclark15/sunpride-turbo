@@ -1083,6 +1083,7 @@ describe("Teams admin", () => {
   it("passes Manila effective dates and trimmed reasons for create/add/remove/deactivate", async () => {
     const actions = {
       create: vi.fn(),
+      edit: vi.fn(),
       addMember: vi.fn(),
       removeMember: vi.fn(),
       deactivate: vi.fn(),
@@ -1104,6 +1105,7 @@ describe("Teams admin", () => {
       code: "NCR-1",
       name: "NCR team",
       orgUnitId: region._id,
+      supervisorProfileId: null,
       effectiveFrom: effective,
       reason: "Formed",
     });

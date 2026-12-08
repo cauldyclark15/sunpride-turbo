@@ -45,9 +45,12 @@ export const api = {
       list: "org/teams/list",
       detail: "org/teams/detail",
       memberHistory: "org/teams/member-history",
+      changeHistory: "org/teams/change-history",
+      supervisorOptions: "org/teams/supervisor-options",
     },
     mutations: {
       create: "org/teams/create",
+      edit: "org/teams/edit",
       addMember: "org/teams/addMember",
       removeMember: "org/teams/removeMember",
       deactivate: "org/teams/deactivate",

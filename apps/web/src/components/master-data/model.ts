@@ -90,6 +90,9 @@ export type History = Base &
     role: Role;
     positionId?: string;
     supervisorId?: string;
+    supervisorName?: string;
+    supervisorProfileId?: string;
+    name?: string;
     territoryId: string;
     territoryName?: string;
     routeId?: string;
@@ -147,6 +150,8 @@ export type Team = Base &
     code: string;
     name: string;
     orgUnitId: string;
+    supervisorProfileId?: string;
+    supervisorName?: string;
     status: "active" | "inactive";
   };
 export type Customer = Base & {
@@ -315,6 +320,8 @@ export type ReadMap = {
     members: { membership: History; profile: Person }[];
   };
   "org/teams/member-history": History[];
+  "org/teams/change-history": History[];
+  "org/teams/supervisor-options": Page<Person>;
   "territories/list": Page<Territory>;
   "territories/detail": {
     territory: Territory;
@@ -464,6 +471,12 @@ export type CommandMap = {
     code: string;
     name: string;
     orgUnitId: string;
+    supervisorProfileId?: string | null;
+  };
+  "org/teams/edit": Future & {
+    teamId: string;
+    name: string;
+    supervisorProfileId?: string | null;
   };
   "org/teams/addMember": Future & { teamId: string; profileId: string };
   "org/teams/removeMember": End & { teamId: string; profileId: string };

@@ -2,6 +2,7 @@ import { tx } from "@sunpride/db/client";
 import { ORG_LOCK } from "./identity.js";
 import { activeAt, get, history, ms, update } from "./model.js";
 import { personAt } from "./scope.js";
+import { teamAt } from "./teams.js";
 import { appModeRoleChange } from "../van/selling.js";
 
 /** Materialized columns serve direct-table readers; authorization always reads effective edges.
@@ -31,6 +32,13 @@ export function installOrgJobs(platform) {
           const edge = edges.find((e) => !e.deleted_at && activeAt(e, now));
           Object.assign(values, {
             parent_id: edge?.parent_id ?? (edges.length ? null : row.parent_id),
+          });
+        }
+        if (payload.table === "teams") {
+          const team = await teamAt(t, row, now);
+          Object.assign(values, {
+            name: team.name,
+            supervisor_profile_id: team.supervisor_profile_id,
           });
         }
         if (payload.table === "profiles") {

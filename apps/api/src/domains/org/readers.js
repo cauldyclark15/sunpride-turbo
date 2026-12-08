@@ -3,6 +3,7 @@ import {
   requireNationalScope,
 } from "../../core/capabilities.js";
 import { phoneModelLabel } from "../../core/phone-hardware.js";
+import { teamAt } from "./teams.js";
 import { ApiError } from "../../core/errors.js";
 import { coverageRows } from "./territory-coverage.js";
 import {
@@ -336,6 +337,7 @@ export async function list(c, kind, p) {
       enriched.push(
         await personAt(c.db, row, p.territoryId ? p.asOf : undefined),
       );
+    else if (kind === "teams") enriched.push(await teamAt(c.db, row, c.now));
     else if (kind === "outlets") enriched.push(await enrichOutlet(c.db, row));
     else if (kind === "products") enriched.push(await enrichProduct(c.db, row));
     else if (kind === "customers") {
@@ -489,7 +491,7 @@ export async function detail(c, kind, p) {
           name: person.name,
         });
     }
-    return { team: dto(row), members };
+    return { team: dto(await teamAt(c.db, row, at)), members };
   }
   if (kind === "outlets") {
     const [contacts] = [
@@ -546,6 +548,10 @@ export async function readHistory(c, kind, table, field, p) {
     if (row.org_unit_id)
       enriched.org_unit_name = (
         await get(c.db, "org_units", row.org_unit_id)
+      ).name;
+    if (table === "team_versions" && row.supervisor_profile_id)
+      enriched.supervisor_name = (
+        await get(c.db, "profiles", row.supervisor_profile_id)
       ).name;
     if (row.profile_id)
       enriched.person_name = (await get(c.db, "profiles", row.profile_id)).name;

@@ -1,7 +1,8 @@
 "use client";
 import { formatStatus } from "../lib/format";
 
-import { Button, Input } from "@heroui/react";
+import { Button } from "@heroui/react";
+import { TeamFields } from "./team-fields";
 import { api } from "./master-data/api";
 import type { Id } from "./master-data/model";
 import {
@@ -21,10 +22,13 @@ import { AdminSelectField } from "./org-admin";
 import { formatManilaDate, futureManilaDateToUtcMs } from "../lib/manila-date";
 import { SetupSearch } from "./master-data/setup-health";
 
-type TeamAction = "create" | "add" | "remove" | "deactivate";
+type TeamAction = "create" | "edit" | "add" | "remove" | "deactivate";
 type TeamMutations = {
   create: (
     args: FunctionArgs<typeof api.teams.mutations.create>,
+  ) => Promise<unknown>;
+  edit: (
+    args: FunctionArgs<typeof api.teams.mutations.edit>,
   ) => Promise<unknown>;
   addMember: (
     args: FunctionArgs<typeof api.teams.mutations.addMember>,
@@ -50,10 +54,21 @@ export async function performTeamAction(
       code: String(data.get("code") ?? "").trim(),
       name: String(data.get("name") ?? "").trim(),
       orgUnitId: String(data.get("orgUnitId") ?? "") as Id<"orgUnits">,
+      supervisorProfileId:
+        String(data.get("supervisorProfileId") ?? "") || null,
       effectiveFrom: date,
       reason,
     });
   if (!teamId) throw new Error("Select a team");
+  if (action === "edit")
+    return mutations.edit({
+      teamId,
+      name: String(data.get("name") ?? "").trim(),
+      supervisorProfileId:
+        String(data.get("supervisorProfileId") ?? "") || null,
+      effectiveFrom: date,
+      reason,
+    });
   if (action === "deactivate")
     return mutations.deactivate({ teamId, effectiveTo: date, reason });
   const profileId = String(data.get("profileId") ?? "") as Id<"profiles">;
@@ -107,6 +122,11 @@ export function TeamsAdmin() {
       ? { teamId: selectedId, profileId: historyProfileId }
       : "skip",
   );
+  const edit = useMutation(api.teams.mutations.edit);
+  const changes = useQuery(
+    api.teams.queries.changeHistory,
+    selectedId ? { teamId: selectedId } : "skip",
+  );
   const create = useMutation(api.teams.mutations.create);
   const addMember = useMutation(api.teams.mutations.addMember);
   const removeMember = useMutation(api.teams.mutations.removeMember);
@@ -129,7 +149,7 @@ export function TeamsAdmin() {
       await performTeamAction(
         action,
         new FormData(event.currentTarget),
-        { create, addMember, removeMember, deactivate },
+        { create, edit, addMember, removeMember, deactivate },
         selectedId ?? undefined,
       );
       setAction(null);
@@ -162,6 +182,11 @@ export function TeamsAdmin() {
       render: (row) =>
         units?.find((unit) => unit._id === row.orgUnitId)?.name ??
         "Branch unavailable",
+    },
+    {
+      key: "supervisor",
+      label: "Supervisor",
+      render: (row) => row.supervisorName ?? "No supervisor",
     },
     {
       key: "status",
@@ -259,6 +284,9 @@ export function TeamsAdmin() {
                   ? ` – ${formatManilaDate(detail.team.effectiveTo)}`
                   : " onward"}
               </p>
+              <p className="text-sm">
+                Supervisor: {detail.team.supervisorName ?? "No supervisor"}
+              </p>
               <h4 className="text-[11px] font-medium uppercase tracking-wide text-muted">
                 Current members
               </h4>
@@ -306,6 +334,15 @@ export function TeamsAdmin() {
                   <Button
                     variant="outline"
                     onPress={() => {
+                      setAction("edit");
+                      setError("");
+                    }}
+                  >
+                    Edit team
+                  </Button>
+                  <Button
+                    variant="outline"
+                    onPress={() => {
                       setAction("add");
                       setError("");
                     }}
@@ -323,6 +360,26 @@ export function TeamsAdmin() {
                   </Button>
                 </div>
               ) : null}
+              <section aria-label="Team changes" className="grid gap-2">
+                <h4 className="text-sm font-medium">Team changes</h4>
+                {changes === undefined ? (
+                  <p className="text-sm text-muted">Loading team changes…</p>
+                ) : (
+                  <ol className="grid gap-2 text-sm">
+                    {changes.map((entry) => (
+                      <li key={entry._id}>
+                        {formatManilaDate(entry.effectiveFrom)}
+                        {entry.effectiveTo
+                          ? ` – ${formatManilaDate(entry.effectiveTo)}`
+                          : " onward"}{" "}
+                        · {entry.name} · Supervisor:{" "}
+                        {entry.supervisorName ?? "No supervisor"} ·{" "}
+                        {entry.actorName ?? "Former user"} · {entry.reason}
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </section>
               <AdminSelectField
                 label="Membership history"
                 value={historyProfileId ?? ""}
@@ -382,46 +439,30 @@ export function TeamsAdmin() {
           label={
             action === "create"
               ? "Add team"
-              : action === "add"
-                ? "Add member"
-                : action === "remove"
-                  ? "Remove member"
-                  : "Remove team"
+              : action === "edit"
+                ? "Edit team"
+                : action === "add"
+                  ? "Add member"
+                  : action === "remove"
+                    ? "Remove member"
+                    : "Remove team"
           }
         >
           <form
             data-telemetry-id="teams"
             onSubmit={submit}
-            className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
+            className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-3 [&_[data-slot=select-value]]:truncate [&_[data-slot=select]]:min-w-0"
           >
-            {action === "create" ? (
-              <>
-                <FormField label="Code">
-                  <Input name="code" required />
-                </FormField>
-                <FormField label="Name">
-                  <Input name="name" required />
-                </FormField>
-                <AdminSelectField
-                  key="new-team-unit"
-                  name="orgUnitId"
-                  label="Branch"
-                  required
-                  options={[
-                    { id: "", label: "Select a branch" },
-                    ...(units ?? [])
-                      .filter(
-                        (unit) =>
-                          unit.status === "active" &&
-                          permissions?.scopeUnitIds.includes(unit._id),
-                      )
-                      .map((unit) => ({
-                        id: unit._id,
-                        label: `${unit.code} · ${unit.name}`,
-                      })),
-                  ]}
-                />
-              </>
+            {action === "create" || action === "edit" ? (
+              <TeamFields
+                key={`${action}:${selectedId ?? "new"}`}
+                team={action === "edit" ? detail?.team : undefined}
+                units={(units ?? []).filter(
+                  (unit) =>
+                    unit.status === "active" &&
+                    permissions?.scopeUnitIds.includes(unit._id),
+                )}
+              />
             ) : null}
             {action === "add" ? (
               <AdminSelectField
