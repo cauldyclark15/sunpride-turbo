@@ -69,6 +69,13 @@ data class CustomerDrafts(
         return copy(active = entry.draft, activeId = id)
     }
 
+    /** A folder row can open a specific draft without losing a different unfinished form. */
+    fun select(id: String): CustomerDrafts {
+        if (activeId == id) return this
+        val book = if (active?.isEmpty() == false) save(active) else copy(active = null, activeId = null)
+        return book.open(id)
+    }
+
     /** Submit/discard affects only the open enrollment, not other saved drafts. */
     fun clear() = copy(active = null, activeId = null, saved = saved.filterNot { it.id == activeId })
 

@@ -49,7 +49,8 @@ object BackNavigation {
             s.callSheetOpen -> BackStep.CloseCallSheet
             else -> BackStep.CloseVisit
         }
-        s.ready && s.page == "customer" -> BackStep.ToPage("customers")
+        s.ready && s.page == "customer" -> BackStep.ToPage("customer-list")
+        s.ready && s.page == "customer-list" -> BackStep.ToPage("customers")
         s.ready && (s.page == "route" || s.page == "customers") -> BackStep.ToPage("home")
         s.ready && (s.page == "team" || s.page == "customer-profiles" || s.page == "census" || s.page == "catalogue" || s.page == "incentives") -> BackStep.ToPage(s.origin)
         else -> BackStep.Exit

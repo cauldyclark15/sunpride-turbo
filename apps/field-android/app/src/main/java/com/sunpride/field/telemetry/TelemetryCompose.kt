@@ -47,6 +47,7 @@ object FieldScreens {
             else -> "visit"
         }
         page == "customer" -> "customers/[id]"
+        page == "customer-list" -> "customers/status"
         else -> page
     }
 }

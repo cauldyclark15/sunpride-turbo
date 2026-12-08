@@ -142,6 +142,7 @@ fun FieldApp(
     }
     // The Messages list is drawn under the app header; a chat, search or picker brings its own bar instead.
     var chatAtRoot by remember { mutableStateOf(true) }
+    var customerFolder by rememberSaveable { mutableStateOf(com.sunpride.field.ui.customers.CustomerFolder.APPROVED) }
     var customerId by rememberSaveable { mutableStateOf<String?>(null) }
     val customer = customerId?.let { id -> controller.today.customers.firstOrNull { it.outletId == id } }
     LaunchedEffect(page, customerId, controller.today, storeChangesTick, backend) {
@@ -397,7 +398,25 @@ fun FieldApp(
         } }
     }
     LaunchedEffect(ready, mode, page, controller.today) {
-        if (ready && mode == AppMode.MAPPING && (page == "home" || page == "customers")) controller.refreshMappingSaves()
+        if (ready && ((mode == AppMode.MAPPING && page == "home") || page in setOf("customers", "customer-list")))
+            controller.refreshMappingSaves()
+    }
+    val customerEntries = remember(controller.today.customers, controller.mappingSaves, censusDraft.customers) {
+        com.sunpride.field.ui.customers.CustomerFolders.build(controller.today.customers, controller.mappingSaves, censusDraft.customers)
+    }
+    val addCustomer: ((String) -> Unit)? = if (visits) ({ typed -> censusName = typed; censusEdit = null; go("census") }) else null
+    fun openCustomerEntry(entry: com.sunpride.field.ui.customers.CustomerFolders.Entry) {
+        when {
+            entry.draft != null || entry.activeDraft != null -> {
+                entry.draft?.let { censusDraft.replace(censusDraft.customers.select(it.id)) }
+                censusDraft.openList = false; censusName = ""; censusEdit = null; go("census")
+            }
+            entry.record != null && entry.folder == com.sunpride.field.ui.customers.CustomerFolder.APPROVED -> {
+                customerId = entry.record.outletId; page = "customer"
+            }
+            entry.save?.profileId != null -> { censusEdit = entry.save.profileId; go("customer-profiles") }
+            entry.record != null -> { customerId = entry.record.outletId; page = "customer" }
+        }
     }
     // SP-0192: one sync badge for the whole phone: the Sell area's waiting sales count as "Waiting to send" too.
     val sellWaiting = sellHost?.controller?.syncWaiting ?: 0
@@ -432,7 +451,8 @@ fun FieldApp(
                 val editStore = { editCustomer() }
                 val spec = headerSpec(ready, locked, signedIn = controller.state != EnrollmentState.SignedOut, page = page,
                     visitOpen = visitOpen, controller = controller, routeCode = controller.today.routeCode,
-                    editingStore = censusEdit != null, mode = mode).let {
+                    editingStore = censusEdit != null, mode = mode).let { base ->
+                    val it = if (page == "customer-list" && !visitOpen) base.copy(title = customerFolder.label) else base
                     // FLD-207: no header Edit while ANY call is open, not only while the visit screen shows.
                     val callOpen = controller.today.customers.any { c -> c.callOpen || c.today?.status == "In progress" }
                     if (STORE_EDIT_ENABLED && ready && !visitOpen && !callOpen && visits && page == "customer" && customer != null)
@@ -596,12 +616,14 @@ fun FieldApp(
                     onNavigate = { uri -> openMaps(context, uri) }, modifier = modifier,
                     onVisit = controller::openDiagnostic, visitEnabled = visits, offline = offline,
                     onAddVisit = if (visits && FieldFeature.UNPLANNED_VISITS in features) ({ page = "customers" }) else null)
-                ready && page == "customers" -> com.sunpride.field.ui.customers.CustomerSearchScreen(controller.today,
-                    onOpen = { id -> customerId = id; page = "customer" }, modifier = modifier, offline = offline, now = minuteNow,
-                    onAddStore = if (visits) ({ typed -> censusName = typed; censusEdit = null; go("census") }) else null,
-                    mapping = mode == AppMode.MAPPING, waiting = if (mode == AppMode.MAPPING) controller.mappingSaves else emptyList(),
-                    draftCount = censusDraft.savedCount, onDrafts = openDrafts,
-                    onOpenSubmitted = { id -> censusEdit = id; go("customer-profiles") })
+                ready && page == "customers" -> com.sunpride.field.ui.customers.CustomerFoldersScreen(customerEntries,
+                    onSelect = { folder -> customerFolder = folder; page = "customer-list" }, modifier = modifier,
+                    onAdd = addCustomer?.let { add -> { add("") } })
+                ready && page == "customer-list" -> androidx.compose.runtime.key(customerFolder) {
+                    com.sunpride.field.ui.customers.CustomerFolderListScreen(customerEntries, customerFolder,
+                        onOpen = ::openCustomerEntry, modifier = modifier, onAdd = addCustomer,
+                        mapping = mode == AppMode.MAPPING, offline = offline || controller.today.stale, now = minuteNow)
+                }
                 ready && page == "customer" && customer != null -> com.sunpride.field.ui.customers.CustomerDetailScreen(
                     customer, controller.today, onNavigate = { uri -> openMaps(context, uri) },
                     onDial = { uri -> openDialer(context, uri) }, modifier = modifier,
@@ -609,12 +631,9 @@ fun FieldApp(
                     unplannedEnabled = FieldFeature.UNPLANNED_VISITS in features,
                     onEdit = if (visits && STORE_EDIT_ENABLED) ({ editCustomer() }) else null,
                     changeLabel = storeChanges[customer.outletId], backend = backend)
-                ready && page == "customer" -> com.sunpride.field.ui.customers.CustomerSearchScreen(controller.today,
-                    onOpen = { id -> customerId = id; page = "customer" }, modifier = modifier, offline = offline, now = minuteNow,
-                    onAddStore = if (visits) ({ typed -> censusName = typed; censusEdit = null; go("census") }) else null,
-                    mapping = mode == AppMode.MAPPING, waiting = if (mode == AppMode.MAPPING) controller.mappingSaves else emptyList(),
-                    draftCount = censusDraft.savedCount, onDrafts = openDrafts,
-                    onOpenSubmitted = { id -> censusEdit = id; go("customer-profiles") })
+                ready && page == "customer" -> com.sunpride.field.ui.customers.CustomerFoldersScreen(customerEntries,
+                    onSelect = { folder -> customerFolder = folder; page = "customer-list" }, modifier = modifier,
+                    onAdd = addCustomer?.let { add -> { add("") } })
                 ready && page == "team" -> com.sunpride.field.ui.team.TeamScreen(controller.team,
                     controller.teamDirectOnly, controller.teamLoading, minuteNow,
                     onFilter = { controller.loadTeam(it) }, onRefresh = { controller.loadTeam() }, modifier = modifier)
@@ -976,6 +995,7 @@ private fun headerSpec(ready: Boolean, locked: Boolean, signedIn: Boolean, page:
             routeCode?.let { "Route $it" }).joinToString(" · "), "today-title")
         "route" -> HeaderSpec("Route", titleTag = "route-title")
         "customers" -> HeaderSpec("Customers", titleTag = "customers-title")
+        "customer-list" -> HeaderSpec("Customers", titleTag = "customer-list-title", back = true, backTag = "customer-list-back")
         "customer" -> HeaderSpec("Customer", titleTag = "customer-title", back = true, backTag = "customer-back")
         "more" -> HeaderSpec("More")
         "messages" -> HeaderSpec("Messages")

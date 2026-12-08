@@ -263,7 +263,8 @@ class RedesignShotsTest {
 
     @Test fun b03_stores() {
         seed(); launch(Backend()); waitTag("today-title")
-        goto("nav-stores", "customers-open"); waitTag("customer-search")
+        goto("nav-stores", "customers-open"); waitTag("customer-folders")
+        rule.onNodeWithTag("customer-folder-approved").performClick(); waitTag("customer-search")
         androidx.test.espresso.Espresso.closeSoftKeyboard()
         shot("08-stores")
         rule.onNodeWithTag("customer-search").performTextInput("mabolo")

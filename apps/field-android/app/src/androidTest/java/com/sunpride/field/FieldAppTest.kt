@@ -161,12 +161,15 @@ class FieldAppTest {
         rule.waitUntil(10_000) { rule.onAllNodesWithTagExists("customers-open") }
         rule.onNodeWithTag("customers-open").performClick()
         rule.onNodeWithTag("customers-title").assertTextContains("Customers")
+        rule.onNodeWithTag("customer-folder-approved").performClick()
         rule.onNodeWithTag("customer-search").performTextInput("mabini")
         rule.onNodeWithTag("customer-result").assertTextContains("Second Store", substring = true).performClick()
         rule.onNodeWithTag("customer-title").assertTextContains("Store")
         rule.onNodeWithTag("customer-header").assertTextContains("Second Store", substring = true)
         rule.onNodeWithTag("customer-visit").assertDoesNotExist() // visits switched off in this feature set
         rule.onNodeWithTag("customer-back").performClick()
+        rule.onNodeWithTag("customer-list-title").assertIsDisplayed()
+        rule.onNodeWithTag("customer-list-back").performClick()
         rule.onNodeWithTag("customers-title").assertIsDisplayed()
         rule.onNodeWithTag("nav-today").performClick()
         rule.onNodeWithTag("today-title").assertIsDisplayed()
@@ -182,12 +185,14 @@ class FieldAppTest {
         rule.setContent { FieldApp(configured, dark = false, debug = false, backend = backend) }
         rule.waitUntil(10_000) { rule.onAllNodesWithTagExists("nav-stores") }
         rule.onNodeWithTag("nav-stores").performClick()
+        rule.onNodeWithTag("customer-folder-approved").performClick()
         rule.onNodeWithTag("customer-search").performTextInput("mabini")
         androidx.test.espresso.Espresso.closeSoftKeyboard() // the bar steps aside while typing
         rule.waitUntil(5_000) { rule.onAllNodesWithTagExists("nav-today") }
         rule.onNodeWithTag("nav-today").performClick()
         rule.onNodeWithTag("today-title").assertIsDisplayed()
         rule.onNodeWithTag("nav-stores").performClick()
+        rule.onNodeWithTag("customer-folder-approved").performClick()
         rule.onNodeWithTag("customer-search").assertTextContains("mabini")
         rule.onNodeWithTag("customer-result").assertTextContains("Second Store", substring = true)
     }
@@ -218,6 +223,7 @@ class FieldAppTest {
         rule.setContent { FieldApp(configured, dark = false, backend = backend, features = beta) }
         rule.waitUntil(10_000) { rule.onAllNodesWithTagExists("customers-open") }
         rule.onNodeWithTag("customers-open").performScrollTo().performClick()
+        rule.onNodeWithTag("customer-folder-approved").performClick()
         rule.onNodeWithTag("customer-result").performClick()
         rule.onNodeWithTag("customer-header-edit").assertIsDisplayed().assertTextContains("Edit").performClick()
         rule.waitUntil(5_000) { rule.onAllNodesWithTagExists("census-edit-note") }
@@ -257,6 +263,7 @@ class FieldAppTest {
         rule.waitUntil(10_000) { rule.onAllNodesWithTagExists("today-add-store") }
         shot("android-today")
         rule.onNodeWithTag("nav-stores").performClick()
+        rule.onNodeWithTag("customer-folder-approved").performClick()
         rule.onNodeWithTag("customer-list").performScrollToIndex(21)
         shot("android-stores-fab-bottom")
         rule.onNodeWithTag("nav-more").performClick()
@@ -282,6 +289,7 @@ class FieldAppTest {
         rule.onNodeWithTag("diagnostic-open").performScrollTo().assertTextContains("First Store", substring = true)
         rule.onNodeWithTag("unplanned-open").assertDoesNotExist()
         rule.onNodeWithTag("customers-open").performScrollTo().performClick()
+        rule.onNodeWithTag("customer-folder-approved").performClick()
         rule.onNodeWithTag("customer-search").performTextInput("walk-in")
         rule.onNodeWithTag("customer-result").performClick()
         rule.onNodeWithTag("customer-visit").assertDoesNotExist() // not on today's plan

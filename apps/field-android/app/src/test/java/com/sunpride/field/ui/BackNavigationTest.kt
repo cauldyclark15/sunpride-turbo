@@ -18,7 +18,8 @@ class BackNavigationTest {
     }
 
     @Test fun pagesWalkBackToTodayThenTheAppMayClose() {
-        assertEquals(BackStep.ToPage("customers"), BackNavigation.step(BackState(page = "customer")))
+        assertEquals(BackStep.ToPage("customer-list"), BackNavigation.step(BackState(page = "customer")))
+        assertEquals(BackStep.ToPage("customers"), BackNavigation.step(BackState(page = "customer-list")))
         assertEquals(BackStep.ToPage("home"), BackNavigation.step(BackState(page = "customers")))
         assertEquals(BackStep.ToPage("home"), BackNavigation.step(BackState(page = "route")))
         assertEquals(BackStep.ToPage("home"), BackNavigation.step(BackState(page = "team")))

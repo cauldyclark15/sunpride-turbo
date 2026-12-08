@@ -50,15 +50,24 @@ object MappingSaves {
             }
             return names[code]
         }
+        val completionStates = store.localCache("local.customerdraft", "states")?.takeUnless { it.tombstone }?.json
+            ?.let { org.json.JSONArray(it) }
+        val completion = (0 until (completionStates?.length() ?: 0)).map { completionStates!!.getJSONObject(it) }.associateBy { it.optString("draftId") }
         val saves = rows.map { (p, outbox, intent) ->
-            val profileId = SubmittedCustomerProfiles.profileId(store, intent.requestId, outbox.state)
+            val root = p.optString("customerCaptureRequestId").ifBlank { intent.requestId }
+            val profileId = SubmittedCustomerProfiles.profileId(store, root, outbox.state)
+            val draftId = p.optString("customerDraftId").takeIf { it.isNotBlank() }
+            val revision = p.optInt("draftRevision")
+            val checked = draftId?.let { completion[it] }?.takeIf { outbox.state == "done" && it.optInt("revision") == revision }
+            val incomplete = checked?.let { !it.optBoolean("approvalRequested", it.optString("completeness") == "complete") }
+                ?: p.optBoolean("draftIncomplete", false)
             val (name, owner) = CustomerCapture.savedNames(p)
             MappingSave(name, if (p in newest) barangay(p.optJSONObject("customer")) else null,
                 sent = outbox.state == "done" || OutboxState.refused(outbox.state), savedAt = intent.createdAt,
-                owner = owner, accepted = decided[p.optString("captureId")]?.accepted, profileId = profileId,
-                customerState = states[p.optString("captureId")] ?: "draft".takeIf {
-                    p.has("location") && p.isNull("location") && decided[p.optString("captureId")] == null
-                })
+                owner = owner, accepted = (decided[p.optString("captureId")] ?: decided[root])?.accepted, profileId = profileId,
+                customerState = states[p.optString("captureId")] ?: states[root] ?: "draft".takeIf {
+                    p.has("location") && p.isNull("location") && decided[p.optString("captureId")] == null && decided[root] == null
+                }, captureRequestId = root, draftId = draftId, incomplete = incomplete, revision = revision)
         }
         check(current()) { "Session changed" }
         return saves

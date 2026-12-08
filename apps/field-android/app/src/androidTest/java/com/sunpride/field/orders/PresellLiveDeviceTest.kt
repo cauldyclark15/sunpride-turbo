@@ -51,6 +51,7 @@ class PresellLiveDeviceTest {
         waitTag("email");rule.onNodeWithTag("email").performTextInput(fixture.getString("email"))
         rule.onNodeWithTag("password").performTextInput(fixture.getString("password"));hideKeyboard();rule.onNodeWithTag("sign-in").performClick()
         waitTag("customers-open");rule.onNodeWithTag("customers-open").performScrollTo().performClick()
+        waitTag("customer-folders");rule.onNodeWithTag("customer-folder-approved").performClick()
         waitTag("customer-search");rule.onNodeWithTag("customer-search").performTextInput(fixture.getString("outletName"));hideKeyboard()
         waitTag("customer-result");rule.onNodeWithTag("customer-result").assertTextContains(fixture.getString("outletName"),substring=true).performClick()
         waitTag("customer-header");rule.onNodeWithTag("customer-header").assertTextContains(fixture.getString("outletName"),substring=true)

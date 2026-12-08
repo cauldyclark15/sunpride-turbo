@@ -176,6 +176,7 @@ class DiagnosticVisitTest {
             dark = false, debug = true, backend = backend, visitLocation = location) }
         rule.waitUntil(10_000) { rule.onAllNodesWithTag("customers-open").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("customers-open").performScrollTo().performClick()
+        rule.onNodeWithTag("customer-folder-approved").performClick()
         rule.onNodeWithTag("customer-result").performClick()
         rule.onNodeWithTag("customer-visit").performScrollTo().performClick()
         rule.waitUntil(10_000) { rule.onAllNodesWithTag("call-sheet-open").fetchSemanticsNodes().isNotEmpty() }
@@ -188,7 +189,9 @@ class DiagnosticVisitTest {
         androidx.test.espresso.Espresso.pressBack() // visit -> customer
         rule.waitUntil(10_000) { rule.onAllNodesWithTag("customer-title").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("visit-back").assertDoesNotExist()
-        androidx.test.espresso.Espresso.pressBack() // customer -> customers
+        androidx.test.espresso.Espresso.pressBack() // customer -> selected list
+        rule.waitUntil(10_000) { rule.onAllNodesWithTag("customer-list-title").fetchSemanticsNodes().isNotEmpty() }
+        androidx.test.espresso.Espresso.pressBack() // selected list -> customer folders
         rule.waitUntil(10_000) { rule.onAllNodesWithTag("customers-title").fetchSemanticsNodes().isNotEmpty() }
         androidx.test.espresso.Espresso.pressBack() // customers -> Today
         rule.waitUntil(10_000) { rule.onAllNodesWithTag("today-title").fetchSemanticsNodes().isNotEmpty() }

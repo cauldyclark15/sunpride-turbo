@@ -263,6 +263,7 @@ class FieldSalesGuideScreenshotsTest {
         rule.onNodeWithTag("nav-today").performClick()
 
         rule.onNodeWithTag("customers-open").performScrollTo().performClick()
+        waitTag("customer-folders"); rule.onNodeWithTag("customer-folder-approved").performClick()
         waitTag("customer-search")
         rule.onNodeWithTag("customer-search").performTextInput("mabolo")
         rule.onAllNodesWithTag("customer-result")[0].assertTextContains("Mabolo", substring = true)

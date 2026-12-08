@@ -65,6 +65,7 @@ class WaitingCustomerProfilesTest {
         rule.setContent { FieldApp(AppEnvironment("https://practice.invalid"), dark = false, backend = backend) }
         rule.waitUntil(10_000) { rule.onAllNodesWithTag("nav-stores").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("nav-stores").performClick()
+        rule.onNodeWithTag("customer-folder-waiting").performClick()
         rule.waitUntil(10_000) { rule.onAllNodesWithTag("customer-waiting").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("customer-waiting").performClick()
         rule.waitUntil(10_000) { rule.onAllNodesWithTag("profile-status").fetchSemanticsNodes().isNotEmpty() }

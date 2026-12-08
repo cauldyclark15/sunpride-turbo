@@ -102,6 +102,28 @@ class MappingSavesTest {
         assertTrue(load { error("Must not fetch an empty history") }.isEmpty())
     }
 
+    @Test fun customerFoldersKeepCaptureIdentityAndUseOnlyMatchingCompletionRevisions(): Unit = runBlocking {
+        val (intent, outbox) = row("revision-2", "Revised store", "done")
+        val operation = JSONObject(intent.serializedOperation)
+        operation.getJSONObject("payload").put("customerCaptureRequestId", capture).put("customerDraftId", "draft-1")
+            .put("draftRevision", 2).put("draftIncomplete", true)
+        rows = listOf(intent.copy(serializedOperation = operation.toString()) to outbox)
+        suspend fun state(revision: Int) = cache.putLocalCache("local.customerdraft", "states", JSONArray().put(
+            JSONObject().put("draftId", "draft-1").put("revision", revision).put("approvalRequested", true)
+                .put("completeness", "complete")).toString(), 123L, "states")
+        state(1)
+        assertTrue(load { decisions() }.single().incomplete)
+        state(2)
+        val waiting = load { decisions() }.single()
+        assertFalse(waiting.incomplete)
+        assertEquals(capture, waiting.captureRequestId)
+        assertEquals(profile, waiting.profileId) // Resolve the root acknowledgement, not the later revision UUID.
+        assertEquals(2, waiting.revision)
+        val approved = load { decisions(capture to "accepted") }.single()
+        assertEquals(true, approved.accepted)
+        assertEquals(approved, load { throw java.io.IOException("Synthetic no connection") }.single())
+    }
+
     @Test fun endedSessionCannotWriteDecisionsOrReturnOldSaves(): Unit = runBlocking {
         var current = true
         try {

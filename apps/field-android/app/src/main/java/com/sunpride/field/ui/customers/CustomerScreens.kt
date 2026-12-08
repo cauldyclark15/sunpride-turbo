@@ -159,7 +159,7 @@ fun CustomerSearchScreen(data: TodayData, onOpen: (String) -> Unit, modifier: Mo
 }
 
 @Composable
-private fun StoreRow(record: CustomerRecord, now: Long, picked: Boolean, clicks: Modifier, mapping: Boolean = false) {
+internal fun StoreRow(record: CustomerRecord, now: Long, picked: Boolean, clicks: Modifier, mapping: Boolean = false) {
     val visit = record.today.takeUnless { mapping }
     val emphasis = (visit != null && visit.status != "Done") || (record.callOpen && !mapping)
     Surface(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)

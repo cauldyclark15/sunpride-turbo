@@ -68,7 +68,7 @@ object FieldNav {
         "home" -> if (mode == AppMode.MAPPING) FieldTab.HOME else FieldTab.TODAY
         "sell" -> FieldTab.SELL
         "route" -> FieldTab.ROUTE
-        "customers", "customer" -> FieldTab.STORES
+        "customers", "customer-list", "customer" -> FieldTab.STORES
         "messages" -> FieldTab.MESSAGES
         else -> FieldTab.MORE
     }
