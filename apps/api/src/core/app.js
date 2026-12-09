@@ -8,6 +8,7 @@ import { ApiError } from "./errors.js";
 import { registerTopic } from "./hooks.js";
 import { createScheduler, enqueue, registerJob } from "./jobs.js";
 import { installMedia } from "./media.js";
+import { MeTiming, timeMe } from "./me-timing.js";
 import { installOpRefusals } from "./op-refusals.js";
 import { createRealtime, publish } from "./realtime.js";
 import {
@@ -80,6 +81,10 @@ export function createApp(opts) {
   async function fetch(req, srv) {
     const now = Date.now();
     const url = new URL(req.url);
+    const meTiming =
+      req.method === "GET" && url.pathname === "/api/me"
+        ? new MeTiming()
+        : null;
     let v2 = Boolean(
       req.headers.get("authorization") || req.headers.get("x-app"),
     );
@@ -151,19 +156,21 @@ export function createApp(opts) {
         )
           body.idempotencyKey = headerKey;
       }
-      ctx = await buildCtx({
-        db,
-        req,
-        url,
-        params,
-        rawBody,
-        body,
-        env,
-        server: srv,
-        v2,
-        publish,
-        enqueue,
-      });
+      ctx = await timeMe(meTiming, "auth", () =>
+        buildCtx({
+          db,
+          req,
+          url,
+          params,
+          rawBody,
+          body,
+          env,
+          server: srv,
+          v2,
+          publish,
+          enqueue,
+        }),
+      );
       // Routes open to every caller (telemetry) skip the signed-in person's restrictions.
       if (!route.options.anyCaller) {
         if (passwordChangeBlocks(ctx.user, url.pathname))
@@ -172,9 +179,13 @@ export function createApp(opts) {
             403,
             "Set a new password first.",
           );
-        await enforcePartnerHttp(ctx);
+        const accessCtx = ctx;
+        await timeMe(meTiming, "access", () => enforcePartnerHttp(accessCtx));
       }
-      const result = await route.handler(ctx);
+      const handlerCtx = ctx;
+      const result = await timeMe(meTiming, "profile", () =>
+        route.handler(handlerCtx),
+      );
       /** @type {Response} */
       let res;
       if (result instanceof Response) res = result;
@@ -184,12 +195,12 @@ export function createApp(opts) {
       for (const c of ctx.cookies) res.headers.append("set-cookie", c);
       if (ctx.actor) res.headers.set("cache-control", "private, no-store");
       noteServerError(res.status);
-      return res;
+      return meTiming ? meTiming.finish(res) : res;
     } catch (error) {
       const res = errorResponse(error, ctx ? ctx.v2 : v2, now, url.pathname);
       noteServerError(res.status, error);
       if (ctx) for (const c of ctx.cookies) res.headers.append("set-cookie", c);
-      return res;
+      return meTiming ? meTiming.finish(res) : res;
     }
   }
 

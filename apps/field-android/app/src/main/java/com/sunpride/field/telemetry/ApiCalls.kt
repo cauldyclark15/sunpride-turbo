@@ -11,7 +11,8 @@ import java.io.IOException
  * The telemetry upload itself is never reported (it would feed on itself).
  */
 class ApiCallInterceptor(private val record: (endpoint: String, method: String, status: Int, durationMs: Long, offline: Boolean) -> Unit,
-    private val clock: () -> Long = { System.nanoTime() / 1_000_000 }) : Interceptor {
+    private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
+    private val recordMeTiming: ((status: Int, durationMs: Long, timing: MeCallTiming) -> Unit)? = null) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
         val path = request.url.encodedPath
@@ -26,7 +27,11 @@ class ApiCallInterceptor(private val record: (endpoint: String, method: String, 
             val endpoint = ApiEndpoints.template(request.method, path)
             val method = request.method
             val status = response.code
-            val report = { record(endpoint, method, status, took, false) }
+            val report = {
+                val timing = if (method == "GET" && path == "/api/me") MeCallTiming.read(response) else null
+                if (timing != null && recordMeTiming != null) recordMeTiming.invoke(status, took, timing)
+                else record(endpoint, method, status, took, false)
+            }
             val deferred = runCatching { SyncPullRecovery.defer(response, report) }.getOrDefault(false)
             if (!deferred) runCatching { report() }
         }

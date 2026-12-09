@@ -141,6 +141,10 @@ object Telemetry {
         record("api_call", props("endpoint" to endpoint, "method" to method, "status" to status, "duration_ms" to durationMs, "offline" to offline))
     }
 
+    fun meApiCall(status: Int, durationMs: Long, timing: MeCallTiming) = safe {
+        record("api_call", timing.toProps(status, durationMs))
+    }
+
     /** True when a sync_health event is due (so the caller reads the outbox only then). */
     fun syncHealthDue(): Boolean = app != null && clock() - state.syncHealthAt >= SYNC_HEALTH_EVERY_MS
 

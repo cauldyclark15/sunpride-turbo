@@ -206,3 +206,73 @@ test("SP-0286 a stale activity timestamp does not bypass ended-session or disabl
   await h.db`update profiles set status='disabled' where id=${who.profileId}`;
   expect((await h.fetch("/api/me", { headers: who.headers })).status).toBe(403);
 });
+
+test("SP-0325 account timings belong to each actual response, including refusals, and never echo caller identifiers", async () => {
+  const who = await person("field-android");
+  const headers = {
+    ...who.headers,
+    "x-me-trace-id": who.profileId,
+    "x-request-id": "SAMPLE-sensitive",
+  };
+  const first = await h.fetch("/api/me?ignored=SAMPLE-sensitive", { headers });
+  expect(first.status).toBe(200);
+  expect((await first.json()).profile.id).toBe(who.profileId);
+  const trace = first.headers.get("x-me-trace-id");
+  expect(trace).toMatch(
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+  );
+  expect(trace).not.toBe(who.profileId);
+  const phases = first.headers.get("server-timing");
+  expect(phases).toMatch(
+    /^app;dur=\d+\.\d, auth;dur=\d+\.\d, access;dur=\d+\.\d, profile;dur=\d+\.\d$/,
+  );
+  expect(phases).not.toContain("SAMPLE");
+  // Real response metadata through the real ingestion path; the phone elapsed
+  // value is a labelled synthetic example, NOT a live latency measurement.
+  const eventId = crypto.randomUUID();
+  const diagnostics = {
+    endpoint: "GET /api/me",
+    method: "GET",
+    status: 200,
+    duration_ms: 4000,
+    offline: false,
+    request_id: trace,
+    ...Object.fromEntries(
+      [
+        ...String(phases).matchAll(/(app|auth|access|profile);dur=([\d.]+)/g),
+      ].map((m) => [`${m[1]}_ms`, Number(m[2])]),
+    ),
+  };
+  const uploaded = await h.fetch("/api/v1/telemetry/batch", {
+    method: "POST",
+    headers: { ...who.headers, "content-type": "application/json" },
+    body: JSON.stringify({
+      app: "field_android",
+      app_version: "SAMPLE-SP0325",
+      build: "SAMPLE",
+      install_id: crypto.randomUUID(),
+      events: [
+        {
+          id: eventId,
+          ts: new Date().toISOString(),
+          type: "api_call",
+          props: diagnostics,
+        },
+      ],
+    }),
+  });
+  expect(uploaded.status).toBe(200);
+  expect((await uploaded.json()).accepted).toBe(1);
+  const [stored] =
+    await h.db`select props from telemetry_events where id=${eventId}`;
+  expect(stored.props).toEqual(diagnostics);
+  await h.db`update sessions set revoked_at=now() where id=${who.sessionId}`;
+  const refused = await h.fetch("/api/me", { headers });
+  expect(refused.status).toBe(401);
+  expect(refused.headers.get("x-me-trace-id")).not.toBe(trace);
+  expect(refused.headers.get("server-timing")).toContain("auth;dur=");
+  expect((await refused.json()).error.code).toBe("unauthenticated");
+  const health = await h.fetch("/healthz");
+  expect(health.headers.has("server-timing")).toBe(false);
+  expect(health.headers.has("x-me-trace-id")).toBe(false);
+});
