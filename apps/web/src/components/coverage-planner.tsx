@@ -1,6 +1,10 @@
 "use client";
 
 import { StopWorkPlanner } from "./store-work";
+import {
+  NonVisitActivityPicker,
+  useNonVisitActivities,
+} from "./non-visit-activities";
 import { countOf, formatStatus } from "../lib/format";
 
 import { Button } from "@heroui/react";
@@ -572,6 +576,8 @@ export function PlanEditor({
       ? { paginationOpts: { numItems: 100, cursor: outletCursor } }
       : "skip",
   );
+  const { data: activityCatalog, error: activityError } =
+    useNonVisitActivities(editable);
   const saveDraft = useCoverageMutation(api.coverage.plans.saveDraft);
   const setAssignment = useCoverageMutation(api.coverage.plans.setAssignment);
   const apply = useCoverageMutation(api.coverage.routines.applyToDraft);
@@ -1072,6 +1078,23 @@ export function PlanEditor({
       <h3 className="font-semibold">
         Non-visit activities (including DS Work-With)
       </h3>
+      {editable && activityError && (
+        <p role="alert">
+          Could not load the office activity list. Reload this page to try
+          again.
+        </p>
+      )}
+      {editable && !activityCatalog && !activityError && (
+        <p>Loading office activity choices…</p>
+      )}
+      {editable &&
+        activityCatalog &&
+        !activityCatalog.activities.some((a) => a.active) && (
+          <p>
+            No active office activities yet. Ask the national office to add them
+            in Setup &gt; Non-visit activities. Work-With remains available.
+          </p>
+        )}
       {editable && (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <FormField label="Date">
@@ -1085,11 +1108,10 @@ export function PlanEditor({
             />
           </FormField>
           <FormField label="Activity name">
-            <input
-              aria-label="Activity name"
+            <NonVisitActivityPicker
+              catalog={activityCatalog}
               value={activityKind}
-              onChange={(e) => setActivityKind(e.target.value)}
-              placeholder="Work-With / admin / day_off"
+              onChange={setActivityKind}
             />
           </FormField>
           <FormField label="Named truck (DS Work-With)">
@@ -1160,15 +1182,16 @@ export function PlanEditor({
                   )
                 }
               />
-              <input
-                aria-label={`Activity ${s.slotKey}`}
+              <NonVisitActivityPicker
+                catalog={activityCatalog}
+                label={`Activity ${s.slotKey}`}
                 disabled={!editable}
                 value={s.activityKind ?? ""}
-                onChange={(e) =>
+                onChange={(name) =>
                   setSlots((old) =>
                     old.map((row) =>
                       row.slotKey === s.slotKey
-                        ? { ...row, activityKind: e.target.value }
+                        ? { ...row, activityKind: name }
                         : row,
                     ),
                   )

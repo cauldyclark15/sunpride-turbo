@@ -24,6 +24,7 @@ import {
 import { approvalCapacity } from "./approval.js";
 import { dateRoutes, weeklyWindow } from "./monthly-routes.js";
 import { resolveStoreWork } from "./store-work.js";
+import { resolveNonVisitActivity } from "./non-visit-activities.js";
 
 /** @param {any} v @returns {string} */
 export function canonical(v) {
@@ -187,6 +188,8 @@ async function saveSlots(ctx, p, slots, inherited = []) {
     else required(s.activityKind, "Activity");
     if (s.routeId != null) uuid(s.routeId);
     const previousSlot = previous.get(s.slotKey);
+    if (s.kind === "non_visit")
+      s.activityKind = await resolveNonVisitActivity(db, s, previousSlot);
     const existingWork =
       previousSlot && previousSlot.outlet_id === s.outletId
         ? previousSlot.store_work
@@ -500,7 +503,19 @@ export async function workflow(ctx, action, b) {
           intents: [],
         });
     }
-    await saveSlots(ctx, p, slots);
+    // Only these server-derived routine names bypass the office picker, never caller-supplied rows.
+    await saveSlots(
+      ctx,
+      p,
+      slots,
+      slots
+        .filter((s) => s.slotKey.startsWith("routine:"))
+        .map((s) => ({
+          slot_key: s.slotKey,
+          kind: s.kind,
+          activity_kind: s.activityKind,
+        })),
+    );
     await db`update coverage_plans set content_revision=content_revision+1 where id=${p.id}`;
     await audit(ctx, p, "routines.applied", {}, { slots: slots.length });
     return {

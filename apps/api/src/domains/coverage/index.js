@@ -24,6 +24,7 @@ import { read } from "./reads.js";
 import { digest, workflow } from "./workflow.js";
 import { installPjp } from "./pjp.js";
 import { installStoreWork } from "./store-work.js";
+import { installNonVisitActivities } from "./non-visit-activities.js";
 import { readAdherence } from "./adherence.js";
 import { installPlanActual } from "./plan-actual.js";
 import { installProductivePolicies } from "../visits/productive-policies.js";
@@ -213,6 +214,7 @@ export async function command(ctx, platform, path, body) {
 export function install(router, platform) {
   installPjp(router, platform);
   installStoreWork(router, platform);
+  installNonVisitActivities(router, platform);
   installPlanActual(router);
   installProductivePolicies(router, platform);
   installWorkforce(router, platform);

@@ -22,6 +22,22 @@ const state = vi.hoisted(() => ({
   selected: "",
   index: 0,
   editorError: "",
+  activityCatalog: {
+    canManage: false,
+    activities: [
+      {
+        id: "sample",
+        name: "SAMPLE office activity",
+        active: true,
+        version: 1,
+      },
+      { id: "off", name: "SAMPLE turned off", active: false, version: 2 },
+    ],
+  },
+}));
+vi.mock("./non-visit-activities", async (original) => ({
+  ...(await original<typeof import("./non-visit-activities")>()),
+  useNonVisitActivities: () => ({ data: state.activityCatalog }),
 }));
 vi.mock("./coverage-data", () => ({
   useCoverageQuery: (ref: unknown, args: unknown) => {
@@ -311,6 +327,29 @@ describe("standalone coverage planner", () => {
       }),
     );
     expect(html).toContain("Assignment period saved.");
+  });
+  it("uses office choices for new and edited non-visit slots, retaining saved names and the truck", () => {
+    const d = detail();
+    d.slots.push({
+      ...d.slots[0]!,
+      _id: "old-activity",
+      slotKey: "old-activity",
+      kind: "non_visit",
+      outletId: undefined,
+      activityKind: "Legacy saved activity",
+      namedTruckRef: "SAMPLE-TRUCK",
+    });
+    const html = render(
+      createElement(PlanEditor, { detail: d, canPlan: true }),
+    );
+    expect(html).toMatch(/<select[^>]*aria-label="Activity name"/);
+    expect(html).toMatch(/<select[^>]*aria-label="Activity old-activity"/);
+    expect(html).toContain("SAMPLE office activity");
+    expect(html).not.toContain("SAMPLE turned off");
+    expect(html).toContain("Legacy saved activity (saved name)");
+    expect(html).toContain("SAMPLE-TRUCK");
+    expect(html).toContain("Work-With");
+    expect(html).not.toContain('placeholder="Work-With / admin / day_off"');
   });
   it("renders mutation error inline", () => {
     state.editorError = "Server denied outlet scope";
