@@ -1,3 +1,4 @@
+import { employeeIdentity, lockEmployeeIds } from "../org/employee-id.js";
 import { tx } from "@sunpride/db/client";
 import { actorFor } from "../../core/context.js";
 import { requireCapability } from "../../core/capabilities.js";
@@ -74,6 +75,7 @@ export async function invite(c, d, b) {
   const deviceScope = field
     ? d.org_unit_id
     : await ensurePartnerDeviceScope(c, d);
+  await lockEmployeeIds(c.db);
   const [existing] =
     await c.db`select * from profiles where lower(email)=${email} for update`;
   if (existing && existing.role !== role)
@@ -82,9 +84,14 @@ export async function invite(c, d, b) {
       "conflict",
       409,
     );
+  const employeeCode = await employeeIdentity(
+    c.db,
+    { ...b, role, email },
+    existing ?? null,
+  );
   const [p] = existing
     ? [existing]
-    : await c.db`insert into profiles(name,email,role,status,employment_type,org_unit_id) values(${name},${email},${role},'active','third_party',${deviceScope}) returning *`;
+    : await c.db`insert into profiles(name,email,role,status,employment_type,org_unit_id,employee_code) values(${name},${email},${role},'active','third_party',${deviceScope},${employeeCode}) returning *`;
   const [current] =
     await c.db`select * from distributor_users where profile_id=${p.id} and (effective_to is null or effective_to>now())`;
   if (existing && !current && field)
@@ -98,7 +105,7 @@ export async function invite(c, d, b) {
   if (current)
     await c.db`update distributor_users set effective_to=now() where id=${current.id}`;
   // SEAM(ORG): retire native cursors when partner grants or membership change.
-  await c.db`update profiles set org_unit_id=${deviceScope},scope_epoch=scope_epoch+1 where id=${p.id}`;
+  await c.db`update profiles set employee_code=${employeeCode},org_unit_id=${deviceScope},scope_epoch=scope_epoch+1 where id=${p.id}`;
   const [m] =
     await c.db`insert into distributor_users(distributor_id,profile_id,grants) values(${d.id},${p.id},${c.db.array(grants, "TEXT")}) returning id`;
   if (field && !existing)

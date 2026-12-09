@@ -49,7 +49,13 @@ async function person(role, unit) {
 const invite = (email, extra = {}, key) =>
   post(
     "/api/v1/people/invite",
-    { email, name: "Sample person", role: "sales", ...extra },
+    {
+      email,
+      name: "Sample person",
+      role: "sales",
+      employeeCode: email.trim().toLowerCase().split("@")[0],
+      ...extra,
+    },
     boss,
     key,
   );

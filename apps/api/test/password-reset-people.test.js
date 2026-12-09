@@ -135,8 +135,8 @@ test("SP-0247 pre-provisioned invited person: create login, preserve assignment,
 test("SP-0247 invitation-only row creates one profile and login, including concurrent reset requests", async () => {
   const email = `${crypto.randomUUID()}@example.test`;
   const [inv] =
-    await h.db`insert into access_invitations(email,name,role,status,invited_by,invited_at)
-    values (${email},'Not signed up','manager','pending','system:test',now()) returning id`;
+    await h.db`insert into access_invitations(email,name,role,status,invited_by,invited_at,employee_code)
+    values (${email},'Not signed up','manager','pending','system:test',now(),'SP247-INVITED') returning id`;
   const results = await Promise.all([
     reset({ invitationId: inv.id }),
     reset({ invitationId: inv.id }),
@@ -234,8 +234,8 @@ test("SP-0247 disabled profiles and disabled users can reset, but neither reset 
 test("SP-0247 revoked invitations remain revoked and any created login stays disabled", async () => {
   const email = `${crypto.randomUUID()}@example.test`;
   const [inv] =
-    await h.db`insert into access_invitations(email,role,status,invited_by,invited_at)
-    values (${email},'sales','revoked','system:test',now()) returning id`;
+    await h.db`insert into access_invitations(email,role,status,invited_by,invited_at,employee_code)
+    values (${email},'sales','revoked','system:test',now(),'SP247-REVOKED') returning id`;
   const result = await reset({ invitationId: inv.id });
   expect(result.accessDisabled).toBe(true);
   await useLink(result);

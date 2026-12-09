@@ -1,3 +1,4 @@
+import { employeeIdentity, lockEmployeeIds } from "../org/employee-id.js";
 import { tx } from "@sunpride/db/client";
 import { join } from "node:path";
 import { actorFor } from "../../core/context.js";
@@ -58,6 +59,7 @@ async function invite(c, p, b) {
     fail("Choose field staff or portal access and a valid email");
   const role = field ? "sales" : "agency",
     grants = field ? ["field"] : ["portal", "billing"];
+  await lockEmployeeIds(c.db);
   const [existing] =
     await c.db`select * from profiles where lower(email)=${email} for update`;
   if (
@@ -71,9 +73,14 @@ async function invite(c, p, b) {
       "conflict",
       409,
     );
+  const employeeCode = await employeeIdentity(
+    c.db,
+    { ...b, role, email },
+    existing ?? null,
+  );
   const [profile] = existing
     ? [existing]
-    : await c.db`insert into profiles(name,email,role,status,employment_type,org_unit_id) values(${name},${email},${role},'active','third_party',${p.org_unit_id}) returning *`;
+    : await c.db`insert into profiles(name,email,role,status,employment_type,org_unit_id,employee_code) values(${name},${email},${role},'active','third_party',${p.org_unit_id},${employeeCode}) returning *`;
   const future =
     await c.db`select * from distributor_users where profile_id=${profile.id} and (effective_to is null or effective_to>now()) for update`;
   if (
@@ -95,7 +102,7 @@ async function invite(c, p, b) {
   // SEAM(ORG): new field people use the SAME assignment history and call adapter.
   if (field && !existing)
     await c.db`insert into employee_assignments(profile_id,org_unit_id,role,effective_from,actor_subject,reason) values(${profile.id},${p.org_unit_id},'sales',now(),${c.actor.subject},'F-322 agency field invitation')`;
-  await c.db`update profiles set scope_epoch=scope_epoch+1 where id=${profile.id}`;
+  await c.db`update profiles set employee_code=${employeeCode},scope_epoch=scope_epoch+1 where id=${profile.id}`;
   if (!profile.user_id) {
     await c.db`update access_invitations set status='revoked' where lower(email)=${email} and status='pending'`;
     await c.db`insert into access_invitations(email,name,role,status,invited_by,invited_at,profile_id) values(${email},${name},${role},'pending',${c.actor.subject},now(),${profile.id})`;

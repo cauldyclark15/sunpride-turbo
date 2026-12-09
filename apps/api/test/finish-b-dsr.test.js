@@ -37,6 +37,7 @@ beforeAll(async () => {
     await h.db`insert into distributors(code,name,org_unit_id,status,source,partner_kind,effective_from) values('SAMPLE-DSR','Sample distributor',${unit},'accredited','sample','distributor',${early}) returning *`;
   const saved = await invite({ db: h.db, actor: { subject: "fixture" } }, d, {
     access: "field",
+    employeeCode: "SAMPLE-DSR",
     name: "Sample DSR",
     email: "sample-dsr@example.com",
     grants: ["read", "dsr"],

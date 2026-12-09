@@ -8,7 +8,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Doc, Id } from "./master-data/model";
 import { AdminWorkspace } from "./admin-workspace";
 import { OrgAdmin, performOrgAction } from "./org-admin";
-import { PeopleAdmin, performPeopleAssignment } from "./people-admin";
+import {
+  PeopleAdmin,
+  performPeopleAssignment,
+  performPeopleInvitation,
+  needsEmployeeId,
+} from "./people-admin";
 import { TeamsAdmin, performTeamAction } from "./teams-admin";
 import {
   DevicesAdmin,
@@ -30,6 +35,7 @@ const state = vi.hoisted(() => ({
   nullIndex: 0,
   params: {} as Record<string, string>,
   addingOverride: null as string | null,
+  inviteRole: "viewer",
   falseIndex: 0,
 }));
 vi.mock("./integrity/fleet", async (original) => ({
@@ -54,6 +60,7 @@ vi.mock("react", async (importOriginal) => {
   return {
     ...actual,
     useState: (initial: unknown) => {
+      if (initial === "viewer") return [state.inviteRole, vi.fn()];
       if (initial === "health" && state.tabOverride)
         return [state.tabOverride, vi.fn()];
       if (initial === false) {
@@ -282,6 +289,7 @@ const person = {
   status: "active",
   orgUnitId: region._id,
   positionId: id<"positions">("position"),
+  employeeCode: "EMP-001",
   supervisorSubject: "subject-manager",
   updatedAt: 0,
 } as Doc<"profiles">;
@@ -321,6 +329,7 @@ beforeEach(() => {
   state.tabOverride = "";
   state.params = {};
   state.addingOverride = null;
+  state.inviteRole = "viewer";
   state.values = {
     "lib/capabilities:currentPermissions": permissions,
     "org/queries:tree": [root, region, area],
@@ -816,6 +825,93 @@ describe("Organization admin", () => {
 });
 
 describe("People admin", () => {
+  it.each(["sales", "manager"] as const)(
+    "SP-0320 requires an Employee ID for %s invitations and sends it as text",
+    async (role) => {
+      const invite = vi.fn().mockResolvedValue({ emailState: "accepted" });
+      for (const employeeCode of [undefined, "", " \t "]) {
+        await expect(
+          performPeopleInvitation(
+            { email: "sample@example.test", role, employeeCode },
+            invite,
+          ),
+        ).rejects.toThrow("Employee ID is required");
+      }
+      expect(invite).not.toHaveBeenCalled();
+      await performPeopleInvitation(
+        { email: "sample@example.test", role, employeeCode: " 0007 " },
+        invite,
+      );
+      expect(invite).toHaveBeenCalledWith({
+        email: "sample@example.test",
+        role,
+        employeeCode: "0007",
+      });
+      expect(needsEmployeeId(role)).toBe(true);
+      expect(needsEmployeeId("viewer")).toBe(false);
+    },
+  );
+  it.each(["sales", "manager"] as const)(
+    "SP-0320 legacy %s edit must supply an ID before saving",
+    async (role) => {
+      const selected = { ...person, role, employeeCode: undefined };
+      const assign = vi.fn();
+      for (const employeeCode of [undefined, "", " \t "]) {
+        await expect(
+          performPeopleAssignment(
+            selected,
+            form({
+              orgUnitId: region._id,
+              role,
+              ...(employeeCode === undefined ? {} : { employeeCode }),
+            }),
+            assign,
+          ),
+        ).rejects.toThrow("Employee ID is required");
+      }
+      expect(assign).not.toHaveBeenCalled();
+      state.values["people/queries:list"] = {
+        page: [selected],
+        continueCursor: "",
+        isDone: true,
+      };
+      state.selectedOverride = selected._id;
+      const view = html(createElement(PeopleAdmin));
+      expect(view).toContain("Employee ID");
+      expect(
+        view.match(/<input(?=[^>]*name="employeeCode")[^>]*>/)?.[0],
+      ).toContain('required=""');
+      await performPeopleAssignment(
+        selected,
+        form({ orgUnitId: region._id, role, employeeCode: " 0007 " }),
+        assign,
+      );
+      expect(assign.mock.calls[0]?.[0]).toMatchObject({ employeeCode: "0007" });
+    },
+  );
+  it.each(["sales", "manager"] as const)(
+    "SP-0320 add-person form marks Employee ID required for %s",
+    (role) => {
+      state.values["domains/profiles:current"] = { ...person, role: "admin" };
+      state.addingOverride = "";
+      state.inviteRole = role;
+      const view = html(createElement(PeopleAdmin));
+      expect(
+        view.match(/<input(?=[^>]*name="employeeCode")[^>]*>/)?.[0],
+      ).toContain('required=""');
+    },
+  );
+  it("SP-0320 add-person drawer exposes Employee ID and keeps it optional for office-only roles", async () => {
+    state.values["domains/profiles:current"] = { ...person, role: "admin" };
+    state.addingOverride = "";
+    expect(html(createElement(PeopleAdmin))).toContain('name="employeeCode"');
+    const invite = vi.fn().mockResolvedValue({});
+    await performPeopleInvitation(
+      { email: "office@example.test", role: "viewer" },
+      invite,
+    );
+    expect(invite).toHaveBeenCalled();
+  });
   it("SP-0217 uses Branch in the list, unassigned filter and Edit form without changing the submitted field", () => {
     state.selectedOverride = person._id;
     const view = html(createElement(PeopleAdmin));
@@ -896,7 +992,7 @@ describe("People admin", () => {
   it("submits assignment axes, code once, and reason", async () => {
     const assign = vi.fn();
     await performPeopleAssignment(
-      person,
+      { ...person, employeeCode: undefined },
       form({
         orgUnitId: region._id,
         role: "manager",

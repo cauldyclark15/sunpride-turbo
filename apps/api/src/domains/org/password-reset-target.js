@@ -1,3 +1,4 @@
+import { employeeIdentity } from "./employee-id.js";
 import { ApiError } from "../../core/errors.js";
 import { ORG_LOCK } from "./identity.js";
 
@@ -28,11 +29,16 @@ export async function passwordResetTarget(t, target, subject) {
   }
   if (person?.deleted_at) throw missing();
   if (!person && invitation) {
+    const employeeCode = await employeeIdentity(t, {
+      role: invitation.role,
+      email: invitation.email,
+      employeeCode: invitation.employee_code,
+    });
     // A revoked invitation remains disabled; issuing credentials never restores access.
     [person] =
-      await t`insert into profiles(name,email,role,status,org_unit_id,position_id,effective_from)
+      await t`insert into profiles(name,email,role,status,org_unit_id,position_id,effective_from,employee_code)
       values (${invitation.name || invitation.email},${invitation.email},${invitation.role},
-        ${invitation.status === "revoked" ? "disabled" : "active"},${invitation.org_unit_id},${invitation.position_id},now()) returning *`;
+        ${invitation.status === "revoked" ? "disabled" : "active"},${invitation.org_unit_id},${invitation.position_id},now(),${employeeCode}) returning *`;
     await t`insert into employee_assignments(profile_id,org_unit_id,role,position_id,effective_from,actor_subject,reason)
       values (${person.id},${person.org_unit_id},${person.role},${person.position_id},${person.effective_from},${subject},'Password reset account setup')`;
   }

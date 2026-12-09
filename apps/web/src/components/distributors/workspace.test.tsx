@@ -60,6 +60,10 @@ it("F-407 office can invite dedicated field representatives without granting por
   const html = renderToStaticMarkup(
     createElement(Setup, { id: "sample", command: async () => ({}) }),
   );
+  expect(html).toContain('name="employeeCode"');
+  expect(html).toContain(
+    "Employee ID (required for field representatives and van operators)",
+  );
   expect(html).toContain('name="access"');
   expect(html).toContain('value="field"');
   expect(html).toContain("existing Android field app");

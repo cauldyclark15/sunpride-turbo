@@ -54,6 +54,20 @@ export const roleLabel = (role: string) =>
 
 type Role = AssignableRole;
 const roles: Role[] = roleOptions.map((option) => option.value);
+export const needsEmployeeId = (role: string) =>
+  role === "sales" || role === "manager";
+
+export async function performPeopleInvitation<T>(
+  args: FunctionArgs<typeof api.domains.profiles.invite>,
+  invite: (
+    args: FunctionArgs<typeof api.domains.profiles.invite>,
+  ) => Promise<T>,
+) {
+  const employeeCode = args.employeeCode?.trim();
+  if (needsEmployeeId(args.role) && !employeeCode)
+    throw new Error("Employee ID is required");
+  return invite({ ...args, employeeCode: employeeCode || undefined });
+}
 
 export async function performPeopleAssignment(
   selected: Person,
@@ -70,6 +84,12 @@ export async function performPeopleAssignment(
   const positionId = String(data.get("positionId") ?? "");
   const supervisorId = String(data.get("supervisorId") ?? "");
   const employeeCode = String(data.get("employeeCode") ?? "").trim();
+  if (
+    (needsEmployeeId(role) || needsEmployeeId(selected.role)) &&
+    !selected.employeeCode &&
+    !employeeCode
+  )
+    throw new Error("Employee ID is required");
   const phone = String(data.get("phone") ?? "").trim();
   return assign({
     profileId: selected._id,
@@ -191,6 +211,7 @@ export function PeopleAdmin() {
   const [pending, setPending] = useState(false);
   const [adding, setAdding] = useState<string | false>(false);
   const [role, setRole] = useState<AssignableRole>("viewer");
+  const [editRole, setEditRole] = useState("unchanged");
   const [positionId, setPositionId] = useState("");
   const [orgUnitId, setOrgUnitId] = useState("");
   const people = result?.page ?? [];
@@ -215,10 +236,16 @@ export function PeopleAdmin() {
   }, []);
   const editTelemetry = useFormTelemetry("person_edit", {
     mode: "edit",
-    required: ["orgUnitId"],
+    required: [
+      "orgUnitId",
+      ...(!selected?.employeeCode &&
+      (needsEmployeeId(selected?.role ?? "") || needsEmployeeId(editRole))
+        ? ["employeeCode"]
+        : []),
+    ],
   });
   const inviteTelemetry = useFormTelemetry("person_invite", {
-    required: ["email"],
+    required: ["email", ...(needsEmployeeId(role) ? ["employeeCode"] : [])],
   });
   const { abandon: abandonEdit } = editTelemetry;
   const { abandon: abandonInvite } = inviteTelemetry;
@@ -234,6 +261,7 @@ export function PeopleAdmin() {
   const closeBulk = useCallback(() => setBulkPeople(null), []);
 
   function openEdit(row: Person) {
+    setEditRole("unchanged");
     setSelectedId(row._id);
     setSupervisorUnitId(row.orgUnitId ?? null);
     setSupervisorSearch("");
@@ -275,13 +303,19 @@ export function PeopleAdmin() {
     const name = String(data.get("name") ?? "").trim();
     try {
       const delivery = await inviteTelemetry.run(() =>
-        invite({
-          email,
-          role,
-          ...(name ? { name } : {}),
-          ...(positionId ? { positionId: positionId as Id<"positions"> } : {}),
-          ...(orgUnitId ? { orgUnitId } : {}),
-        }),
+        performPeopleInvitation(
+          {
+            email,
+            role,
+            employeeCode: String(data.get("employeeCode") ?? ""),
+            ...(name ? { name } : {}),
+            ...(positionId
+              ? { positionId: positionId as Id<"positions"> }
+              : {}),
+            ...(orgUnitId ? { orgUnitId } : {}),
+          },
+          invite,
+        ),
       );
       setAdding(false);
       setRole("viewer");
@@ -749,6 +783,7 @@ export function PeopleAdmin() {
                 name="role"
                 label="Role"
                 defaultValue={selected.role}
+                onChange={setEditRole}
                 required
                 options={roles
                   .filter(
@@ -822,13 +857,25 @@ export function PeopleAdmin() {
                   }}
                 />
               </div>
-              <FormField label="Employee code">
+              <FormField label="Employee ID">
                 <Input
                   name="employeeCode"
                   defaultValue={selected.employeeCode ?? ""}
                   disabled={!!selected.employeeCode}
+                  required={
+                    !selected.employeeCode &&
+                    (needsEmployeeId(selected.role) ||
+                      needsEmployeeId(editRole))
+                  }
+                  maxLength={40}
                   placeholder="e.g. EMP-001"
                 />
+                {!selected.employeeCode ? (
+                  <p className="text-xs text-muted">
+                    Required for salespeople and supervisors before saving
+                    changes.
+                  </p>
+                ) : null}
               </FormField>
               <FormField label="Phone number">
                 <Input
@@ -917,6 +964,18 @@ export function PeopleAdmin() {
                 )
                 .map((option) => ({ id: option.value, label: option.label }))}
             />
+            <FormField label="Employee ID">
+              <Input
+                name="employeeCode"
+                required={needsEmployeeId(role)}
+                maxLength={40}
+                placeholder="e.g. EMP-001"
+              />
+              <p className="text-xs text-muted">
+                Required for salespeople and supervisors. Each person must have
+                a different Employee ID.
+              </p>
+            </FormField>
             <AdminSelectField
               label="Position"
               value={positionId}

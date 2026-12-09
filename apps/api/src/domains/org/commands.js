@@ -1,3 +1,4 @@
+import { employeeIdentity } from "./employee-id.js";
 import { optionalReason } from "../../core/reason.js";
 import { teamAt, teamSupervisor } from "./teams.js";
 import { saveCoverage } from "./territory-coverage.js";
@@ -228,10 +229,7 @@ export async function assignPerson(c, b) {
   }
   // IP-INT2: the office keeps a phone number for staff (blank clears it).
   const phone = b.phone === undefined ? undefined : phoneNumber(b.phone);
-  const employeeCode =
-    b.employeeCode === undefined ? target.employee_code : code(b.employeeCode);
-  if (target.employee_code && employeeCode !== target.employee_code)
-    rule("Employee code is immutable");
+  const employeeCode = await employeeIdentity(c.db, { ...b, role }, target);
   const rows = await history(
     c.db,
     "employee_assignments",
@@ -472,6 +470,7 @@ export async function invitationCommand(c, action, b) {
     rule(`${email} is already invited. Find them under Invited.`);
   if (person?.status === "active")
     rule(`${email} already has access. Use Edit on their row to change it.`);
+  const employeeCode = await employeeIdentity(c.db, b, person ?? null);
   if (person) {
     await assignPerson(c, {
       ...b,
@@ -486,6 +485,7 @@ export async function invitationCommand(c, action, b) {
   const values = {
     email,
     name: b.name?.trim() || null,
+    employee_code: employeeCode,
     role: b.role,
     org_unit_id: b.orgUnitId,
     position_id: b.positionId,

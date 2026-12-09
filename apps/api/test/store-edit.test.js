@@ -448,6 +448,7 @@ test("store edit: an office move that is put back keeps the phone's scope, so it
   const assign = (/** @type {any} */ b) =>
     as("admin", "/api/v1/people/assign", { profileId: rep.profileId, ...b });
   const moved = await assign({
+    employeeCode: "STORE-EDIT-SCOPE",
     orgUnitId: other.id,
     role: "manager",
     reason: "QA move",

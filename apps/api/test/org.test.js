@@ -38,6 +38,7 @@ async function person(name, role, unit) {
     await h.db`insert into users(email,password_hash) values(${email},${await Bun.password.hash(password)}) returning id`;
   const [profile] =
     await h.db`insert into profiles(user_id,auth_subject,name,email,role,status,org_unit_id,effective_from) values(${user.id},${user.id},${name},${email},${role},'active',${unit},now()-interval '1 day') returning *`;
+  await h.db`update profiles set employee_code=${crypto.randomUUID().toUpperCase()} where id=${profile.id} and name<>'Seller'`;
   await h.db`insert into employee_assignments(profile_id,org_unit_id,role,effective_from,actor_subject,reason) values(${profile.id},${unit},${role},now()-interval '1 day','system:test','fixture')`;
   const res = await h.fetch("/api/auth/sign-in", {
     method: "POST",
@@ -135,7 +136,7 @@ describe("ORG identity hooks", () => {
   });
   test("pending invitation provisions its role, position and unit and accepts exactly once", async () => {
     const email = `invite-${crypto.randomUUID()}@example.com`;
-    await h.db`insert into access_invitations(email,name,role,status,invited_by,invited_at,org_unit_id) values(${email},'Invited agent','sales','pending','system:test',now(),${regionA.id})`;
+    await h.db`insert into access_invitations(email,name,role,status,invited_by,invited_at,org_unit_id,employee_code) values(${email},'Invited agent','sales','pending','system:test',now(),${regionA.id},'INVITED-AGENT')`;
     const [u] =
       await h.db`insert into users(email,password_hash) values(${email},'not-a-login-hash') returning id`;
     const hooks = identityHooks(h.env);
@@ -861,6 +862,7 @@ describe("people, invitations and teams", () => {
   test("national invitation command accepts unit, but scoped admin cannot invite", async () => {
     const b = {
       email: "new-office-agent@example.com",
+      employeeCode: "NEW-OFFICE-AGENT",
       role: "sales",
       name: "New agent",
       orgUnitId: regionA.id,
@@ -871,6 +873,7 @@ describe("people, invitations and teams", () => {
         await call("people/invite", admin, {
           ...b,
           email: "branch-admin-invite@example.com",
+          employeeCode: "BRANCH-ADMIN-INVITE",
         })
       ).status,
     ).toBe(200);
@@ -890,6 +893,7 @@ describe("people, invitations and teams", () => {
   test("WEB-152: Add person refuses a duplicate waiting invitation and a person who already has access, in words", async () => {
     const b = {
       email: "dup-invite@example.com",
+      employeeCode: "DUP-INVITE",
       role: "sales",
       name: "Dup invite",
       orgUnitId: regionA.id,

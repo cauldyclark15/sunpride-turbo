@@ -455,6 +455,7 @@ export type CommandMap = {
   "people/invite": {
     email: string;
     name?: string;
+    employeeCode?: string;
     role: Exclude<Role, "super_admin">;
     positionId?: string;
     orgUnitId?: string;

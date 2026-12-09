@@ -564,6 +564,7 @@ test("F-322 office invitations use existing signup identities, forbid employee a
     name: "New merchandiser",
     email,
     access: "field",
+    employeeCode: crypto.randomUUID(),
     requestKey: crypto.randomUUID(),
   });
   expect(r.res.status).toBe(200);
@@ -602,6 +603,7 @@ test("F-322 invited field and portal users can really sign up and retain their p
       name: "Invited sample partner",
       email,
       access,
+      employeeCode: access === "field" ? crypto.randomUUID() : undefined,
     });
     expect(invited.res.status).toBe(200);
     const signup = await h.fetch("/api/auth/sign-up", {

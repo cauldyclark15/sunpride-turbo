@@ -264,7 +264,7 @@ try {
       if (!person) {
         if (invite?.status === "revoked") throw new Error(`Invitation for ${p.code} was revoked; not re-inviting`);
         if (!invite || invite.status !== "pending" || invite.role !== p.role || invite.org_unit_id !== orgUnitId || invite.position_id !== positionId || invite.name !== p.name) {
-          await command("people/invite", { email: p.email, name: p.name, role: p.role, orgUnitId, positionId, reason: "SP-0168 client roster" }, (cc, b) => invitationCommand(cc, "invite", b));
+          await command("people/invite", { email: p.email, name: p.name, role: p.role, employeeCode: p.code, orgUnitId, positionId, reason: "SP-0168 client roster" }, (cc, b) => invitationCommand(cc, "invite", b));
           changes.invitations.push({ code: p.code, action: invite ? "updated" : "created", status: "pending" });
         }
         // Pre-provision the profile exactly like first sign-in would (identity.loadProfile),

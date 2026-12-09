@@ -135,6 +135,7 @@ function SetupForms({
               email: value(f, "email"),
               name: value(f, "name"),
               access: value(f, "access"),
+              employeeCode: value(f, "employeeCode") || undefined,
               grants:
                 value(f, "access") === "field"
                   ? ["read", "dsr"]
@@ -149,6 +150,9 @@ function SetupForms({
           </Field>
           <Field label="Email">
             <input type="email" name="email" required className={fieldClass} />
+          </Field>
+          <Field label="Employee ID (required for field representatives and van operators)">
+            <input name="employeeCode" maxLength={40} className={fieldClass} />
           </Field>
           <Field label="Access type">
             <select name="access" className={fieldClass}>

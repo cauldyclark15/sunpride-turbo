@@ -227,6 +227,7 @@ test("People saves and reopens the created position through assignment history, 
   )._id;
   const saved = await call("people/assign", "admin", {
     profileId: target.id,
+    employeeCode: "POSITIONS-TARGET",
     role: "sales",
     orgUnitId: branch,
     positionId,

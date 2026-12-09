@@ -1,3 +1,4 @@
+import { employeeIdentity } from "./employee-id.js";
 import { tx } from "@sunpride/db/client";
 import { writeAudit } from "./audit.js";
 import {
@@ -66,6 +67,11 @@ export function identityHooks(env) {
       const orgUnitId = isBootstrap
         ? await ensureRoot(t)
         : (invitation.org_unit_id ?? null);
+      const employeeCode = await employeeIdentity(t, {
+        role,
+        email,
+        employeeCode: invitation?.employee_code,
+      });
       person = await insert(t, "profiles", {
         user_id: userId,
         auth_subject: userId,
@@ -75,6 +81,7 @@ export function identityHooks(env) {
         status: "active",
         org_unit_id: orgUnitId,
         position_id: invitation?.position_id ?? null,
+        employee_code: employeeCode,
         effective_from: new Date(),
       });
       await insert(t, "employee_assignments", {

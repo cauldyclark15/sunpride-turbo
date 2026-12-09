@@ -756,6 +756,7 @@ export function AgencyWorkspace() {
                     name: f.get("name"),
                     email: f.get("email"),
                     access: f.get("access"),
+                    employeeCode: f.get("employeeCode") || undefined,
                   }))}
                 >
                   <h3 className="font-medium">
@@ -772,6 +773,14 @@ export function AgencyWorkspace() {
                       name="email"
                       type="email"
                       required
+                    />
+                  </label>
+                  <label className="block text-sm">
+                    Employee ID (required for field staff)
+                    <input
+                      className={field}
+                      name="employeeCode"
+                      maxLength={40}
                     />
                   </label>
                   <label className="block text-sm">
