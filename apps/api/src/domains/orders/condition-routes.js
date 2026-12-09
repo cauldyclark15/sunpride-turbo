@@ -85,6 +85,7 @@ async function validate(c, b) {
   const vat = choice(b.vatBasis, ["inclusive", "exclusive"], "VAT basis");
   const org = text(b.salesOrgCode, "Sales organization", 20),
     channel = text(b.distributionChannelCode, "Distribution channel", 20);
+  const plant = combination === "plant" ? text(b.plantCode, "Plant", 20) : null;
   for (const [list, code, parent] of [
     ["sales_organization", org, ""],
     ["distribution_channel", channel, org],
@@ -140,7 +141,7 @@ async function validate(c, b) {
     channel,
     outlet,
     list,
-    plant: combination === "plant" ? b.plantCode : null,
+    plant,
     product: product.id,
     uom,
     price,
@@ -246,14 +247,21 @@ export function installConditionRoutes(router) {
       const [product] =
         await c.db`select * from products where id=${uuid(p.get("productId"), "Material")} and active and deleted_at is null and (organization_id=${ORGANIZATION} or organization_id is null)`;
       if (!product) fail("Material not found");
+      const at = p.get("at") ? +instant(p.get("at")) : c.now;
+      // Legacy stores can have a different accounting code; follow the dated link,
+      // exactly as the order/Field callers do, never infer equivalence from outlet.code.
+      const links =
+        await c.db`select cu.code from outlet_customer_links l join customers cu on cu.id=l.customer_id
+        where l.outlet_id=${outletId} and l.deleted_at is null and cu.deleted_at is null
+        and l.effective_from<=${new Date(at)} and (l.effective_to is null or l.effective_to>${new Date(at)}) limit 2`;
       const q = {
         organizationId: ORGANIZATION,
         outletId,
         productId: product.id,
         uom: text(p.get("uom"), "Selling unit", 32),
-        at: p.get("at") ? +instant(p.get("at")) : c.now,
+        at,
         channelKey: o.channel,
-        customerCode: o.code,
+        customerCode: links.length === 1 ? links[0].code : null,
       };
       await baseQuantity(c.db, product, q.uom, 1, q.at);
       return {

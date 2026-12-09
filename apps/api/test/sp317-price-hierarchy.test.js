@@ -295,10 +295,28 @@ test("no profile, unknown procedure, missing list assignment and nonmatching cus
 test("national admins and operations can maintain; area editors and sales cannot create, replace, end-date, import or assign", async () => {
   for (const r of ["admin", "operations"]) {
     await role(r);
-    await create("general", {
-      effectiveFrom: from + (r === "admin" ? 0 : 1000),
-      effectiveTo: from + (r === "admin" ? 1000 : 2000),
+    const start = from + (r === "admin" ? 0 : 1000);
+    const created = await create("general", {
+      effectiveFrom: start,
+      effectiveTo: start + 1000,
     });
+    expect(
+      (
+        await api("pricing/conditions/end", {
+          id: created.id,
+          effectiveTo: start + 500,
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await api("pricing/conditions/import", {
+          rows: [
+            input("plant", { effectiveFrom: start, effectiveTo: start + 1000 }),
+          ],
+        })
+      ).status,
+    ).toBe(200);
   }
   const [row] = await h.db`select id from price_conditions limit 1`;
   for (const [r, unit] of [
@@ -368,9 +386,10 @@ test("approved reference keys, product unit, overlaps and all-or-nothing imports
     (await h.db`select count(*)::int as n from price_conditions`)[0].n,
   ).toBe(0);
   const imported = await api("pricing/conditions/import", {
-    rows: [input("general"), input("plant")],
+    rows: [input("general"), input("plant", { plantCode: " 1000 " })],
   });
   expect(imported.status).toBe(200);
+  expect(imported.body.rows[1].plantCode).toBe("1000");
   expect((await api("pricing/conditions/create", input())).status).toBe(422);
   const id = imported.body.rows[0].id;
   expect(
@@ -501,6 +520,38 @@ test("Check a price explains the order and every match, and filters return the e
       )[0].change_seq,
     ),
   ).toBeGreaterThan(Number(p.change_seq));
+});
+
+test("price checker follows the dated accounting link rather than treating the store code as its account code", async () => {
+  const alias = "SAMPLE-SP317-ACCOUNT-ALIAS";
+  const specific = sampleMaster("condition", "SAMPLE-SP317-ALIASED-FALLBACK", {
+    productCode: "SAMPLE-SP317-MATERIAL",
+    uom: "PC",
+    customerCode: alias,
+    channelKey: "legacy-store-channel",
+    currency: "PHP",
+    unitPriceCentavos: 8500,
+    taxCode: "SAMPLE",
+    taxBasisPoints: 0,
+    taxInclusive: true,
+    precedence: 10,
+    priceListCode: "SAMPLE-ACCOUNT-FALLBACK",
+  });
+  specific.effectiveFrom = from;
+  await ingestMaster(h.db, specific);
+  await h.db`update customers set code=${alias} where code='SAMPLE-SP317-CUSTOMER'`;
+  try {
+    const checked = await api(
+      `pricing/conditions/check?outletId=${outlet}&productId=${product}&uom=PC&at=${at}`,
+    );
+    expect(checked.status, JSON.stringify(checked.body)).toBe(200);
+    expect(checked.body.applied.unitPriceCentavos).toBe(8500);
+    expect(checked.body.applied).toEqual(
+      await resolvePrice(h.db, q({ customerCode: alias })),
+    );
+  } finally {
+    await h.db`update customers set code='SAMPLE-SP317-CUSTOMER' where code=${alias}`;
+  }
 });
 
 test("web and quantity-only Field orders use the shared price; exclusive totals never certify credit or approve as gross", async () => {
