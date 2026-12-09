@@ -1,3 +1,4 @@
+import { seedApprovedMcp } from "./mcp-fixture.js";
 import { afterAll, beforeAll, expect, mock, test } from "bun:test";
 import {
   startHarness,
@@ -113,6 +114,8 @@ async function persistPerson(user) {
   const p = user.profile;
   await h.db`insert into profiles(id,user_id,auth_subject,name,email,role,status,org_unit_id) values(${p.id},${user.userId},${user.userId},${p.name},${user.email},${p.role},'active',${p.orgUnitId})`;
   await h.db`insert into employee_assignments(profile_id,org_unit_id,role,effective_from,actor_subject,reason) values(${p.id},${p.orgUnitId},${p.role},now()-interval '1 day','fixture','fixture')`;
+  if (p.role === "sales")
+    await seedApprovedMcp(h.db, p.id, p.orgUnitId, today());
 }
 beforeAll(async () => {
   h = await startHarness({

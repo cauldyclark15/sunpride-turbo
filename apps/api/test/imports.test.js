@@ -90,7 +90,7 @@ async function routeFixture() {
   await h.db`insert into territory_ownerships(territory_id,org_unit_id,effective_from,actor_subject,reason) values(${territory.id},${unit},'2020-01-01','fixture','test')`;
   await h.db`insert into territory_salespeople(territory_id,profile_id,effective_from,actor_subject,reason) values(${territory.id},${person.id},'2020-01-01','fixture','test')`;
   const [outlet] =
-    await h.db`insert into outlets(organization_id,code,name,status,custodian_org_unit_id,created_by) values('sunpride',${suffix},'Example outlet','active',${unit},'fixture') returning *`;
+    await h.db`insert into outlets(organization_id,code,name,status,custodian_org_unit_id,visit_frequency_per_month,visit_frequency_days,created_by) values('sunpride',${suffix},'Example outlet','active',${unit},2,15,'fixture') returning *`;
   await h.db`insert into outlet_assignments(outlet_id,territory_id,effective_from,actor_subject,reason) values(${outlet.id},${territory.id},'2020-01-01','fixture','test')`;
   const [plan] =
     await h.db`insert into coverage_plans(organization_id,assignee_profile_id,local_month,version,cycle_type,org_unit_id,requested_from,requested_to,effective_from,effective_to,status,prepared_by,prepared_at,content_revision,created_by,updated_by) values('sunpride',${person.id},'2027-01',1,'monthly',${unit},'2027-01-01','2027-02-01','2027-01-01','2027-02-01','draft','fixture',now(),0,'fixture','fixture') returning *`;
@@ -283,6 +283,117 @@ describe("Postgres imports and HTTP", () => {
       (await h.db`select id from coverage_plan_slots where plan_id=${plan.id}`)
         .length,
     ).toBe(0);
+  });
+  test("SP-0321 imports validate existing visits and retain a distinct key for every dated visit", async () => {
+    const { plan, body } = await routeFixture();
+    const row = body.rows[0];
+    const dated = (/** @type {string} */ date, rowNumber = 2) => ({
+      ...row,
+      rowNumber,
+      values: { ...row.values, service_date: date },
+    });
+    const bad = {
+      ...body,
+      rowCount: 2,
+      rows: [dated("2027-01-02"), dated("2027-01-09", 3)],
+    };
+    const preview = await h.fetch("/api/v1/imports/mcp/preview", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify(bad),
+    });
+    expect((await preview.json()).errors[0].message).toContain("15 days");
+    const refused = await send("mcp", bad);
+    expect(refused.body.accepted).toBe(0);
+    expect(refused.body.errors[0].message).toContain("15 days");
+    expect(
+      await h.db`select id from coverage_plan_slots where plan_id=${plan.id}`,
+    ).toHaveLength(0);
+    expect(
+      await h.db`select id from coverage_audit_events where plan_id=${plan.id}`,
+    ).toHaveLength(0);
+    const firstKey = body.runKey + "-first";
+    const first = {
+      ...body,
+      runKey: firstKey,
+      fileHash: firstKey,
+      idempotencyKey: `mcp:${firstKey}:0`,
+      rows: [dated("2027-01-02")],
+    };
+    expect((await send("mcp", first)).body.accepted).toBe(1);
+    // A later file has the same validation path as a later 100-row chunk,
+    // without creating a volume fixture for this two-visit boundary.
+    const secondKey = body.runKey + "-second";
+    const second = {
+      ...body,
+      runKey: secondKey,
+      fileHash: secondKey,
+      idempotencyKey: `mcp:${secondKey}:0`,
+      rows: [dated("2027-01-17")],
+    };
+    expect((await send("mcp", second)).body.accepted).toBe(1);
+    expect((await send("mcp", second)).body.duplicate).toBe(true);
+    const saved =
+      await h.db`select slot_key from coverage_plan_slots where plan_id=${plan.id} order by slot_key`;
+    expect(saved).toHaveLength(2);
+    expect(new Set(saved.map((/** @type {any} */ s) => s.slot_key)).size).toBe(
+      2,
+    );
+    const excessKey = body.runKey + "-excess";
+    const excess = {
+      ...body,
+      runKey: excessKey,
+      fileHash: excessKey,
+      idempotencyKey: `mcp:${excessKey}:0`,
+      rows: [dated("2027-01-31")],
+    };
+    expect((await send("mcp", excess)).body.errors[0].message).toContain(
+      "no more than 2",
+    );
+    expect(
+      await h.db`select slot_key from coverage_plan_slots where plan_id=${plan.id} order by slot_key`,
+    ).toEqual(saved);
+  });
+  test("SP-0321 import discovery, preview, changes and replay require the current reporting relationship", async () => {
+    const { plan, person, body } = await routeFixture();
+    const email = `${crypto.randomUUID()}@example.test`;
+    const user = await createUser(h, email, "fixture-only-long-password");
+    const manager = store.set(user, { role: "manager", orgUnitId: unit });
+    await h.db`insert into profiles(id,user_id,name,email,role,status,org_unit_id) values(${manager.id},${user},'SAMPLE CDM',${email},'manager','active',${unit})`;
+    await h.db`insert into employee_assignments(profile_id,org_unit_id,role,effective_from,actor_subject,reason) values(${manager.id},${unit},'manager','2020-01-01','fixture','fixture')`;
+    const login = await h.fetch("/api/auth/sign-in", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email, password: "fixture-only-long-password" }),
+    });
+    expect(login.status).toBe(200);
+    const headers = {
+      cookie: (login.headers.get("set-cookie") ?? "").split(";")[0],
+      "content-type": "application/json",
+    };
+    const list = () =>
+      h.fetch("/api/v1/imports/plans", { headers }).then((r) => r.json());
+    const sendAs = (/** @type {string} */ path) =>
+      h.fetch(`/api/v1/imports/mcp/${path}`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(body),
+      });
+    expect(
+      (await list()).rows.some((/** @type {any} */ p) => p.id === plan.id),
+    ).toBe(false);
+    expect((await sendAs("preview")).status).toBe(403);
+    expect((await sendAs("commit")).status).toBe(403);
+    await h.db`update employee_assignments set supervisor_id=${manager.id} where profile_id=${person.id}`;
+    expect(
+      (await list()).rows.some((/** @type {any} */ p) => p.id === plan.id),
+    ).toBe(true);
+    expect((await (await sendAs("commit")).json()).accepted).toBe(1);
+    await h.db`update employee_assignments set supervisor_id=null where profile_id=${person.id}`;
+    expect((await sendAs("commit")).status).toBe(403);
+    expect(
+      await h.db`select id from coverage_plan_slots where plan_id=${plan.id}`,
+    ).toHaveLength(1);
   });
   test("route imports refuse approved plans before replay", async () => {
     const { plan, body } = await routeFixture();

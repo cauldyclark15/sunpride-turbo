@@ -1,6 +1,8 @@
 import { requireCapability } from "../../core/capabilities.js";
 import { ApiError } from "../../core/errors.js";
 import { outletOwnerUnit } from "../org/scope.js";
+import { access, planRows } from "../coverage/model.js";
+import { validatePlotting } from "../coverage/plotting.js";
 import { ORGANIZATION, cell, dateOnly, error } from "./format.js";
 
 /** @param {any} ctx @param {string} planId @param {boolean} [write] */
@@ -11,9 +13,13 @@ export async function planAccess(ctx, planId, write = true) {
     await ctx.db`select * from coverage_plans where organization_id=${ORGANIZATION} and id=${planId} and deleted_at is null for update`;
   if (!plan) throw new ApiError("not_found", 404, "Route plan not found.");
   const capability = write ? "mcp.plan" : "mcp.read";
-  const actor = await requireCapability(ctx, capability, plan.org_unit_id);
-  if (actor.role === "sales" && actor.profileId !== plan.assignee_profile_id)
-    throw new ApiError("scope_denied", 403, "Choose your own route plan.");
+  await access(ctx, plan, capability);
+  if (write && plan.pjp_source)
+    throw new ApiError(
+      "plan_locked",
+      409,
+      "Generated journey plans cannot be edited through imports.",
+    );
   const [person] =
     await ctx.db`select * from profiles where id=${plan.assignee_profile_id} and status='active' and deleted_at is null`;
   if (!person?.org_unit_id)
@@ -58,8 +64,7 @@ export async function validateMcp(ctx, input) {
   const seen = new Set();
   const existing =
     await db`select outlet_id from coverage_plan_outlets where plan_id=${plan.id}`;
-  const slots =
-    await db`select outlet_id,service_date,sequence from coverage_plan_slots where plan_id=${plan.id} and deleted_at is null`;
+  const { slots } = await planRows(db, plan.id);
   const newOutlets = new Set(
     existing.map((/** @type {any} */ x) => x.outlet_id),
   );
@@ -252,6 +257,32 @@ export async function validateMcp(ctx, input) {
         "A plan supports at most 500 outlets and 500 visits.",
       ),
     );
+  // Imports append to a draft, so validate the entire resulting schedule,
+  // including earlier chunks and the signed prefix of a prospective revision.
+  if (!errors.length) {
+    try {
+      await validatePlotting(
+        ctx,
+        plan,
+        [...existing, ...resolved.map((r) => ({ outletId: r.outlet.id }))],
+        [
+          ...slots,
+          ...resolved
+            .filter((r) => r.date)
+            .map((r) => ({
+              kind: "outlet_visit",
+              outletId: r.outlet.id,
+              routeId: r.route?.id,
+              serviceDate: r.date,
+              sequence: r.sequence,
+            })),
+        ],
+      );
+    } catch (e) {
+      if (!(e instanceof ApiError) || e.status !== 422) throw e;
+      errors.push(error(input.rows[0]?.rowNumber ?? 1, e.code, e.message));
+    }
+  }
   return { errors, resolved, plan };
 }
 /** Explicit IMPORTS→COVERAGE transaction exception. @param {any} db @param {any} plan @param {any[]} rows @param {string} actor */
@@ -269,7 +300,7 @@ export async function writeMcp(db, plan, rows, actor) {
       values(${plan.id},${r.outlet.id},${r.route?.id ?? null},${r.territory.id},${r.frequency},${r.sequence},0,${r.duration},${db.array(r.objectives, "TEXT")},${revision},${actor}) on conflict(plan_id,outlet_id) do nothing`;
     if (r.date)
       await db`insert into coverage_plan_slots(slot_key,plan_id,assignee_profile_id,service_date,kind,outlet_id,route_id,required_objectives,sequence,expected_duration_minutes,content_revision,updated_by)
-      values(${`import:${r.outlet.id}`},${plan.id},${plan.assignee_profile_id},${r.date},'outlet_visit',${r.outlet.id},${r.route?.id ?? null},${db.array(r.objectives, "TEXT")},${r.sequence},${r.duration},${revision},${actor})`;
+      values(${`import:${r.outlet.id}:${r.date}`},${plan.id},${plan.assignee_profile_id},${r.date},'outlet_visit',${r.outlet.id},${r.route?.id ?? null},${db.array(r.objectives, "TEXT")},${r.sequence},${r.duration},${revision},${actor})`;
   }
   await db`update coverage_plans set content_revision=${revision},content_hash=null,updated_by=${actor} where id=${plan.id}`;
   await db`insert into coverage_audit_events(plan_id,assignee_profile_id,org_unit_id,local_month,actor_subject,action,affected_entity,plan_version,after) values(${plan.id},${plan.assignee_profile_id},${plan.org_unit_id},${plan.local_month},${actor},'import','coverage_plan',${plan.version},${{ rows: rows.length, revision }})`;

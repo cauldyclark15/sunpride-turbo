@@ -1,3 +1,4 @@
+import { seedApprovedMcp } from "./mcp-fixture.js";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { seedDemo } from "../../../packages/db/seed/index.js";
 import { copyTrialRow } from "../../../packages/db/seed/trial-wiring.js";
@@ -53,6 +54,7 @@ beforeAll(async () => {
   await ensurePresellSamples(h.db, now - 86_400_000);
   [seller] =
     await h.db`select id,user_id,email,org_unit_id from profiles where email=${SELLER}`;
+  await seedApprovedMcp(h.db, seller.id, seller.org_unit_id, today);
   // Dedicated EMPTY marked truck for this seller (what trial-wiring does for trial vans), plus the seeded busy truck.
   const [vehicle] =
     await h.db`select * from vehicles where org_unit_id=${seller.org_unit_id} and vehicle_code='SMP-VAN-1'`;

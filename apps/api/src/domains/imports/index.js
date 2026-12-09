@@ -6,6 +6,7 @@ import {
   roleHas,
 } from "../../core/capabilities.js";
 import { hooks } from "../../core/hooks.js";
+import { visiblePeople } from "../coverage/model.js";
 import { postMovement } from "../inventory/posting.js";
 import { HEADERS, ORGANIZATION, checkInput, chunkHashOf } from "./format.js";
 import { validateProducts, writeProducts } from "./products.js";
@@ -309,8 +310,9 @@ export function install(router, platform) {
   router.get("/api/v1/imports/plans", async (ctx) => {
     const actor = await requireCapability(ctx, "mcp.plan");
     const units = await hooks.scopeUnitIds(ctx.db, actor);
+    const ids = (await visiblePeople(ctx)).map((p) => p.id);
     const rows =
-      await ctx.db`select p.id,p.local_month as month,p.version,u.name as assignee from coverage_plans p join profiles u on u.id=p.assignee_profile_id where p.organization_id=${ORGANIZATION} and p.status='draft' and p.deleted_at is null and u.status='active' and u.deleted_at is null and (${actor.role === "super_admin"} or u.org_unit_id::text=any(${ctx.db.array(units, "TEXT")}::text[])) and (${actor.role === "super_admin"} or p.org_unit_id::text=any(${ctx.db.array(units, "TEXT")}::text[])) and (${actor.role !== "sales"} or p.assignee_profile_id=${actor.profileId}) order by p.local_month desc,p.id limit 101`;
+      await ctx.db`select p.id,p.local_month as month,p.version,u.name as assignee from coverage_plans p join profiles u on u.id=p.assignee_profile_id where p.organization_id=${ORGANIZATION} and p.status='draft' and p.pjp_source is null and p.deleted_at is null and p.assignee_profile_id=any(${ctx.db.array(ids, "UUID")}) and u.status='active' and u.deleted_at is null and (${actor.role === "super_admin"} or u.org_unit_id::text=any(${ctx.db.array(units, "TEXT")}::text[])) and (${actor.role === "super_admin"} or p.org_unit_id::text=any(${ctx.db.array(units, "TEXT")}::text[])) and (${actor.role !== "sales"} or p.assignee_profile_id=${actor.profileId}) order by p.local_month desc,p.id limit 101`;
     return { rows: rows.slice(0, 100), truncated: rows.length > 100 };
   });
   router.get("/api/v1/imports/runs", async (ctx) => {

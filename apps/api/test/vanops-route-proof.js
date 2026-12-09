@@ -1,3 +1,4 @@
+import { seedApprovedMcp } from "./mcp-fixture.js";
 import { postMovement } from "../src/domains/inventory/posting.js";
 import { explainStock, expectedStock } from "../src/domains/van/facts.js";
 import { lotBundle } from "../src/domains/van/lots.js";
@@ -25,6 +26,7 @@ export async function exerciseRoute(
   outlet,
   expect,
 ) {
+  await seedApprovedMcp(h.db, who.profile.id, unit, today());
   const login = await h.fetch("/api/auth/sign-in", {
     method: "POST",
     headers: { "content-type": "application/json" },

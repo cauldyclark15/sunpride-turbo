@@ -1,3 +1,4 @@
+import { seedApprovedMcp } from "./mcp-fixture.js";
 import { afterAll, beforeAll, expect, test, mock } from "bun:test";
 import { tx } from "@sunpride/db/client";
 import {
@@ -96,6 +97,7 @@ async function fixture(opts = {}) {
   });
   await h.db`insert into profiles(id,user_id,auth_subject,name,email,role,status,org_unit_id) values(${d.profile.id},${d.userId},${d.userId},'Sample driver',${d.email},'sales','active',${unit})`;
   await h.db`insert into employee_assignments(profile_id,org_unit_id,role,effective_from,actor_subject,reason) values(${d.profile.id},${unit},'sales','2020-01-01',${d.userId},'fixture')`;
+  await seedApprovedMcp(h.db, d.profile.id, unit, today);
   const [customer] =
     await h.db`insert into customers(code,name,channel,territory,credit_limit,active) values(${crypto.randomUUID()},'Sample account','gt_presell','Cebu',0,true) returning *`;
   const [outlet] =
