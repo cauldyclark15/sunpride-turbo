@@ -32,7 +32,6 @@ describe("module access mirrors apps/api capabilities.js", () => {
   it.each([
     ["admin", ["admin.manage", "phones.manage"]],
     ["master-data", ["masterdata.manage"]],
-    ["pricing", ["masterdata.manage"]],
     ["sap-integration", ["integration.read"]],
     ["agencies", ["integration.read"]],
     ["live-map", ["location.read"]],
@@ -99,6 +98,15 @@ describe("module access mirrors apps/api capabilities.js", () => {
     ] as const)
       for (const role of MODULE_ROLES[slug])
         expect(readers.has(role)).toBe(true);
+  });
+
+  it("SP-0317 office readers may inspect pricing without price-maintenance permission", () => {
+    expect(sorted(MODULE_ROLES.pricing)).toEqual(
+      union("report.read").filter((role) => role !== "sales"),
+    );
+    for (const role of ["viewer", "analyst", "manager", "approver"])
+      expect(canAccessWebModule("pricing", role)).toBe(true);
+    expect(canAccessWebModule("pricing", "sales")).toBe(false);
   });
 
   it("only target.manage holders edit targets", () => {

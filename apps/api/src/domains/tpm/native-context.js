@@ -109,6 +109,14 @@ export async function nativeSchemeContext(c, q) {
       uom: p.uom,
       priceListId: p.priceListId ?? null,
       unitPriceCentavos: p.unitPriceCentavos,
+      ...(p.conditionId
+        ? {
+            conditionId: p.conditionId,
+            combination: p.combination,
+            vatBasis: p.vatBasis,
+            sourceLabel: p.sourceLabel,
+          }
+        : {}),
     })),
     promotions: offers,
     authority: rules

@@ -300,12 +300,18 @@ export async function quote(ctx, input) {
   }
   const credit = await creditCheck(ctx.db, {
     customerCode: input.customerCode ?? "",
-    addCentavos: promo.totalCentavos,
+    // A before-VAT subtotal is not a gross amount for credit authorization.
+    addCentavos: priced.some((l) => l.vatBasis === "exclusive")
+      ? null
+      : promo.totalCentavos,
   });
   return {
     lines: net,
     ...promo,
     credit,
+    ...(priced.some((l) => l.vatBasis === "exclusive")
+      ? { requiresVatCalculation: true }
+      : {}),
     pricedAt: input.at ?? ctx.now,
     currency: "PHP",
   };
@@ -352,8 +358,7 @@ export async function createOrder(ctx, input, options = {}) {
   const [person] = input.salespersonProfileId
     ? await ctx.db`select * from profiles where id = ${uuid(input.salespersonProfileId)} and status = 'active' and deleted_at is null`
     : await ctx.db`select * from profiles where id = ${ctx.actor.profileId} and status = 'active' and deleted_at is null`;
-  if (!person)
-    fail("Salesperson not available", undefined, "person_inactive");
+  if (!person) fail("Salesperson not available", undefined, "person_inactive");
   await scoped(
     ctx,
     input.outsideCallId || officeIntake ? "order.encode" : "order.create",
@@ -451,6 +456,11 @@ export async function transition(ctx, id, status, reason, input = {}) {
     !(status === "voided" && row.outside_call_id)
   )
     fail("Only the requester can change this order");
+  if (status === "approved" && row.pricing_snapshot?.requiresVatCalculation)
+    fail(
+      "The order contains before-VAT prices. Confirm the VAT rule and gross amount before approval",
+      "price_unknown",
+    );
   if (status === "approved" && !row.amount_known)
     fail(
       "Set up the missing prices and create a corrected order before approval",
@@ -483,7 +493,7 @@ export async function transition(ctx, id, status, reason, input = {}) {
     if (!customer) fail("Customer no longer exists");
     const credit = await creditCheck(ctx.db, {
       customerCode: row.customer_code,
-      addCentavos: 0,
+      addCentavos: row.pricing_snapshot?.requiresVatCalculation ? null : 0,
     });
     await ctx.db`update orders set credit_status = ${credit.status}, credit_limit_centavos = ${credit.limit}, credit_exposure_centavos = ${credit.exposure} where id = ${row.id}`;
     const [w] =

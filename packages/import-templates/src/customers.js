@@ -149,6 +149,19 @@ export const CUSTOMER_COLUMNS = Object.freeze([
     ];
   }),
   {
+    id: "priceListCode",
+    key: "priceListCode",
+    label: "Price list code",
+    section: "Office pricing",
+    required: false,
+    when: null,
+    kind: "code",
+    shipTo: false,
+    remark:
+      "Optional office assignment for material price conditions. Blank keeps the current assignment on update.",
+    hint: "Use an existing Prices > Price lists code. This is a software default awaiting confirmation.",
+  },
+  {
     id: "visitFrequency",
     key: "visitFrequency",
     label: "Visit frequency",
@@ -281,7 +294,9 @@ export function mapHeader(header) {
   const missing = CUSTOMER_COLUMNS.filter(
     // Customer Code may be left out (the client's form has none): new customers are numbered
     // automatically, the same as on the web form.
-    (c) => !used.has(c.id) && c.id !== "code" && c.id !== "visitFrequency",
+    (c) =>
+      !used.has(c.id) &&
+      !["code", "visitFrequency", "priceListCode"].includes(c.id),
   ).map((c) =>
     c.shipTo && CUSTOMER_COLUMNS.some((o) => !o.shipTo && o.label === c.label)
       ? `${c.label} (Delivery Arrangement)`

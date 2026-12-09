@@ -1,0 +1,797 @@
+"use client";
+
+import { Button } from "@heroui/react";
+import { FormField, Pager } from "@sunpride/ui";
+import { useRef, useState, type FormEvent } from "react";
+import { apiFetch, mutate, useApi, useLive } from "../../lib/api";
+import { manilaToday } from "../../lib/outside-calls";
+import { Drawer } from "../cockpit/kit/drawer";
+import { money } from "../orders/model";
+import { shortDate } from "./page-tabs";
+
+type Combination = "customer" | "price_list" | "general" | "plant";
+type Condition = {
+  id: string;
+  vatBasis: string;
+  combination: Combination;
+  salesOrgCode: string;
+  distributionChannelCode: string;
+  outletId: string | null;
+  customerCode?: string;
+  customerName?: string;
+  priceListCode: string | null;
+  plantCode: string | null;
+  productId: string;
+  productCode?: string;
+  productName?: string;
+  uom: string;
+  unitPriceCentavos: number;
+  source: string;
+  effectiveFrom: number;
+  effectiveTo: number | null;
+};
+type Config = {
+  label: string;
+  order: Combination[];
+  vatProcedures: Record<string, string>;
+  priceList: string;
+  plant: string;
+};
+type Page = {
+  rows: Condition[];
+  next: string | null;
+  canEdit: boolean;
+  config: Config;
+  combinations: Record<Combination, string>;
+};
+type Price = {
+  unitPriceCentavos: number | null;
+  sourceLabel?: string;
+  source: string;
+  vatBasis?: string;
+};
+export type PriceTrace = {
+  reason: string | null;
+  vatBasis: string | null;
+  applied: Price;
+  attempts: {
+    combination: string;
+    label: string;
+    matched: boolean;
+    reason: string;
+    unitPriceCentavos: number | null;
+  }[];
+};
+type Ref = { code: string; name: string; salesOrgCode: string };
+const labels: Record<Combination, string> = {
+  customer: "Customer",
+  price_list: "Pricelist",
+  general: "Material",
+  plant: "Plant",
+};
+const combinations: Combination[] = [
+  "customer",
+  "price_list",
+  "general",
+  "plant",
+];
+const day = (v: FormDataEntryValue | null) =>
+  new Date(`${String(v)}T00:00:00+08:00`).getTime();
+const message = (e: unknown) =>
+  e instanceof Error ? e.message : "The change could not be saved";
+
+/** Search and page the authorities, never truncate a long customer or material picker. */
+export function PricingChoice({
+  kind,
+  name,
+  value,
+  onChange,
+}: {
+  kind: "customer" | "product";
+  name: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const [search, setSearch] = useState("");
+  const [cursors, setCursors] = useState<string[]>([]);
+  const query = { kind, q: search, cursor: cursors.at(-1) };
+  const choices = useApi<{
+    rows: { id: string; code: string; name: string }[];
+    next: string | null;
+  }>(["pricing", "choices", query], ({ signal }) =>
+    apiFetch("/api/v1/pricing/conditions/options", { query, signal }),
+  );
+  return (
+    <div className="grid gap-2">
+      <FormField
+        label={`Find ${kind === "customer" ? "customer" : "material"}`}
+      >
+        <input
+          value={search}
+          aria-label={`Find ${kind === "customer" ? "customer" : "material"}`}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            setCursors([]);
+          }}
+          placeholder="Search by name or code"
+        />
+      </FormField>
+      <FormField label={kind === "customer" ? "Customer" : "Material"}>
+        <select
+          name={name}
+          aria-label={kind === "customer" ? "Customer" : "Material"}
+          required
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+        >
+          <option value="">Choose…</option>
+          {value && !choices.data?.rows.some((r) => r.id === value) ? (
+            <option value={value}>Selected {kind}</option>
+          ) : null}
+          {choices.data?.rows.map((r) => (
+            <option key={r.id} value={r.id}>
+              {r.name} ({r.code})
+            </option>
+          ))}
+        </select>
+      </FormField>
+      {choices.error ? <p role="alert">{choices.error.message}</p> : null}
+      <Pager
+        label={`${kind} choices`}
+        page={cursors.length + 1}
+        canPrevious={!!cursors.length}
+        canNext={!!choices.data?.next}
+        onPrevious={() => setCursors((c) => c.slice(0, -1))}
+        onNext={() =>
+          choices.data?.next && setCursors((c) => [...c, choices.data!.next!])
+        }
+      />
+    </div>
+  );
+}
+
+export function PriceCheckResult({ trace }: { trace: PriceTrace }) {
+  return (
+    <section className="grid gap-3" aria-label="Price check result">
+      <p>
+        {trace.applied.sourceLabel ??
+          (trace.applied.unitPriceCentavos === null
+            ? "No available price"
+            : "Existing price-list or account price")}{" "}
+        · {money(trace.applied.unitPriceCentavos)}
+      </p>
+      {trace.reason ? (
+        <p>
+          {trace.reason}. Existing price lists and account prices are checked
+          next.
+        </p>
+      ) : null}
+      <ol className="grid gap-2 list-decimal pl-5">
+        {trace.attempts.map((a) => (
+          <li key={a.combination}>
+            <p>
+              {a.label}
+              {a.matched ? " · Applied" : ""}
+            </p>
+            <p className="text-sm text-muted">
+              {a.reason}
+              {a.unitPriceCentavos !== null
+                ? ` · ${money(a.unitPriceCentavos)}`
+                : ""}
+            </p>
+          </li>
+        ))}
+      </ol>
+      <p className="text-sm text-muted">
+        No VAT rate or tax amount is calculated here. Before-VAT amounts are not
+        a confirmed total for credit.
+      </p>
+    </section>
+  );
+}
+
+export function PriceConditions() {
+  const [filters, setFilters] = useState<Record<string, string>>({});
+  const [cursors, setCursors] = useState<string[]>([]);
+  const query = { ...filters, cursor: cursors.at(-1) };
+  const page = useApi<Page>(["pricing", "conditions", query], ({ signal }) =>
+    apiFetch("/api/v1/pricing/conditions", { query, signal }),
+  );
+  const refs = useApi<{ lists: Record<string, Ref[]> }>(
+    ["customers", "reference"],
+    "/api/v1/customers/reference",
+  );
+  const lists = useApi<{ rows: { code: string; name: string }[] }>(
+    ["pricing", "lists"],
+    "/api/v1/pricing/price-lists",
+  );
+  const [editing, setEditing] = useState<Condition | "new" | null>(null);
+  const [combination, setCombination] = useState<Combination>("general");
+  const [org, setOrg] = useState("");
+  const [customer, setCustomer] = useState("");
+  const [product, setProduct] = useState("");
+  const [checkCustomer, setCheckCustomer] = useState("");
+  const [checkProduct, setCheckProduct] = useState("");
+  const [trace, setTrace] = useState<PriceTrace | null>(null);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [importing, setImporting] = useState(false);
+  useLive(["orders"], [["pricing"]]);
+  const filter = (key: string, value: string) => {
+    setFilters((f) => {
+      const next = { ...f };
+      if (value) next[key] = value;
+      else delete next[key];
+      return next;
+    });
+    setCursors([]);
+  };
+  const options = (key: string, parent?: string) =>
+    refs.data?.lists[key]?.filter(
+      (r) => parent === undefined || r.salesOrgCode === parent,
+    ) ?? [];
+  const old = editing && editing !== "new" ? editing : null;
+  const intent = useRef<{ hash: string; key: string } | null>(null);
+  async function save(action: string, body: Record<string, unknown>) {
+    if (busy) return false;
+    const hash = JSON.stringify([action, body]);
+    if (intent.current?.hash !== hash)
+      intent.current = { hash, key: crypto.randomUUID() };
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await mutate(`/api/v1/pricing/conditions/${action}`, body, {
+        invalidate: [["pricing"], ["customers"]],
+        idempotencyKey: intent.current.key,
+      });
+      intent.current = null;
+      setNotice("Saved. Earlier prices and orders are kept.");
+      return true;
+    } catch (e) {
+      setError(message(e));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const keys = old
+      ? {
+          combination: old.combination,
+          vatBasis: old.vatBasis,
+          salesOrgCode: old.salesOrgCode,
+          distributionChannelCode: old.distributionChannelCode,
+          outletId: old.outletId,
+          priceListCode: old.priceListCode,
+          plantCode: old.plantCode,
+          productId: old.productId,
+          uom: old.uom,
+          source: old.source,
+          replaceId: old.id,
+        }
+      : {
+          combination,
+          vatBasis: String(f.get("vatBasis")),
+          salesOrgCode: org,
+          distributionChannelCode: String(f.get("distributionChannelCode")),
+          outletId: combination === "customer" ? customer : null,
+          priceListCode:
+            combination === "price_list"
+              ? String(f.get("priceListCode"))
+              : null,
+          plantCode:
+            combination === "plant" ? String(f.get("plantCode")) : null,
+          source: String(f.get("source")),
+        };
+    const base = {
+      ...keys,
+      effectiveFrom: day(f.get("effectiveFrom")),
+      effectiveTo: f.get("effectiveTo") ? day(f.get("effectiveTo")) : null,
+    };
+    let action = old ? "replace" : "create";
+    let body: Record<string, unknown> = {
+      ...base,
+      productId: old?.productId ?? product,
+      uom: old?.uom ?? String(f.get("uom")),
+      unitPriceCentavos: Number(f.get("price")),
+    };
+    if (importing && !old) {
+      try {
+        const rows = String(f.get("rows"))
+          .trim()
+          .split(/\r?\n/)
+          .map((line, i) => {
+            const cells = line.split(",").map((s) => s.trim());
+            if (
+              cells.length !== 3 ||
+              !cells[0] ||
+              !cells[1] ||
+              !/^\d+$/.test(cells[2] ?? "") ||
+              !Number.isSafeInteger(Number(cells[2]))
+            )
+              throw new Error(
+                `Row ${i + 1}: use material code, unit, whole centavos.`,
+              );
+            return {
+              ...base,
+              productCode: cells[0],
+              uom: cells[1],
+              unitPriceCentavos: Number(cells[2]),
+            };
+          });
+        if (!rows.length || rows.length > 100)
+          throw new Error("Import 1–100 rows at a time.");
+        action = "import";
+        body = { rows };
+      } catch (e) {
+        setError(message(e));
+        return;
+      }
+    }
+    if (await save(action, body)) setEditing(null);
+  }
+  async function check(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    setTrace(null);
+    const f = new FormData(e.currentTarget);
+    try {
+      setTrace(
+        await apiFetch<PriceTrace>("/api/v1/pricing/conditions/check", {
+          query: {
+            outletId: checkCustomer,
+            productId: checkProduct,
+            uom: String(f.get("uom")),
+            at: day(f.get("at")),
+          },
+        }),
+      );
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="grid gap-5">
+      <section
+        className="rounded-xl border border-border p-4 grid gap-2"
+        aria-label="Pricing defaults"
+      >
+        <h2 className="font-semibold">Price conditions</h2>
+        <p>
+          {page.data?.config.label ?? "Default, awaiting Sunpride confirmation"}
+          . First available price wins, with Plant after the general material
+          price.
+        </p>
+        <ol className="list-decimal pl-5">
+          {page.data?.config.order.map((k) => (
+            <li key={k}>{page.data?.combinations[k]}</li>
+          ))}
+        </ol>
+        <p className="text-sm text-muted">
+          Customer pricing procedure:{" "}
+          {Object.entries(page.data?.config.vatProcedures ?? {})
+            .map(([code, basis]) => `${code} = VAT ${basis}`)
+            .join("; ")}
+          . Pricelist uses the customer’s price-list assignment. Plant uses the
+          customer’s delivering plant. No VAT rate is assumed.
+        </p>
+      </section>
+      {error || page.error ? (
+        <p role="alert">{error || page.error?.message}</p>
+      ) : null}
+      {notice ? <p role="status">{notice}</p> : null}
+      <section className="grid gap-3" aria-label="Price condition list">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h3 className="font-medium">Maintained prices</h3>
+          {page.data?.canEdit ? (
+            <Button
+              onPress={() => {
+                setEditing("new");
+                setCombination("general");
+                setOrg("");
+                setCustomer("");
+                setProduct("");
+                setImporting(false);
+                setError("");
+              }}
+            >
+              Add price condition
+            </Button>
+          ) : (
+            <p className="text-sm text-muted">Read only</p>
+          )}
+        </div>
+        <div className="grid items-start gap-3 sm:grid-cols-3">
+          <FormField label="VAT basis">
+            <select
+              value={filters.vatBasis ?? ""}
+              onChange={(e) => filter("vatBasis", e.target.value)}
+            >
+              <option value="">Both VAT bases</option>
+              <option value="inclusive">VAT inclusive</option>
+              <option value="exclusive">Before VAT</option>
+            </select>
+          </FormField>
+          <FormField label="Combination">
+            <select
+              value={filters.combination ?? ""}
+              onChange={(e) => filter("combination", e.target.value)}
+            >
+              <option value="">All combinations</option>
+              {combinations.map((c) => (
+                <option key={c} value={c}>
+                  {labels[c]}
+                </option>
+              ))}
+            </select>
+          </FormField>
+          <FormField label="Active on date">
+            <input
+              type="date"
+              onChange={(e) =>
+                filter("at", e.target.value ? String(day(e.target.value)) : "")
+              }
+            />
+          </FormField>
+          <FormField label="Sales organization">
+            <select
+              value={filters.salesOrgCode ?? ""}
+              onChange={(e) => filter("salesOrgCode", e.target.value)}
+            >
+              <option value="">All sales organizations</option>
+              {options("sales_organization").map((r) => (
+                <option key={r.code} value={r.code}>
+                  {r.name} ({r.code})
+                </option>
+              ))}
+            </select>
+          </FormField>
+          <FormField label="Distribution channel code">
+            <input
+              value={filters.distributionChannelCode ?? ""}
+              onChange={(e) =>
+                filter("distributionChannelCode", e.target.value)
+              }
+            />
+          </FormField>
+          <PricingChoice
+            kind="product"
+            name="filterProduct"
+            value={filters.productId ?? ""}
+            onChange={(v) => filter("productId", v)}
+          />
+          {filters.productId ? (
+            <Button variant="outline" onPress={() => filter("productId", "")}>
+              Clear material filter
+            </Button>
+          ) : null}
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm text-left">
+            <thead>
+              <tr>
+                <th className="p-3">Material / unit</th>
+                <th className="p-3">Price key</th>
+                <th className="p-3">Amount</th>
+                <th className="p-3">Dates</th>
+                <th className="p-3">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {page.data?.rows.map((r) => (
+                <tr key={r.id} className="border-t border-border">
+                  <td className="p-3">
+                    {r.productName} ({r.productCode}) · {r.uom}
+                    {r.source === "sample" ? <p>Sample data</p> : null}
+                  </td>
+                  <td className="p-3">
+                    {labels[r.combination]} · {r.salesOrgCode}/
+                    {r.distributionChannelCode}
+                    <p>{r.customerName ?? r.priceListCode ?? r.plantCode}</p>
+                  </td>
+                  <td className="p-3 whitespace-nowrap">
+                    {money(r.unitPriceCentavos)}
+                    <p>
+                      {r.vatBasis === "exclusive"
+                        ? "before VAT"
+                        : "VAT inclusive"}
+                    </p>
+                  </td>
+                  <td className="p-3 whitespace-nowrap">
+                    {shortDate(r.effectiveFrom)} →{" "}
+                    {r.effectiveTo ? shortDate(r.effectiveTo) : "No end date"}
+                  </td>
+                  <td className="p-3">
+                    {page.data?.canEdit ? (
+                      <Button
+                        variant="outline"
+                        onPress={() => {
+                          setEditing(r);
+                          setImporting(false);
+                          setError("");
+                        }}
+                      >
+                        Replace / end-date
+                      </Button>
+                    ) : (
+                      "Read only"
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {page.data && !page.data.rows.length ? (
+          <p>
+            No price conditions match these filters. Existing price lists remain
+            unchanged.
+          </p>
+        ) : null}
+        <Pager
+          label="Price condition pages"
+          page={cursors.length + 1}
+          canPrevious={!!cursors.length}
+          canNext={!!page.data?.next}
+          onPrevious={() => setCursors((c) => c.slice(0, -1))}
+          onNext={() =>
+            page.data?.next && setCursors((c) => [...c, page.data!.next!])
+          }
+        />
+      </section>
+      <section
+        className="grid gap-3 rounded-xl border border-border p-4"
+        aria-label="Check a price"
+      >
+        <h3 className="font-semibold">Check a price</h3>
+        <form onSubmit={check} className="grid gap-3 sm:grid-cols-2">
+          <PricingChoice
+            kind="customer"
+            name="outletId"
+            value={checkCustomer}
+            onChange={setCheckCustomer}
+          />
+          <PricingChoice
+            kind="product"
+            name="productId"
+            value={checkProduct}
+            onChange={setCheckProduct}
+          />
+          <FormField label="Selling unit">
+            <input
+              name="uom"
+              aria-label="Selling unit"
+              required
+              maxLength={32}
+            />
+          </FormField>
+          <FormField label="Price date">
+            <input
+              name="at"
+              type="date"
+              required
+              defaultValue={manilaToday()}
+            />
+          </FormField>
+          <div>
+            <Button type="submit" isDisabled={busy}>
+              Check a price
+            </Button>
+          </div>
+        </form>
+        {trace ? <PriceCheckResult trace={trace} /> : null}
+      </section>
+      <Drawer
+        open={!!editing && !!page.data?.canEdit}
+        title={old ? "Replace or end-date price" : "Add price condition"}
+        onClose={() => setEditing(null)}
+      >
+        <form key={old?.id ?? "new"} onSubmit={submit} className="grid gap-3">
+          {old ? (
+            <p>
+              {labels[old.combination]} · {old.productName} · {old.uom} ·{" "}
+              {old.vatBasis === "exclusive" ? "before VAT" : "VAT inclusive"}.
+              The original price is retained.
+            </p>
+          ) : (
+            <>
+              <FormField label="Combination">
+                <select
+                  name="combination"
+                  aria-label="Combination"
+                  value={combination}
+                  onChange={(e) =>
+                    setCombination(e.target.value as Combination)
+                  }
+                >
+                  {combinations.map((c) => (
+                    <option key={c} value={c}>
+                      {labels[c]}
+                    </option>
+                  ))}
+                </select>
+              </FormField>
+              <FormField label="VAT basis">
+                <select name="vatBasis" required>
+                  <option value="inclusive">VAT inclusive</option>
+                  <option value="exclusive">Before VAT</option>
+                </select>
+              </FormField>
+              <FormField label="Sales organization">
+                <select
+                  name="salesOrgCode"
+                  aria-label="Sales organization"
+                  value={org}
+                  onChange={(e) => setOrg(e.target.value)}
+                  required
+                >
+                  <option value="">Choose…</option>
+                  {options("sales_organization").map((r) => (
+                    <option key={r.code} value={r.code}>
+                      {r.name} ({r.code})
+                    </option>
+                  ))}
+                </select>
+              </FormField>
+              <FormField label="Distribution channel">
+                <select name="distributionChannelCode" key={org} required>
+                  <option value="">Choose…</option>
+                  {options("distribution_channel", org).map((r) => (
+                    <option key={r.code} value={r.code}>
+                      {r.name} ({r.code})
+                    </option>
+                  ))}
+                </select>
+              </FormField>
+              {combination === "customer" ? (
+                <PricingChoice
+                  kind="customer"
+                  name="outletId"
+                  value={customer}
+                  onChange={setCustomer}
+                />
+              ) : null}
+              {combination === "price_list" ? (
+                <FormField label="Price list">
+                  <select name="priceListCode" required>
+                    <option value="">Choose…</option>
+                    {lists.data?.rows.map((l) => (
+                      <option key={l.code} value={l.code}>
+                        {l.name} ({l.code})
+                      </option>
+                    ))}
+                  </select>
+                </FormField>
+              ) : null}
+              {combination === "plant" ? (
+                <FormField label="Delivering plant">
+                  <select name="plantCode" key={org} required>
+                    <option value="">Choose…</option>
+                    {options("delivering_plant", org).map((r) => (
+                      <option key={r.code} value={r.code}>
+                        {r.name} ({r.code})
+                      </option>
+                    ))}
+                  </select>
+                </FormField>
+              ) : null}
+              <FormField label="Data source">
+                <select name="source">
+                  <option value="office">Office price</option>
+                  <option value="sample">Clearly labelled sample price</option>
+                </select>
+              </FormField>
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={importing}
+                  onChange={(e) => setImporting(e.target.checked)}
+                />
+                Import material rows for these keys
+              </label>
+              {!importing ? (
+                <>
+                  <PricingChoice
+                    kind="product"
+                    name="productId"
+                    value={product}
+                    onChange={setProduct}
+                  />
+                  <FormField label="Selling unit">
+                    <input
+                      name="uom"
+                      aria-label="Selling unit"
+                      required
+                      maxLength={32}
+                    />
+                  </FormField>
+                </>
+              ) : null}
+            </>
+          )}
+          {importing && !old ? (
+            <FormField
+              label="One row each: material code, unit, centavos"
+              hint="Example only: SAMPLE-MATERIAL,PC,1250. Up to 100 rows; all rows must be valid."
+            >
+              <textarea name="rows" rows={5} required />
+            </FormField>
+          ) : (
+            <FormField
+              label="Unit price in centavos"
+              hint="Enter the amount on the chosen VAT basis. No tax is added or removed."
+            >
+              <input
+                name="price"
+                type="number"
+                min="0"
+                step="1"
+                max="99999999999999"
+                required
+                defaultValue={old?.unitPriceCentavos}
+              />
+            </FormField>
+          )}
+          <FormField label={old ? "New price starts on" : "Starts on"}>
+            <input
+              name="effectiveFrom"
+              type="date"
+              required
+              defaultValue={manilaToday()}
+            />
+          </FormField>
+          <FormField label="Ends on (not included)">
+            <input
+              name="effectiveTo"
+              type="date"
+              defaultValue={
+                old?.effectiveTo ? shortDateInput(old.effectiveTo) : ""
+              }
+            />
+          </FormField>
+          {error ? <p role="alert">{error}</p> : null}
+          <Button type="submit" isDisabled={busy}>
+            {old ? "Replace price" : "Save price conditions"}
+          </Button>
+        </form>
+        {old ? (
+          <form
+            className="mt-6 grid gap-3 border-t border-border pt-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const f = new FormData(e.currentTarget);
+              void save("end", {
+                id: old.id,
+                effectiveTo: day(f.get("end")),
+              }).then((ok) => {
+                if (ok) setEditing(null);
+              });
+            }}
+          >
+            <FormField label="Stop using this price from">
+              <input
+                type="date"
+                name="end"
+                required
+                defaultValue={manilaToday()}
+              />
+            </FormField>
+            <Button type="submit" variant="outline" isDisabled={busy}>
+              End-date without replacement
+            </Button>
+          </form>
+        ) : null}
+      </Drawer>
+    </div>
+  );
+}
+function shortDateInput(at: number) {
+  return new Date(at + 8 * 3600_000).toISOString().slice(0, 10);
+}

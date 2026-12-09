@@ -5,12 +5,14 @@ import { drainFieldOrders, installFieldReview } from "./field-queue.js";
 import { installOrderRoutes } from "./routes.js";
 import { installOutsideRoutes } from "./outside.js";
 import { installPricingRoutes } from "./pricing-routes.js";
+import { installConditionRoutes } from "./condition-routes.js";
 
 /** @param {any} router @param {any} ctx */
 export function install(router, ctx) {
   installOrderRoutes(router);
   installOutsideRoutes(router);
   installPricingRoutes(router);
+  installConditionRoutes(router);
   installFieldReview(router);
   ctx.scheduler.every(5000, "orders.field-capture", () =>
     drainFieldOrders(ctx),

@@ -1,4 +1,5 @@
 import { resolveSapPrice } from "../integration/replicas.js";
+import { priceHierarchy } from "./price-hierarchy.js";
 import { sapCreditCheck } from "../integration/credit.js";
 import { resolveAccountPrice, resolveAccountCredit } from "../mt/sap.js";
 import {
@@ -10,10 +11,10 @@ import {
   safe,
 } from "./validation.js";
 
-/** F-016 SAP condition replica is authoritative. Signature is the shared ORDERS seam.
+/** SP-0317 office hierarchy precedes the existing account/SAP authority; shared ORDERS seam.
  * @param {any} db
  * @param {{organizationId:string,productId:string,uom:string,channelKey:string|null,customerCode:string|null,outletId?:string|null,at:number}} q
- * @returns {Promise<{unitPriceCentavos:number|null,priceListId:string|null,source:string,taxCode?:string,taxBasisPoints?:number,taxTreatment?:string|null,taxInclusive?:boolean,sourceTaxInclusive?:boolean,sourceUnitPriceCentavos?:number,sapKey?:string,sapVersion?:number,effectiveFrom?:number,effectiveTo?:number|null}>}
+ * @returns {Promise<{unitPriceCentavos:number|null,priceListId:string|null,source:string,conditionId?:string,combination?:string,vatBasis?:string,sourceLabel?:string,taxCode?:string,taxBasisPoints?:number,taxTreatment?:string|null,taxInclusive?:boolean,sourceTaxInclusive?:boolean,sourceUnitPriceCentavos?:number,sapKey?:string,sapVersion?:number,effectiveFrom?:number,effectiveTo?:number|null}>}
  */
 export async function resolvePrice(db, q) {
   if (q.outletId) {
@@ -29,6 +30,8 @@ export async function resolvePrice(db, q) {
     // channel or a caller-selected way to obtain another channel's condition.
     q = { ...q, channelKey: outlet.channel };
   }
+  const hierarchy = await priceHierarchy(db, q);
+  if (hierarchy.price) return hierarchy.price;
   const accountPrice = await resolveAccountPrice(db, q);
   if (accountPrice) return accountPrice;
   let key = channel(q.channelKey);
@@ -63,7 +66,8 @@ export async function baseQuantity(db, product, uom, quantity, at) {
   if (scale <= 0n)
     fail("Product quantity scale needs setup", undefined, "unit_not_set_up");
   if (product.uom === uom && !product.base_uom_id) {
-    if ((milli * scale) % 1000n) fail("Quantity is not an exact base unit", undefined, "bad_quantity");
+    if ((milli * scale) % 1000n)
+      fail("Quantity is not an exact base unit", undefined, "bad_quantity");
     return safe((milli * scale) / 1000n);
   }
   const [unit] =
@@ -71,13 +75,18 @@ export async function baseQuantity(db, product, uom, quantity, at) {
   if (!unit)
     fail("This selling unit is not available", undefined, "unit_not_set_up");
   if (product.base_uom_id === unit.id) {
-    if ((milli * scale) % 1000n) fail("Quantity is not an exact base unit", undefined, "bad_quantity");
+    if ((milli * scale) % 1000n)
+      fail("Quantity is not an exact base unit", undefined, "bad_quantity");
     return safe((milli * scale) / 1000n);
   }
   const [allowed] =
     await db`select 1 from product_selling_uoms where product_id = ${product.id} and uom_id = ${unit.id} and deleted_at is null`;
   if (!allowed && product.uom !== uom)
-    fail("This unit is not sold for this product", undefined, "unit_not_set_up");
+    fail(
+      "This unit is not sold for this product",
+      undefined,
+      "unit_not_set_up",
+    );
   const conversions =
     await db`select * from uom_conversions where organization_id = ${product.organization_id ?? "sunpride"}
     and (product_id = ${product.id} or product_id is null) and from_uom_id = ${unit.id} and to_uom_id = ${product.base_uom_id}

@@ -649,10 +649,16 @@ async function bundleData(ctx, quotedAt) {
         : priceLines.some((p) => p.unitPriceMinor !== null)
           ? {
               id: masterId("field.priceQuote", id),
-              code: "SAP-QUOTE",
-              name: "SAP replicated conditions",
+              code: nativePrices.some((p) => p.conditionId)
+                ? "PRICE-CONDITIONS"
+                : "SAP-QUOTE",
+              name: nativePrices.some((p) => p.conditionId)
+                ? "Price conditions"
+                : "SAP replicated conditions",
               currency: "PHP",
-              sample: nativePrices.some((p) => p.source === "sap_sample"),
+              sample: nativePrices.some((p) =>
+                ["sap_sample", "hierarchy_sample"].includes(p.source),
+              ),
             }
           : null,
       lines: priceLines,

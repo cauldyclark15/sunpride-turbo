@@ -1,4 +1,5 @@
 import { optionalReason } from "../../core/reason.js";
+import { validatePriceListAssignment } from "../orders/condition-authority.js";
 // SP-0170 customer master: the one writer and reader of the client's customer record.
 // Customer = store: the `outlets` row is the customer (code = Customer Code, name = Customer
 // Name, address = Customer Address); every other field of Sunpride's sheet lives in
@@ -68,6 +69,7 @@ export const PROFILE_COLUMNS = /** @type {const} */ ([
   ["paymentTermsCode", "payment_terms_code"],
   ["creditLimit", "credit_limit"],
   ["pricingProcedureCode", "pricing_procedure_code"],
+  ["priceListCode", "price_list_code"],
   ["deliveringPlantCode", "delivering_plant_code"],
   ["distributorCode", "distributor_code"],
   ["distributorName", "distributor_name"],
@@ -774,6 +776,17 @@ export async function saveCustomer(c, b, opts = {}) {
     address_custom: merged.addressCustom ?? false,
   });
   for (const [key, column] of PROFILE_COLUMNS) row[column] = v[key] ?? null;
+  // Office-only assignment is not an enrollment requirement. Old queued captures preserve it.
+  row.price_list_code = existing?.priceListCode ?? null;
+  if (
+    !opts.fieldCapture &&
+    "priceListCode" in input &&
+    input.priceListCode !== row.price_list_code
+  )
+    row.price_list_code = await validatePriceListAssignment(
+      c,
+      input.priceListCode,
+    );
   // Denormalized names for readers (analytics view, mobile summaries).
   const names = referenceIndex(lists);
   /** @param {string} list @param {Record<string, string|null>} parent @param {string|null} code */
@@ -875,6 +888,13 @@ export async function saveCustomer(c, b, opts = {}) {
   const changes = existing
     ? customerChanges(existing, await readCustomer(c.db, outletId))
     : [];
+  if ((existing?.priceListCode ?? null) !== row.price_list_code)
+    changes.push({
+      field: "priceListCode",
+      label: "Customer price list",
+      before: existing?.priceListCode ?? null,
+      after: row.price_list_code,
+    });
   await c.db`insert into audit_logs(subject,action,entity_type,entity_id,details)
     values(${row.updated_by},${existing ? "customer.update" : "customer.create"},'outlets',${outletId},${JSON.stringify({ reason, completeness: row.completeness, changes })})`;
   return outletId;

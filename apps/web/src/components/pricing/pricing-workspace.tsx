@@ -13,6 +13,7 @@ import { useUrlState } from "../cockpit/use-url-state";
 import { ListPage, PAGE_SIZE, readPage } from "../list-page/list-page";
 import { money } from "../orders/model";
 import { PageTabs, rowButton, shortDate } from "./page-tabs";
+import { PriceConditions } from "./price-conditions";
 
 type PriceList = {
   id: string;
@@ -107,6 +108,7 @@ export function matchRows<
 
 const TABS = [
   { id: "lists", label: "Price lists" },
+  { id: "conditions", label: "Price conditions" },
   { id: "products", label: "Prices by product" },
   { id: "promotions", label: "Promotions" },
 ] as const;
@@ -472,6 +474,7 @@ export function PricingWorkspace() {
         </p>
       ) : null}
 
+      {tab === "conditions" ? <PriceConditions /> : null}
       {tab === "lists" && openList ? (
         <section className="grid gap-4" aria-label="Price list">
           <Link

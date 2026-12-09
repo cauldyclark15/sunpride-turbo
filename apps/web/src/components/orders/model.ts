@@ -43,6 +43,7 @@ export type OrderDetail = OrderRow & {
     lineTotalCentavos: number | null;
   }[];
   pricing: {
+    requiresVatCalculation?: boolean;
     pricedAt: number;
     lines: {
       productCode: string;
@@ -50,6 +51,8 @@ export type OrderDetail = OrderRow & {
       priceListName?: string | null;
       priceListCode?: string | null;
       source: string | null;
+      sourceLabel?: string;
+      vatBasis?: string;
     }[];
     promotionsApplied: {
       id: string;
@@ -157,10 +160,16 @@ export const stage = (value: string) =>
 export function creditExposureLines(order: {
   status: string;
   totalCentavos: number | null;
+  pricing?: { requiresVatCalculation?: boolean } | null;
   credit: { limit: number | null; exposure: number | null };
 }): string[] {
   const { limit, exposure } = order.credit;
   const lines = [`Limit ${money(limit)}`];
+  if (order.pricing?.requiresVatCalculation)
+    return [
+      ...lines,
+      "Gross amount unknown: before VAT prices need a VAT rule",
+    ];
   if (exposure === null) return [...lines, "Exposure unknown"];
   const open = ["draft", "pending_approval", "review_required"].includes(
     order.status,

@@ -50,6 +50,33 @@ function grid(ws, from = 1) {
   return out;
 }
 
+test("SP-0317 customer price-list code is an optional exact-text office extension", async () => {
+  const oldHeaders = CUSTOMER_HEADERS.filter((h) => h !== "Price list code");
+  expect(mapHeader([...oldHeaders]).missing).toEqual([]);
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet("Customers");
+  ws.addRow([...CUSTOMER_HEADERS]);
+  ws.addRow(
+    CUSTOMER_COLUMNS.map((c) =>
+      c.id === "priceListCode" ? "0007" : (EXAMPLE[c.id] ?? ""),
+    ),
+  );
+  const parsed = await parseCustomerFile(
+    "sample.xlsx",
+    new Uint8Array(await wb.xlsx.writeBuffer()),
+  );
+  expect(parsed.fileErrors).toEqual([]);
+  expect(parsed.rows[0].values.priceListCode).toBe("0007");
+  const checked = validateCustomerRows(parsed.rows, referenceIndex(REFERENCE));
+  const item = checked.items.get(parsed.rows[0].rowNumber);
+  if (!item) throw new Error("Sample customer row missing");
+  expect(item.customer.priceListCode).toBe("0007");
+  expect(
+    writerInput(item, parsed.rows[0], referenceIndex(REFERENCE), {})
+      .priceListCode,
+  ).toBe("0007");
+});
+
 describe("SP-0170 template = the client's Customer Information template", () => {
   test("Customer Code + every source field, with optional Street 1 (SP-0255)", () => {
     const sections = new Set([
@@ -81,11 +108,13 @@ describe("SP-0170 template = the client's Customer Information template", () => 
     expect(CUSTOMER_HEADERS).not.toContain("Customer Address");
     expect(CUSTOMER_HEADERS[0]).toBe("Customer Code");
     expect(
-      CUSTOMER_COLUMNS.slice(1, -1).map((c) => ({
-        label: c.label,
-        required: c.required,
-        remark: c.remark,
-      })),
+      CUSTOMER_COLUMNS.filter((c) => c.section !== "Office pricing")
+        .slice(1, -1)
+        .map((c) => ({
+          label: c.label,
+          required: c.required,
+          remark: c.remark,
+        })),
     ).toEqual(sheet);
     expect(CLIENT_REMARKS.length).toBe(FIELDS.length);
   });
@@ -99,9 +128,11 @@ describe("SP-0170 template = the client's Customer Information template", () => 
       "Mobile No.",
       "Email Address",
     ]);
-    expect(CUSTOMER_COLUMNS.slice(-14, -1).every((c) => c.when === "adp")).toBe(
-      true,
-    );
+    expect(
+      CUSTOMER_COLUMNS.filter((c) => c.section !== "Office pricing")
+        .slice(-14, -1)
+        .every((c) => c.when === "adp"),
+    ).toBe(true);
   });
   test("every list sheet equals the reference rows, with the client's tab names and headings", async () => {
     const sheets = listSheets(REFERENCE);

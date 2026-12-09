@@ -81,6 +81,11 @@ export async function checkDayManifest(ctx) {
         and p.effective_from<=${at} and (p.effective_to is null or p.effective_to>${at}) order by l.id limit 5001`,
       5000,
     );
+    const conditions = bounded(
+      await db`select id,change_seq from price_conditions where organization_id='sunpride' and deleted_at is null
+        and effective_from<=${at} and (effective_to is null or effective_to>${at}) order by id limit 5001`,
+      5000,
+    );
     const callflow = bounded(
       await db`select 'definition' as kind,id,version from call_flow_definitions where effective_from<=${at} and (effective_to is null or effective_to>${at})
       union all select 'policy',id,version from call_flow_policies where effective_from<=${at} and (effective_to is null or effective_to>${at})
@@ -152,6 +157,7 @@ export async function checkDayManifest(ctx) {
         pins,
         assortments,
         prices,
+        conditions,
         day: date,
         ...(ctx.params.includeWorkforce === true ? { workforce } : {}),
         ...(ctx.params.schemeEngine === 1 ? { schemes } : {}),

@@ -76,7 +76,9 @@ export function filtersFromSearch(search: string): Filters {
   return base;
 }
 const initialFromUrl = (): Filters =>
-  filtersFromSearch(typeof window === "undefined" ? "" : window.location.search);
+  filtersFromSearch(
+    typeof window === "undefined" ? "" : window.location.search,
+  );
 /** WEB-106: "1 captured phone order …" / "2 captured phone orders …". */
 export const fieldReviewHeading = (n: number) =>
   `${n} captured phone order${n === 1 ? "" : "s"} waiting for commercial review`;
@@ -287,7 +289,8 @@ export function OrdersWorkspace({
         </p>
       ) : null}
       <Card label="Orders" icon={<WorkspaceIcon name="commercial" />}>
-        <form data-telemetry-id="orders_1"
+        <form
+          data-telemetry-id="orders_1"
           onSubmit={submit}
           className="grid gap-3 p-4 sm:grid-cols-3 lg:grid-cols-5"
           aria-label="Order filters"
@@ -652,6 +655,11 @@ export function OrderDrawer({
               </p>
               <p className="mt-3 text-2xl font-semibold">
                 {money(d.totalCentavos)}
+                {d.pricing?.requiresVatCalculation ? (
+                  <span className="block text-sm font-normal">
+                    Includes before VAT amounts · VAT not calculated
+                  </span>
+                ) : null}
               </p>
             </section>
             <section
@@ -659,9 +667,7 @@ export function OrderDrawer({
               className="rounded-xl border border-border p-4"
             >
               <h3>{creditLabel(d.credit.status)}</h3>
-              <p className="text-sm">
-                {creditExposureLines(d).join(" · ")}
-              </p>
+              <p className="text-sm">{creditExposureLines(d).join(" · ")}</p>
               <p className="text-xs text-muted">{d.credit.definition}</p>
             </section>
             <section>
@@ -690,6 +696,11 @@ export function OrderDrawer({
                       </td>
                       <td className="text-right">
                         {money(l.unitPriceCentavos)}
+                        {d.pricing?.lines[i]?.sourceLabel ? (
+                          <p className="text-xs text-muted">
+                            {d.pricing.lines[i]?.sourceLabel}
+                          </p>
+                        ) : null}
                       </td>
                       <td className="text-right">
                         {money(l.lineTotalCentavos)}
@@ -711,13 +722,14 @@ export function OrderDrawer({
                     {d.pricing.lines.map((l, i) => (
                       <li key={i}>
                         {l.productCode} ·{" "}
-                        {l.source === "sample"
-                          ? "Sample approved price"
-                          : l.source === "office"
-                            ? "Office channel price"
-                            : l.source === "promotion"
-                              ? "Promotion free goods"
-                              : "Missing or ambiguous price"}
+                        {l.sourceLabel ??
+                          (l.source === "sample"
+                            ? "Sample approved price"
+                            : l.source === "office"
+                              ? "Office channel price"
+                              : l.source === "promotion"
+                                ? "Promotion free goods"
+                                : "Missing or ambiguous price")}
                         {l.priceListName
                           ? ` · ${l.priceListName} (${l.priceListCode})`
                           : ""}
@@ -810,7 +822,8 @@ export function OrderDrawer({
               </section>
             )}
             {d.canDecide && (
-              <form data-telemetry-id="orders_decide"
+              <form
+                data-telemetry-id="orders_decide"
                 onSubmit={decide}
                 className="grid gap-3 rounded-xl border border-border p-4"
               >

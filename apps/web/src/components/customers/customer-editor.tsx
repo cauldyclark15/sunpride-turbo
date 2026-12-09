@@ -10,6 +10,7 @@ import {
   visitFrequencySummary,
 } from "@sunpride/customer-master";
 import { CustomerFrequencyEditor } from "./visit-frequency";
+import { CustomerPriceList } from "./customer-price-list";
 import { FieldIncompleteNote } from "./field-incomplete";
 import dynamic from "next/dynamic";
 import { formatDateTime } from "../../lib/format";
@@ -144,6 +145,7 @@ export function CustomerEditor({
           }
         />
       ) : null}
+      {loaded.data ? <CustomerPriceList outletId={loaded.data.id} /> : null}
       <EditorBody
         key={loaded.data ? loaded.data.id : "new"}
         customer={loaded.data ?? null}

@@ -258,7 +258,7 @@ export const MODULE_ROLES = {
     "approver",
     "analyst",
   ],
-  pricing: masterDataManagers, // masterdata.manage (price lists are master data)
+  pricing: ownerReaders, // SP-0317: office readers inspect prices; editing stays capability-gated.
   "sap-integration": integrationReaders, // integration.read
   programme: administrators, // admin.manage (v2 spec F-025 traceability)
   distributors: integrationReaders, // F-402 integration.read + partner supervising scope
