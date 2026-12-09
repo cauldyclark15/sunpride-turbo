@@ -98,7 +98,7 @@ test("actorFor inside a caller's transaction leaves no ORG_LOCK held until that 
 
 test("the write path still takes ORG_LOCK: a first sign-in waits for a held lock", async () => {
   const email = `wait-${crypto.randomUUID()}@example.com`;
-  await h.db`insert into access_invitations(email,name,role,status,invited_by,invited_at) values(${email},'Waiter','sales','pending','system:test',now())`;
+  await h.db`insert into access_invitations(email,name,role,status,invited_by,invited_at,employee_code) values(${email},'Waiter','sales','pending','system:test',now(),'ORG-LOCK-WAITER')`;
   const [u] =
     await h.db`insert into users(email,password_hash) values(${email},'x') returning id`;
   const hooks = identityHooks(h.env);
@@ -114,7 +114,7 @@ test("two simultaneous first sign-ins for the same invited email produce one pro
   const hooks = identityHooks(h.env);
   for (let round = 0; round < 5; round++) {
     const email = `race-${round}-${crypto.randomUUID()}@example.com`;
-    await h.db`insert into access_invitations(email,name,role,status,invited_by,invited_at) values(${email},'Racer','sales','pending','system:test',now())`;
+    await h.db`insert into access_invitations(email,name,role,status,invited_by,invited_at,employee_code) values(${email},'Racer','sales','pending','system:test',now(),${`ORG-LOCK-RACER-${round}`})`;
     const [u] =
       await h.db`insert into users(email,password_hash) values(${email},'x') returning id`;
     const results = await Promise.all(
