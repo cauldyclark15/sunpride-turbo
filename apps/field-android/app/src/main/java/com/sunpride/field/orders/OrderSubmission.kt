@@ -88,6 +88,7 @@ object OrderSubmission {
     fun creditCheck(draft: OrderDraft, summary: AccountSummary?, otherOrders: List<OrderDraft> = emptyList()): OrderCheck {
         fun unknown() = OrderCheck("Credit", null, blocking = false,
             note = "Credit is checked by the office when the order arrives.")
+        if (OrderPriceSource.beforeVat(draft)) return unknown()
         if (summary == null || summary.outletId != draft.outletId || summary.availability != "available") return unknown()
         val limit = summary.creditLimitMinor ?: return OrderCheck("Credit", null, blocking = false,
             note = "No credit limit set for this customer")
@@ -100,6 +101,7 @@ object OrderSubmission {
         for (other in otherOrders) {
             if (other.draftId == draft.draftId || other.outletId != draft.outletId || other.serviceDate != draft.serviceDate ||
                 other.submittedRequestId == null || !seen.add(other.draftId)) continue
+            if (OrderPriceSource.beforeVat(other)) return unknown()
             val otherTotals = totals(other)
             val total = otherTotals.totalMinor ?: return unknown()
             if (otherTotals.unpricedLines > 0) incomplete = true

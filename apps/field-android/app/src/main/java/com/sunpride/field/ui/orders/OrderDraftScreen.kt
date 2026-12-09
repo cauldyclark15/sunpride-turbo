@@ -35,6 +35,7 @@ import com.sunpride.field.orders.OrderDraft
 import com.sunpride.field.orders.OrderDraftRules
 import com.sunpride.field.orders.OrderDraftFailure
 import com.sunpride.field.orders.OrderSubmission
+import com.sunpride.field.orders.OrderPriceSource
 import com.sunpride.field.storage.CallSheet
 import com.sunpride.field.ui.FieldController
 import com.sunpride.field.ui.ActionBar
@@ -70,6 +71,7 @@ fun OrderDraftScreen(visit: VisitDisplay, sheet: CallSheet, controller: FieldCon
     var deliveryDate by rememberSaveable(sheet.outletId, controller.orderDraftId) { mutableStateOf(draft?.requestedDeliveryDate ?: "") }
     val presell = controller.diagnosticFlow?.getJSONObject("definition")?.optString("channelProfile") == "pre_sell"
     val terms = controller.diagnosticOrderTerms
+    val priceSources = androidx.compose.runtime.remember(terms?.schemesJson) { OrderPriceSource.decode(terms?.schemesJson) }
     val catalog = OrderCatalog.of(sheet, terms)
     var query by rememberSaveable(sheet.outletId) { mutableStateOf("") }
     var values by rememberSaveable(sheet.outletId, sheet.revision, controller.orderDraftId) {
@@ -157,6 +159,10 @@ fun OrderDraftScreen(visit: VisitDisplay, sheet: CallSheet, controller: FieldCon
                                 Text(OrderSubmission.unitPrice(item.unit(chosenUnits[index])?.unitPriceMinor, chosenUnits[index]),
                                     style = MaterialTheme.typography.bodyMedium,
                                     modifier = Modifier.testTag("order-price-${item.productId}"))
+                                priceSources[item.productId to chosenUnits[index]]?.label?.let {
+                                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.testTag("order-price-source-${item.productId}"))
+                                }
                                 item.priceNote?.let { Text("Pricing note · $it", style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant) }
                             }

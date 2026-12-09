@@ -20,6 +20,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.sunpride.field.orders.OrderStatus
 import com.sunpride.field.orders.OrderSubmission
+import com.sunpride.field.orders.OrderPriceSource
 import com.sunpride.field.ui.FieldController
 import androidx.compose.ui.text.style.TextAlign
 import com.sunpride.field.ui.ActionBar
@@ -43,6 +44,7 @@ fun OrderReviewScreen(visit: VisitDisplay, controller: FieldController, modifier
     val draft = controller.openOrderDraft ?: return
     val status = controller.orderStatus(draft)
     val totals = OrderSubmission.totals(draft)
+    val priceSources = androidx.compose.runtime.remember(draft.schemesJson) { OrderPriceSource.decode(draft.schemesJson) }
     val checks = controller.orderChecks
     val sent = draft.submittedRequestId != null
     Column(modifier.fillMaxSize()) {
@@ -70,6 +72,10 @@ fun OrderReviewScreen(visit: VisitDisplay, controller: FieldController, modifier
                     draft.lines.forEachIndexed { index,line ->
                         Column(Modifier.fillMaxWidth().testTag("order-line-${line.productId}"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(line.name, style = MaterialTheme.typography.titleSmall)
+                            priceSources[line.productId to line.uom]?.label?.let {
+                                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.testTag("order-price-source-${line.productId}"))
+                            }
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Text("${line.code} · %,d %s".format(line.quantity, line.uom), Modifier.weight(1f),
@@ -92,6 +98,8 @@ fun OrderReviewScreen(visit: VisitDisplay, controller: FieldController, modifier
                         Text(totals.amountText, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.End,
                             modifier = Modifier.testTag("order-amount"))
                     }
+                    if (draft.lines.any { priceSources[it.productId to it.uom]?.beforeVat == true }) Text("Includes before VAT amounts · VAT not calculated",
+                        style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("order-before-vat"))
                     if(totals.discountMinor>0) Text("Promotion discount ${OrderSubmission.money(totals.discountMinor)}",style=MaterialTheme.typography.bodyMedium,modifier=Modifier.testTag("order-promotion-discount"))
                     totals.schemeBenefits.forEach { Text(it,style=MaterialTheme.typography.bodySmall) }
                     if(totals.earnedMinor>0) Text("Quoted deferred rebate ${OrderSubmission.money(totals.earnedMinor)}. Not an invoice discount; the office confirms and settles separately.",style=MaterialTheme.typography.bodySmall,modifier=Modifier.testTag("order-deferred-rebate"))
