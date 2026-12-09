@@ -24,6 +24,16 @@ export async function checkDayManifest(ctx) {
   const changed = await tx(ctx.db, async (db) => {
     await db`select pg_advisory_xact_lock(hashtext(${`fieldsync-manifest:${ctx.actor.profileId}`}))`;
     const date = ctx.params.dayFrom;
+    // SP-0323: the content below includes negotiated policies and this device's
+    // approvals. A different supported DTO/device must not overwrite its fence.
+    const manifestKey = sha256Hex(
+      canonicalJson({
+        app: ctx.app,
+        deviceId: ctx.device.id,
+        includeWorkforce: ctx.params.includeWorkforce === true,
+        schemeEngine: ctx.params.schemeEngine === 1,
+      }),
+    );
     const at = new Date(ctx.now);
     const visits = bounded(
       await db`select pv.id,pv.change_seq,pv.outlet_id,pv.plan_id,cp.change_seq as plan_revision,
@@ -164,17 +174,25 @@ export async function checkDayManifest(ctx) {
       }),
     );
     const [prior] =
-      await db`select stamp from fieldsync_day_manifests where profile_id=${ctx.actor.profileId} and service_date=${date}::date`;
+      await db`select stamp from fieldsync_projection_manifests where profile_id=${ctx.actor.profileId} and service_date=${date}::date and manifest_key=${manifestKey}`;
     if (prior?.stamp === stamp) return false;
-    await db`insert into fieldsync_day_manifests(profile_id,service_date,stamp) values (${ctx.actor.profileId},${date},${stamp})
-      on conflict(profile_id,service_date) do update set stamp=excluded.stamp`;
-    if (prior)
+    // Existing installations retain their pre-upgrade marker. Compare it on the
+    // first use of each identity so a scheduled change cannot make an old cursor
+    // valid just because this is the first request after the schema upgrade.
+    const [legacy] = prior
+      ? []
+      : await db`select stamp from fieldsync_day_manifests where profile_id=${ctx.actor.profileId} and service_date=${date}::date`;
+    const previous = prior ?? legacy;
+    await db`insert into fieldsync_projection_manifests(profile_id,service_date,manifest_key,stamp) values (${ctx.actor.profileId},${date},${manifestKey},${stamp})
+      on conflict(profile_id,service_date,manifest_key) do update set stamp=excluded.stamp`;
+    const invalidated = Boolean(previous && previous.stamp !== stamp);
+    if (invalidated)
       await recordChange(db, {
         entity: "field.manifest",
         entityId: ctx.actor.profileId,
         scopeKey: `profile:${ctx.actor.profileId}`,
       });
-    return Boolean(prior);
+    return invalidated;
   });
   if (changed) throw rebootstrap();
 }

@@ -15,6 +15,10 @@ import {
   boundDevice,
   challenge,
   signedPost,
+  deviceKey,
+  registerDevice,
+  nativeSignIn,
+  bind,
 } from "./harness.js";
 import { install } from "../src/domains/fieldsync/index.js";
 import { installProjections as installReports } from "../src/domains/fieldreports/mobile.js";
@@ -1370,6 +1374,253 @@ describe("projection completeness, scheduled fences and authorized inventory", (
       fresh.body.bundles[0].data.orderTerms[0].schemes.authority[0]
         .selfLimitCentavos,
     ).toBe("100");
+  });
+
+  test("SP-0323 interleaved download options do not restart unchanged phone pages or cursors", async () => {
+    await h.db`insert into employee_assignments(profile_id,org_unit_id,role,effective_from,actor_subject,reason)
+      values (${who.profile.id},${f.unit},'sales',${new Date(now - DAY_MS)},'test','SP-0323 fixture')`;
+    const params = { dayFrom: date, includeWorkforce: true, schemeEngine: 1 };
+    let page = await pull("field.bundle", params, { limit: 1 });
+    expect(page.res.status).toBe(200);
+    const snapshotId = page.body.snapshotId;
+    const photos = [...page.body.bundles[0].data.photoTypes];
+    const [before] =
+      await h.db`select count(*)::int as n from change_log where entity='field.manifest'`;
+    let pages = 1;
+    while (page.body.hasMore) {
+      // Another supported client of the same person requests a different DTO.
+      // Neither negotiation is an office change to that person's day plan.
+      for (const other of [
+        { dayFrom: date },
+        { dayFrom: date, includeWorkforce: true },
+        { dayFrom: date, schemeEngine: 1 },
+      ]) {
+        const interleaved = await pull("field.bundle", other);
+        expect(interleaved.res.status).toBe(200);
+      }
+      setSystemTime(new Date(now + pages * 1000));
+      page = await pull("field.bundle", params, {
+        limit: 1,
+        pageCursor: page.body.nextPageCursor,
+      });
+      expect(page.res.status).toBe(200);
+      expect(page.body.snapshotId).toBe(snapshotId);
+      photos.push(...page.body.bundles[0].data.photoTypes);
+      if (++pages > 20) throw new Error("Unbounded snapshot");
+    }
+    expect(photos).toHaveLength(5);
+    expect(
+      await h.db`select manifest_key from fieldsync_projection_manifests where profile_id=${who.profile.id}`,
+    ).toHaveLength(4);
+    const [after] =
+      await h.db`select count(*)::int as n from change_log where entity='field.manifest'`;
+    expect(after.n).toBe(before.n);
+    const cursor = page.body.nextCursor;
+    const delta = await pull("field.bundle", params, { since: cursor });
+    expect(delta.res.status).toBe(200);
+    const op = ping();
+    expect((await push([op])).body.results[0].status).toBe("applied");
+    expect((await push([op])).body.results[0].status).toBe("duplicate");
+    expect(
+      await h.db`select id from location_pings where profile_id=${who.profile.id}`,
+    ).toHaveLength(1);
+    // Each negotiation still retains its own fence for actual plan changes.
+    await h.db`update coverage_plan_slots set sequence=2 where id=${f.slot}`;
+    const refused = await pull("field.bundle", params, { since: cursor });
+    expect(refused.res.status).toBe(409);
+    expect(refused.body.error.code).toBe("rebootstrap_required");
+  });
+
+  test("SP-0323 device-bound approvals do not make two phones restart each other", async () => {
+    // The owner is allowed several active Field phones; ordinary reps are not.
+    profiles.set(who.userId, { role: "super_admin", orgUnitId: f.unit });
+    await h.db`update profiles set role='super_admin' where id=${who.profile.id}`;
+    await h.db`update registered_devices set superadmin_auto=true where id=${who.deviceId}`;
+    const original = who;
+    const key = await deviceKey();
+    const deviceId = await registerDevice(h, {
+      profileId: who.profile.id,
+      orgUnitId: f.unit,
+      key,
+    });
+    const signedIn = await nativeSignIn(h, who.email, who.password, who.app, {
+      keyId: key.keyId,
+      publicKeySpki: key.publicKeySpki,
+    });
+    expect(signedIn.res.status).toBe(200);
+    const access = signedIn.body.accessToken;
+    expect((await bind(h, access, deviceId, key)).body.bindingStatus).toBe(
+      "bound",
+    );
+    const other = { ...who, key, deviceId, access };
+    const [review] =
+      await h.db`insert into call_flow_reviews(profile_id,device_id,org_unit_id,outlet_id,kind,reason,expires_at)
+      values (${who.profile.id},${who.deviceId},${f.unit},${f.outlet},'geofence_start','Sample approval',${new Date(now + 60_000)}) returning id`;
+    await h.db`insert into call_flow_decisions(review_id,decision,reason,actor_profile_id,actor_subject)
+      values (${review.id},'approve','Sample decision',${who.profile.id},'test')`;
+    const first = await pull("field.bundle", { dayFrom: date }, { limit: 1 });
+    expect(first.res.status).toBe(200);
+    who = other;
+    const second = await pull();
+    expect(second.res.status).toBe(200);
+    who = original;
+    const continued = await pull(
+      "field.bundle",
+      { dayFrom: date },
+      {
+        limit: 1,
+        pageCursor: first.body.nextPageCursor,
+      },
+    );
+    expect(continued.res.status).toBe(200);
+    expect(continued.body.snapshotId).toBe(first.body.snapshotId);
+    expect(
+      await h.db`select manifest_key from fieldsync_projection_manifests where profile_id=${who.profile.id}`,
+    ).toHaveLength(2);
+    setSystemTime(new Date(now + 61_000));
+    // A true approval expiry must still invalidate the affected phone.
+    const expired = await pull(
+      "field.bundle",
+      { dayFrom: date },
+      {
+        limit: 1,
+        pageCursor: continued.body.nextPageCursor,
+      },
+    );
+    expect(expired.res.status).toBe(409);
+    expect(expired.body.error.code).toBe("rebootstrap_required");
+    who = other;
+    const withdrawn = await challenge(h, who.access, who.deviceId);
+    expect(withdrawn.res.status).toBe(200);
+    await h.db`update registered_devices set status='suspended' where id=${who.deviceId}`;
+    const refused = await signedPost(
+      h,
+      who,
+      "/api/sync/pull",
+      {
+        version: 2,
+        app: who.app,
+        deviceId: who.deviceId,
+        scopes: [
+          {
+            scopeId: f.unit,
+            projection: "field.bundle",
+            params: { dayFrom: date },
+          },
+        ],
+        since: second.body.nextCursor,
+      },
+      { nonce: withdrawn.body.nonce },
+    );
+    expect(refused.res.status).toBe(403);
+    expect(refused.body.error.code).toBe("device_suspended");
+  });
+
+  test("SP-0323 migration preserves an existing day marker and adds independent identities", async () => {
+    const oldSql = await Bun.file(
+      new URL(
+        "../../../packages/db/migrations/0230_fieldsync.sql",
+        import.meta.url,
+      ),
+    ).text();
+    const upgradeSql = await Bun.file(
+      new URL(
+        "../../../packages/db/migrations/0862_fieldsync_projection_manifests.sql",
+        import.meta.url,
+      ),
+    ).text();
+    const tableSql = oldSql.slice(
+      oldSql.indexOf("create table fieldsync_day_manifests"),
+      oldSql.indexOf("create trigger fieldsync_day_manifests_updated"),
+    );
+    await h.db.begin(async (db) => {
+      await db`create schema sp323_upgrade`;
+      await db`set local search_path to sp323_upgrade,public`;
+      await db.unsafe(tableSql);
+      await db`insert into fieldsync_day_manifests(profile_id,service_date,stamp) values (${who.profile.id},${date},'retained-sample-stamp')`;
+      await db.unsafe(upgradeSql);
+      // The previous writer's conflict target must also remain usable during rollout.
+      await db`insert into fieldsync_day_manifests(profile_id,service_date,stamp) values (${who.profile.id},${date},'retained-sample-stamp') on conflict(profile_id,service_date) do update set stamp=excluded.stamp`;
+      const [retained] = await db`select stamp from fieldsync_day_manifests`;
+      expect(retained).toEqual({ stamp: "retained-sample-stamp" });
+      for (const key of ["a", "b"])
+        await db`insert into fieldsync_projection_manifests(profile_id,service_date,manifest_key,stamp) values (${who.profile.id},${date},${key.repeat(64)},'new-sample-stamp')`;
+      expect(
+        await db`select stamp from fieldsync_projection_manifests`,
+      ).toHaveLength(2);
+    });
+  });
+
+  // Model a phone whose signed cursor predates this additive table; only fixture rows change.
+  async function retainLegacyMarker() {
+    const [old] =
+      await h.db`insert into fieldsync_day_manifests(profile_id,service_date,stamp)
+      select profile_id,service_date,stamp from fieldsync_projection_manifests where profile_id=${who.profile.id} returning stamp`;
+    await h.db`delete from fieldsync_projection_manifests where profile_id=${who.profile.id}`;
+    return old;
+  }
+
+  test("SP-0323 an unchanged pre-upgrade marker is retained without inventing a refresh", async () => {
+    const first = await pull("field.bundle", { dayFrom: date }, { limit: 1 });
+    expect(first.res.status).toBe(200);
+    const old = await retainLegacyMarker();
+    const [before] =
+      await h.db`select count(*)::int as n from change_log where entity='field.manifest'`;
+    const continued = await pull(
+      "field.bundle",
+      { dayFrom: date },
+      {
+        limit: 1,
+        pageCursor: first.body.nextPageCursor,
+      },
+    );
+    expect(continued.res.status).toBe(200);
+    expect(continued.body.snapshotId).toBe(first.body.snapshotId);
+    const markers =
+      await h.db`select manifest_key,stamp from fieldsync_projection_manifests where profile_id=${who.profile.id}
+        union all select 'legacy' as manifest_key,stamp from fieldsync_day_manifests where profile_id=${who.profile.id}`;
+    expect(markers).toHaveLength(2);
+    expect(markers.every((/** @type {any} */ m) => m.stamp === old.stamp)).toBe(
+      true,
+    );
+    expect(
+      markers.some((/** @type {any} */ m) => m.manifest_key === "legacy"),
+    ).toBe(true);
+    const [after] =
+      await h.db`select count(*)::int as n from change_log where entity='field.manifest'`;
+    expect(after.n).toBe(before.n);
+  });
+
+  test("SP-0323 a scheduled cutover after a pre-upgrade download keeps old cursors fenced", async () => {
+    await h.db`insert into employee_assignments(profile_id,org_unit_id,role,effective_from,actor_subject,reason)
+      values (${who.profile.id},${f.unit},'sales',${new Date(now - DAY_MS)},'test','SP-0323 fixture')`;
+    await h.db`insert into fiscal_authority_rules(org_unit_id,kind,role,channel,min_centavos,max_centavos,self_limit_centavos,approver_roles,effective_from,sample)
+      values (${f.unit},'discount','sales','*',0,10000,100,${["super_admin"]},${new Date(now + 1000)},true)`;
+    const params = { dayFrom: date, includeWorkforce: true, schemeEngine: 1 };
+    const first = await pull("field.bundle", params);
+    expect(first.res.status).toBe(200);
+    await retainLegacyMarker();
+    setSystemTime(new Date(now + 2000));
+    const refused = await pull("field.bundle", params, {
+      since: first.body.nextCursor,
+    });
+    expect(refused.res.status).toBe(409);
+    expect(refused.body.error.code).toBe("rebootstrap_required");
+    const renewed = await pull("field.bundle", params);
+    expect(renewed.res.status).toBe(200);
+    expect(
+      renewed.body.bundles[0].data.orderTerms[0].schemes.authority[0]
+        .selfLimitCentavos,
+    ).toBe("100");
+    // A new snapshot elsewhere cannot erase the fence for a retained old cursor.
+    const stillOld = await pull("field.bundle", params, {
+      since: first.body.nextCursor,
+    });
+    expect(stillOld.res.status).toBe(409);
+    const current = await pull("field.bundle", params, {
+      since: renewed.body.nextCursor,
+    });
+    expect(current.res.status).toBe(200);
   });
 
   test("an assignment becoming effective after snapshot forces resnapshot without a new write", async () => {
