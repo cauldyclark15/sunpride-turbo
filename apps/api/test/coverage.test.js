@@ -11,6 +11,7 @@ import { assertNotLocked } from "../src/domains/coverage/lock.js";
 import { tx } from "@sunpride/db/client";
 import { recordChange } from "../src/core/sync.js";
 import { localDate, dto } from "../src/domains/coverage/model.js";
+import { snapshotSlot } from "../src/domains/coverage/workflow.js";
 import {
   deadlineState,
   mcpDeadlines,
@@ -120,7 +121,7 @@ afterAll(async () => {
 });
 
 /** @type {any} */ let approved;
-test("create → saveOutlets → routines → saveSlots → submit → approve → activate; midday hires use live lookup", async () => {
+test("create → saveOutlets → routines → saveSlots → submit → approve → activate for next month", async () => {
   const p = await run(sales, "plans/create", {
     assigneeProfileId: sales.id,
     localMonth: "2026-10",
@@ -717,4 +718,123 @@ test("WEB-118 approving a plan without its assignment period says what is missin
   await expect(
     run(supervisor, "plans/approve", { planId: p._id }),
   ).rejects.toThrow('press "Save assignment"');
+});
+
+/** Raw rows also detect failed approval writes that a read DTO could hide.
+ * @param {string} planId */
+async function approvalState(planId) {
+  const db = h.db;
+  return {
+    plan: await db`select * from coverage_plans where id=${planId}`,
+    outlets:
+      await db`select * from coverage_plan_outlets where plan_id=${planId} order by id`,
+    slots:
+      await db`select * from coverage_plan_slots where plan_id=${planId} order by id`,
+    assignments:
+      await db`select * from coverage_assignments where plan_id=${planId} order by id`,
+    routes:
+      await db`select * from coverage_daily_routes where plan_id=${planId} order by id`,
+    visits:
+      await db`select * from planned_visits where plan_id=${planId} order by id`,
+    audit:
+      await db`select * from coverage_audit_events where plan_id=${planId} order by id`,
+    commands: await db`select count(*) as n from coverage_commands`,
+  };
+}
+
+test("same-day hire draft uses live employee, outlet and routine lookups while service-date snapshots still require the midnight assignment", async () => {
+  const seller = await person("MiddayHire", "sales", supervisor.id);
+  await h.db`insert into route_salespeople(route_id,profile_id,is_primary,effective_from,actor_subject,reason) values (${route.id},${seller.id},false,${new Date(now)},${manager.user_id},'SAMPLE midday hire')`;
+  const p = await run(seller, "plans/create", {
+    assigneeProfileId: seller.id,
+    localMonth: "2026-09",
+  });
+  // Today's midnight is before the hire; authoring must resolve at noon, not midnight.
+  expect(p.effectiveFrom).toBe(localDate("2026-09-15"));
+  const initial = await read(ctx(seller), "plans/detail", { planId: p._id });
+  expect(
+    initial.plotting.outlets.map((/** @type {any} */ o) => o.outletId),
+  ).toEqual([outlet.id]);
+  await run(seller, "plans/saveOutlets", { planId: p._id, outlets: roster() });
+  const routines = await read(ctx(seller), "routines/listForPosition", {
+    planId: p._id,
+  });
+  expect(routines.templates).toHaveLength(1);
+  expect(
+    (await run(seller, "routines/applyToDraft", { planId: p._id })).created,
+  ).toBe(2);
+  await run(seller, "plans/saveSlots", {
+    planId: p._id,
+    slots: [slot("2026-09-15")],
+  });
+  const before = await approvalState(p._id);
+  // Invoke the service-date validator separately: the new initial-plan deadline
+  // deliberately rejects this month's submission before approval reaches it.
+  await expect(
+    tx(h.db, (db) =>
+      snapshotSlot({ ...ctx(supervisor), db }, before.plan[0], before.slots[0]),
+    ),
+  ).rejects.toThrow("Assignee not assigned on 2026-09-15");
+  expect(await approvalState(p._id)).toEqual(before);
+  await expect(run(seller, "plans/submit", { planId: p._id })).rejects.toThrow(
+    "before the covered month",
+  );
+  expect(await approvalState(p._id)).toEqual(before);
+  const nextDay = { ...before.slots[0], service_date: "2026-09-16" };
+  const snapshot = await tx(h.db, (db) =>
+    snapshotSlot({ ...ctx(supervisor), db }, before.plan[0], nextDay),
+  );
+  expect(snapshot?.approvedAssigneeProfileId).toBe(seller.id);
+});
+
+test("pre-month approval independently rejects a mid-day service assignment gap without writes, then accepts the next-day correction", async () => {
+  const db = h.db;
+  const seller = await person("FutureMidday", "sales", supervisor.id);
+  await db`insert into route_salespeople(route_id,profile_id,is_primary,effective_from,actor_subject,reason) values (${route.id},${seller.id},false,${new Date(now)},${manager.user_id},'SAMPLE assignment boundary')`;
+  await db`update employee_assignments set effective_to=${new Date(localDate("2026-10-15"))} where profile_id=${seller.id}`;
+  const [later] =
+    await db`insert into employee_assignments(profile_id,org_unit_id,role,position_id,supervisor_id,effective_from,actor_subject,reason) values (${seller.id},${unit.id},'sales',${position.id},${supervisor.id},'2026-10-15T12:00:00+08:00',${manager.user_id},'SAMPLE midday assignment') returning id`;
+  const p = await run(seller, "plans/create", {
+    assigneeProfileId: seller.id,
+    localMonth: "2026-10",
+  });
+  await run(seller, "plans/saveOutlets", { planId: p._id, outlets: roster() });
+  await run(seller, "routines/applyToDraft", { planId: p._id });
+  await run(seller, "plans/saveSlots", {
+    planId: p._id,
+    slots: [slot("2026-10-15")],
+  });
+  await run(seller, "plans/submit", { planId: p._id });
+  const before = await approvalState(p._id);
+  // Both calls are in September, before October's deadline; this assertion
+  // cannot pass merely because the deadline guard fired first.
+  await expect(
+    run(supervisor, "plans/approve", { planId: p._id }),
+  ).rejects.toThrow("Assignee not assigned on 2026-10-15");
+  expect(await approvalState(p._id)).toEqual(before);
+  await run(supervisor, "plans/returnPlan", {
+    planId: p._id,
+    reason: "Move visit after the effective assignment",
+  });
+  await run(seller, "plans/saveSlots", {
+    planId: p._id,
+    slots: [slot("2026-10-16")],
+  });
+  await run(seller, "plans/submit", { planId: p._id });
+  const signed = await run(supervisor, "plans/approve", { planId: p._id });
+  expect(signed.status).toBe("approved");
+  const [saved] =
+    await db`select approved_snapshot from coverage_plan_slots where plan_id=${p._id}`;
+  expect(saved.approved_snapshot.employeeAssignmentId).toBe(later.id);
+  const active = await run(
+    supervisor,
+    "activation/activate",
+    { planId: p._id },
+    Date.parse("2026-10-15T12:00:00+08:00"),
+  );
+  expect(active.count).toBe(1);
+  const [visit] =
+    await db`select service_date,approved_snapshot from planned_visits where plan_id=${p._id}`;
+  expect(dto(visit).serviceDate).toBe("2026-10-16");
+  expect(visit.approved_snapshot.employeeAssignmentId).toBe(later.id);
 });

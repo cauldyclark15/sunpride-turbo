@@ -391,7 +391,7 @@ export function ApprovalRouteNotice({
       <p>
         {view.supervisorName
           ? `Direct supervisor: ${view.supervisorName}`
-          : "No direct supervisor recorded; any MCP approver in scope may approve."}
+          : "No direct supervisor recorded; ask an administrator to set the reporting relationship."}
       </p>
       {view.supervisorAway && (
         <p role="status">

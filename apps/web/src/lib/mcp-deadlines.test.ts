@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { deadlineState } from "../../../api/src/domains/coverage/deadlines.js";
+import {
+  deadlineState,
+  mcpDeadlines,
+} from "../../../api/src/domains/coverage/deadlines.js";
 import {
   capacityLabel,
   deadlineDate,
@@ -66,6 +69,31 @@ describe("MCP deadline labels", () => {
       "due",
       "overdue",
     ]);
+  });
+
+  it("uses the same pre-month Manila boundary for submission and approval", () => {
+    const d = mcpDeadlines("2027-01");
+    const boundary = Date.parse("2027-01-01T00:00:00+08:00");
+    expect(d.submissionDueAt).toBe(boundary);
+    expect(d.approvalDueAt).toBe(boundary);
+    expect(d.approvalDueDate).toBe("2026-12-31");
+    expect(deadlineState(d, { status: "submitted" }, boundary - 1).state).toBe(
+      "awaiting_approval",
+    );
+    expect(deadlineState(d, { status: "submitted" }, boundary).state).toBe(
+      "approval_overdue",
+    );
+    expect(
+      deadlineState(
+        d,
+        { status: "approved", approved_at: boundary - 1 },
+        boundary,
+      ).approvedLate,
+    ).toBe(false);
+    expect(
+      deadlineState(d, { status: "approved", approved_at: boundary }, boundary)
+        .approvedLate,
+    ).toBe(true);
   });
 
   it("formats Manila dates without host timezone drift and names capacities", () => {

@@ -414,6 +414,22 @@ describe("coverage review", () => {
     expect(html).toMatch(/disabled=""[^>]*>Approve/);
     expect(html).toMatch(/disabled=""[^>]*>Return plan/);
   });
+  it("does not promise approval access when no supervisor is recorded", () => {
+    state.hooks[0] = "2026-10";
+    state.hooks[1] = plan._id;
+    state.values["coverage/calendar:approvalView"] = {
+      ...(state.values["coverage/calendar:approvalView"] as object),
+      supervisorName: undefined,
+      viewerCapacity: undefined,
+      viewerBlockedReason: "This salesperson does not report to you",
+    };
+    const html = render();
+    expect(html).toContain(
+      "ask an administrator to set the reporting relationship",
+    );
+    expect(html).not.toContain("any MCP approver in scope may approve");
+    expect(html).toMatch(/disabled=""[^>]*>Approve/);
+  });
   it("uses scoped discovery without people.read and shows attributed names", () => {
     state.hooks[0] = "2026-10";
     expect(render()).toContain("Sales One");

@@ -1,4 +1,4 @@
-import { DAY, localDate, manilaDate, monthBounds } from "./model.js";
+import { DAY, localDate, manilaDate, monthBounds } from "./dates.js";
 /** @param {string} month */
 export function mcpDeadlines(month) {
   const { from } = monthBounds(month);

@@ -73,8 +73,9 @@ Who may approve or decide:
 | Approve or reject a sales order        | Super admin, Sales manager, Approver      | Approvals (`/workflows`)         |
 | Suspend, reinstate or revoke a phone   | Super admin, Administrator                | Admin › Phones                   |
 
-Nobody can approve their own plan, their own new store, their own pin or their own visit.
-Use a different person (and login) for each side of an approval.
+Nobody can approve their own new store, their own pin or their own visit.
+For MCPs, a CDM may prepare, submit and approve a subordinate's plan, but cannot
+approve their own plan or plans outside their reporting line.
 
 ## 2. Your month, week and day at a glance
 
@@ -82,7 +83,7 @@ Supervisor's month (Client rule):
 
 1. Last week of the month: each salesperson submits next month's MCP.
 2. Check **MCP deadlines** for people with **No submitted MCP**.
-3. Review and approve each plan by the end of the first week of the new month.
+3. Review and approve each plan before the new month begins.
 4. If you will be away, record an away period so your manager can approve for you.
 
 Supervisor's day:
@@ -109,23 +110,27 @@ The MCP is a salesperson's plan for the month: which stores they visit, on which
 in which order, plus non-visit activities such as Work-With. Money follows the approved
 plan: per diem is checked against it (Client rule).
 
-Who can write a plan: the salesperson for themselves, or a Sales manager, Administrator or
-Super admin for someone in their branches.
+Who can write a plan: the salesperson for themselves, a CDM (Sales manager) for their
+reporting-line subordinates, or an authorized Administrator or Super admin.
 
-Deadline (Client rule): submit in the last 7 days of the month before; approval is due by
-the end of day 7 of the plan month. Late plans are flagged, not refused.
+SP-0321 requirement: submit and approve the initial monthly MCP before the covered month
+begins in Manila time. The last seven days of the preceding month are the usual submission
+window; earlier submissions are accepted. Late initial submissions and approvals are refused.
+A signed approved MCP is required for stock requests and sales in that month.
 
 ### 3.1 Start a plan
 
-1. Open Field › Coverage (`/sales-force`).
+1. Open Sales Force > Coverage plans (`/sales-force`).
 2. Click the **Plan** tab.
-3. Choose the person in **Assignee**. A salesperson can only choose themselves.
-4. Choose the **Month**.
-5. Click **Add plan**. The new version starts as **draft**.
+3. Check **Assignee**. A salesperson is filled in automatically and cannot change it;
+   CDMs choose only from their subordinates.
+4. Choose the **Covered month**, which defaults to next month. **Distribution Channel**,
+   **Territory**, **Date From** and **Date To** come from the selected salesperson and month.
+5. Click **Add plan**. The new version starts as **draft** with the assigned stores.
 
 To continue an existing plan, click its version button (v1, v2, …) instead. Its status is
-shown next to it. You cannot create a plan for a past month. A new plan for the current
-month starts today.
+shown next to it. You cannot create a plan for a past month. A new draft for the current
+month starts today, but the initial monthly submission and approval deadline still applies.
 
 Only change **Assignment period** if the person starts or stops mid-month:
 
@@ -134,39 +139,36 @@ Only change **Assignment period** if the person starts or stops mid-month:
 3. Enter a **Reason**.
 4. Click **Save assignment**. A backdated assignment is refused.
 
-### 3.2 Choose the stores
+### 3.2 Check the assigned stores
 
-1. Select a **Territory**.
-2. Optionally select a **Route** (or **All routes**).
-3. Pick a store in **Select assigned outlet**. Only stores assigned to that territory are
-   offered, and stores already in the plan are left out.
-4. Click **Add outlet to plan**. Repeat for every store.
-5. For each store set **Frequency** (weekly, biweekly, monthly or custom), **Preferred days**
-   (including Sat) and **Duration** in minutes.
-6. Optionally enter **Outlet objectives**, separated by commas.
-7. For a custom frequency, enter the **Custom dates** as YYYY-MM-DD, separated by commas,
-   inside the plan month.
-8. Click **Remove** next to a store you do not want. This only removes it from the plan.
-9. Click **Save outlet cadence**.
+**Plot assigned stores** lists all active stores in the salesperson's assigned territories
+or routes. The store code comes first, followed by the name, required visits, scheduled
+visits and remaining visits. These counts update as you plot or remove visits.
 
-The cadence is a default only. It does not fill in the visit dates for you.
+Required visit counts and minimum spacing come from the separately maintained customer
+frequency settings; the planner cannot lower them. If a requirement is missing, have the
+office complete the customer setup before completing the MCP.
 
 ### 3.3 Fill in the visit days
 
-1. In the **Outlet / day** grid, click **+** where a store's row meets a date. The cell
-   shows a tick.
-2. Set the **Daily sequence**: the stop number for that day (1, 2, 3 …). Each store on a
-   day needs a different number.
-3. Optionally enter **Visit objectives, comma-separated** for that one visit.
-4. Click the tick again to remove a visit.
-5. **Add row** puts a store on every open date of the month; clicking a date heading puts
-   every store on that date. Use these only when that is really what you want.
+1. Select a store card, then select a day, or drag the store card onto the intended day.
+2. Use the up and down arrows beside each plotted store to set the daily visit order.
+3. Use **Remove** on a plotted visit to take it off that day.
+4. Plot every store's required visits. Extra visits, duplicate store/day entries and
+   visits closer together than the configured interval are refused.
+5. Click **Save dated slots** when the plotting is complete. Saving and submitting both
+   require all assigned stores to meet their visit counts and spacing.
+
+To reuse last month, choose **Adopt previous month**, choose its version and click
+**Use this plotting**. Dates keep the same day of the month and visit order. A day missing
+from a shorter month, a removed store or invalid spacing must be corrected; it is not
+silently skipped. Review and adjust the adopted schedule before saving.
 
 Past dates and dates outside the plan cannot get a new visit.
 
-Plan the stop order carefully. Client rule: the salesperson must close the current call
-before starting the next store, and a later stop cannot start until the earlier planned
-stops of that day are closed.
+Plan the stop order carefully: the plotted order is retained as the approved daily
+sequence, with a unique route identifier per day. Blocking sales transactions for skipped
+stops is a separate development item; SP-0321 establishes the sequence for that integration.
 
 ### 3.4 Add non-visit activities (Work-With, meetings)
 
@@ -179,13 +181,19 @@ stops of that day are closed.
 5. Click **Add activity**.
 6. Click **Save dated slots**.
 
-Save the assignment period and cadence before editing the grid: saving them reloads the
-editor, and unsaved grid changes are lost.
+Save any assignment-period changes and apply routines before editing the plotting:
+those actions reload the editor, and unsaved plotting changes can be lost.
 
 ### 3.5 Import the plan from Excel or CSV instead
 
-Sales admins and supervisors can load a plan from a sheet. The plan must already exist as
-a draft.
+In the plan, click **Download plotting template**, fill in Store Code, Visit Date and
+Sequence without changing the headings, then use **Import plotting CSV**. Keep codes as
+text and dates as YYYY-MM-DD within the covered month. Invalid or incomplete files show
+what to correct; accepted rows are staged for review and the same completed save and
+submission checks apply.
+
+The separate Imports workspace also supports Excel and CSV route sheets for sales admins
+and supervisors. The plan must already exist as a draft:
 
 1. Open Commercial › Imports (`/imports`).
 2. Click **Route sheets**.
@@ -209,11 +217,13 @@ by semicolons; Route defaults cannot use the custom frequency.
 
 1. Open Field › Coverage › **Plan** and select the version.
 2. Read **Advisory warnings**, if any.
-3. Click **Save outlet cadence** and **Save dated slots** if you changed anything.
-4. Click **Submit for approval**. You see **Submitted for independent approval.**
+3. Complete every assigned store's required visits and click **Save dated slots**.
+4. Click **Submit for approval**. You see **Submitted for CDM approval.**
 5. The version now shows **submitted** and cannot be edited until it is returned.
 
-Submit only sends what is saved. A plan with no dated visits cannot be approved.
+Submit saves the current plotting and sends it for review together. Incomplete,
+over-frequency, invalidly spaced or unordered plotting is refused. Submit and obtain
+approval before the covered month begins.
 
 ## 4. Reviewing, returning and approving a plan
 
@@ -230,7 +240,9 @@ For Sales managers and Super admins.
    may approve (and why not, if you may not).
 6. Check **Dated slots**: date, store, route, stop number, objectives and Work-With truck.
 
-You cannot approve or return a plan that you wrote, submitted or that is your own.
+CDMs can review, return and approve only their effective reporting-line subordinates'
+plans. A CDM may approve a subordinate plan they prepared or submitted. A CDM's own plan
+or another CDM's unrelated salesperson is not eligible.
 
 ### 4.2 Return for changes
 
@@ -258,8 +270,10 @@ number on a day, or a store no longer assigned to the route.
 
 Client rule: the supervisor approves; if the supervisor is away, their manager approves.
 
-The system names the direct supervisor in **MCP approval**. While an away period is in
-effect, the supervisor's own manager can approve as backup.
+The system names the direct supervisor in **MCP approval**. Their manager is also in
+the salesperson's reporting line and may approve as backup; an away record is not
+required for that access. An unrelated manager cannot approve just because they share
+a branch.
 
 To record an away period:
 
@@ -272,7 +286,7 @@ To record an away period:
 
 The supervisor, their manager or a people administrator of their branch can record it. If no
 supervisor is recorded for the salesperson, the screen says
-**No direct supervisor recorded; any MCP approver in scope may approve.**
+**No direct supervisor recorded; ask an administrator to set the reporting relationship.**
 
 ## 6. Activating a plan and changing an approved plan
 
@@ -294,7 +308,7 @@ date. If needed you can do it by hand:
 2. Set the **Revision date** (today or later).
 3. Enter the **Revision reason**.
 4. Click **Revise**. A new draft version is made with the remaining visits.
-5. Change it, then **Submit for approval**. It needs a new, independent approval.
+5. Change it, then **Submit for approval**. It needs a new approval from the authorized CDM.
 6. Check **History** (**Plan history**) for who changed what and when.
 
 When the revision becomes active, the old plan's future visits that were not started are
@@ -758,7 +772,7 @@ PO under Commercial › **Outside-call POs**, and the salesperson records the ac
 | ----------------------------------------------------- | ---------------------------------------------------------------------------- |
 | A new person sees nothing after signing in            | Assign their branch in Admin › **People** (section 10.2).                    |
 | **Review** tab is missing                             | Only Sales managers and Super admins approve plans.                          |
-| Approve is disabled on a plan                         | You prepared or submitted it, it is your own, or it has blocking exceptions. |
+| Approve is disabled on a plan                         | Check your reporting relationship, approval access, plan status and blocking exceptions. |
 | Revise the approved coverage plan first               | Revise the MCP that uses that store/route, then make the change.             |
 | Move requires outlet reassignment first               | Reassign the route's stores first, then move the route.                      |
 | A store is missing from the coverage map              | It has no verified pin. Propose and verify one (section 12.2).               |
