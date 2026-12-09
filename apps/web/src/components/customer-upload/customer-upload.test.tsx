@@ -138,8 +138,8 @@ const run = (over: Partial<RunSummary> = {}): RunSummary => ({
 });
 
 describe("customer upload — the client's template", () => {
-  it("header keeps the client fields (without the removed Customer Address) and appends the office visit frequency", () => {
-    expect(CUSTOMER_HEADERS.length).toBe(52);
+  it("header keeps the client fields and appends the optional office pricing and visit frequency columns", () => {
+    expect(CUSTOMER_HEADERS.length).toBe(53);
     expect(CUSTOMER_HEADERS).not.toContain("Customer Address");
     expect(CUSTOMER_HEADERS[0]).toBe("Customer Code");
     expect(CUSTOMER_HEADERS.slice(1, 4)).toEqual([
@@ -147,8 +147,18 @@ describe("customer upload — the client's template", () => {
       "Trade Name",
       "Customer Name",
     ]);
-    expect(CUSTOMER_HEADERS.at(-2)).toBe("Cluster Name");
-    expect(CUSTOMER_HEADERS.at(-1)).toBe("Visit frequency");
+    expect(CUSTOMER_HEADERS.slice(-3)).toEqual([
+      "Cluster Name",
+      "Price list code",
+      "Visit frequency",
+    ]);
+    expect(
+      CUSTOMER_COLUMNS.find((c) => c.id === "priceListCode"),
+    ).toMatchObject({
+      label: "Price list code",
+      section: "Office pricing",
+      required: false,
+    });
     expect(CUSTOMER_HEADERS).not.toContain("customer_code");
     expect(columnLabel("shipTo.mobileNo")).toBe("Mobile No. (ship-to)");
   });
@@ -169,6 +179,41 @@ describe("customer upload — reading and synchronous validation", () => {
       fileErrors: [],
       rowErrors: [],
     });
+  });
+  it("accepts an older CSV without the optional price-list assignment column", async () => {
+    const columns = CUSTOMER_COLUMNS.filter((c) => c.id !== "priceListCode");
+    const csv = [
+      columns.map((c) => c.label),
+      columns.map((c) => example()[c.id] ?? ""),
+    ]
+      .map((row) => row.map((v) => `"${v.replaceAll('"', '""')}"`).join(","))
+      .join("\r\n");
+    const parsed = await parseCustomerFile("older.csv", bytes(csv));
+    expect(parsed.rows[0]?.values).not.toHaveProperty("priceListCode");
+    expect(syncValidate(parsed, REFERENCE)).toEqual({
+      fileErrors: [],
+      rowErrors: [],
+    });
+  });
+  it("preserves the optional price-list code as text in CSV and Excel uploads", async () => {
+    const values = example({ priceListCode: "0007" });
+    const csv = await parseCustomerFile("priced.csv", bytes(csvWith(values)));
+    const wb = buildCustomerTemplateWorkbook(REFERENCE);
+    const ws = wb.getWorksheet("Customers")!;
+    CUSTOMER_COLUMNS.forEach((c, i) => {
+      ws.getCell(2, i + 1).value = values[c.id] ?? "";
+    });
+    const xlsx = await parseCustomerFile(
+      "priced.xlsx",
+      new Uint8Array(await wb.xlsx.writeBuffer()),
+    );
+    for (const parsed of [csv, xlsx]) {
+      expect(parsed.rows[0]?.values.priceListCode).toBe("0007");
+      expect(syncValidate(parsed, REFERENCE)).toEqual({
+        fileErrors: [],
+        rowErrors: [],
+      });
+    }
   });
   it("reads the generated .xlsx template with a filled row (Excel number cells too)", async () => {
     const wb = buildCustomerTemplateWorkbook(REFERENCE);
