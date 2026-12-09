@@ -530,7 +530,7 @@ export function PlanEditor({
   );
   const [routeId, setRouteId] = useState<Id<"routes"> | "">("");
   const [candidate, setCandidate] = useState<Id<"outlets"> | "">("");
-  const [outletCursor, setOutletCursor] = useState<string | null>(null);
+  const [addedNames, setAddedNames] = useState<Record<string, string>>({});
   const [activityDate, setActivityDate] = useState("");
   const [activityKind, setActivityKind] = useState("");
   const [truck, setTruck] = useState("");
@@ -570,12 +570,6 @@ export function PlanEditor({
       ? { territoryId, paginationOpts: { numItems: 100, cursor: null } }
       : "skip",
   );
-  const names = useCoverageQuery(
-    api.outlets.queries.list,
-    canOutletRead
-      ? { paginationOpts: { numItems: 100, cursor: outletCursor } }
-      : "skip",
-  );
   const { data: activityCatalog, error: activityError } =
     useNonVisitActivities(editable);
   const saveDraft = useCoverageMutation(api.coverage.plans.saveDraft);
@@ -586,9 +580,12 @@ export function PlanEditor({
   });
   const snapshot = (id: Id<"outlets">) =>
     detail.slots.find((s) => s.outletId === id)?.approvedSnapshot;
+  // Labels travel with the authorized roster/plan, not a separate global names page.
   const named = (id: Id<"outlets">) =>
     (plan.status !== "draft" ? snapshot(id)?.outletName : undefined) ??
-    names?.page.find((o) => o._id === id)?.name ??
+    roster?.find((o) => o.outletId === id)?.outletName ??
+    detail.outlets.find((o) => o.outletId === id)?.outletName ??
+    addedNames[id] ??
     "Store unavailable";
   const rows: Outlet[] =
     plan.status === "draft"
@@ -834,15 +831,6 @@ export function PlanEditor({
             ))}
           </select>
         </FormField>
-        {names && !names.isDone && (
-          <button
-            className={secondaryAction}
-            type="button"
-            onClick={() => setOutletCursor(names.continueCursor)}
-          >
-            More outlet names
-          </button>
-        )}
       </div>
       {editable && !territoryId && (
         <p role="status">
@@ -865,7 +853,9 @@ export function PlanEditor({
             <option value="">Select assigned outlet</option>
             {assigned.map((r) => (
               <option key={r._id} value={r.outletId}>
-                {named(r.outletId)} · stop {r.sequence ?? "—"}
+                {named(r.outletId)}
+                {r.outletCode ? ` · ${r.outletCode}` : ""} · stop{" "}
+                {r.sequence ?? "—"}
               </option>
             ))}
           </select>
@@ -876,6 +866,12 @@ export function PlanEditor({
             onClick={() => {
               const row = assigned.find((r) => r.outletId === candidate);
               if (!row) return;
+              // Retain an unsaved addition's label when browsing another territory.
+              if (row.outletName)
+                setAddedNames((old) => ({
+                  ...old,
+                  [row.outletId]: row.outletName!,
+                }));
               setOutlets((old) => [
                 ...old,
                 {

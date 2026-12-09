@@ -150,6 +150,8 @@ export type DocMap = {
   coveragePlanOutlets: OutletInput & {
     _id: string;
     planId: string;
+    outletName?: string;
+    outletCode?: string;
     contentRevision: number;
     updatedBy: string;
     updatedAt: number;
@@ -454,6 +456,8 @@ export const api = {
         {
           _id: string;
           outletId: string;
+          outletName?: string;
+          outletCode?: string;
           territoryId: string;
           routeId?: string;
           sequence?: number;

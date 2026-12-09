@@ -136,12 +136,15 @@ export async function summary(ctx, month) {
 async function scopedRows(ctx, p) {
   await access(ctx, p);
   const rows = await planRows(ctx.db, p.id);
+  /** @type {Map<string,any>} */ const outletLabels = new Map();
   for (const id of new Set([
     ...rows.outlets.map((o) => o.outlet_id),
     ...rows.slots.filter((s) => s.outlet_id).map((s) => s.outlet_id),
-  ]))
-    await outletAt(ctx, id, ctx.now);
-  return rows;
+  ])) {
+    const live = await outletAt(ctx, id, ctx.now);
+    outletLabels.set(id, live.outlet);
+  }
+  return { ...rows, outletLabels };
 }
 /** Plain-words reason a signed plan's approval cannot be trusted, else null.
  * @param {any} p */
@@ -422,7 +425,12 @@ export async function read(ctx, action, b) {
         const live = await outletAt(ctx, o.id, +at);
         visible.push(
           action === "lookup/roster"
-            ? dto({ ...live.assignment, outlet_id: o.id })
+            ? dto({
+                ...live.assignment,
+                outlet_id: o.id,
+                outlet_name: live.outlet.name,
+                outlet_code: live.outlet.code,
+              })
             : dto(o),
         );
       } catch (e) {
@@ -568,6 +576,8 @@ export async function read(ctx, action, b) {
       },
       outlets: rows.outlets.map((o) => ({
         ...dto(o),
+        outletName: rows.outletLabels.get(o.outlet_id)?.name,
+        outletCode: rows.outletLabels.get(o.outlet_id)?.code,
         customLocalDates: o.custom_local_dates.map(
           /** @param {any} d */ (d) =>
             typeof d === "string"
