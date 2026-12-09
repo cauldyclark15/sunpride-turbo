@@ -236,6 +236,65 @@ describe("unmounted territory and route administration", () => {
     expect(transfer).toContain("Move to another branch");
     expect(transfer).toContain("Owning branch");
   });
+  it("SP-0319 offers an optional salesperson while creating, with no second effective date", () => {
+    state.action = "create";
+    state.values["people/queries:list"] = {
+      page: [{ _id: "new-seller", name: "Sample salesperson" }],
+      continueCursor: "",
+      isDone: true,
+    };
+    const html = render(createElement(TerritoryAdmin));
+    expect(html).toContain("Assign Salesperson");
+    expect(html).toContain("Sample salesperson");
+    const picker = html.match(
+      /<select[^>]*name="profileId"[^>]*>[\s\S]*?<\/select>/,
+    )?.[0];
+    expect(picker).toContain("No salesperson assigned");
+    expect(picker).not.toContain('required=""');
+    expect(html.match(/name="effectiveDate"/g)).toHaveLength(1);
+    expect(state.calls).toContainEqual({
+      name: "people/queries:list",
+      args: {
+        territorySalesperson: true,
+        paginationOpts: { numItems: 50, cursor: null },
+      },
+    });
+  });
+  it("SP-0319 submits salesperson and territory in one create and propagates refusal without a separate assignment", async () => {
+    const actions = {
+      create: vi.fn().mockResolvedValue("new-territory"),
+      edit: vi.fn(),
+      transferOwner: vi.fn(),
+      assignSalesperson: vi.fn(),
+      endSalespersonAssignment: vi.fn(),
+      deactivate: vi.fn(),
+    };
+    const data = form({
+      name: "Sample territory",
+      orgUnitId: "unit",
+      profileId: " salesperson ",
+      effectiveDate: "2099-01-01",
+      endDate: "2099-02-01",
+      reason: "Realignment of Agents",
+    });
+    await performTerritoryAction("create", data, actions);
+    expect(actions.create).toHaveBeenCalledExactlyOnceWith({
+      name: "Sample territory",
+      orgUnitId: "unit",
+      profileId: "salesperson",
+      channel: undefined,
+      boundaryGeoJson: undefined,
+      effectiveFrom: Date.parse("2098-12-31T16:00:00Z"),
+      effectiveTo: Date.parse("2099-01-31T16:00:00Z"),
+      reason: "Realignment of Agents",
+    });
+    expect(actions.assignSalesperson).not.toHaveBeenCalled();
+    actions.create.mockRejectedValueOnce(new Error("Person is not active"));
+    await expect(
+      performTerritoryAction("create", data, actions),
+    ).rejects.toThrow("Person is not active");
+    expect(actions.assignSalesperson).not.toHaveBeenCalled();
+  });
   it("uses territory-filtered people rather than the company-wide first page for assignment", () => {
     state.selection = territory._id;
     state.action = "assign";

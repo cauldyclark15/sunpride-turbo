@@ -232,6 +232,9 @@ export function install(router, platform) {
                 payload: { table, id: materializeId },
               });
         const entityId =
+          (path === "territories/create" && typeof value === "string"
+            ? value
+            : null) ??
           (path.startsWith("people/devices/") ? body.deviceId : null) ??
           body.outletId ??
           body.profileId ??

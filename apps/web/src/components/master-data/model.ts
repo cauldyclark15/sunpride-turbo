@@ -494,6 +494,7 @@ export type CommandMap = {
     CoverageInput & {
       name: string;
       orgUnitId: string;
+      profileId?: string;
       channel?: string;
       boundaryGeoJson?: string;
       effectiveTo?: number;

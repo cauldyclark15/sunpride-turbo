@@ -24,6 +24,7 @@ import { TerritoryReasonField } from "./territory-reasons-admin";
 import { SetupSearch } from "./master-data/setup-health";
 import { Drawer } from "./cockpit/kit/drawer";
 import { TerritoryChannelField } from "./territory-channel-field";
+import { TerritoryCreateSalespersonField } from "./territory-create-salesperson-field";
 import {
   TerritoryCoverageFields,
   TerritoryStores,
@@ -83,6 +84,7 @@ export async function performTerritoryAction(
       ...readCoverageForm(data),
       name: get("name"),
       orgUnitId: get("orgUnitId") as Id<"orgUnits">,
+      ...(get("profileId") ? { profileId: get("profileId") } : {}),
       channel: get("channel") || undefined,
       boundaryGeoJson: get("boundaryGeoJson") || undefined,
       effectiveFrom: date,
@@ -596,6 +598,7 @@ export function TerritoryAdmin() {
                       </select>
                     </FormField>
                   )}
+                  {action === "create" && <TerritoryCreateSalespersonField />}
                   {(action === "assign" || action === "end") && selected && (
                     <TerritorySalespersonField
                       key={`${action}:${selected}:${removal.assignmentId}`}

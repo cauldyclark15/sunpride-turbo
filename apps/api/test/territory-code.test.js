@@ -23,6 +23,7 @@ const input = (name) => ({
   name: `SAMPLE ${name}`,
   orgUnitId: root,
   effectiveFrom: Date.now(),
+  reason: "Realignment of Agents",
 });
 /** @param {string} id */
 async function saved(id) {
@@ -157,6 +158,7 @@ test("editing cannot replace the generated reference; route references stay huma
         territoryId: result.body,
         name: "SAMPLE renamed",
         code: "REPLACE",
+        reason: "Realignment of Agents",
       })
     ).status,
   ).toBe(200);

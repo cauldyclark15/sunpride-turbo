@@ -871,7 +871,18 @@ export async function geographyCommand(c, kind, action, b) {
       actor_subject: actor.subject,
       reason,
     });
-    if (!isRoute) await saveCoverage(c, row.id, b);
+    if (!isRoute) {
+      await saveCoverage(c, row.id, b);
+      if (b.profileId != null && b.profileId !== "")
+        await saveSalespersonAssignment(
+          c,
+          false,
+          row.id,
+          { ...b, kind: "primary" },
+          actor.subject,
+          reason,
+        );
+    }
     return row.id;
   }
   const id = uuid(isRoute ? b.routeId : b.territoryId);
@@ -996,6 +1007,20 @@ export async function geographyCommand(c, kind, action, b) {
       });
     return null;
   }
+  return saveSalespersonAssignment(c, isRoute, id, b, actor.subject, reason);
+}
+
+/** Share the assignment checks without imposing a second prospective-date check on a new territory's start today.
+ * @param {Ctx} c @param {boolean} isRoute @param {string} id @param {Row} b @param {string} subject @param {string} reason */
+async function saveSalespersonAssignment(c, isRoute, id, b, subject, reason) {
+  const from = b.effectiveFrom;
+  const cap = isRoute ? "route.manage" : "territory.manage";
+  const assignmentTable = isRoute
+    ? "route_salespeople"
+    : "territory_salespeople";
+  const field = isRoute ? "route_id" : "territory_id";
+  const profileId = uuid(b.profileId);
+  const rows = await history(c.db, assignmentTable, field, id);
   let owner;
   if (isRoute) {
     const association = (
@@ -1033,7 +1058,7 @@ export async function geographyCommand(c, kind, action, b) {
         : { kind: b.kind ?? "primary" }),
       effective_from: instant(from),
       effective_to: b.effectiveTo == null ? null : instant(b.effectiveTo),
-      actor_subject: actor.subject,
+      actor_subject: subject,
       reason,
     })
   ).id;

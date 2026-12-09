@@ -217,11 +217,18 @@ export async function list(c, kind, p) {
         where += ` and t.user_id is not null and t.status='active' and (${owner}) is not null`;
       if (p.supervisorUnits)
         where += ` and t.status='active' and (${owner}) in (select value::uuid from jsonb_array_elements_text(${bind(JSON.stringify(p.supervisorUnits))}::text::jsonb))`;
-      if (p.territoryId) {
+      if (p.territoryId || p.territorySalesperson === "true") {
+        // Creation has no territory ID yet; both pickers use the same active-person list.
+        await requireCapability(c, "territory.manage");
         // Loosened (jc): Add salesperson lists every active person again, whichever branch
         // they belong to (SP-0205's owner-hierarchy filter is gone).
-        const territoryId = uuid(p.territoryId);
-        await access(c, "territories", territoryId, "territory.manage");
+        if (p.territoryId)
+          await access(
+            c,
+            "territories",
+            uuid(p.territoryId),
+            "territory.manage",
+          );
         if (p.asOf !== undefined) instant(p.asOf);
         where += ` and t.status='active'`;
       }
