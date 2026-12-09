@@ -865,8 +865,15 @@ async function customerMasterSetup(ctx, unitIds) {
  * @param {any} ctx */
 export async function myStoreChanges(ctx) {
   const actor = await requireCapability(ctx, "outlet.enrol.propose");
+  // Drive the review lookup from this person's captures. The lateral bound keeps
+  // PostgreSQL from hashing/scanning everybody's reviews before applying our limit.
   const rows =
-    await ctx.db`select c.id,c.target_outlet_id,r.decision,r.reason,r.created_at from census_captures c join census_reviews r on r.capture_id=c.id where c.actor_profile_id=${actor.profileId} and c.kind='change' order by r.created_at desc limit 100`;
+    await ctx.db`select c.id,c.target_outlet_id,r.decision,r.reason,r.created_at
+    from census_captures c join lateral (
+      select decision,reason,created_at from census_reviews where capture_id=c.id limit 1
+    ) r on true
+    where c.actor_profile_id=${actor.profileId} and c.kind='change'
+    order by r.created_at desc limit 100`;
   return {
     items: rows.map((/** @type {any} */ r) => ({
       captureId: r.id,
@@ -877,29 +884,35 @@ export async function myStoreChanges(ctx) {
     })),
     // E2E-008: the office's decision on this person's Add customer captures (field enrolments keyed by the
     // capture id), so the phone's Saved customers row stops reading "Sent for review" once it is decided.
-    customerStates: (
-      await ctx.db`select e.client_request_id,l.customer_state from outlet_enrolments e
-        join customer_lifecycle l on l.id=e.outlet_id
+    customerStates:
+      // A per-outlet lookup preserves lifecycle's deleted-outlet exclusion before
+      // the 1000-row limit, without evaluating lifecycle for unrelated customers.
+      (
+        await ctx.db`select e.client_request_id,l.customer_state from outlet_enrolments e
+        join lateral (select customer_state from customer_lifecycle where id=e.outlet_id limit 1) l on true
         where e.proposed_by=${actor.subject} and e.client_request_id is not null
         and e.deleted_at is null order by e.updated_at desc limit 1000`
-    ).map((/** @type {any} */ r) => ({
-      captureId: String(r.client_request_id),
-      customerState: r.customer_state,
-    })),
-    customers: (
-      await ctx.db`select e.client_request_id,e.outlet_id,e.status,e.decision_reason,e.updated_at,o.code from outlet_enrolments e
-        left join outlets o on o.id=e.outlet_id
-        where e.proposed_by=${actor.subject} and e.client_request_id is not null and e.status in ('approved','rejected')
-        order by e.updated_at desc limit 100`
-    ).map((/** @type {any} */ r) => ({
-      captureId: String(r.client_request_id),
-      outletId: r.outlet_id,
-      decision: r.status === "approved" ? "accepted" : "rejected",
-      reason: r.status === "approved" ? null : (r.decision_reason ?? null),
-      // SP-0176: the final Customer Code, so the phone says "Approved · SP000123" after one sync.
-      code: r.status === "approved" ? (r.code ?? null) : null,
-      decidedAt: new Date(r.updated_at).getTime(),
-    })),
+      ).map((/** @type {any} */ r) => ({
+        captureId: String(r.client_request_id),
+        customerState: r.customer_state,
+      })),
+    customers:
+      // Bound the person's newest decisions before looking up final store codes.
+      (
+        await ctx.db`select e.client_request_id,e.outlet_id,e.status,e.decision_reason,e.updated_at,o.code
+        from (select client_request_id,outlet_id,status,decision_reason,updated_at from outlet_enrolments
+          where proposed_by=${actor.subject} and client_request_id is not null and status in ('approved','rejected')
+          order by updated_at desc limit 100) e
+        left join outlets o on o.id=e.outlet_id order by e.updated_at desc`
+      ).map((/** @type {any} */ r) => ({
+        captureId: String(r.client_request_id),
+        outletId: r.outlet_id,
+        decision: r.status === "approved" ? "accepted" : "rejected",
+        reason: r.status === "approved" ? null : (r.decision_reason ?? null),
+        // SP-0176: the final Customer Code, so the phone says "Approved · SP000123" after one sync.
+        code: r.status === "approved" ? (r.code ?? null) : null,
+        decidedAt: new Date(r.updated_at).getTime(),
+      })),
   };
 }
 /** @param {any} ctx */
