@@ -429,8 +429,6 @@ function SelectedPlan({
   mode,
   personId,
   month,
-  actor,
-  reviewerId,
   canApprove,
   canOutletRead,
   canRouteRead,
@@ -439,8 +437,6 @@ function SelectedPlan({
   mode: Mode;
   personId: Id<"profiles">;
   month: string;
-  actor: string;
-  reviewerId: Id<"profiles">;
   canApprove: boolean;
   canOutletRead: boolean;
   canRouteRead: boolean;
@@ -467,13 +463,9 @@ function SelectedPlan({
   });
   if (!detail || detail.plan._id !== planId) return <p>Loading plan…</p>;
   const { plan, slots, warnings } = detail;
-  const independent =
-    actor !== plan.preparedBy &&
-    actor !== plan.submittedBy &&
-    reviewerId !== plan.assigneeProfileId;
-  const blocked = !independent
-    ? "An independent reviewer must differ from the preparer, submitter and assignee."
-    : route && !route.viewerCapacity
+  const blocked = !route
+    ? "Checking approval access…"
+    : !route.viewerCapacity
       ? (route.viewerBlockedReason ?? "You cannot approve this MCP.")
       : "";
   const effective = plan.status === "active" || plan.effectiveFrom <= openedAt;
@@ -715,8 +707,6 @@ export function CoverageReview({
             mode={mode}
             personId={scopedSelection.assigneeProfileId}
             month={scopedSelection.localMonth}
-            actor={profile.authSubject}
-            reviewerId={profile._id}
             canApprove={canApprove}
             canOutletRead={permissions.capabilities.includes("outlet.read")}
             canRouteRead={permissions.capabilities.includes("route.read")}
@@ -821,8 +811,6 @@ export function CoverageReview({
           mode={mode}
           personId={plans.find((p) => p.planId === selected)!.assigneeProfileId}
           month={month}
-          actor={profile.authSubject}
-          reviewerId={profile._id}
           canApprove={canApprove}
           canOutletRead={permissions.capabilities.includes("outlet.read")}
           canRouteRead={permissions.capabilities.includes("route.read")}

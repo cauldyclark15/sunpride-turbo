@@ -2,6 +2,7 @@ import { requireCapability, roleHas } from "../../core/capabilities.js";
 import { ApiError } from "../../core/errors.js";
 import { access, employeeAt, fail, manilaDate } from "./model.js";
 import { mcpDeadlines, deadlineState } from "./deadlines.js";
+import { assigneeAccess } from "./plotting.js";
 /** @param {any} ctx @param {any} p */
 export async function approvalRoute(ctx, p) {
   const db = ctx.db,
@@ -29,9 +30,8 @@ export async function approvalRoute(ctx, p) {
 }
 /** @param {any} ctx @param {any} p */
 export async function approvalCapacity(ctx, p) {
-  // Loosened (jc): anyone holding mcp.approve may approve, including the plan's own preparer,
-  // and whether or not the direct supervisor is away. The capacity is still recorded.
   const actor = await access(ctx, p, "mcp.approve");
+  await assigneeAccess(ctx, p.assignee_profile_id, true);
   const r = await approvalRoute(ctx, p);
   if (!r.supervisor) return { capacity: "scope_approver", onBehalfOf: null };
   if (r.supervisor.id === actor.profileId)

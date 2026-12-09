@@ -12,6 +12,7 @@ import { CoverageReview } from "./coverage-review";
 import { CoveragePlansList, CoverageSummary } from "./coverage-summary";
 import { useUrlState } from "./cockpit/use-url-state";
 import { readPage } from "./list-page/list-page";
+import { nextPlanningMonth } from "../lib/monthly-plotting";
 import { OutletAdmin } from "./outlet-admin";
 import { OutletAssignments } from "./outlet-assignments";
 import { PanelErrorBoundary } from "./panel-error-boundary";
@@ -173,7 +174,11 @@ function ScopedPlanPicker({
 
 /** The plan to open straight away when exactly one waits for this approver. */
 export function singleWaitingPlan(
-  waiting: { approvalPlanId?: string | null; profileId: string; name: string }[],
+  waiting: {
+    approvalPlanId?: string | null;
+    profileId: string;
+    name: string;
+  }[],
 ): SelectedPlan | null {
   const [one, ...rest] = waiting;
   return one?.approvalPlanId && !rest.length
@@ -441,7 +446,15 @@ export function SalesForcePanels() {
                   }
                   onFilter={(status) => url.set({ status, page: null })}
                   onPage={(n) => url.set({ page: n > 1 ? String(n) : null })}
-                  onAdd={() => setCoverageTab("plan")}
+                  onAdd={() => {
+                    setPlannerNonce((n) => n + 1);
+                    url.set({
+                      tab: "plan",
+                      month: nextPlanningMonth(),
+                      plan: null,
+                      person: null,
+                    });
+                  }}
                   onOpen={(row) => {
                     setPlannerNonce((n) => n + 1);
                     url.set({
@@ -470,7 +483,7 @@ export function SalesForcePanels() {
               <PanelErrorBoundary key="plan" label="Coverage plan">
                 <CoveragePlanner
                   key={plannerNonce}
-                  initialMonth={month}
+                  initialMonth={url.params.has("month") ? month : undefined}
                   initialPersonId={fromUrl.personId ?? undefined}
                   initialPlanId={selected?.id || undefined}
                   onSelectionChange={(next) => {

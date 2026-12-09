@@ -1,4 +1,5 @@
 import { tx } from "@sunpride/db/client";
+import { requireApprovedMcp } from "../coverage/plotting.js";
 import { bindCreditDecision } from "../integration/credit.js";
 import { configureSap } from "../integration/transport.js";
 import { enqueueOrderPosting } from "../integration/posting.js";
@@ -369,6 +370,8 @@ export async function createOrder(ctx, input, options = {}) {
   const serviceDate = input.serviceDate
     ? date(input.serviceDate)
     : manilaDate(ctx.now);
+  if (person.role === "sales")
+    await requireApprovedMcp(ctx.db, person.id, serviceDate);
   const at = input.at ?? ctx.now;
   const id = crypto.randomUUID();
   const pricing = await quote(

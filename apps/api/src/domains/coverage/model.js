@@ -1,3 +1,4 @@
+import { assigneeAccess } from "./plotting.js";
 import { isCompanyWide } from "../../core/capabilities.js";
 import { ApiError } from "../../core/errors.js";
 import { requireCapability, roleHas } from "../../core/capabilities.js";
@@ -5,7 +6,7 @@ import { hooks } from "../../core/hooks.js";
 
 export const DAY = 86400000;
 export const ORG = "sunpride";
-/** @param {string} message @param {string} [code] */
+/** @param {string} message @param {string} [code] @returns {never} */
 export function fail(message, code = "invalid_plan") {
   throw new ApiError(code, 422, message);
 }
@@ -118,6 +119,8 @@ export async function access(ctx, p, cap = "mcp.read") {
   if (actor.role === "sales" && actor.profileId !== p.assignee_profile_id)
     throw new ApiError("out_of_scope", 403, "Sales may access only own plan");
   const current = await employeeAt(ctx.db, p.assignee_profile_id, ctx.now);
+  if (actor.role === "manager")
+    await assigneeAccess(ctx, p.assignee_profile_id);
   await requireCapability(ctx, cap, current.org_unit_id);
   return actor;
 }
@@ -166,7 +169,15 @@ export async function outletAt(ctx, outletId, at, cap = "mcp.read") {
   return { outlet: o, assignment: a, owner, orgUnitId: unit };
 }
 /** @param {any} ctx @param {any} p @param {string} action @param {any} before @param {any} after @param {string|null} [reason] @param {string|null} [signatureRef] */
-export async function audit(ctx, p, action, before, after, reason = null, signatureRef = null) {
+export async function audit(
+  ctx,
+  p,
+  action,
+  before,
+  after,
+  reason = null,
+  signatureRef = null,
+) {
   await ctx.db`insert into coverage_audit_events (plan_id,assignee_profile_id,org_unit_id,local_month,actor_subject,action,reason,affected_entity,before,after,plan_version,approval_signature_ref,created_at)
   values (${p.id},${p.assignee_profile_id},${p.org_unit_id},${p.local_month},${ctx.actor?.subject ?? "scheduler"},${action},${reason},'coveragePlan',${before},${after},${p.version},${signatureRef},${new Date(ctx.now)})`;
 }
@@ -182,8 +193,20 @@ export async function visiblePeople(ctx) {
     await db`select p.*, a.org_unit_id as current_unit_id, a.supervisor_id,(p.role='sales' or (pos.active and pos.category<>'support')) as needs_mcp from profiles p join employee_assignments a on a.profile_id=p.id left join positions pos on pos.id=a.position_id
   where p.status='active' and p.deleted_at is null and a.deleted_at is null and a.effective_from<=${new Date(ctx.now)} and (a.effective_to is null or a.effective_to>${new Date(ctx.now)})
   and (p.role='sales' or (pos.active and pos.category<>'support') or p.id=${actor.profileId}) order by p.name,p.id`;
+  const visible = [];
+  for (const person of rows) {
+    if (actor.role === "manager" && person.id !== actor.profileId) {
+      try {
+        await assigneeAccess(ctx, person.id);
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 403) continue;
+        throw e;
+      }
+    }
+    visible.push(person);
+  }
   return bounded(
-    rows.filter(
+    visible.filter(
       /** @param {any} p */ (p) =>
         (roleHas(p.role, "mcp.plan") || p.id === actor.profileId) &&
         (actor.role !== "sales" || p.id === actor.profileId) &&

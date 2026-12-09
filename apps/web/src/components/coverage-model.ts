@@ -257,7 +257,31 @@ export type WeeklyReview = {
     reviewed: boolean;
   }[];
 };
+export type PlottingContext = {
+  editableFrom?: string;
+  retainedSlots?: SlotInput[];
+  assigneeProfileId: string;
+  assigneeName: string;
+  distributionChannel: string;
+  territories: { id: string; code: string; name: string }[];
+  dateFrom: string;
+  dateTo: string;
+  outlets: {
+    outletId: string;
+    outletCode: string;
+    outletName: string;
+    territoryId: string;
+    routeId?: string;
+    sequence?: number;
+    required: number | null;
+    intervalDays: number | null;
+    cadence: "weekly" | "biweekly" | "monthly" | null;
+    expectedDurationMinutes: number;
+    requiredObjectives: string[];
+  }[];
+};
 export type Detail = {
+  plotting?: PlottingContext;
   storeWorkResults?: {
     slotId: string;
     activityId: string;
@@ -466,6 +490,12 @@ export const api = {
     },
   },
   coverage: {
+    plotting: {
+      context: q<
+        { assigneeProfileId: string; localMonth: string },
+        PlottingContext
+      >("plotting", "context"),
+    },
     summary: e<{ month: string }, Summary>("coverage:summary", "summary"),
     review: e<PlanArgs, Review>("coverage:review", "review"),
     plans: {

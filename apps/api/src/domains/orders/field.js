@@ -1,3 +1,4 @@
+import { requireApprovedMcp } from "../coverage/plotting.js";
 import { requireCapability } from "../../core/capabilities.js";
 import { ApiError } from "../../core/errors.js";
 import { canonicalJson, isUuid, sha256Hex } from "../../core/util.js";
@@ -30,6 +31,11 @@ export async function captureFieldOrder(ctx, { activityId }) {
   )
     fail("Visit not available", undefined, "visit_unavailable");
   await scoped(ctx, "order.create", visit.org_unit_id);
+  await requireApprovedMcp(
+    ctx.db,
+    ctx.actor.profileId,
+    new Date(visit.service_date).toISOString().slice(0, 10),
+  );
   await outletContext(ctx, visit.outlet_id, "order.create");
   const a = activity.activity;
   const hash = sha256Hex(canonicalJson(a));
@@ -54,7 +60,12 @@ export async function captureFieldOrder(ctx, { activityId }) {
     end = new Date(start.getTime() + 86400_000);
   const [account] =
     await ctx.db`select * from call_sheet_accounts where outlet_id = ${visit.outlet_id} and deleted_at is null`;
-  if (!account) fail("The store's selling catalog needs setup", undefined, "store_not_set_up");
+  if (!account)
+    fail(
+      "The store's selling catalog needs setup",
+      undefined,
+      "store_not_set_up",
+    );
   const allowed =
     await ctx.db`select l.product_id from call_sheet_account_lines l where l.call_sheet_account_id = ${account.id} and l.deleted_at is null and ${new Date(account.updated_at)}::timestamptz < ${end}::timestamptz
     union select rp.product_id from call_sheet_account_revision_products rp join call_sheet_account_revisions r on r.id = rp.call_sheet_account_revision_id
@@ -67,7 +78,11 @@ export async function captureFieldOrder(ctx, { activityId }) {
         !allowed.some((/** @type {any} */ p) => p.product_id === l.productId),
     )
   )
-    fail("Product was not authorized on the visit day", undefined, "product_not_listed");
+    fail(
+      "Product was not authorized on the visit day",
+      undefined,
+      "product_not_listed",
+    );
   const [customer] =
     await ctx.db`select c.* from customers c join outlet_customer_links l on l.customer_id = c.id
     where l.outlet_id = ${visit.outlet_id} and l.deleted_at is null and l.effective_from <= ${new Date(at)} and (l.effective_to is null or l.effective_to > ${new Date(at)})`;

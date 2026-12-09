@@ -68,8 +68,9 @@ export function VisitFrequencyCheck({ detail }: { detail: Detail }) {
         </table>
       </div>
       <p className="text-xs text-muted">
-        Required visits are set by the office for each customer. A shortfall
-        does not block approval.
+        Required visits are set by the office for each customer. Complete every
+        store&apos;s required frequency and cadence before saving, submitting or
+        approving.
       </p>
     </section>
   );

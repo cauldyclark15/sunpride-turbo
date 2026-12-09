@@ -22,6 +22,7 @@ import {
 } from "./model.js";
 import { read } from "./reads.js";
 import { digest, workflow } from "./workflow.js";
+import { assigneeAccess } from "./plotting.js";
 import { installPjp } from "./pjp.js";
 import { installStoreWork } from "./store-work.js";
 import { installNonVisitActivities } from "./non-visit-activities.js";
@@ -49,6 +50,7 @@ const reads = [
   "people",
   "plans/list",
   "plans/detail",
+  "plotting/context",
   "weekly",
   "discovery/list",
   "discovery/attribution",
@@ -149,8 +151,17 @@ export async function command(ctx, platform, path, body) {
         ? "mcp.approve"
         : "mcp.plan";
     const actor = await requireCapability(c, cap);
-    if (body.planId) await access(c, await loadPlan(db, body.planId), cap);
-    else if (body.assigneeProfileId) {
+    if (body.planId) {
+      const plan = await loadPlan(db, body.planId);
+      await access(c, plan, cap);
+      if (!path.startsWith("activation/"))
+        await assigneeAccess(
+          c,
+          plan.assignee_profile_id,
+          cap === "mcp.approve",
+        );
+    } else if (body.assigneeProfileId) {
+      await assigneeAccess(c, body.assigneeProfileId);
       const a = await employeeAt(db, body.assigneeProfileId, c.now);
       await requireCapability(c, cap, a.org_unit_id);
       if (actor.role === "sales" && actor.profileId !== body.assigneeProfileId)

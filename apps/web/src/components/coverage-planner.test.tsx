@@ -210,7 +210,7 @@ describe("standalone coverage planner", () => {
         preparedByName: "Sales One",
         latestReturnReason: "Fix missing route",
       };
-      const html = render(createElement(CoveragePlanner));
+      const html = render(<CoveragePlanner initialMonth={plan.localMonth} />);
       expect(html).toContain("Returned for changes");
       expect(html).toContain("Fix missing route");
       expect(html).not.toContain("History tab");

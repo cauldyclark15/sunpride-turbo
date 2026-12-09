@@ -220,6 +220,21 @@ beforeEach(() => {
       isDone: true,
       continueCursor: "",
     },
+    "coverage/calendar:approvalView": {
+      supervisorName: "Manager",
+      supervisorAway: false,
+      backupRule: "none",
+      viewerCapacity: "supervisor",
+      viewerIsBackupManager: false,
+      deadlines: {
+        localMonth: "2026-10",
+        submissionOpensDate: "2026-09-24",
+        submissionDueDate: "2026-09-30",
+        approvalDueDate: "2026-09-30",
+      },
+      submittedLate: false,
+      approvedLate: false,
+    },
     "coverage/discovery:attribution": {
       preparedByName: "Sales One",
       submittedByName: "Sales One",
@@ -370,26 +385,35 @@ describe("coverage review", () => {
       { name: "coverage/plans:approve", args: { planId: plan._id } },
     ]);
   });
-  it.each(["preparedBy", "submittedBy", "assigneeProfileId"] as const)(
-    "disables independent approval for %s",
+  it.each(["preparedBy", "submittedBy"] as const)(
+    "allows the routed CDM to approve a subordinate plan they %s",
     (field) => {
       state.hooks[0] = "2026-10";
       state.hooks[1] = plan._id;
       state.values["coverage/plans:detail"] = {
-        plan: {
-          ...plan,
-          [field]:
-            field === "assigneeProfileId" ? profile._id : profile.authSubject,
-        },
+        plan: { ...plan, [field]: profile.authSubject },
         slots: [slot],
         warnings: [],
       };
       const html = render();
-      expect(html).toContain("independent reviewer");
-      expect(html).toMatch(/disabled=""[^>]*>Approve/);
-      expect(html).toMatch(/disabled=""[^>]*>Return plan/);
+      expect(html).not.toContain("independent reviewer");
+      expect(html).not.toMatch(/disabled=""[^>]*>Approve/);
+      expect(html).not.toMatch(/disabled=""[^>]*>Return plan/);
     },
   );
+  it("denies approval when the current reporting relationship gives no approval capacity", () => {
+    state.hooks[0] = "2026-10";
+    state.hooks[1] = plan._id;
+    state.values["coverage/calendar:approvalView"] = {
+      ...(state.values["coverage/calendar:approvalView"] as object),
+      viewerCapacity: undefined,
+      viewerBlockedReason: "This salesperson does not report to you",
+    };
+    const html = render();
+    expect(html).toContain("does not report to you");
+    expect(html).toMatch(/disabled=""[^>]*>Approve/);
+    expect(html).toMatch(/disabled=""[^>]*>Return plan/);
+  });
   it("uses scoped discovery without people.read and shows attributed names", () => {
     state.hooks[0] = "2026-10";
     expect(render()).toContain("Sales One");

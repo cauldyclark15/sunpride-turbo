@@ -1,3 +1,4 @@
+import { seedApprovedMcp } from "./mcp-fixture.js";
 import { afterAll, beforeAll, describe, expect, mock, test } from "bun:test";
 import { tx } from "@sunpride/db/client";
 import { startMock } from "../../sap-mock/src/server.js";
@@ -82,6 +83,8 @@ async function persist(p) {
     values(${p.id},${p.userId},${p.userId},${p.name},${p.userId + "@test.invalid"},${p.role},'active',${p.orgUnitId})`;
   // Fiscal paths re-check the live person through exactly one current assignment (van/access currentActor).
   await h.db`insert into employee_assignments(profile_id,org_unit_id,role,effective_from,actor_subject,reason) values(${p.id},${p.orgUnitId},${p.role},now()-interval '1 day','fixture','fixture')`;
+  if (p.role === "sales")
+    await seedApprovedMcp(h.db, p.id, p.orgUnitId, today());
 }
 /** @param {any} who @param {string} path @param {any} [body] */
 async function api(who, path, body) {
@@ -325,7 +328,9 @@ describe("orders and governed prices on Postgres", () => {
       };
     const self = await api(admin, "orders/approve", body);
     // Loosened (jc): the person who created the order may approve it.
-    expect(self.status, JSON.stringify(self.body)).toBe(/* loosened (jc): was 422 */ 200);
+    expect(self.status, JSON.stringify(self.body)).toBe(
+      /* loosened (jc): was 422 */ 200,
+    );
     const d = await api(manager, `orders/detail?id=${r.body.id}`);
     expect(d.body.status).toBe("approved");
     expect(
@@ -808,22 +813,48 @@ describe("orders and governed prices on Postgres", () => {
     /** @type {Array<[{clientOrderId:string,lines:any[]}, string]>} */
     const cases = [
       // r6: the test-day kit wrote a non-UUID phone reference; it stayed 'invalid_request'.
-      [{ clientOrderId: "TD-20261113-FIELD-ORDER-1", lines: [{ productId: product, uom: "PC", quantity: 1 }] }, "bad_phone_record"],
+      [
+        {
+          clientOrderId: "TD-20261113-FIELD-ORDER-1",
+          lines: [{ productId: product, uom: "PC", quantity: 1 }],
+        },
+        "bad_phone_record",
+      ],
       [{ clientOrderId: crypto.randomUUID(), lines: [] }, "bad_phone_record"],
-      [{ clientOrderId: crypto.randomUUID(), lines: [{ productId: product, uom: "PC", quantity: 0.0001 }] }, "bad_quantity"],
-      [{ clientOrderId: crypto.randomUUID(), lines: [{ productId: product, uom: "NOPE", quantity: 1 }] }, "unit_not_set_up"],
+      [
+        {
+          clientOrderId: crypto.randomUUID(),
+          lines: [{ productId: product, uom: "PC", quantity: 0.0001 }],
+        },
+        "bad_quantity",
+      ],
+      [
+        {
+          clientOrderId: crypto.randomUUID(),
+          lines: [{ productId: product, uom: "NOPE", quantity: 1 }],
+        },
+        "unit_not_set_up",
+      ],
     ];
-    const { REVIEW_REASONS } = await import("../src/domains/orders/field-queue.js");
+    const { REVIEW_REASONS } =
+      await import("../src/domains/orders/field-queue.js");
     for (const [activity, code] of cases) {
       const [a] =
         await h.db`insert into visit_activities(organization_id,org_unit_id,visit_id,assignee_profile_id,outlet_id,activity_kind,activity,device_time,server_time)
         values('sunpride',${unit},${v.id},${v.assignee_profile_id},${outlet},'order_intent',${{ kind: "order_intent", ...activity }},${at},now()) returning id`;
       expect(
-        await drainFieldOrders({ db: h.db, env: h.env, publish: async () => {} }),
+        await drainFieldOrders({
+          db: h.db,
+          env: h.env,
+          publish: async () => {},
+        }),
       ).toEqual({ captured: 0, review: 1 });
       const [q] =
         await h.db`select review_code from order_intent_queue where activity_id=${a.id}`;
-      expect([activity.clientOrderId, q.review_code]).toEqual([activity.clientOrderId, code]);
+      expect([activity.clientOrderId, q.review_code]).toEqual([
+        activity.clientOrderId,
+        code,
+      ]);
       expect(REVIEW_REASONS[q.review_code]).toBeTruthy();
       await h.db`update order_intent_queue set status='captured' where activity_id=${a.id}`;
     }
@@ -900,8 +931,13 @@ describe("orders and governed prices on Postgres", () => {
     await h.db`insert into visit_activities(organization_id,org_unit_id,visit_id,assignee_profile_id,outlet_id,activity_kind,activity,device_time,server_time)
       values('sunpride',${unit},${v.id},${v.assignee_profile_id},${outlet},'order_intent',${{ kind: "order_intent", clientOrderId: crypto.randomUUID(), lines: [{ productId: product, uom: "PC", quantity: 2 }] }},${new Date(new Date(v.checked_in_at).getTime() + 60_000)},now())`;
     expect(
-      (await drainFieldOrders({ db: h.db, env: h.env, publish: async () => {} }))
-        .captured,
+      (
+        await drainFieldOrders({
+          db: h.db,
+          env: h.env,
+          publish: async () => {},
+        })
+      ).captured,
     ).toBe(1);
     const [field] =
       await h.db`select f.client_order_id,f.order_id,o.status,v.assignee_profile_id,v.service_date
@@ -925,9 +961,8 @@ describe("orders and governed prices on Postgres", () => {
       idempotencyKey: crypto.randomUUID(),
     });
     expect(rejected.status).toBe(200);
-    const { orderDecisions } = await import(
-      "../src/domains/fieldreports/mobile.js"
-    );
+    const { orderDecisions } =
+      await import("../src/domains/fieldreports/mobile.js");
     const day = new Date(field.service_date).toISOString().slice(0, 10);
     const decisions = await orderDecisions(
       { db: h.db },
@@ -1180,7 +1215,8 @@ test("when SAP owns prices, office price import and delete are refused like save
 });
 
 test("WEB-106 review codes come from structured refusal facts, never message wording", async () => {
-  const { reviewCodeOf, reviewReason } = await import("../src/domains/orders/field-queue.js");
+  const { reviewCodeOf, reviewReason } =
+    await import("../src/domains/orders/field-queue.js");
   const { ApiError } = await import("../src/core/errors.js");
   const { fail } = await import("../src/domains/orders/validation.js");
   const caught = (/** @type {() => void} */ fn) => {
@@ -1192,12 +1228,44 @@ test("WEB-106 review codes come from structured refusal facts, never message wor
     throw new Error("expected a refusal");
   };
   const e = caught(() => fail("Anything at all", undefined, "unknown_store"));
-  expect(reviewReason(reviewCodeOf(e))).toBe("Unknown store (no accounting customer linked)");
+  expect(reviewReason(reviewCodeOf(e))).toBe(
+    "Unknown store (no accounting customer linked)",
+  );
   // The reason code never reaches the response envelope.
   expect(e.details).toBeNull();
   // Wording alone no longer decides: a 'price' sentence without a structured reason is not 'Missing price'.
-  expect(reviewCodeOf(new ApiError("invalid_request", 422, "A price was odd"))).toBe("needs_review");
-  expect(reviewCodeOf(new ApiError("authority_required", 422, "x"))).toBe("discount_authority");
+  expect(
+    reviewCodeOf(new ApiError("invalid_request", 422, "A price was odd")),
+  ).toBe("needs_review");
+  expect(reviewCodeOf(new ApiError("authority_required", 422, "x"))).toBe(
+    "discount_authority",
+  );
   expect(reviewCodeOf(new ApiError("wrong_date", 422, "x"))).toBe("wrong_time");
-  expect(reviewReason("invalid_request")).toMatch(/^Captured order needs selling setup/);
+  expect(reviewReason("invalid_request")).toMatch(
+    /^Captured order needs selling setup/,
+  );
+});
+
+test("SP-0321 sales orders require an approved MCP for the service month, without partial writes", async () => {
+  const body = {
+    clientRequestId: crypto.randomUUID(),
+    customerCode: "ACCT",
+    outletId: outlet,
+    lines: [{ productId: product, uom: "PC", quantity: 1 }],
+  };
+  const before = (await h.db`select count(*)::int n from orders`)[0].n;
+  await h.db`update coverage_plans set status='draft' where assignee_profile_id=${sales.id}`;
+  try {
+    const denied = await api(sales, "orders/create", body);
+    expect(denied.status).toBe(422);
+    expect(denied.body.error.code).toBe("mcp_required");
+    expect((await h.db`select count(*)::int n from orders`)[0].n).toBe(before);
+  } finally {
+    await h.db`update coverage_plans set status='approved' where assignee_profile_id=${sales.id}`;
+  }
+  const accepted = await api(sales, "orders/create", body);
+  expect(accepted.status).toBe(200);
+  expect((await h.db`select count(*)::int n from orders`)[0].n).toBe(
+    before + 1,
+  );
 });

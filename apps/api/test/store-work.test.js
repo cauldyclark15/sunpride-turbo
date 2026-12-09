@@ -26,6 +26,7 @@ import { isProductive } from "../src/domains/visits/productive.js";
 /** @type {any} */ let seller;
 /** @type {any} */ let stranger;
 /** @type {any} */ let outlet;
+/** @type {any} */ let secondOutlet;
 /** @type {any} */ let territory;
 /** @type {any} */ let plan;
 /** @type {any} */ let routine;
@@ -34,6 +35,7 @@ import { isProductive } from "../src/domains/visits/productive.js";
 const now = Date.parse("2030-11-10T04:00:00Z"),
   day = "2030-11-10",
   tomorrow = "2030-11-11";
+const preparation = Date.parse("2030-10-20T04:00:00Z");
 const password = "fixture-only-not-a-client-password";
 /** @param {string} name @param {string} role @param {string|null} [supervisor] */
 async function person(name, role, supervisor = null) {
@@ -68,7 +70,7 @@ const slot = (date, work) => ({
   slotKey: `visit:${date}`,
   serviceDate: date,
   kind: "outlet_visit",
-  outletId: outlet.id,
+  outletId: date === tomorrow ? secondOutlet.id : outlet.id,
   sequence: 1,
   expectedDurationMinutes: 20,
   requiredObjectives: [],
@@ -113,7 +115,7 @@ async function push(operation) {
   return r.body.results[0];
 }
 beforeAll(async () => {
-  setSystemTime(new Date(now));
+  setSystemTime(new Date(preparation));
   h = await startHarness({
     installers: [coverage, sync, visits, () => setHooks(identityHooks({}))],
   });
@@ -129,7 +131,11 @@ beforeAll(async () => {
   await h.db`insert into territory_salespeople(territory_id,profile_id,kind,effective_from,actor_subject,reason) values (${territory.id},${seller.id},'primary','2020-01-01',${admin.user_id},'Fixture')`;
   [outlet] =
     await h.db`insert into outlets(organization_id,code,name,status,custodian_org_unit_id,created_by) values ('sunpride','O225','Sample corner store','active',${unit.id},${admin.user_id}) returning *`;
+  [secondOutlet] =
+    await h.db`insert into outlets(organization_id,code,name,status,custodian_org_unit_id,created_by) values ('sunpride','O225-B','SAMPLE second monthly store','active',${unit.id},${admin.user_id}) returning *`;
+  await h.db`update outlets set visit_frequency_per_month=1,visit_frequency_days=30 where id in ${h.db([outlet.id, secondOutlet.id])}`;
   await h.db`insert into outlet_assignments(outlet_id,territory_id,sequence,effective_from,actor_subject,reason) values (${outlet.id},${territory.id},1,'2020-01-01',${admin.user_id},'Fixture')`;
+  await h.db`insert into outlet_assignments(outlet_id,territory_id,sequence,effective_from,actor_subject,reason) values (${secondOutlet.id},${territory.id},2,'2020-01-01',${admin.user_id},'Fixture')`;
   await h.db`insert into outlet_pins(outlet_id,latitude,longitude,radius_meters,source,status,effective_from,proposed_by,proposed_at,verified_by,verified_at) values (${outlet.id},10.33,123.94,100,'fixture','verified','2020-01-01','first','2020-01-01','second','2020-01-01')`;
 }, 30000);
 afterAll(async () => {
@@ -203,18 +209,16 @@ test("routine plus individual selection and tomorrow's different task are signed
   });
   await command(seller, "plans/saveOutlets", {
     planId: plan._id,
-    outlets: [
-      {
-        outletId: outlet.id,
-        territoryId: territory.id,
-        frequency: "custom",
-        preferredWeekdays: [],
-        customLocalDates: [day, tomorrow],
-        priority: 1,
-        expectedDurationMinutes: 20,
-        requiredObjectives: [],
-      },
-    ],
+    outlets: [outlet, secondOutlet].map((o, i) => ({
+      outletId: o.id,
+      territoryId: territory.id,
+      frequency: "custom",
+      preferredWeekdays: [],
+      customLocalDates: [i === 0 ? day : tomorrow],
+      priority: 1,
+      expectedDurationMinutes: 20,
+      requiredObjectives: [],
+    })),
   });
   await command(seller, "plans/saveSlots", {
     planId: plan._id,
@@ -234,6 +238,7 @@ test("routine plus individual selection and tomorrow's different task are signed
   ).toEqual(["Collection", "Countering", "Count stock"]);
   await command(seller, "plans/submit", { planId: plan._id });
   await command(manager, "plans/approve", { planId: plan._id });
+  setSystemTime(new Date(now));
   await activateDue(
     { db: h.db, recordChange: async () => {}, publish: async () => {} },
     now,
@@ -455,7 +460,7 @@ test("SP-0226 public plan and signed activity results reconcile by salesman/day 
     unplanned: 0,
     plannedDays: 2,
     visitedDays: 1,
-    plannedStores: 1,
+    plannedStores: 2,
     visitedStores: 1,
   });
   expect(r.data.days).toHaveLength(2);
@@ -617,7 +622,7 @@ test("SP-0226 only approved effective slots count, including pre-activation plan
 test("SP-0226 filters branch, territory, territory type/group, and does not ignore a super-admin branch choice", async () => {
   const [group] =
     await h.db`insert into customer_groups(code,name) values ('SAMPLE226','Sample chain') returning *`;
-  await h.db`update outlets set customer_group_id=${group.id} where id=${outlet.id}`;
+  await h.db`update outlets set customer_group_id=${group.id} where id in ${h.db([outlet.id, secondOutlet.id])}`;
   await h.db`update territories set territory_type='customer_group' where id=${territory.id}`;
   for (const filters of [
     { unitId: unit.id },
@@ -666,20 +671,32 @@ test("SP-0226 current person, source branch and current store scope independentl
   const [extra] =
     await h.db`select id from visit_executions where source='unplanned' limit 1`;
   await h.db`update visit_executions set org_unit_id=${b.id} where id=${extra.id}`;
-  expect((await report(manager)).data.summary.unplanned).toBe(/* loosened (jc): company-wide, was 0 */ 1);
-  expect((await report(manager, { unitId: b.id })).status).toBe(/* loosened (jc): company-wide, was 403 */ 200);
+  expect((await report(manager)).data.summary.unplanned).toBe(
+    /* loosened (jc): company-wide, was 0 */ 1,
+  );
+  expect((await report(manager, { unitId: b.id })).status).toBe(
+    /* loosened (jc): company-wide, was 403 */ 200,
+  );
   await h.db`update territory_ownerships set org_unit_id=${b.id} where territory_id=${territory.id}`;
   const hidden = await report(manager);
   expect(hidden.status).toBe(200);
-  expect(hidden.data.days).toHaveLength(/* loosened (jc): company-wide, was 0 */ 2);
-  expect(hidden.data.options.territories).toHaveLength(/* loosened (jc): company-wide, was 0 */ 1);
-  expect(hidden.data.options.groups).toHaveLength(/* loosened (jc): company-wide, was 0 */ 1);
+  expect(hidden.data.days).toHaveLength(
+    /* loosened (jc): company-wide, was 0 */ 2,
+  );
+  expect(hidden.data.options.territories).toHaveLength(
+    /* loosened (jc): company-wide, was 0 */ 1,
+  );
+  expect(hidden.data.options.groups).toHaveLength(
+    /* loosened (jc): company-wide, was 0 */ 1,
+  );
   // Restore store visibility, then withdraw the person's current scope instead.
   await h.db`update territory_ownerships set org_unit_id=${a.id} where territory_id=${territory.id}`;
   await h.db`update employee_assignments set org_unit_id=${b.id} where profile_id=${seller.id}`;
   await h.db`update profiles set org_unit_id=${b.id} where id=${seller.id}`;
   const moved = await report(manager);
-  expect(moved.data.days).toHaveLength(/* loosened (jc): company-wide, was 0 */ 2);
+  expect(moved.data.days).toHaveLength(
+    /* loosened (jc): company-wide, was 0 */ 2,
+  );
   expect(
     moved.data.options.people.some(
       (/** @type {any} */ p) => p.id === seller.id,

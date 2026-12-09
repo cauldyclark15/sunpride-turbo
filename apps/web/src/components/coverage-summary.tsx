@@ -283,8 +283,9 @@ export function CoverageStandardsReview({ review }: { review: Review }) {
           <p>No frequency gaps.</p>
         )}
         <p className="text-xs text-muted">
-          Customer visit requirements are set by the office. Shortfalls are
-          advisory; review the calendar and adjust dates before approval.
+          Customer visit requirements are set by the office. Complete all
+          required visits and correct their spacing before submitting or
+          approving.
         </p>
       </div>
     </section>

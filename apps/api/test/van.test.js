@@ -1,3 +1,4 @@
+import { seedApprovedMcp } from "./mcp-fixture.js";
 import { afterAll, beforeAll, expect, mock, test } from "bun:test";
 import {
   startHarness,
@@ -112,6 +113,8 @@ async function persistPerson(user) {
   const p = user.profile;
   await h.db`insert into profiles(id,user_id,auth_subject,name,email,role,status,org_unit_id) values(${p.id},${user.userId},${user.userId},${p.name},${user.email},${p.role},'active',${p.orgUnitId})`;
   await h.db`insert into employee_assignments(profile_id,org_unit_id,role,effective_from,actor_subject,reason) values(${p.id},${p.orgUnitId},${p.role},now()-interval '1 day','fixture','fixture')`;
+  if (p.role === "sales")
+    await seedApprovedMcp(h.db, p.id, p.orgUnitId, today());
 }
 beforeAll(async () => {
   h = await startHarness({
@@ -365,6 +368,23 @@ test("start → governed sale freezes receipt and posts stock only through seam"
     }),
   );
   const p = salePayload(1, 8);
+  await h.db`update coverage_plans set status='draft' where assignee_profile_id=${who.profile.id}`;
+  const beforeSales = await h.db`select * from van_sales`;
+  const beforeMovements = postings.length;
+  for (const denied of [
+    op("sale.record", p),
+    op("reload.request", {
+      tripId: trip.tripId,
+      lines: [{ productId: product, quantityBase: "1" }],
+      note: "SAMPLE",
+    }),
+  ]) {
+    const noPlan = await push([denied]);
+    expect(noPlan.body.results[0].status).toBe("rejected");
+  }
+  expect(await h.db`select * from van_sales`).toEqual(beforeSales);
+  expect(postings.length).toBe(beforeMovements);
+  await h.db`update coverage_plans set status='approved' where assignee_profile_id=${who.profile.id}`;
   await apply(op("sale.record", p));
   expect(postings.at(-1).lines[0]).toMatchObject({
     quantityBase: 8,
@@ -817,9 +837,15 @@ test("damage consumes own trip-bound JPEG, transfers statuses, and independent r
   // WEB-112: the decided record leaves the waiting list and shows in the decided view with outcome and decider.
   /** @param {string} q */
   const read = async (q) =>
-    /** @type {any} */ (await (await h.fetch(`/api/v1/van/damage${q}`, { headers: { cookie } })).json());
+    /** @type {any} */ (
+      await (
+        await h.fetch(`/api/v1/van/damage${q}`, { headers: { cookie } })
+      ).json()
+    );
   expect(
-    (await read("")).items.some((/** @type {any} */ d) => d.damageId === a.ack.entityId),
+    (await read("")).items.some(
+      (/** @type {any} */ d) => d.damageId === a.ack.entityId,
+    ),
   ).toBe(false);
   const decided = (await read("?view=decided")).items.find(
     (/** @type {any} */ d) => d.damageId === a.ack.entityId,
@@ -1144,8 +1170,12 @@ test("WEB-099 a trip holding an empty planned load reuses it for the reviewed lo
   });
   expect(t.status).toBe(200);
   await h.db`insert into van_trip_loads(organization_id,trip_id,load_number,status,created_by) values('sunpride',${t.body.tripId},1,'planned','fixture')`;
-  const board = await h.fetch(`/api/v1/van/day-board?date=${today()}`, { headers: { cookie } });
-  const row = (await board.json()).rows.find((/** @type {any} */ r) => r.tripId === t.body.tripId);
+  const board = await h.fetch(`/api/v1/van/day-board?date=${today()}`, {
+    headers: { cookie },
+  });
+  const row = (await board.json()).rows.find(
+    (/** @type {any} */ r) => r.tripId === t.body.tripId,
+  );
   expect(row.load.state).toBe("planned");
   expect(row.load.label).toBe("Load planned");
   const l = await web("loads/plan", {
@@ -1153,7 +1183,8 @@ test("WEB-099 a trip holding an empty planned load reuses it for the reviewed lo
     lines: [{ productId: product, expectedBase: "12" }],
   });
   expect(l.status).toBe(200);
-  const loads = await h.db`select id,load_number from van_trip_loads where trip_id=${t.body.tripId}`;
+  const loads =
+    await h.db`select id,load_number from van_trip_loads where trip_id=${t.body.tripId}`;
   expect(loads).toHaveLength(1);
   expect(loads[0].id).toBe(l.body.loadId);
 });

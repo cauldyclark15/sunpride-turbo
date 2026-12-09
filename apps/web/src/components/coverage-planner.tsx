@@ -15,16 +15,14 @@ import { useCoverageMutation, useCoverageQuery } from "./coverage-data";
 import type { FunctionArgs, FunctionReturnType } from "./coverage-model";
 import { useEffect, useState } from "react";
 import { CoverageGrid } from "./coverage-grid";
+import { MonthlyPlotting } from "./monthly-plotting";
+import { nextPlanningMonth } from "../lib/monthly-plotting";
 import {
   DailyPlanRoutes,
   WeeklyPlanReview,
   planningFrequencyGaps,
 } from "./monthly-plan-routes";
-import {
-  currentManilaDate,
-  currentManilaMonth,
-  manilaInstantDate,
-} from "../lib/coverage-calendar";
+import { currentManilaDate, manilaInstantDate } from "../lib/coverage-calendar";
 import { formatManilaDate, manilaDateToUtcMs } from "../lib/manila-date";
 
 const secondaryAction =
@@ -198,7 +196,7 @@ export function CoveragePlanner({
   const profile = useCoverageQuery(api.domains.profiles.current, {});
   const canRead = permissions?.capabilities.includes("mcp.read") ?? false;
   const canPlan = permissions?.capabilities.includes("mcp.plan") ?? false;
-  const [month, setMonth] = useState(initialMonth ?? currentManilaMonth);
+  const [month, setMonth] = useState(initialMonth ?? nextPlanningMonth);
   const [person, setPerson] = useState<Id<"profiles"> | null>(
     initialPersonId ?? null,
   );
@@ -219,9 +217,7 @@ export function CoveragePlanner({
   const self = profile?._id;
   const people = useCoverageQuery(
     api.people.queries.list,
-    canRead &&
-      permissions?.capabilities.includes("people.read") &&
-      permissions.role !== "sales"
+    canRead && permissions?.role !== "sales"
       ? { paginationOpts: { numItems: 100, cursor: peopleCursor } }
       : "skip",
   );
@@ -230,16 +226,19 @@ export function CoveragePlanner({
       (p) =>
         p.status === "active" &&
         p.orgUnitId &&
-        permissions?.scopeUnitIds.includes(p.orgUnitId),
+        permissions?.scopeUnitIds.includes(p.orgUnitId) &&
+        (permissions?.role !== "manager" || p._id !== self),
     ) ?? [];
-  // A read-only analyst's own profile may have no employee assignment. Wait for
-  // scoped people instead of querying an unassigned self by default.
   const assignee =
     permissions?.role === "sales"
       ? self
-      : (person ??
-        choices.find((p) => p.role === "sales")?._id ??
-        (permissions?.capabilities.includes("people.read") ? undefined : self));
+      : (person ?? choices.find((p) => p.role === "sales")?._id);
+  const header = useCoverageQuery(
+    api.coverage.plotting.context,
+    canRead && assignee
+      ? { assigneeProfileId: assignee, localMonth: month }
+      : "skip",
+  );
   const plans = useCoverageQuery(
     api.coverage.plans.list,
     canRead && assignee
@@ -303,8 +302,13 @@ export function CoveragePlanner({
                     setSelected(null);
                   }}
                 >
-                  {self && (
+                  {self && permissions?.role !== "manager" && (
                     <option value={self}>{profile?.name ?? "My plan"}</option>
+                  )}
+                  {person && !choices.some((p) => p._id === person) && (
+                    <option value={person}>
+                      {header?.assigneeName ?? "Selected salesperson"}
+                    </option>
                   )}
                   {choices
                     .filter((p) => p._id !== self)
@@ -324,16 +328,32 @@ export function CoveragePlanner({
                   More people
                 </button>
               )}
-              <FormField label="Month">
-                <input
+              <FormField label="Covered month">
+                <select
                   aria-label="Plan month"
-                  type="month"
                   value={month}
                   onChange={(e) => {
                     setMonth(e.target.value);
                     setSelected(null);
                   }}
-                />
+                >
+                  {Array.from({ length: 25 }, (_, i) => {
+                    const d = new Date(`${month}-01T00:00:00Z`);
+                    d.setUTCMonth(d.getUTCMonth() + i - 12);
+                    return (
+                      <option
+                        key={d.toISOString().slice(0, 7)}
+                        value={d.toISOString().slice(0, 7)}
+                      >
+                        {new Intl.DateTimeFormat("en-US", {
+                          month: "long",
+                          timeZone: "UTC",
+                        }).format(d)}
+                        , {d.getUTCFullYear()}
+                      </option>
+                    );
+                  })}
+                </select>
               </FormField>
               {canPlan && (
                 <Button
@@ -359,6 +379,33 @@ export function CoveragePlanner({
                 </Button>
               )}
             </div>
+            {header && (
+              <dl
+                className="grid gap-2 sm:grid-cols-2"
+                aria-label="MCP header details"
+              >
+                <div>
+                  <dt>Distribution Channel</dt>
+                  <dd>{header.distributionChannel || "Not assigned"}</dd>
+                </div>
+                <div>
+                  <dt>Territory</dt>
+                  <dd>
+                    {header.territories
+                      .map((t) => `${t.code} · ${t.name}`)
+                      .join(", ") || "No territory assigned"}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Date From</dt>
+                  <dd>{header.dateFrom}</dd>
+                </div>
+                <div>
+                  <dt>Date To</dt>
+                  <dd>{header.dateTo}</dd>
+                </div>
+              </dl>
+            )}
             {assignee && (
               <WeeklyPlanReview
                 personId={assignee}
@@ -438,11 +485,7 @@ export function CoveragePlanner({
                       <button
                         className={secondaryAction}
                         type="button"
-                        disabled={
-                          !canPlan ||
-                          busy ||
-                          !revisionDate
-                        }
+                        disabled={!canPlan || busy || !revisionDate}
                         onClick={() => {
                           void action(() =>
                             reviseCoveragePlan(
@@ -519,7 +562,25 @@ export function PlanEditor({
   const { plan } = detail;
   const editable = plan.status === "draft" && canPlan;
   const [outlets, setOutlets] = useState<Outlet[]>(() =>
-    detail.outlets.map(inputOutlet),
+    detail.plotting
+      ? detail.plotting.outlets.map((o) => ({
+          ...(detail.outlets.find((r) => r.outletId === o.outletId)
+            ? inputOutlet(
+                detail.outlets.find((r) => r.outletId === o.outletId)!,
+              )
+            : {
+                frequency: o.cadence ?? "monthly",
+                preferredWeekdays: [],
+                customLocalDates: [],
+                priority: 1,
+                expectedDurationMinutes: 30,
+                requiredObjectives: [],
+              }),
+          outletId: o.outletId,
+          territoryId: o.territoryId,
+          routeId: o.routeId,
+        }))
+      : detail.outlets.map(inputOutlet),
   );
   const [slots, setSlots] = useState<Slot[]>(() => detail.slots.map(inputSlot));
   // A draft starts on its own territory so "Add plan outlet" lists stores at once.
@@ -695,9 +756,8 @@ export function PlanEditor({
         >
           <strong>Customers below their required visit frequency</strong>
           <p>
-            These are office requirements for the whole month, including earlier
-            approved days. Add the missing visits or discuss the shortfall with
-            your manager.
+            These requirements cover the whole month, including earlier approved
+            days. Complete the missing visits before saving or submitting.
           </p>
           <details>
             <summary className="cursor-pointer font-medium">
@@ -798,273 +858,293 @@ export function PlanEditor({
           Apply weekly routine
         </button>
       )}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <FormField label="Territory">
-          <select
-            aria-label="Coverage territory filter"
-            value={territoryId}
-            onChange={(e) => {
-              setTerritoryId(e.target.value as Id<"territories"> | "");
-              setRouteId("");
-              setCandidate("");
-            }}
-          >
-            <option value="">All territories</option>
-            {territories?.page.map((t) => (
-              <option key={t._id} value={t._id}>
-                {t.code} · {t.name}
-              </option>
-            ))}
-          </select>
-        </FormField>
-        <FormField label="Route">
-          <select
-            aria-label="Coverage route filter"
-            value={routeId}
-            onChange={(e) => setRouteId(e.target.value as Id<"routes"> | "")}
-          >
-            <option value="">All routes</option>
-            {routes?.page.map((r) => (
-              <option key={r._id} value={r._id}>
-                {r.code} · {r.name}
-              </option>
-            ))}
-          </select>
-        </FormField>
-      </div>
-      {editable && !territoryId && (
-        <p role="status">
-          Choose a territory above to list the stores you can add to this plan.
-        </p>
+      {detail.plotting && (
+        <MonthlyPlotting
+          context={detail.plotting}
+          slots={slots}
+          onChange={setSlots}
+          readOnly={!editable}
+        />
       )}
-      {editable && territoryId && roster && !assigned.length && (
-        <p role="status">
-          No more stores on this person&apos;s routes in this territory
-          {routeId ? " and route" : ""}. Choose another territory to add stores.
-        </p>
-      )}
-      {editable && territoryId && (
-        <div className="flex gap-2">
-          <select
-            aria-label="Add plan outlet"
-            value={candidate}
-            onChange={(e) => setCandidate(e.target.value as Id<"outlets"> | "")}
-          >
-            <option value="">Select assigned outlet</option>
-            {assigned.map((r) => (
-              <option key={r._id} value={r.outletId}>
-                {named(r.outletId)}
-                {r.outletCode ? ` · ${r.outletCode}` : ""} · stop{" "}
-                {r.sequence ?? "—"}
-              </option>
-            ))}
-          </select>
-          <button
-            className={secondaryAction}
-            type="button"
-            disabled={!candidate || busy}
-            onClick={() => {
-              const row = assigned.find((r) => r.outletId === candidate);
-              if (!row) return;
-              // Retain an unsaved addition's label when browsing another territory.
-              if (row.outletName)
-                setAddedNames((old) => ({
-                  ...old,
-                  [row.outletId]: row.outletName!,
-                }));
-              setOutlets((old) => [
-                ...old,
-                {
-                  outletId: row.outletId,
-                  territoryId: row.territoryId,
-                  ...(row.routeId ? { routeId: row.routeId } : {}),
-                  ...(row.sequence ? { sequence: row.sequence } : {}),
-                  frequency: "weekly",
-                  preferredWeekdays: [],
-                  customLocalDates: [],
-                  priority: 1,
-                  expectedDurationMinutes: 30,
-                  requiredObjectives: [],
-                },
-              ]);
-              setCandidate("");
-            }}
-          >
-            Add outlet to plan
-          </button>
-        </div>
-      )}
-      <h3 className="font-semibold">
-        Outlet cadence (draft defaults, not automatic slots)
-      </h3>
-      <p className="text-xs">
-        Tick the preferred days for each outlet. Type custom dates separated
-        by commas. Schedule actual occurrences in the grid.
-      </p>
-      <div className="max-h-80 overflow-auto">
-        {visible.map((o) => (
-          <div
-            key={o.outletId}
-            className="grid gap-3 border-b p-3 sm:grid-cols-2 lg:grid-cols-3"
-          >
-            <strong className="min-w-28">{named(o.outletId)}</strong>
-            <FormField label="Frequency">
+      {!detail.plotting && (
+        <>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <FormField label="Territory">
               <select
-                aria-label={`Frequency ${o.outletId}`}
-                disabled={!editable}
-                value={o.frequency}
-                onChange={(e) =>
-                  patchOutlet(o.outletId, {
-                    frequency: e.target.value as Outlet["frequency"],
-                  })
-                }
+                aria-label="Coverage territory filter"
+                value={territoryId}
+                onChange={(e) => {
+                  setTerritoryId(e.target.value as Id<"territories"> | "");
+                  setRouteId("");
+                  setCandidate("");
+                }}
               >
-                {["weekly", "biweekly", "monthly", "custom"].map((v) => (
-                  <option key={v}>{v}</option>
+                <option value="">All territories</option>
+                {territories?.page.map((t) => (
+                  <option key={t._id} value={t._id}>
+                    {t.code} · {t.name}
+                  </option>
                 ))}
               </select>
             </FormField>
-            <fieldset disabled={!editable}>
-              <legend>Preferred days</legend>
-              {weekdays.map((day, index) => (
-                <label key={day} className="mr-1">
-                  <input
-                    type="checkbox"
-                    aria-label={`${day} ${o.outletId}`}
-                    checked={o.preferredWeekdays.includes(
-                      index as 0 | 1 | 2 | 3 | 4 | 5 | 6,
-                    )}
-                    onChange={(e) =>
-                      patchOutlet(o.outletId, {
-                        preferredWeekdays: e.target.checked
-                          ? [
-                              ...o.preferredWeekdays,
-                              index as 0 | 1 | 2 | 3 | 4 | 5 | 6,
-                            ]
-                          : o.preferredWeekdays.filter((d) => d !== index),
-                      })
-                    }
-                  />
-                  {day}
-                </label>
-              ))}
-            </fieldset>
-            {cadenceNumbers.map(({ key, label, min, ...rest }) => (
-              <FormField key={key} label={label}>
-                <input
-                  aria-label={`${label} ${o.outletId}`}
-                  className="w-full"
-                  type="number"
-                  min={min}
-                  max={"max" in rest ? rest.max : undefined}
-                  disabled={!editable}
-                  value={o[key] ?? ""}
-                  onChange={(e) =>
-                    patchOutlet(o.outletId, {
-                      [key]: e.target.value
-                        ? Number(e.target.value)
-                        : undefined,
-                    })
-                  }
-                />
-              </FormField>
-            ))}
-            {cadenceText.map(({ key, label, type }) => (
-              <FormField key={key} label={label}>
-                <input
-                  aria-label={`${label} ${o.outletId}`}
-                  type={type}
-                  disabled={!editable}
-                  value={
-                    Array.isArray(o[key]) ? o[key].join(", ") : (o[key] ?? "")
-                  }
-                  onChange={(e) =>
-                    patchOutlet(o.outletId, {
-                      [key]:
-                        key === "customLocalDates" ||
-                        key === "requiredObjectives"
-                          ? csv(e.target.value)
-                          : e.target.value || undefined,
-                    })
-                  }
-                />
-              </FormField>
-            ))}
-            {editable && (
+            <FormField label="Route">
+              <select
+                aria-label="Coverage route filter"
+                value={routeId}
+                onChange={(e) =>
+                  setRouteId(e.target.value as Id<"routes"> | "")
+                }
+              >
+                <option value="">All routes</option>
+                {routes?.page.map((r) => (
+                  <option key={r._id} value={r._id}>
+                    {r.code} · {r.name}
+                  </option>
+                ))}
+              </select>
+            </FormField>
+          </div>
+          {editable && !territoryId && (
+            <p role="status">
+              Choose a territory above to list the stores you can add to this
+              plan.
+            </p>
+          )}
+          {editable && territoryId && roster && !assigned.length && (
+            <p role="status">
+              No more stores on this person&apos;s routes in this territory
+              {routeId ? " and route" : ""}. Choose another territory to add
+              stores.
+            </p>
+          )}
+          {editable && territoryId && (
+            <div className="flex gap-2">
+              <select
+                aria-label="Add plan outlet"
+                value={candidate}
+                onChange={(e) =>
+                  setCandidate(e.target.value as Id<"outlets"> | "")
+                }
+              >
+                <option value="">Select assigned outlet</option>
+                {assigned.map((r) => (
+                  <option key={r._id} value={r.outletId}>
+                    {named(r.outletId)}
+                    {r.outletCode ? ` · ${r.outletCode}` : ""} · stop{" "}
+                    {r.sequence ?? "—"}
+                  </option>
+                ))}
+              </select>
               <button
                 className={secondaryAction}
                 type="button"
-                onClick={() =>
-                  setOutlets((old) =>
-                    old.filter((row) => row.outletId !== o.outletId),
-                  )
-                }
+                disabled={!candidate || busy}
+                onClick={() => {
+                  const row = assigned.find((r) => r.outletId === candidate);
+                  if (!row) return;
+                  // Retain an unsaved addition's label when browsing another territory.
+                  if (row.outletName)
+                    setAddedNames((old) => ({
+                      ...old,
+                      [row.outletId]: row.outletName!,
+                    }));
+                  setOutlets((old) => [
+                    ...old,
+                    {
+                      outletId: row.outletId,
+                      territoryId: row.territoryId,
+                      ...(row.routeId ? { routeId: row.routeId } : {}),
+                      ...(row.sequence ? { sequence: row.sequence } : {}),
+                      frequency: "weekly",
+                      preferredWeekdays: [],
+                      customLocalDates: [],
+                      priority: 1,
+                      expectedDurationMinutes: 30,
+                      requiredObjectives: [],
+                    },
+                  ]);
+                  setCandidate("");
+                }}
               >
-                Remove
+                Add outlet to plan
               </button>
-            )}
+            </div>
+          )}
+          <h3 className="font-semibold">
+            Outlet cadence (draft defaults, not automatic slots)
+          </h3>
+          <p className="text-xs">
+            Tick the preferred days for each outlet. Type custom dates separated
+            by commas. Schedule actual occurrences in the grid.
+          </p>
+          <div className="max-h-80 overflow-auto">
+            {visible.map((o) => (
+              <div
+                key={o.outletId}
+                className="grid gap-3 border-b p-3 sm:grid-cols-2 lg:grid-cols-3"
+              >
+                <strong className="min-w-28">{named(o.outletId)}</strong>
+                <FormField label="Frequency">
+                  <select
+                    aria-label={`Frequency ${o.outletId}`}
+                    disabled={!editable}
+                    value={o.frequency}
+                    onChange={(e) =>
+                      patchOutlet(o.outletId, {
+                        frequency: e.target.value as Outlet["frequency"],
+                      })
+                    }
+                  >
+                    {["weekly", "biweekly", "monthly", "custom"].map((v) => (
+                      <option key={v}>{v}</option>
+                    ))}
+                  </select>
+                </FormField>
+                <fieldset disabled={!editable}>
+                  <legend>Preferred days</legend>
+                  {weekdays.map((day, index) => (
+                    <label key={day} className="mr-1">
+                      <input
+                        type="checkbox"
+                        aria-label={`${day} ${o.outletId}`}
+                        checked={o.preferredWeekdays.includes(
+                          index as 0 | 1 | 2 | 3 | 4 | 5 | 6,
+                        )}
+                        onChange={(e) =>
+                          patchOutlet(o.outletId, {
+                            preferredWeekdays: e.target.checked
+                              ? [
+                                  ...o.preferredWeekdays,
+                                  index as 0 | 1 | 2 | 3 | 4 | 5 | 6,
+                                ]
+                              : o.preferredWeekdays.filter((d) => d !== index),
+                          })
+                        }
+                      />
+                      {day}
+                    </label>
+                  ))}
+                </fieldset>
+                {cadenceNumbers.map(({ key, label, min, ...rest }) => (
+                  <FormField key={key} label={label}>
+                    <input
+                      aria-label={`${label} ${o.outletId}`}
+                      className="w-full"
+                      type="number"
+                      min={min}
+                      max={"max" in rest ? rest.max : undefined}
+                      disabled={!editable}
+                      value={o[key] ?? ""}
+                      onChange={(e) =>
+                        patchOutlet(o.outletId, {
+                          [key]: e.target.value
+                            ? Number(e.target.value)
+                            : undefined,
+                        })
+                      }
+                    />
+                  </FormField>
+                ))}
+                {cadenceText.map(({ key, label, type }) => (
+                  <FormField key={key} label={label}>
+                    <input
+                      aria-label={`${label} ${o.outletId}`}
+                      type={type}
+                      disabled={!editable}
+                      value={
+                        Array.isArray(o[key])
+                          ? o[key].join(", ")
+                          : (o[key] ?? "")
+                      }
+                      onChange={(e) =>
+                        patchOutlet(o.outletId, {
+                          [key]:
+                            key === "customLocalDates" ||
+                            key === "requiredObjectives"
+                              ? csv(e.target.value)
+                              : e.target.value || undefined,
+                        })
+                      }
+                    />
+                  </FormField>
+                ))}
+                {editable && (
+                  <button
+                    className={secondaryAction}
+                    type="button"
+                    onClick={() =>
+                      setOutlets((old) =>
+                        old.filter((row) => row.outletId !== o.outletId),
+                      )
+                    }
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
-      {editable && (
-        <button
-          className={secondaryAction}
-          type="button"
-          disabled={busy}
-          onClick={() =>
-            void run("Outlet cadence saved.", async () => {
-              for (const o of outlets)
-                for (const date of [
-                  ...o.customLocalDates,
-                  ...(o.anchorLocalDate ? [o.anchorLocalDate] : []),
-                ])
-                  inWindow(date);
-              await saveCoverageDraft(
-                plan._id,
-                outlets,
-                slots.filter(
-                  (s) =>
-                    !s.outletId ||
-                    outlets.some((o) => o.outletId === s.outletId),
-                ),
-                false,
-                saveDraft,
+          {editable && (
+            <button
+              className={secondaryAction}
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                void run("Outlet cadence saved.", async () => {
+                  for (const o of outlets)
+                    for (const date of [
+                      ...o.customLocalDates,
+                      ...(o.anchorLocalDate ? [o.anchorLocalDate] : []),
+                    ])
+                      inWindow(date);
+                  await saveCoverageDraft(
+                    plan._id,
+                    outlets,
+                    slots.filter(
+                      (s) =>
+                        !s.outletId ||
+                        outlets.some((o) => o.outletId === s.outletId),
+                    ),
+                    false,
+                    saveDraft,
+                  );
+                })
+              }
+            >
+              Save outlet cadence
+            </button>
+          )}
+          <CoverageGrid
+            month={plan.localMonth}
+            outlets={visible.map((o) => ({
+              ...o,
+              label:
+                `${snapshot(o.outletId)?.outletCode ?? ""} ${named(o.outletId)}${snapshot(o.outletId)?.routeCode ? ` · ${snapshot(o.outletId)?.routeCode}` : ""}`.trim(),
+            }))}
+            slots={slots}
+            onChange={setSlots}
+            readOnly={!editable}
+            frozenForSlot={(key) => {
+              const frozen = detail.slots.find(
+                (s) => s.slotKey === key,
+              )?.approvedSnapshot;
+              if (!frozen) return undefined;
+              return {
+                short: `${frozen.routeCode ?? frozen.territoryCode} #${frozen.sequence ?? "—"}`,
+                long: `${frozen.outletCode} ${frozen.outletName} · ${frozen.territoryCode} / ${frozen.routeCode ?? "no route"} · stop ${frozen.sequence ?? "—"}`,
+              };
+            }}
+            isAvailable={(date) => {
+              const ms = manilaDateToUtcMs(date);
+              return (
+                date >= currentManilaDate() &&
+                ms >= plan.effectiveFrom &&
+                ms < plan.effectiveTo
               );
-            })
-          }
-        >
-          Save outlet cadence
-        </button>
+            }}
+          />
+        </>
       )}
-      <CoverageGrid
-        month={plan.localMonth}
-        outlets={visible.map((o) => ({
-          ...o,
-          label:
-            `${snapshot(o.outletId)?.outletCode ?? ""} ${named(o.outletId)}${snapshot(o.outletId)?.routeCode ? ` · ${snapshot(o.outletId)?.routeCode}` : ""}`.trim(),
-        }))}
-        slots={slots}
-        onChange={setSlots}
-        readOnly={!editable}
-        frozenForSlot={(key) => {
-          const frozen = detail.slots.find(
-            (s) => s.slotKey === key,
-          )?.approvedSnapshot;
-          if (!frozen) return undefined;
-          return {
-            short: `${frozen.routeCode ?? frozen.territoryCode} #${frozen.sequence ?? "—"}`,
-            long: `${frozen.outletCode} ${frozen.outletName} · ${frozen.territoryCode} / ${frozen.routeCode ?? "no route"} · stop ${frozen.sequence ?? "—"}`,
-          };
-        }}
-        isAvailable={(date) => {
-          const ms = manilaDateToUtcMs(date);
-          return (
-            date >= currentManilaDate() &&
-            ms >= plan.effectiveFrom &&
-            ms < plan.effectiveTo
-          );
-        }}
-      />
       <StopWorkPlanner
         slots={slots}
         onChange={setSlots}
@@ -1261,7 +1341,7 @@ export function PlanEditor({
             type="button"
             disabled={busy}
             onClick={() =>
-              void run("Submitted for independent approval.", () =>
+              void run("Submitted for CDM approval.", () =>
                 saveCoverageDraft(
                   plan._id,
                   outlets,

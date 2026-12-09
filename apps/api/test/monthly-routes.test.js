@@ -63,7 +63,7 @@ async function person(name, role, boss = null) {
   return p;
 }
 const roster = () =>
-  stores.slice(0, 2).map((o) => ({
+  stores.map((o) => ({
     outletId: o.id,
     territoryId: o.territory_id,
     ...(o.route_id ? { routeId: o.route_id } : {}),
@@ -111,8 +111,10 @@ beforeAll(async () => {
   const noon = localDate(manilaDate(real)) + 12 * 3600000;
   setSystemTime(new Date(noon > real ? noon : noon + DAY));
   now = Date.now();
-  date = manilaDate(now);
-  month = date.slice(0, 7);
+  const next = new Date(`${manilaDate(now).slice(0, 7)}-01T00:00:00Z`);
+  next.setUTCMonth(next.getUTCMonth() + 1);
+  month = next.toISOString().slice(0, 7);
+  date = `${month}-02`;
   h = await startHarness({
     installers: [
       (/** @type {any} */ r, /** @type {any} */ p) => {
@@ -138,7 +140,7 @@ beforeAll(async () => {
     if (i === 0)
       await h.db`insert into route_territories(route_id,territory_id,effective_from,actor_subject,reason) values (${legacy.id},${t.id},'2020-01-01',${manager.user_id},'Fixture')`;
     const [o] =
-      await h.db`insert into outlets(organization_id,code,name,status,custodian_org_unit_id,visit_frequency_days,visit_frequency_per_month,created_by) values ('sunpride',${`O224-${i}`},${`Sample store ${i}`},'active',${unit.id},7,4,${manager.user_id}) returning *`;
+      await h.db`insert into outlets(organization_id,code,name,status,custodian_org_unit_id,visit_frequency_days,visit_frequency_per_month,created_by) values ('sunpride',${`O224-${i}`},${`Sample store ${i}`},'active',${unit.id},30,1,${manager.user_id}) returning *`;
     await h.db`insert into outlet_assignments(outlet_id,territory_id,route_id,sequence,effective_from,actor_subject,reason) values (${o.id},${t.id},${i === 0 ? legacy.id : null},1,'2020-01-01',${manager.user_id},'Fixture')`;
     stores.push({
       ...o,
@@ -149,7 +151,7 @@ beforeAll(async () => {
   const [omitted] =
     await h.db`insert into outlets(organization_id,code,name,status,custodian_org_unit_id,visit_frequency_days,created_by) values ('sunpride','O224-missing','Sample omitted customer','active',${unit.id},30,${manager.user_id}) returning *`;
   await h.db`insert into outlet_assignments(outlet_id,territory_id,sequence,effective_from,actor_subject,reason) values (${omitted.id},${stores[1].territory_id},2,'2020-01-01',${manager.user_id},'Fixture')`;
-  stores.push(omitted);
+  stores.push({ ...omitted, territory_id: stores[1].territory_id });
 }, 30000);
 afterAll(async () => {
   try {
@@ -172,19 +174,23 @@ test("salesman cookie workflow: territory types, return, approval creates ordere
   });
   const slots = [slot(date, stores[0], 2), slot(date, stores[1], 1)];
   const tomorrow = manilaDate(localDate(date) + DAY);
-  if (tomorrow.startsWith(month)) slots.push(slot(tomorrow));
   await post(seller, "plans/saveSlots", { planId: plan._id, slots });
   const detail = await read(ctx(sales), "plans/detail", { planId: plan._id });
   expect(
     detail.frequencyRequirements.find(
       (/** @type {any} */ r) => r.outletId === stores[0].id,
     ).expected,
-  ).toBe(4);
+  ).toBe(1);
   expect(
     detail.frequencyRequirements.find(
       (/** @type {any} */ r) => r.outletId === stores[2].id,
     ).planned,
   ).toBe(0);
+  await expect(
+    run(sales, "plans/submit", { planId: plan._id }),
+  ).rejects.toThrow("required visits");
+  slots.push(slot(tomorrow, stores[2]));
+  await post(seller, "plans/saveSlots", { planId: plan._id, slots });
   await post(seller, "plans/submit", { planId: plan._id });
   await post(boss, "plans/returnPlan", {
     planId: plan._id,
@@ -215,6 +221,8 @@ test("salesman cookie workflow: territory types, return, approval creates ordere
   expect(await h.db`select * from routes`).toHaveLength(1);
   expect(await h.db`select * from route_salespeople`).toHaveLength(0);
   expect(await h.db`select * from planned_visits`).toHaveLength(0);
+  now = localDate(date) + 12 * 3600000;
+  setSystemTime(new Date(now));
   await activateDue(platform, now);
   const visits =
     await h.db`select * from planned_visits where plan_id=${plan._id} order by service_date,(approved_snapshot->>'sequence')::integer`;
@@ -236,13 +244,20 @@ test("real signed Field download gets MCP stops, today's dated header and each d
     orgUnitId: unit.id,
     key,
   });
-  const { body: tokens } = await nativeSignIn(
+  // The service clock is in the next month; the SQL clock stays real. Seed an
+  // explicit clean sample observation valid at that service clock, not a policy bypass.
+  await h.db`insert into device_integrity_assessments(device_id,rooted,tampered,source,observed_at,expires_at,evidence) values(${deviceId},false,false,'SAMPLE-fixed-clock',${new Date(now)},${new Date(now + DAY)},${{ sample: true }})`;
+  const { res: signInResponse, body: tokens } = await nativeSignIn(
     h,
     sales.email,
     password,
     "field-android",
     { keyId: key.keyId, publicKeySpki: key.publicKeySpki },
   );
+  expect({ status: signInResponse.status, error: tokens.error }).toEqual({
+    status: 200,
+    error: undefined,
+  });
   expect(typeof tokens.accessToken).toBe("string");
   expect(
     (await bind(h, tokens.accessToken, deviceId, key)).body.bindingStatus,
@@ -309,12 +324,14 @@ test("real signed Field download gets MCP stops, today's dated header and each d
 test("weekly revisions need re-approval, retain earlier route history and count retained month prefixes", async () => {
   // Fixed service clock for the weekly boundary proof; no auth or phone claim here.
   const clock = Date.parse("2030-11-07T12:00:00+08:00");
+  const preparation = Date.parse("2030-10-15T12:00:00+08:00");
+  await h.db`update outlets set visit_frequency_per_month=2,visit_frequency_days=15 where id=${stores[0].id}`;
   const week = weeklyWindow(clock);
   let p = await run(
     sales,
     "plans/create",
     { assigneeProfileId: sales.id, localMonth: "2030-11" },
-    clock,
+    preparation,
   );
   await run(
     sales,
@@ -326,21 +343,29 @@ test("weekly revisions need re-approval, retain earlier route history and count 
           ? {
               ...o,
               frequency: "custom",
-              customLocalDates: ["2030-11-08", week.weekStart],
+              customLocalDates: ["2030-11-01", "2030-11-16"],
             }
           : o,
       ),
     },
-    clock,
+    preparation,
   );
   await run(
     sales,
     "plans/saveSlots",
-    { planId: p._id, slots: [slot("2030-11-08"), slot(week.weekStart)] },
-    clock,
+    {
+      planId: p._id,
+      slots: [
+        slot("2030-11-01"),
+        slot("2030-11-16"),
+        slot("2030-11-16", stores[1], 2),
+        slot("2030-11-16", stores[2], 3),
+      ],
+    },
+    preparation,
   );
-  await run(sales, "plans/submit", { planId: p._id }, clock);
-  p = await run(manager, "plans/approve", { planId: p._id }, clock);
+  await run(sales, "plans/submit", { planId: p._id }, preparation);
+  p = await run(manager, "plans/approve", { planId: p._id }, preparation);
   await activateDue(platform, clock);
   const oldRoutes =
     await h.db`select * from coverage_daily_routes where plan_id=${p._id} order by service_date`;
@@ -375,7 +400,7 @@ test("weekly revisions need re-approval, retain earlier route history and count 
   const detail = await read(ctx(sales, clock), "plans/detail", {
     planId: rev._id,
   });
-  expect(detail.slots).toHaveLength(1);
+  expect(detail.slots).toHaveLength(3);
   expect(
     detail.frequencyRequirements.find(
       (/** @type {any} */ r) => r.outletId === stores[0].id,
@@ -384,7 +409,14 @@ test("weekly revisions need re-approval, retain earlier route history and count 
   await run(
     sales,
     "plans/saveSlots",
-    { planId: rev._id, slots: [slot(week.weekStart, stores[1])] },
+    {
+      planId: rev._id,
+      slots: [
+        slot("2030-11-16", stores[1], 1),
+        slot("2030-11-16", stores[2], 2),
+        slot("2030-11-16", stores[0], 3),
+      ],
+    },
     clock,
   );
   await run(sales, "plans/submit", { planId: rev._id }, clock);
@@ -406,9 +438,10 @@ test("weekly revisions need re-approval, retain earlier route history and count 
   await activateDue(platform, localDate(week.weekStart) + 12 * 3600000);
   const olds =
     await h.db`select * from planned_visits where plan_id=${p._id} order by service_date`;
-  expect(olds.map((/** @type {any} */ v) => v.status)).toEqual([
-    "planned",
-    "cancelled",
+  expect(olds.map((/** @type {any} */ v) => v.status).sort()).toEqual([
+    "replaced",
+    "replaced",
+    "replaced",
   ]);
   expect(
     await h.db`select * from coverage_daily_routes where plan_id=${p._id} order by service_date`,
@@ -427,6 +460,7 @@ test("weekly revisions need re-approval, retain earlier route history and count 
 
 test("atomic save-and-submit rolls back invalid edits; a pristine month-start route can be revised without changing old history", async () => {
   const clock = Date.parse("2031-10-15T12:00:00+08:00");
+  await h.db`update outlets set visit_frequency_per_month=1,visit_frequency_days=30 where id=${stores[0].id}`;
   const p = await run(
     sales,
     "plans/create",
@@ -439,7 +473,7 @@ test("atomic save-and-submit rolls back invalid edits; a pristine month-start ro
     {
       planId: p._id,
       outlets: roster(),
-      slots: [slot("2031-11-01")],
+      slots: stores.map((o, i) => slot("2031-11-01", o, i + 1)),
       submit: false,
     },
     clock,
@@ -464,7 +498,7 @@ test("atomic save-and-submit rolls back invalid edits; a pristine month-start ro
     {
       planId: p._id,
       outlets: roster(),
-      slots: [slot("2031-11-01", stores[1])],
+      slots: stores.map((o, i) => slot("2031-11-01", o, stores.length - i)),
       submit: true,
     },
     clock,
@@ -493,7 +527,7 @@ test("atomic save-and-submit rolls back invalid edits; a pristine month-start ro
   ).toBe("superseded");
   expect(
     await h.db`select * from planned_visits where plan_id=${rev._id}`,
-  ).toHaveLength(1);
+  ).toHaveLength(3);
 });
 
 test("Saturday deadline uses Manila boundaries, Sunday is overdue, Monday starts the next review cycle", () => {

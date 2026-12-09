@@ -6,10 +6,10 @@ export function mcpDeadlines(month) {
     localMonth: month,
     submissionOpensDate: manilaDate(from - 7 * DAY),
     submissionDueDate: manilaDate(from - DAY),
-    approvalDueDate: manilaDate(from + 6 * DAY),
+    approvalDueDate: manilaDate(from - DAY),
     submissionOpensAt: from - 7 * DAY,
     submissionDueAt: from,
-    approvalDueAt: from + 7 * DAY,
+    approvalDueAt: from,
   };
 }
 /** @param {ReturnType<typeof mcpDeadlines>} d @param {any} p @param {number} now */

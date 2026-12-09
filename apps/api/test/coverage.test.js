@@ -26,7 +26,7 @@ import {
 /** @type {any} */ let territory;
 /** @type {any} */ let route;
 /** @type {any} */ let outlet;
-const now = Date.parse("2026-10-15T12:00:00+08:00");
+const now = Date.parse("2026-09-15T12:00:00+08:00");
 /** @param {string} name @param {string} role @param {string|null} boss */
 async function person(name, role, boss = null) {
   const db = h.db;
@@ -108,6 +108,7 @@ beforeAll(async () => {
   await db`insert into route_salespeople(route_id,profile_id,is_primary,effective_from,actor_subject,reason) values (${route.id},${sales.id},true,${new Date(now)},${manager.user_id},'Fixture')`;
   [outlet] =
     await db`insert into outlets(organization_id,code,name,status,custodian_org_unit_id,created_by) values ('sunpride','STORE1','Corner store','active',${unit.id},${manager.user_id}) returning *`;
+  await db`update outlets set visit_frequency_days=30,visit_frequency_per_month=1 where id=${outlet.id}`;
   await db`insert into outlet_assignments(outlet_id,territory_id,route_id,sequence,effective_from,actor_subject,reason) values (${outlet.id},${territory.id},${route.id},1,${new Date(now)},${manager.user_id},'Fixture')`;
   await db`insert into position_standards(organization_id,position_id,effective_from,daily_calls_target,selling_weekdays,source_ref) values ('sunpride',${position.id},${new Date(now)},5,ARRAY[1,2,3,4,5,6],'Client memo')`;
   const [template] =
@@ -124,14 +125,14 @@ test("create → saveOutlets → routines → saveSlots → submit → approve �
     assigneeProfileId: sales.id,
     localMonth: "2026-10",
   });
-  expect(p.effectiveFrom).toBe(localDate("2026-10-15"));
+  expect(p.effectiveFrom).toBe(localDate("2026-10-01"));
   await run(sales, "plans/saveOutlets", { planId: p._id, outlets: roster() });
   const templates = await read(ctx(sales), "routines/listForPosition", {
     planId: p._id,
   });
   expect(templates.templates).toHaveLength(1);
   const applied = await run(sales, "routines/applyToDraft", { planId: p._id });
-  expect(applied.created).toBe(2);
+  expect(applied.created).toBe(4);
   await run(sales, "plans/saveSlots", {
     planId: p._id,
     slots: [slot("2026-10-16")],
@@ -146,10 +147,16 @@ test("create → saveOutlets → routines → saveSlots → submit → approve �
   expect(ev.approval_signature_ref).toBe(approved.approvalSignature);
   expect(ev.approval_signature_ref).toMatch(/:[0-9a-f]{64}$/);
   const key = crypto.randomUUID();
-  const first = await run(supervisor, "activation/activate", {
-    planId: p._id,
-    idempotencyKey: key,
-  });
+  const activationClock = localDate("2026-10-01") + 3600000;
+  const first = await run(
+    supervisor,
+    "activation/activate",
+    {
+      planId: p._id,
+      idempotencyKey: key,
+    },
+    activationClock,
+  );
   expect(first.count).toBe(1);
   expect(
     await run(supervisor, "activation/activate", {
@@ -162,7 +169,7 @@ test("create → saveOutlets → routines → saveSlots → submit → approve �
       supervisor,
       "activation/activate",
       { planId: p._id },
-      now + 86400000,
+      localDate("2026-10-01") + 43200000,
     ),
   ).toEqual(first);
   const [v] = await h.db`select * from planned_visits where plan_id=${p._id}`;
@@ -177,7 +184,7 @@ test("create → saveOutlets → routines → saveSlots → submit → approve �
     (await read(ctx(supervisor), "review", { planId: p._id })).planned,
   ).toBe(1);
 });
-test("same-day hire approval rejects with the dated message and zero plan, slot, audit or command writes", async () => {
+test("approval after the month starts rejects with zero plan, slot, audit or command writes", async () => {
   const sales = await person("SameDay", "sales", supervisor.id);
   await h.db`insert into route_salespeople(route_id,profile_id,is_primary,effective_from,actor_subject,reason) values (${route.id},${sales.id},false,${new Date(now)},${manager.user_id},'Fixture')`;
   const p = await run(sales, "plans/create", {
@@ -195,8 +202,13 @@ test("same-day hire approval rejects with the dated message and zero plan, slot,
     await h.db`select * from coverage_audit_events where plan_id=${p._id}`;
   const [count] = await h.db`select count(*) as n from coverage_commands`;
   await expect(
-    run(supervisor, "plans/approve", { planId: p._id }),
-  ).rejects.toThrow("Assignee not assigned on 2026-10-15");
+    run(
+      supervisor,
+      "plans/approve",
+      { planId: p._id },
+      localDate("2026-10-01"),
+    ),
+  ).rejects.toThrow("before the covered month");
   expect(await read(ctx(sales), "plans/detail", { planId: p._id })).toEqual(
     before,
   );
@@ -225,7 +237,7 @@ test("loosened (jc): a manager approves for the supervisor without an away recor
 test("deadline last-week and first-week boundaries are Manila, preserving late history", () => {
   const d = mcpDeadlines("2026-11");
   expect(d.submissionOpensDate).toBe("2026-10-25");
-  expect(d.approvalDueDate).toBe("2026-11-07");
+  expect(d.approvalDueDate).toBe("2026-10-31");
   expect(deadlineState(d, null, d.submissionDueAt).state).toBe("overdue");
   expect(
     deadlineState(
@@ -244,8 +256,10 @@ test("deadline last-week and first-week boundaries are Manila, preserving late h
 });
 test("summary includes not-started people, current statuses, late people, my queue, prior and trend", async () => {
   const unused = await person("Newperson", "sales", supervisor.id);
-  const s = await read(ctx(supervisor), "summary", { month: "2026-10" });
-  expect(s.counts.not_started).toBe(3);
+  const s = await read(ctx(supervisor, localDate("2026-10-15")), "summary", {
+    month: "2026-10",
+  });
+  expect(s.counts.not_started).toBe(2);
   expect(
     s.rows.find(/** @param {any} r */ (r) => r.profileId === unused.id).status,
   ).toBe("not_started");
@@ -282,7 +296,12 @@ test("content-hash tampering is rejected and does not create visits", async () =
   const [p] = await h.db`select * from coverage_plans where id=${approved._id}`;
   await h.db`update coverage_plans set signed_content=${{ ...p.signed_content, other: "tamper" }} where id=${p.id}`;
   await expect(
-    run(supervisor, "activation/activate", { planId: p.id }),
+    run(
+      supervisor,
+      "activation/activate",
+      { planId: p.id },
+      localDate("2026-10-01"),
+    ),
   ).rejects.toThrow("Signed plan content");
   await h.db`update coverage_plans set signed_content=${p.signed_content} where id=${p.id}`;
 });
@@ -502,6 +521,7 @@ test("eligible uncovered stores appear in route and map views; managers keep com
     await read(ctx(supervisor), "exports/schedule", { planId: approved._id }),
   ).toBeTruthy();
   await db`update territory_ownerships set org_unit_id=${unit.id} where territory_id=${territory.id}`;
+  await db`update outlets set status='inactive' where id=${o.id}`;
 });
 test("custom cadence and anchor stay Manila date strings through SQL and a copied revision", async () => {
   const p = await run(sales, "plans/create", {
@@ -544,13 +564,20 @@ test("WEB-115 a plan past 500 rows saves and opens; a broken approval still open
     { length: 26 },
     (_, i) => `2031-05-${String(i + 2).padStart(2, "0")}`,
   );
-  const slots = dates.flatMap((date) =>
+  /** @type {any[]} */ const slots = dates.flatMap((date) =>
     Array.from({ length: 25 }, (_, n) => ({
-      ...slot(date),
-      slotKey: `visit:${date}:${n}`,
+      slotKey: `activity:${date}:${n}`,
+      serviceDate: date,
+      kind: "non_visit",
+      activityKind: "Work-With",
+      namedTruckRef: "SAMPLE truck",
       sequence: n + 1,
+      expectedDurationMinutes: 0,
+      requiredObjectives: [],
+      intents: [],
     })),
   );
+  slots[0] = slot(dates[0]);
   expect(slots.length).toBe(650);
   await run(sales, "plans/saveSlots", { planId: p._id, slots });
   const draft = await read(ctx(sales), "plans/detail", { planId: p._id });
@@ -617,24 +644,31 @@ test("WEB-118 removing an outlet prunes its dated visits; outlets off the assign
   await expect(
     run(sales, "plans/saveOutlets", {
       planId: p._id,
-      outlets: [...roster(), { ...roster()[0], outletId: far.id, routeId: otherRoute.id }],
+      outlets: [
+        ...roster(),
+        { ...roster()[0], outletId: far.id, routeId: otherRoute.id },
+      ],
     }),
   ).rejects.toThrow("Outlet is on a route the assignee does not serve");
   // An outlet the assignee serves, with dated visits, then removed.
   await run(sales, "plans/saveOutlets", { planId: p._id, outlets: roster() });
+  await db`update outlets set visit_frequency_per_month=2,visit_frequency_days=15 where id=${outlet.id}`;
   await run(sales, "plans/saveSlots", {
     planId: p._id,
-    slots: [slot("2026-12-02"), slot("2026-12-09")],
+    slots: [slot("2026-12-02"), slot("2026-12-17")],
   });
-  await expect(run(sales, "plans/submit", { planId: p._id })).resolves.toBeTruthy();
+  await expect(
+    run(sales, "plans/submit", { planId: p._id }),
+  ).resolves.toBeTruthy();
   await run(supervisor, "plans/returnPlan", { planId: p._id, reason: "Redo" });
   await run(sales, "plans/saveOutlets", { planId: p._id, outlets: [] });
   const left =
     await db`select count(*)::int as n from coverage_plan_slots where plan_id=${p._id} and kind='outlet_visit'`;
   expect(left[0].n).toBe(0);
   await expect(run(sales, "plans/submit", { planId: p._id })).rejects.toThrow(
-    "Plan needs dated slots before submitting",
+    "plot all 2 required visits",
   );
+  await db`update outlets set visit_frequency_per_month=1,visit_frequency_days=30 where id=${outlet.id}`;
 });
 test("WEB-118 Save assignment on a plan without its primary assignment records one, so it can be submitted", async () => {
   const p = await run(sales, "plans/create", {
@@ -651,11 +685,20 @@ test("WEB-118 Save assignment on a plan without its primary assignment records o
   const rows =
     await h.db`select assignee_profile_id,is_primary,reason from coverage_assignments where plan_id=${p._id}`;
   expect(rows).toEqual([
-    { assignee_profile_id: sales.id, is_primary: true, reason: "Restore primary assignment" },
+    {
+      assignee_profile_id: sales.id,
+      is_primary: true,
+      reason: "Restore primary assignment",
+    },
   ]);
   await run(sales, "plans/saveOutlets", { planId: p._id, outlets: roster() });
-  await run(sales, "plans/saveSlots", { planId: p._id, slots: [slot("2031-07-02")] });
-  await expect(run(sales, "plans/submit", { planId: p._id })).resolves.toBeTruthy();
+  await run(sales, "plans/saveSlots", {
+    planId: p._id,
+    slots: [slot("2031-07-02")],
+  });
+  await expect(
+    run(sales, "plans/submit", { planId: p._id }),
+  ).resolves.toBeTruthy();
 });
 test("WEB-118 approving a plan without its assignment period says what is missing and who fixes it", async () => {
   const p = await run(sales, "plans/create", {
@@ -663,7 +706,10 @@ test("WEB-118 approving a plan without its assignment period says what is missin
     localMonth: "2031-09",
   });
   await run(sales, "plans/saveOutlets", { planId: p._id, outlets: roster() });
-  await run(sales, "plans/saveSlots", { planId: p._id, slots: [slot("2031-09-02")] });
+  await run(sales, "plans/saveSlots", {
+    planId: p._id,
+    slots: [slot("2031-09-02")],
+  });
   await run(sales, "plans/submit", { planId: p._id });
   await h.db`delete from coverage_assignments where plan_id=${p._id}`;
   const refusal = run(supervisor, "plans/approve", { planId: p._id });

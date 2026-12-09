@@ -1,4 +1,5 @@
 import { modeAt } from "../storepos/model.js";
+import { requireApprovedMcp } from "../coverage/plotting.js";
 import { bindCreditDecision } from "../integration/credit.js";
 import { configureSap } from "../integration/transport.js";
 import {
@@ -303,6 +304,8 @@ async function dispatchOperation(ctx, env) {
     (trip.started_device_id && trip.started_device_id !== device.id)
   )
     refuse("This trip belongs to another seller or device", "out_of_scope");
+  if (["sale.record", "reload.request"].includes(op.opType))
+    await requireApprovedMcp(db, actor.profileId, dayString(trip.service_date));
   // NF-R4-V1: a trip can be on the road with no start handheld (started by the office, seeded as already
   // on route, or after a handover cleared it). The seller's own registered van handheld, already checked
   // above, takes the trip on its first operation, so invoices, prints and the close manifest have a device.

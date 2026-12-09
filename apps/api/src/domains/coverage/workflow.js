@@ -22,6 +22,13 @@ import {
   uuid,
 } from "./model.js";
 import { approvalCapacity } from "./approval.js";
+import {
+  assigneeAccess,
+  beforeMonth,
+  plottingContext,
+  rosterInput,
+  validatePlotting,
+} from "./plotting.js";
 import { dateRoutes, weeklyWindow } from "./monthly-routes.js";
 import { resolveStoreWork } from "./store-work.js";
 import { resolveNonVisitActivity } from "./non-visit-activities.js";
@@ -203,6 +210,7 @@ async function saveSlots(ctx, p, slots, inherited = []) {
       fail("Store activities belong to a customer stop");
   }
   // Draft rows have never been published; signed rows are never edited.
+  await validatePlotting(ctx, p, (await planRows(db, p.id)).outlets, slots);
   await db`delete from coverage_plan_slots where plan_id=${p.id}`;
   for (const s of slots)
     await db`insert into coverage_plan_slots(slot_key,plan_id,assignee_profile_id,service_date,kind,outlet_id,route_id,activity_kind,named_truck_ref,required_objectives,intents,sequence,expected_duration_minutes,content_revision,updated_by,store_work)
@@ -323,6 +331,7 @@ async function create(ctx, body) {
   await requireCapability(ctx, "mcp.plan", a.org_unit_id);
   if (actor.role === "sales" && actor.profileId !== body.assigneeProfileId)
     fail("Sales may create only own plan");
+  await assigneeAccess(ctx, body.assigneeProfileId);
   await db`select pg_advisory_xact_lock(hashtextextended(${`coverage:person:${body.assigneeProfileId}:${body.localMonth}`},0))`;
   const [v] =
     await db`select coalesce(max(version),0)+1 as version from coverage_plans where assignee_profile_id=${body.assigneeProfileId} and local_month=${body.localMonth}`;
@@ -331,6 +340,13 @@ async function create(ctx, body) {
   values (${ORG},${body.assigneeProfileId},${body.localMonth},${v.version},'monthly',${a.org_unit_id},${new Date(from)},${new Date(to)},${new Date(from)},${new Date(to)},'draft',${body.basedOnPlanId ?? null},${body.reason ?? null},${actor.subject},${new Date(ctx.now)},1,${actor.subject},${actor.subject}) returning *`;
   await db`insert into coverage_assignments(plan_id,assignee_profile_id,org_unit_id,is_primary,effective_from,effective_to,actor_subject,reason) values (${p.id},${p.assignee_profile_id},${p.org_unit_id},true,${p.effective_from},${p.effective_to},${actor.subject},'Plan created')`;
   await audit(ctx, p, "plan.created", {}, { status: "draft" });
+  const context = await plottingContext(
+    ctx,
+    p.assignee_profile_id,
+    p.local_month,
+    from,
+  );
+  await saveOutlets(ctx, p, context.outlets.map(rosterInput));
   return p;
 }
 /** Called within command transaction. @param {any} ctx @param {string} action @param {any} b */
@@ -421,8 +437,10 @@ export async function workflow(ctx, action, b) {
     if (b.submit !== undefined && typeof b.submit !== "boolean")
       fail("Choose whether to submit the plan");
     await saveOutlets(ctx, p, b.outlets);
+    await validatePlotting(ctx, p, b.outlets, b.slots, true);
     await saveSlots(ctx, p, b.slots);
     if (b.submit) {
+      beforeMonth(ctx, p);
       const rows = await planRows(db, p.id);
       if (!rows.assignments.length)
         fail("Primary coverage assignment required");
@@ -528,7 +546,9 @@ export async function workflow(ctx, action, b) {
     };
   } else if (action === "submit") {
     draft(p);
+    beforeMonth(ctx, p);
     const rows = await planRows(db, p.id);
+    await validatePlotting(ctx, p, rows.outlets, rows.slots, true);
     if (!rows.assignments.length) fail("Primary coverage assignment required");
     if (!rows.slots.length) fail("Plan needs dated slots before submitting");
     await db`update coverage_plans set status='submitted',submitted_by=${ctx.actor.subject},submitted_at=${new Date(ctx.now)} where id=${p.id}`;
@@ -539,6 +559,7 @@ export async function workflow(ctx, action, b) {
     await db`update coverage_plans set status='draft',submitted_by=null,submitted_at=null,revision_reason=${b.reason.trim()} where id=${p.id}`;
   } else if (action === "approve") {
     if (p.status !== "submitted") fail("Only submitted plans can be approved");
+    beforeMonth(ctx, p);
     const capacity = await approvalCapacity(ctx, p);
     await db`select pg_advisory_xact_lock(hashtextextended('coverage:master-lock',0))`;
     if (p.pjp_source) {
@@ -546,6 +567,13 @@ export async function workflow(ctx, action, b) {
       await validatePjpPublication(ctx, p);
     }
     const rows = await planRows(db, p.id);
+    const plotting = await validatePlotting(
+      ctx,
+      p,
+      rows.outlets,
+      rows.slots,
+      true,
+    );
     if (!rows.slots.length) fail("Plan needs dated slots before approval");
     const [assignment] = rows.assignments;
     // WEB-118 (SP-0169 r6web5): say what is missing and who fixes it.
@@ -631,6 +659,9 @@ export async function workflow(ctx, action, b) {
         reason: p.revision_reason,
         preparedBy: p.prepared_by,
       },
+      // Freeze the JSON representation: optional undefined context fields are
+      // omitted by Postgres JSON storage and must not enter the signed hash.
+      ...(plotting ? { plotting: JSON.parse(JSON.stringify(plotting)) } : {}),
       ...(p.pjp_source ? { pjpSource: p.pjp_source } : {}),
       assignments: dto(rows.assignments),
       outlets: dto(rows.outlets),
