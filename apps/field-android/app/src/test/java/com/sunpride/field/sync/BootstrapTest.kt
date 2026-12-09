@@ -309,6 +309,19 @@ class BootstrapTest {
             assertEquals("device-1", post.getHeader("x-device-id"))
         }
     }
+    @Test fun unknownOrMalformedConflictIsNotAQuietRefresh() {
+        for (body in listOf("{}", """{"version":2,"serverTime":123,"error":{"code":"future_conflict","retryable":false}}""")) {
+            val store = Store()
+            val transport = Transport(mutableListOf(409 to body))
+            val error = assertThrows(BootstrapFailure::class.java) {
+                BootstrapClient(transport, Signer(), "device-1", { store }).fetch("2026-09-26", "issuer|person")
+            }
+            assertEquals(BootstrapFailure.Kind.INVALID_RESPONSE, error.kind)
+            assertFalse(SyncRefresh.pending(error))
+            assertEquals(1, transport.challenges)
+        }
+    }
+
     @Test fun unauthorizedRefreshOnceAndRestart() {
         val store = Store()
         val t = Transport(mutableListOf(401 to "", 200 to first))

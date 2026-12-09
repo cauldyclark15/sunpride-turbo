@@ -467,6 +467,53 @@ class VisitSyncTest {
         }
     }
 
+    /** SP-0322: the pre-sync download can exhaust its refresh budget too. It must not leave
+     * an older cursor/lease reusable while the delayed worker waits, including with no saved rows. */
+    @Test fun initialRefreshExhaustionHoldsTheOldCursorUntilVerifiedRetry() = runBlocking {
+        for (queued in listOf(false, true)) {
+            val store = Store(); val transport = Transport()
+            val book = com.sunpride.field.census.CustomerDrafts().save(com.sunpride.field.census.CustomerCapture.Draft(
+                com.sunpride.field.census.CustomerCapture.Form(), null, null))
+            val saved = com.sunpride.field.census.CustomerDraftSharing.changes(identity, null, book.json(), 1000).single()
+            if (queued) store.enqueue(saved, 1000)
+            store.workforceCurrent = false
+            val failure = runCatching { FieldSyncSession(identity.account, identity.deviceId, { store }, {
+                throw BootstrapFailure(BootstrapFailure.Kind.RESTART)
+            }, SignedVisitGateway(transport, Signer(), identity.deviceId, { 0L })).sync(identity) }.exceptionOrNull()
+            assertTrue(SyncRefresh.pending(failure as Exception))
+            assertTrue(store.held)
+            assertNull(store.cursor())
+            assertFalse(store.isLeaseValid(1))
+            assertEquals(0, store.successes)
+            assertTrue(transport.sent.isEmpty())
+            assertTrue(SyncRefresh.shouldRun(com.sunpride.field.ui.syncstatus.SyncStatus(health = store.health)))
+            transport.handler = { path, body ->
+                if (path.endsWith("push")) 200 to pushResult(body.getJSONArray("operations")) else 200 to pull("recovered")
+            }
+            FieldSyncSession(identity.account, identity.deviceId, { store }, {
+                runBlocking { store.swap("g", "verified", 999, 999, true) }
+                store.workforceCurrent = true; identity.fingerprint
+            }, SignedVisitGateway(transport, Signer(), identity.deviceId, { 0L })).sync(identity)
+            assertFalse(store.held)
+            assertEquals(1, store.successes)
+            if (queued) {
+                assertEquals(saved, store.history().single().first)
+                assertEquals("done", store.history().single().second.state)
+                assertEquals(saved.requestId, store.acks.keys.single())
+            }
+        }
+    }
+
+    @Test fun unknownPullConflictDoesNotEnterTheQuietRefreshPath() = runBlocking {
+        val store = Store(); val transport = Transport()
+        var downloads = 0
+        transport.handler = { _, _ -> 409 to """{"version":2,"serverTime":123,"error":{"code":"future_conflict","retryable":false}}""" }
+        engine(store, transport) { downloads++ }.sync()
+        assertEquals(0, downloads)
+        assertEquals("retry_pending", store.health)
+        assertEquals(0, store.successes)
+    }
+
     @Test fun expiredWorkforceDownloadAlsoSendsInTheSameAttempt() = runBlocking {
         val store = Store(); val transport = Transport(); enqueue(store, "visit.checkIn")
         store.workforceCurrent = false

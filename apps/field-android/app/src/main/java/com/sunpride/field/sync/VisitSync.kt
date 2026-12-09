@@ -213,7 +213,7 @@ class VisitSync(private val gateway: SignedVisitGateway, private val store: Fiel
         val reason = VisitCodec.error(body)
         return BootstrapFailure(when {
             code == 401 -> BootstrapFailure.Kind.UNAUTHORIZED
-            code == 409 || reason in setOf("rebootstrap_required", "invalid_cursor") -> BootstrapFailure.Kind.RESTART
+            SyncRefresh.requested(code, reason) -> BootstrapFailure.Kind.RESTART
             reason in setOf("device_revoked", "device_suspended", "scope_withdrawn") -> BootstrapFailure.Kind.REMOVED
             reason == "version_unsupported" -> BootstrapFailure.Kind.UPDATE_REQUIRED
             else -> BootstrapFailure.Kind.RETRYABLE

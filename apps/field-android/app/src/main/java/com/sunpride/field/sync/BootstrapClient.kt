@@ -72,7 +72,7 @@ class BootstrapClient(private val transport: BootstrapTransport, private val sig
                             code == 401 -> BootstrapFailure(BootstrapFailure.Kind.UNAUTHORIZED)
                             error?.code in setOf("device_revoked", "device_suspended", "scope_withdrawn") -> BootstrapFailure(BootstrapFailure.Kind.REMOVED)
                             error?.code == "version_unsupported" -> BootstrapFailure(BootstrapFailure.Kind.UPDATE_REQUIRED)
-                            code == 409 || error?.code in setOf("rebootstrap_required", "invalid_cursor", "cursor_invalid", "cursor_expired", "scope_changed", "snapshot_changed") -> BootstrapFailure(BootstrapFailure.Kind.RESTART)
+                            SyncRefresh.requested(code, error?.code) -> BootstrapFailure(BootstrapFailure.Kind.RESTART)
                             code >= 500 || error?.retryable == true -> BootstrapFailure(BootstrapFailure.Kind.RETRYABLE)
                             else -> BootstrapFailure(BootstrapFailure.Kind.INVALID_RESPONSE)
                         }

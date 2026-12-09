@@ -24,7 +24,16 @@ class FieldSyncSession(
             finally { store.close() }
         } == true
         fun download() = StoreScope(subject, deviceId, bootstrap())
-        var current = if (reusable) checkNotNull(cached) else download()
+        var current = if (reusable) checkNotNull(cached) else try { download() }
+        catch (e: BootstrapFailure) {
+            // A stale/older snapshot can require a fresh download before VisitSync starts.
+            // Clear its cursor too: delayed recovery must not reuse unverified authority.
+            if (SyncRefresh.pending(e) && cached != null) {
+                val previous = stores(cached)
+                try { previous.holdForReview() } finally { previous.close() }
+            }
+            throw e
+        }
         val active = current
         val store = stores(active)
         try {

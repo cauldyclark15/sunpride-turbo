@@ -274,7 +274,9 @@ data class TodayData(val visits: List<VisitDisplay> = emptyList(), val lastSynce
                      val sales: com.sunpride.field.ui.today.DaySalesView = com.sunpride.field.ui.today.DaySalesView(),
                       val targets:com.sunpride.catalogue.TargetProgressView=com.sunpride.catalogue.TargetProgressView(),
                      val partnerMode:Boolean=false,val partner:JSONObject?=null,
-                     val tomorrow: List<VisitDisplay> = emptyList())
+                     val tomorrow: List<VisitDisplay> = emptyList(),
+                     /** A bounded refresh is unfinished; WorkManager retries it with fresh proof. */
+                     val refreshPending: Boolean = false)
 
 private const val TEAM_CACHE = "local.team"
 private const val SALES_CACHE = "local.daysales"
@@ -1078,6 +1080,7 @@ class LiveFieldBackend(
         var subject = prefs.getString("$key.subject", null)
         var fingerprint = prefs.getString("$key.scope", null)
         var warning: String? = null
+        var refreshPending = false
         var failed = prefs.getBoolean("$key.failed", true)
         val terminal = prefs.getInt("$key.updateVersion", -1) == com.sunpride.field.BuildConfig.VERSION_CODE
         if(!sync&&prefs.getBoolean("$key.partner",false))return dsrToday(deviceId,signer,null,expectedKey=key)
@@ -1149,9 +1152,10 @@ class LiveFieldBackend(
                 reportSyncHealth(health ?: "unknown")
             } catch (e: Exception) {
                 com.sunpride.field.diagnostics.SafeLog.event(context, "sync_retry")
-                Telemetry.process("sync", "run", "failed", errorCode = failureCode(e))
-                if (!offlineFailure(e)) Telemetry.error("sync", "sync_failed", e)
-                reportSyncHealth("failed")
+                refreshPending = com.sunpride.field.sync.SyncRefresh.pending(e)
+                Telemetry.process("sync", "run", if (refreshPending) "pending" else "failed", errorCode = failureCode(e))
+                if (!refreshPending && !offlineFailure(e)) Telemetry.error("sync", "sync_failed", e)
+                reportSyncHealth(if (refreshPending) "refresh_pending" else "failed")
                 // FLD-171: the server ended this session; the controller returns to sign-in with the reason.
                 if (e is AuthFailure && e.kind == AuthFailure.Kind.SESSION_EXPIRED) throw e
                 // FLD-014: a 401 inside sync (mapped to UNAUTHORIZED) that ended the session is the same event.
@@ -1164,6 +1168,7 @@ class LiveFieldBackend(
                         BootstrapFailure.Kind.REMOVED -> "Phone removed"
                         BootstrapFailure.Kind.UPDATE_REQUIRED -> "Update required"
                         BootstrapFailure.Kind.UNAUTHORIZED -> "Sign in again"
+                        BootstrapFailure.Kind.RESTART -> null // Expected control flow; saved work stays held, not failed.
                         else -> "Sync unavailable — showing saved visits"
                     }
                     else -> "Sync unavailable — showing saved visits"
@@ -1188,8 +1193,13 @@ class LiveFieldBackend(
             }
             observeSuggestionScope(storedScope())
         }
+        // WorkManager persists this delayed retry even if Home closes. The worker owns its own
+        // bounded backoff, so it must not append a new job on every unsuccessful refresh.
+        if (scheduleRemainder && refreshPending)
+            com.sunpride.field.sync.work.SyncWork.enqueueRefresh(context)
         if (subject == null || fingerprint == null || prefs.getString("$key.device", null) != deviceId)
-            return TodayData(warning = warning ?: if (terminal) "Update required" else null, updateRequired = terminal)
+            return TodayData(warning = warning ?: if (terminal) "Update required" else null, updateRequired = terminal,
+                refreshPending = refreshPending)
         val db = EncryptedFieldDatabase.shared(context)
         val store = EncryptedFieldDatabase.store(context, StoreScope(subject, deviceId, fingerprint))
         return runBlocking {
@@ -1236,7 +1246,8 @@ class LiveFieldBackend(
                 store.status(), directory, tasks,
                 com.sunpride.field.ui.team.TeamRepository.offered(store.employeeRole()),
                 routeCode = store.routeCode(), sales = daySales(store, day, sync),targets=targetProgress(store,day,sync),
-                tomorrow = store.todaysVisits(LocalDate.parse(day).plusDays(1).toString()).map { row -> plannedVisitDisplay(row,outletRows,customers) })
+                tomorrow = store.todaysVisits(LocalDate.parse(day).plusDays(1).toString()).map { row -> plannedVisitDisplay(row,outletRows,customers) },
+                refreshPending = refreshPending)
             if (scheduleRemainder && sync && result.syncStatus.queued + result.syncStatus.sending > 0 &&
                 result.syncStatus.held == 0 && result.syncStatus.health != "held_for_review")
                 com.sunpride.field.sync.work.SyncWork.enqueue(context)

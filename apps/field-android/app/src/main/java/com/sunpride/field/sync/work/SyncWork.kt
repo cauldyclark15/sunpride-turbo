@@ -21,10 +21,20 @@ import java.util.concurrent.TimeUnit
 object SyncWork {
     const val NAME = "field-visit-sync"
     val policy = ExistingWorkPolicy.APPEND_OR_REPLACE
-    fun request(): OneTimeWorkRequest = OneTimeWorkRequestBuilder<VisitSyncWorker>()
+    internal const val REFRESH = "refresh"
+    private const val REFRESH_NAME = "field-plan-refresh"
+    fun request(): OneTimeWorkRequest = request(false)
+    private fun request(refresh: Boolean): OneTimeWorkRequest = OneTimeWorkRequestBuilder<VisitSyncWorker>()
+        .setInputData(androidx.work.Data.Builder().putBoolean(REFRESH, refresh).build())
+        .setInitialDelay(if (refresh) com.sunpride.field.sync.SyncRefresh.DELAY_SECONDS else 0, TimeUnit.SECONDS)
         .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
         .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
         .build()
+
+    /** Separate coalesced job: a queued ordinary send may otherwise skip a held or empty outbox. */
+    fun enqueueRefresh(context: Context) {
+        CoalescedWork.enqueue(context, REFRESH_NAME) { request(true) }
+    }
 
     private val finished = kotlinx.coroutines.flow.MutableStateFlow(0L)
     /** FLD-122: bumps after every background run so the UI re-reads the pill and open forms (cf. EvidenceWork.runs). */
@@ -39,6 +49,10 @@ object SyncWork {
     fun shouldRun(s: com.sunpride.field.ui.syncstatus.SyncStatus): Boolean = s.pending &&
         com.sunpride.field.ui.syncstatus.SyncStatus.HELD_EARLIER !in s.heldReasons &&
         (s.queued + s.sending > 0 || s.held > 0)
+
+    /** A normal send can finish its last row before the next pull asks for a refresh. */
+    fun shouldStart(status: com.sunpride.field.ui.syncstatus.SyncStatus, refresh: Boolean, attempt: Int): Boolean =
+        if (refresh || attempt > 0) com.sunpride.field.sync.SyncRefresh.shouldRun(status) else shouldRun(status)
 
     fun enqueue(context: Context) {
         // APPEND_OR_REPLACE ensures a wake-up after an already-running flight finishes;
@@ -62,11 +76,12 @@ class VisitSyncWorker(context: Context, parameters: WorkerParameters) : Coroutin
             if (!backend.isSignedIn) return Result.success()
             val device = backend.cachedDeviceId ?: return Result.success()
             val before = backend.syncStatus()
-            if (!SyncWork.shouldRun(before)) return Result.success()
+            if (!SyncWork.shouldStart(before, inputData.getBoolean(SyncWork.REFRESH, false), runAttemptCount))
+                return Result.success()
             SafeLog.event(app, "sync_started")
             val data = backend.today(device, backend.loadSigner(), sync = true, scheduleRemainder = false)
             if (data.syncStatus.health == "synced") runCatching { backend.warmCustomerSetup() }
-            outcome(data.syncStatus, app)
+            outcome(data.syncStatus, app, data.refreshPending)
         } catch (e: kotlinx.coroutines.CancellationException) {
             SafeLog.event(app, "worker_stopped")
             throw e
@@ -74,8 +89,11 @@ class VisitSyncWorker(context: Context, parameters: WorkerParameters) : Coroutin
             SafeLog.event(app, "sync_retry"); Result.retry()
         } finally { SyncWork.finishedRun() }
     }
-    private fun outcome(status: com.sunpride.field.ui.syncstatus.SyncStatus, app: Context): Result = when {
-        status.held > 0 || status.health == "held_for_review" -> {
+    private fun outcome(status: com.sunpride.field.ui.syncstatus.SyncStatus, app: Context, refreshPending: Boolean = false): Result = when {
+        refreshPending && com.sunpride.field.sync.SyncRefresh.retry(runAttemptCount) -> {
+            SafeLog.event(app, "sync_retry"); Result.retry()
+        }
+        refreshPending || status.held > 0 || status.health == "held_for_review" -> {
             SafeLog.event(app, "sync_held"); Result.success()
         }
         status.queued + status.sending > 0 -> { SafeLog.event(app, "sync_retry"); Result.retry() }

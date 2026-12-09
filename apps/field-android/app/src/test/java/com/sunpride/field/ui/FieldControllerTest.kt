@@ -95,6 +95,22 @@ class FieldControllerTest {
         assertTrue("a pre-load read must be invalidated by the load", reads.any { it in writes })
     }
 
+    @Test fun pendingPlanRefreshKeepsHomeOpenAndGivesNonSuccessFeedback() = run { c, b, _ ->
+        b.results += { EnrollmentState.Ready("dev1") }
+        c.signIn("a@example.test", "fake").join()
+        b.todayResult = TodayData(refreshPending = true, stale = true,
+            syncStatus = com.sunpride.field.ui.syncstatus.SyncStatus(held = 1, health = "held_for_review"))
+        c.syncNow().join()
+        assertTrue(c.state is EnrollmentState.Ready)
+        assertNull(c.today.warning)
+        assertTrue(c.today.stale)
+        assertEquals(com.sunpride.field.ui.syncstatus.SyncFeedback.REFRESHING, c.syncMessage)
+        b.todayResult = TodayData(lastSynced = 200, stale = false,
+            syncStatus = com.sunpride.field.ui.syncstatus.SyncStatus(lastSuccess = 200, health = "synced"))
+        c.syncNow().join()
+        assertEquals(com.sunpride.field.ui.syncstatus.SyncFeedback.UPDATED, c.syncMessage)
+    }
+
     @Test fun backgroundPhoneEffectUpdatesTheScreenWithoutASecondNetworkCheck() = run { c, b, _ ->
         b.results += { EnrollmentState.Ready("dev1") }
         c.signIn("a@example.test", "fake").join()
