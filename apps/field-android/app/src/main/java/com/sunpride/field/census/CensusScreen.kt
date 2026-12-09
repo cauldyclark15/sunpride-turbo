@@ -353,6 +353,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
     fun storeDrafts(next: CustomerDrafts, notice: String, list: Boolean = false, after: () -> Unit = {}) {
         if (busy || !draftLoaded || backend == null || keep.session != draftSession) return
         val json = next.json(); val ticket = keep.ticket()
+        val progress = CustomerEnrollmentProgress.stored(keep.customers, next)
         busy = true; savingDraft = true
         scope.launch {
             try {
@@ -361,13 +362,13 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
                     withContext(Dispatchers.IO) { persistDraft(json, ticket) }
                     check(keep.session == draftSession && backend.authorizationEpoch == draftEpoch)
                     keep.replace(next); savedDrafts = next.saved
+                    progress?.record()
                     runCatching { CustomerDraftReminders.update(context, next.saved.size, announce = notice == DRAFT_SAVED) }
                     if (notice == DRAFT_SAVED && android.os.Build.VERSION.SDK_INT >= 33 &&
                         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
                         notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                     // SP-0277: the form left for the drafts list (saved as a draft) or was started again (discarded).
                     Telemetry.formAbandon(telemetryForm, if (notice == DRAFT_SAVED || list) "saved_draft" else "close")
-                    if (notice == DRAFT_SAVED) Telemetry.process("customer_enrollment", "draft_saved", "started")
                     reset(keepLocation = false); camera = false; draftRestored = false; showDrafts = list
                     message = notice
                     after()
@@ -433,7 +434,8 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
                     }
                 }
                 Telemetry.formSubmit(telemetryForm, if (isOnline(context)) "success" else "queued_offline")
-                Telemetry.process(telemetryForm, "submit", "completed", ref = p.optString("customerDraftId").ifEmpty { p.optString("captureId") }.ifEmpty { null })
+                if (CensusRules.isChange(p)) Telemetry.process(telemetryForm, "submit", "completed", ref = p.optString("captureId").ifEmpty { null })
+                else CustomerEnrollmentProgress.queued(p).record()
                 onQueued?.invoke()
                 history = runCatching { withContext(Dispatchers.IO) { backendNow.censusSaved() } }.getOrDefault(history)
                 if (CensusRules.isChange(p)) {
@@ -446,7 +448,8 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
 
             } catch (e: Exception) {
                 Telemetry.formSubmit(telemetryForm, if (e is IllegalArgumentException) "validation_failed" else "error")
-                Telemetry.process(telemetryForm, "submit", "failed", errorCode = e.javaClass.simpleName)
+                if (CensusRules.isChange(p)) Telemetry.process(telemetryForm, "submit", "failed", errorCode = e.javaClass.simpleName)
+                else CustomerEnrollmentProgress.failed(p, e.javaClass.simpleName).record()
                 if (e !is IllegalArgumentException) Telemetry.error("storage", "customer_queue_failed", e)
                 message = if (e is IllegalArgumentException) e.message ?: "Complete every field." else "Could not save. Check your offline recording access and retry."
                 saveNote = message
