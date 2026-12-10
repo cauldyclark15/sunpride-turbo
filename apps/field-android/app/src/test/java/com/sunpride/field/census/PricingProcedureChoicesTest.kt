@@ -44,10 +44,12 @@ class PricingProcedureChoicesTest {
         assertNull(sample.selected("2"))
     }
 
-    @Test fun eitherConfirmedProcedureSurvivesDraftReopenValidationAndImmutableOutbox() {
+    @Test fun eitherChosenProcedureSurvivesDraftReopenValidationAndImmutableOutbox() {
         for (option in choices.options) {
             val selected = choices.selected(option.code)!!.code
-            val book = CustomerDrafts().save(CustomerCapture.Draft(complete(selected), fix, null))
+            // Same immediate form update as the option row, with no staged confirmation state.
+            val form = complete("").withDetail("pricingProcedureCode", selected)
+            val book = CustomerDrafts().save(CustomerCapture.Draft(form, fix, null))
             val restored = CustomerDrafts.parse(book.json()).open(book.saved.single().id).active!!
             assertEquals(selected, restored.form.detail("pricingProcedureCode"))
             assertTrue(CustomerCapture.missing(restored.form, setup, null, true, false).isEmpty())
@@ -60,6 +62,36 @@ class PricingProcedureChoicesTest {
             assertEquals(selected, queued.getJSONObject("customer").get("pricingProcedureCode"))
             assertEquals("0003", queued.getJSONObject("customer").get("paymentTermsCode"))
         }
+    }
+
+    @Test fun changingTheProcedureUpdatesTheExistingDraftWithoutLosingOtherDetails() {
+        val original = complete("1").withDetail("creditLimit", "1234.50")
+        val saved = CustomerDrafts().save(CustomerCapture.Draft(original, fix, null))
+        val opened = CustomerDrafts.parse(saved.json()).open(saved.saved.single().id)
+        val changed = opened.active!!.form.withDetail("pricingProcedureCode", choices.selected("2")!!.code)
+        assertEquals("1234.50", changed.detail("creditLimit"))
+        assertEquals(original.details - "pricingProcedureCode", changed.details - "pricingProcedureCode")
+        val updated = opened.save(opened.active!!.copy(form = changed))
+        assertEquals(saved.saved.single().id, updated.saved.single().id)
+        val restored = CustomerDrafts.parse(updated.json()).open(updated.saved.single().id).active!!
+        assertEquals("2", restored.form.detail("pricingProcedureCode"))
+        assertTrue(CustomerCapture.missing(restored.form, setup, null, true, false).isEmpty())
+        assertTrue(CustomerCapture.draftErrors(restored.form, setup, null, 10.3312, 123.9056).isEmpty())
+        val payload = CustomerCapture.payload(UUID.randomUUID().toString(), restored.form, null, 5000L, restored.fix, null)
+        val intent = CensusRules.intent(StoreScope("a", "d", "s"), payload, 5000L)
+        assertEquals("2", JSONObject(intent.serializedOperation).getJSONObject("payload").getJSONObject("customer").get("pricingProcedureCode"))
+    }
+
+    @Test fun savedSelectionSurvivesAbsentListsAndUnrelatedParentEdits() {
+        val selected = complete("2")
+        val restored = CustomerCapture.parseDraft(CustomerCapture.draftJson(CustomerCapture.Draft(selected, fix, null)))!!
+        assertNull(PricingProcedureChoices(emptyList()).selected(restored.form.detail("pricingProcedureCode")))
+        assertEquals("2", restored.form.detail("pricingProcedureCode"))
+        assertEquals("2", choices.selected(restored.form.detail("pricingProcedureCode"))!!.code)
+        val edited = restored.form.withSalesOrg("2000").withChannel("50").withGroup1("other")
+        assertEquals("2", edited.detail("pricingProcedureCode"))
+        assertEquals("2", CustomerCapture.parseDraft(CustomerCapture.draftJson(restored.copy(form = edited)))!!.form.detail("pricingProcedureCode"))
+        assertTrue(choices.guidance("2").startsWith("Selected: Standard Inclusive Tax (2)."))
     }
 
     @Test fun blankOrUnavailableProcedureKeepsDraftsWithoutWeakeningSubmission() {

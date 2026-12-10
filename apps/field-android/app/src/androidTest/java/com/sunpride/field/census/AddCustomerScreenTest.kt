@@ -6,6 +6,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -121,8 +123,7 @@ class AddCustomerScreenTest {
         rule.onNodeWithTag("customer-typeOfBusiness").performScrollTo(); shot("03-assignment")
         choose("customer-paymentTermsCode", "Due in 7 days (0003)")
         type("creditLimit", "1000.50")
-        choose("customer-pricingProcedureCode", "Standard Inclusive Tax (2)")
-        rule.onNodeWithTag("customer-pricingProcedureCode-confirm").performClick()
+        rule.onNodeWithTag("customer-pricingProcedureCode-option-2").performScrollTo().performClick()
         rule.onNodeWithTag("customer-deliveringPlantCode-option-1000").performScrollTo().performClick()
         rule.onNodeWithTag("customer-sameAsCustomer").performScrollTo().performClick()
         type("shipToParty", "Nena Warehouse"); type("shipToAddress", "99 Delivery Road")
@@ -231,6 +232,30 @@ class AddCustomerScreenTest {
         rule.onAllNodesWithTag("customer-missing-mobileNo").assertCountEquals(0)
         rule.onAllNodesWithTag("customer-missing-shipToMobileNo").assertCountEquals(0)
         assertTrue(backend.queued.isEmpty())
+    }
+
+    @Test fun missingPricingProcedureIsCorrectedByOneTapAndQueuesTheChosenCode() {
+        val form = CustomerCapture.start(CustomerCapture.setup(config)).copy(
+            registeredName = "Sample Store", firstName = "Sample", lastName = "Person", mobileNo = "09175550101",
+            regionCode = "0700000000", provinceCode = "0702200000", municipalityCode = "0730600000", barangayCode = "0730600003",
+            street1 = "Sample Street", postalCode = "6000", distributionChannelCode = "41", customerGroup1Code = "RSF",
+            customerGroup2Code = "RSS", customerGroupCode = "74", typeOfBusiness = "Sole Proprietor", contactPerson = "Sample Person",
+            details = mapOf("taxClassificationCode" to "1", "salesOfficeCode" to "100", "paymentTermsCode" to "0003", "deliveringPlantCode" to "1000"))
+        val fix = JSONObject().put("latitude", 10.3312).put("longitude", 123.9056).put("accuracyMeters", 8.0)
+            .put("fixTime", System.currentTimeMillis()).put("provider", "gps").put("mockSignal", false)
+        val holder = CustomerDraftHolder().apply { keep(CustomerCapture.Draft(form, fix, null)) }
+        val backend = Backend(config, geography); show(backend, holder); waitTag("customer-firstName")
+        rule.onNodeWithTag("census-save").performClick()
+        waitTag("customer-missing-pricingProcedureCode")
+        rule.onNodeWithTag("customer-missing-pricingProcedureCode").assertTextContains("Customer Pricing Procedure is required.")
+        assertTrue(backend.queued.isEmpty())
+        rule.onNodeWithTag("customer-pricingProcedureCode-option-2").performScrollTo().assertIsNotSelected().performClick().assertIsSelected()
+        rule.onNodeWithTag("customer-missing-pricingProcedureCode").assertDoesNotExist()
+        rule.onNodeWithTag("customer-pricingProcedureCode-confirm").assertDoesNotExist()
+        rule.runOnIdle { assertEquals("2", holder.draft!!.form.detail("pricingProcedureCode")) }
+        rule.onNodeWithTag("census-save").performClick()
+        rule.waitUntil(10_000) { backend.queued.isNotEmpty() }
+        assertEquals("2", backend.queued.single().getJSONObject("customer").get("pricingProcedureCode"))
     }
 
     @Test fun groupPickersWaitForParentsAndSearchOfficialNamesOrCodes() {
