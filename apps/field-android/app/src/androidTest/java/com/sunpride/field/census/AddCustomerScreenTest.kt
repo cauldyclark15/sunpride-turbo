@@ -216,6 +216,23 @@ class AddCustomerScreenTest {
         assertTrue(backend.queued.isEmpty())
     }
 
+    @Test fun mobileFieldsKeepLongPastesAndExplainDraftRecovery() {
+        val backend = Backend(config, geography); show(backend); waitTag("customer-firstName")
+        val pasted = "  +63 (917) 555 - 0101  "
+        rule.onNodeWithTag("customer-mobileNo-help").performScrollTo().assertTextContains("If unknown, use Save as draft.", substring = true)
+        rule.onNodeWithTag("customer-mobileNo").performScrollTo().performTextReplacement(pasted)
+        rule.onNodeWithTag("customer-mobileNo").assertTextContains(pasted, substring = true)
+        rule.onNodeWithTag("customer-sameAsCustomer").performScrollTo().performClick()
+        rule.onNodeWithTag("customer-shipToMobileNo-help").performScrollTo().assertTextContains("parentheses are accepted", substring = true)
+        rule.onNodeWithTag("customer-shipToMobileNo").performScrollTo().performTextReplacement(pasted)
+        rule.onNodeWithTag("customer-shipToMobileNo").assertTextContains(pasted, substring = true)
+        rule.onNodeWithTag("census-save").performClick()
+        waitTag("customer-missing-registeredName")
+        rule.onAllNodesWithTag("customer-missing-mobileNo").assertCountEquals(0)
+        rule.onAllNodesWithTag("customer-missing-shipToMobileNo").assertCountEquals(0)
+        assertTrue(backend.queued.isEmpty())
+    }
+
     @Test fun groupPickersWaitForParentsAndSearchOfficialNamesOrCodes() {
         val backend = Backend(config, geography); show(backend); waitTag("customer-firstName")
         rule.onNodeWithTag("customer-customerGroup1Code").performScrollTo().assertIsNotEnabled()

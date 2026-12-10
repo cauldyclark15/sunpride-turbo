@@ -70,14 +70,18 @@ export function normalizeTin(v) {
   return d.length === 9 ? base : `${base}-${d.slice(9)}`;
 }
 
-/** PH mobile: 09XXXXXXXXX or +639XXXXXXXXX (spaces/dashes ignored). Stored as 09XXXXXXXXX.
+/** PH mobile: local, national or country-code form; stored as 09XXXXXXXXX.
+ * Ignore display separators only, never letters, extra digits or another country code.
+ * Keep the separator set and prefix rules aligned with Android CustomerMaster.
  * @param {any} v */
 export function normalizePhMobile(v) {
   const s = text(v);
   if (!s) return null;
-  const compact = s.replace(/[\s-]/g, "");
-  if (/^09\d{9}$/.test(compact)) return compact;
-  if (/^\+639\d{9}$/.test(compact)) return `0${compact.slice(3)}`;
+  const compact = s.replace(/[\s\p{Z}\uFEFF()\-\u2010-\u2015]/gu, "");
+  if (/^09[0-9]{9}$/.test(compact)) return compact;
+  if (/^9[0-9]{9}$/.test(compact)) return `0${compact}`;
+  if (/^\+?639[0-9]{9}$/.test(compact))
+    return `0${compact.slice(compact.startsWith("+") ? 3 : 2)}`;
   return null;
 }
 
@@ -270,7 +274,7 @@ export function validateCustomer(input, ctx) {
         fail(
           "invalid_mobile",
           f,
-          `${f.label} must be a Philippine mobile number: 09XXXXXXXXX or +639XXXXXXXXX.`,
+          `${f.label} must be a Philippine mobile number: 09XXXXXXXXX, 9XXXXXXXXX, 639XXXXXXXXX or +639XXXXXXXXX.`,
           i,
         );
       return v;

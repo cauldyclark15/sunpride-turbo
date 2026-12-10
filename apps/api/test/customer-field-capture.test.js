@@ -182,6 +182,40 @@ afterAll(async () => {
   await h?.close();
 });
 
+test("SP-0330 signed customer captures retain common mobile formats as normalized numbers", async () => {
+  for (const mobileNo of [
+    "9175550101",
+    "639175550101",
+    "  +63 (917) 555 - 0101  ",
+    "+63\u00a0917\u202f555\u20070101",
+  ]) {
+    const p = capture();
+    p.ownerPhone = mobileNo;
+    p.customer.mobileNo = mobileNo;
+    p.customer.shipTos = [
+      {
+        sameAsCustomer: false,
+        shipToParty: "Sample delivery",
+        shipToAddress: "Sample delivery address",
+        contactPerson: "Sample contact",
+        mobileNo: "63 (917) 555-0202",
+      },
+    ];
+    const key = crypto.randomUUID();
+    const saved = await rep.push(p, key);
+    expect(saved.status).toBe("applied");
+    expect((await rep.push(p, key)).status).toBe("duplicate");
+    const [enrolment] =
+      await h.db`select outlet_id from outlet_enrolments where client_request_id=${p.captureId}`;
+    const result = await rep.get(`/api/v1/customers/${enrolment.outlet_id}`);
+    expect(result.status).toBe(200);
+    expect(result.body.mobileNo).toBe("09175550101");
+    expect(result.body.shipTos[0].mobileNo).toBe("09175550202");
+    expect(result.body.completeness).toBe("complete");
+    expect(result.body.fieldMissing ?? []).toEqual([]);
+  }
+});
+
 test("census-config carries the customer reference lists, default Sales Organization and area provinces", async () => {
   const r = await rep.get("/api/v1/masters/census-config");
   expect(r.status).toBe(200);

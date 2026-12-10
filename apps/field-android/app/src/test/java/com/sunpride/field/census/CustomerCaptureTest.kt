@@ -515,11 +515,54 @@ class CustomerCaptureTest {
         }
     }
 
+    @Test fun mobileFormatsSurviveDraftReopenAndBothShipToOutboxes() {
+        for (mobile in listOf("9175550101", "639175550101", "  +63 (917) 555 - 0101  ", "+63\u00a0917\u202f555\u20070101")) {
+            for (same in listOf(true, false)) {
+                val f = complete().copy(mobileNo = mobile, sameAsCustomer = same, shipToParty = "Sample delivery",
+                    shipToAddress = "Sample address", shipToMobileNo = mobile)
+                val book = CustomerDrafts.parse(CustomerDrafts().save(CustomerCapture.Draft(f, fix, null)).json())
+                val reopened = book.open(book.saved.single().id).active!!.form
+                assertEquals(mobile.trim(), reopened.mobileNo) // existing draft serialization trims outer whitespace only
+                assertTrue(CustomerCapture.missing(reopened, setup, geography, true, false).isEmpty())
+                assertTrue(CustomerCapture.draftErrors(reopened, setup, geography, 10.3312, 123.9056).isEmpty())
+                assertTrue(CustomerCapture.isComplete(reopened, setup, geography, fix))
+                val p = CustomerCapture.payload(UUID.randomUUID().toString(), reopened, geography, 5000L, fix, null)
+                val intent = CensusRules.intent(StoreScope("account", "device", "scope"), p, 5000L)
+                val queued = JSONObject(intent.serializedOperation).getJSONObject("payload")
+                val customer = queued.getJSONObject("customer")
+                assertEquals(mobile.trim(), customer.getString("mobileNo"))
+                assertEquals("09175550101", CustomerMaster.normalizePhMobile(customer.getString("mobileNo")))
+                assertEquals("09175550101", CustomerMaster.normalizePhMobile(customer.getJSONArray("shipTos").getJSONObject(0).getString("mobileNo")))
+                assertEquals(mobile.trim(), queued.getString("ownerPhone"))
+            }
+        }
+    }
+
+    @Test fun missingOrInvalidMobileStaysEditableButCannotBeSubmitted() {
+        for (mobile in listOf("", " \t ", "0917", "091755501011", "0917abc5550101", "+65 9175 5501", "09175550101 ext 2")) {
+            for (same in listOf(true, false)) {
+                val f = if (same) complete().copy(mobileNo = mobile) else complete().copy(sameAsCustomer = false,
+                    shipToParty = "Sample delivery", shipToAddress = "Sample address", shipToMobileNo = mobile)
+                val key = if (same) "mobileNo" else "shipToMobileNo"
+                assertTrue(CustomerCapture.saveMissing(f).isEmpty())
+                assertTrue(CustomerCapture.saveErrors(f, setup, geography).isEmpty())
+                val book = CustomerDrafts.parse(CustomerDrafts().save(CustomerCapture.Draft(f, fix, null)).json())
+                val reopened = book.open(book.saved.single().id).active!!.form
+                assertEquals(f.copy(mobileNo = f.mobileNo.trim()), reopened)
+                if (mobile.isBlank()) assertTrue(CustomerCapture.missing(reopened, setup, geography, true, false).any { it.key == key })
+                else assertTrue(CustomerCapture.draftErrors(reopened, setup, geography, 10.3312, 123.9056).any { it.field == key })
+                assertFalse(CustomerCapture.isComplete(reopened, setup, geography, fix))
+                val p = CustomerCapture.payload(UUID.randomUUID().toString(), reopened, geography, 5000L, fix, null)
+                assertThrows(IllegalArgumentException::class.java) { CensusRules.validate(p) }
+            }
+        }
+    }
+
     @Test fun draftErrorsUseTheClientsLabels() {
         assertEquals(emptyList<Any>(), CustomerCapture.draftErrors(complete(), setup, geography, 10.33, 123.9))
         val bad = complete().copy(mobileNo = "12345", tin = "12-3", email = "x")
         assertEquals(listOf("email", "mobileNo", "tin"), CustomerCapture.draftErrors(bad, setup, geography, 10.33, 123.9).map { it.field })
-        assertEquals("Mobile No. must be a Philippine mobile number: 09XXXXXXXXX or +639XXXXXXXXX.",
+        assertEquals("Mobile No. must be a Philippine mobile number: 09XXXXXXXXX, 9XXXXXXXXX, 639XXXXXXXXX or +639XXXXXXXXX.",
             CustomerCapture.draftErrors(bad, setup, geography, 10.33, 123.9).first { it.field == "mobileNo" }.message)
         assertTrue(CustomerCapture.draftErrors(complete().copy(postalCode = "6014"), setup, geography, 10.33, 123.9).isEmpty())
     }

@@ -889,13 +889,13 @@ private fun KeyMark(key: String, marks: Map<String, String>, requester: (String)
 }
 @Composable
 private fun CmText(key: String, value: String, onChange: (String) -> Unit, marks: Map<String, String>,
-    requester: (String) -> BringIntoViewRequester, max: Int, keyboard: androidx.compose.ui.text.input.KeyboardType =
+    requester: (String) -> BringIntoViewRequester, max: Int?, keyboard: androidx.compose.ui.text.input.KeyboardType =
         androidx.compose.ui.text.input.KeyboardType.Text, hint: String? = null, enabled: Boolean = true,
     normalizeOnBlur: Boolean = true, normalize: (String) -> String = { CustomerCapture.normalizeText(key, it) },
     label: String = CustomerCapture.formLabel(key)) {
     var wasFocused by remember(key) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        FieldTextField(value, { onChange(it.take(max)) }, label = { Text(label) }, singleLine = true, field = key,
+        FieldTextField(value, { onChange(if (max == null) it else it.take(max)) }, label = { Text(label) }, singleLine = true, field = key,
             isError = key in marks, placeholder = hint?.let { h -> { Text(h) } }, enabled = enabled,
             modifier = Modifier.fillMaxWidth().testTag("customer-$key").onFocusChanged { state ->
                 if (wasFocused && !state.isFocused && enabled && normalizeOnBlur) {
@@ -906,6 +906,17 @@ private fun CmText(key: String, value: String, onChange: (String) -> Unit, marks
             },
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = keyboard))
         KeyMark(key, marks, requester)
+    }
+}
+/** Mobile formatting can exceed 20 characters when pasted. Never cut off its final digits. */
+@Composable
+private fun CmMobile(key: String, value: String, onChange: (String) -> Unit, marks: Map<String, String>,
+    requester: (String) -> BringIntoViewRequester, enabled: Boolean = true) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        CmText(key, value, onChange, marks, requester, null, androidx.compose.ui.text.input.KeyboardType.Phone,
+            hint = "0917 555 0101", enabled = enabled)
+        Text(CustomerMaster.MOBILE_HELP, style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("customer-$key-help"))
     }
 }
 @Composable
@@ -1002,7 +1013,7 @@ private fun CustomerSections(setup: CustomerCapture.Setup?, geography: CustomerC
             // SP-0220: no separate Customer Address field; Street 1 and the location below are the address.
             CmText("email", form.email, { onChange(form.copy(email = it)) }, marks, requester, 200,
                 androidx.compose.ui.text.input.KeyboardType.Email)
-            CmText("mobileNo", form.mobileNo, { onChange(form.copy(mobileNo = it)) }, marks, requester, 20, phone, "09XXXXXXXXX")
+            CmMobile("mobileNo", form.mobileNo, { onChange(form.copy(mobileNo = it)) }, marks, requester)
             CmText("telNo", form.telNo, { onChange(form.copy(telNo = it)) }, marks, requester, 40, phone)
             CmText("tin", form.tin, { onChange(form.copy(tin = it)) }, marks, requester, 20, androidx.compose.ui.text.input.KeyboardType.Number,
                 "Optional · 9 digits + 3 to 5 branch digits")
@@ -1086,7 +1097,7 @@ private fun CustomerSections(setup: CustomerCapture.Setup?, geography: CustomerC
                 TextButton({ onChange(CustomerCapture.useCustomerNameAsContact(form)) },
                     Modifier.testTag("customer-use-customer-name-as-contact"), enabled = !busy) { Text("Use customer name") }
             }
-            CmText("shipToMobileNo", ship["mobileNo"] as String, { onChange(form.copy(shipToMobileNo = it)) }, marks, requester, 20, phone, enabled = !form.sameAsCustomer)
+            CmMobile("shipToMobileNo", ship["mobileNo"] as String, { onChange(form.copy(shipToMobileNo = it)) }, marks, requester, enabled = !form.sameAsCustomer)
             CmText("shipToEmail", ship["email"] as String, { onChange(form.copy(shipToEmail = it)) }, marks, requester, 200,
                 androidx.compose.ui.text.input.KeyboardType.Email, enabled = !form.sameAsCustomer)
             Text("Save as draft keeps missing details for later. Submit for approval checks completeness. Storefront photos are optional.",

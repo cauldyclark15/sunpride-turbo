@@ -11,6 +11,7 @@ import {
   validateCustomer,
 } from "../src/index.js";
 import { referenceRows } from "../../db/src/customer-reference.js";
+import mobileNumbers from "../fixtures/mobile-numbers.json";
 
 const json = JSON.parse(
   await Bun.file(
@@ -444,8 +445,41 @@ describe("formats (rule 10)", () => {
   test("PH mobile", () => {
     expect(normalizePhMobile("0917 123 4567")).toBe("09171234567");
     expect(normalizePhMobile("+639171234567")).toBe("09171234567");
-    expect(normalizePhMobile("639171234567")).toBeNull();
+    expect(normalizePhMobile("639171234567")).toBe("09171234567");
     expect(normalizePhMobile("08171234567")).toBeNull();
+  });
+  test("SP-0330 common mobile formats normalize without discarding invalid content", () => {
+    for (const { input, expected } of mobileNumbers) {
+      expect(normalizePhMobile(input)).toBe(expected);
+      for (const level of /** @type {const} */ ([
+        "draft",
+        "field",
+        "complete",
+      ])) {
+        const r = validateCustomer(
+          complete({
+            mobileNo: input,
+            shipTos: [{ ...complete().shipTos[0], mobileNo: input }],
+          }),
+          { level, lists, geography: cebu },
+        );
+        if (expected) {
+          expect(r.errors).toEqual([]);
+          expect(r.value.mobileNo).toBe(expected);
+          expect(r.value.shipTos[0].mobileNo).toBe(expected);
+        } else {
+          const blank = input == null || String(input).trim() === "";
+          expect(codes(r)).toEqual(
+            blank && level === "draft"
+              ? []
+              : [
+                  `mobileNo:${blank ? "required" : "invalid_mobile"}`,
+                  `shipTos[0].mobileNo:${blank ? "required" : "invalid_mobile"}`,
+                ],
+          );
+        }
+      }
+    }
   });
   test("email, coordinates, credit limit", () => {
     const r = validateCustomer(

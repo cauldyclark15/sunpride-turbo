@@ -160,12 +160,16 @@ object CustomerMaster {
         val base = d.take(9).chunked(3).joinToString("-")
         return if (d.length == 9) base else "$base-${d.substring(9)}"
     }
-    /** PH mobile: 09XXXXXXXXX or +639XXXXXXXXX (spaces/dashes ignored). Stored as 09XXXXXXXXX. */
+    const val MOBILE_HELP = "Enter a Philippine mobile number, e.g. 0917 555 0101 or +63 917 555 0101. Spaces, dashes and parentheses are accepted. If unknown, use Save as draft."
+    /** PH mobile: local, national or country-code form; stored as 09XXXXXXXXX.
+     * Ignore display separators only. Keep in step with the shared JS normalizer. */
     fun normalizePhMobile(v: Any?): String? {
         val s = text(v) ?: return null
-        val compact = s.replace(Regex("[\\s-]"), "")
-        if (Regex("^09\\d{9}$").matches(compact)) return compact
-        if (Regex("^\\+639\\d{9}$").matches(compact)) return "0" + compact.substring(3)
+        val compact = s.replace(Regex("[\\s\\p{Z}\\uFEFF()\\-\\u2010-\\u2015]"), "")
+        if (Regex("^09[0-9]{9}$").matches(compact)) return compact
+        if (Regex("^9[0-9]{9}$").matches(compact)) return "0$compact"
+        if (Regex("^\\+?639[0-9]{9}$").matches(compact))
+            return "0" + compact.substring(if (compact.startsWith("+")) 3 else 2)
         return null
     }
     fun normalizeEmail(v: Any?): String? {
@@ -228,7 +232,7 @@ object CustomerMaster {
                 Kind.TIN -> return normalizeTin(raw).also { if (it == null)
                     fail("invalid_tin", f, "${f.label} must be 9 digits with an optional 3 to 5-digit branch code (e.g. ###-###-###-#####; digits only also accepted).", i) }
                 Kind.MOBILE -> return normalizePhMobile(raw).also { if (it == null)
-                    fail("invalid_mobile", f, "${f.label} must be a Philippine mobile number: 09XXXXXXXXX or +639XXXXXXXXX.", i) }
+                    fail("invalid_mobile", f, "${f.label} must be a Philippine mobile number: 09XXXXXXXXX, 9XXXXXXXXX, 639XXXXXXXXX or +639XXXXXXXXX.", i) }
                 Kind.EMAIL -> return normalizeEmail(raw).also { if (it == null) fail("invalid_email", f, "${f.label} is not a valid email address.", i) }
                 else -> {
                     val v = text(raw)!!

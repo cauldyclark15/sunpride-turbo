@@ -127,7 +127,11 @@ sameAsCustomer }]`, one or more. `sameAsCustomer: true` copies Customer Name, Cu
   field in the sheet; the field app passes the owner's name). On create with no `shipTos`, one
   "same as customer" entry is made (`contactPerson` from top-level `contactPerson` if sent).
   Sending `shipTos` replaces the whole list.
-- Mobile numbers are stored as `09XXXXXXXXX` (`+639XXXXXXXXX` accepted). TIN is stored dashed
+- Mobile numbers are stored as `09XXXXXXXXX`. SP-0330 also accepts `9XXXXXXXXX`,
+  `639XXXXXXXXX` and `+639XXXXXXXXX`, with spaces (including pasted nonbreaking spaces),
+  dashes or parentheses. Only display separators are ignored: letters, extra/missing digits,
+  landlines and other country codes are still invalid. Both customer and ship-to use this rule;
+  mobile remains required for completion, not for saving unfinished work. TIN is stored dashed
   (`###-###-###` with an optional 3 to 5-digit branch code, e.g. `###-###-###-#####`; digits only accepted). Branch digits and leading zeroes are preserved. Email is stored lower-case.
 - `typeOfBusiness` codes are the descriptions themselves ("Sole Proprietor", "Corporation", …).
 
@@ -331,7 +335,7 @@ Ship-to errors use `field: "shipTos[1].mobileNo"` and `index: 1`.
 | `not_applicable`       | Grp 1 / Grp 2 sent where the chain has none                                             |
 | `choose_parent_first`  | a dependent value sent without its parent                                               |
 | `invalid_tin`          | not a 9-digit TIN with an optional 3 to 5-digit branch code (9 or 12–14 digits)         |
-| `invalid_mobile`       | not `09XXXXXXXXX` / `+639XXXXXXXXX`                                                     |
+| `invalid_mobile`       | not a Philippine mobile in local, national or country-code form (see §1)                |
 | `invalid_email`        | not an email                                                                            |
 | `invalid_coordinates`  | latitude/longitude out of range or 0,0                                                  |
 | `invalid_credit_limit` | negative or not a number                                                                |

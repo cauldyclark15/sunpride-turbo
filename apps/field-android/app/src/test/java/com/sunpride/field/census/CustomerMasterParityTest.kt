@@ -84,6 +84,21 @@ class CustomerMasterParityTest {
         }
     }
 
+    @Test fun mobileFormatsUseTheSameExpectedNumbersAsJs() {
+        var dir: File? = File(System.getProperty("user.dir")).absoluteFile
+        while (dir != null) {
+            val file = File(dir, "packages/customer-master/fixtures/mobile-numbers.json")
+            if (file.isFile) {
+                for (c in objects(JSONArray(file.readText()))) {
+                    assertEquals(c.toString(), str(c, "expected"), CustomerMaster.normalizePhMobile(plain(c.get("input"))))
+                }
+                return
+            }
+            dir = dir.parentFile
+        }
+        error("mobile-numbers.json not found")
+    }
+
     @Test fun postalSuggestionsAnswerLikeJs() {
         for (c in objects(fixture.getJSONArray("postalSuggestions"))) {
             val options = objects(c.getJSONArray("options")).map { CustomerCapture.PostalOption(it.getString("code"), str(it, "area")) }

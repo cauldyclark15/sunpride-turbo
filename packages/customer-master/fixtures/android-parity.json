@@ -2670,7 +2670,7 @@
      {
       "code": "invalid_mobile",
       "field": "mobileNo",
-      "message": "Mobile No. must be a Philippine mobile number: 09XXXXXXXXX or +639XXXXXXXXX."
+      "message": "Mobile No. must be a Philippine mobile number: 09XXXXXXXXX, 9XXXXXXXXX, 639XXXXXXXXX or +639XXXXXXXXX."
      },
      {
       "code": "too_long",
@@ -4596,6 +4596,382 @@
     "errors": [],
     "value": {
      "mobileNo": "09171234567",
+     "tin": null,
+     "email": null
+    }
+   }
+  },
+  {
+   "name": "SP-0330 mobile 9175550101",
+   "level": "field",
+   "input": {
+    "customerName": "Aling Rosa Store",
+    "mobileNo": "9175550101",
+    "regionCode": "0700000000",
+    "provinceCode": "0702200000",
+    "municipalityCode": "0730600000",
+    "barangayCode": "0730600003",
+    "street1": "Gorordo Ave",
+    "postalCode": "6000",
+    "latitude": 10.3312,
+    "longitude": 123.9056,
+    "salesOrgCode": "1000",
+    "distributionChannelCode": "41",
+    "customerGroup1Code": "RSF",
+    "customerGroup2Code": "RSS",
+    "customerGroupCode": "74",
+    "typeOfBusiness": "Sole Proprietor",
+    "registeredName": "Aling Rosa Store Inc.",
+    "customerAddress": "Apas, City of Cebu, Cebu 6000",
+    "taxClassificationCode": "1",
+    "countryCode": "PH",
+    "salesOfficeCode": "100",
+    "paymentTermsCode": "0003",
+    "pricingProcedureCode": "2",
+    "deliveringPlantCode": "1000",
+    "shipTos": [
+     {
+      "sameAsCustomer": true,
+      "shipToParty": "Aling Rosa Store",
+      "shipToAddress": "Apas, City of Cebu, Cebu 6000",
+      "contactPerson": "Rosa",
+      "mobileNo": "9175550101"
+     }
+    ]
+   },
+   "geography": {
+    "region": {
+     "code": "0700000000",
+     "name": "Region VII (Central Visayas)"
+    },
+    "province": {
+     "code": "0702200000",
+     "name": "Cebu",
+     "regionCode": "0700000000"
+    },
+    "municipality": {
+     "code": "0730600000",
+     "name": "City of Cebu",
+     "provinceCode": "0702200000",
+     "regionCode": "0700000000"
+    },
+    "barangay": {
+     "code": "0730600003",
+     "name": "Apas",
+     "municipalityCode": "0730600000"
+    },
+    "postalCodes": [
+     "6000"
+    ]
+   },
+   "expected": {
+    "ok": true,
+    "errors": [],
+    "value": {
+     "mobileNo": "09175550101",
+     "tin": null,
+     "email": null
+    }
+   }
+  },
+  {
+   "name": "SP-0330 mobile 639175550101",
+   "level": "field",
+   "input": {
+    "customerName": "Aling Rosa Store",
+    "mobileNo": "639175550101",
+    "regionCode": "0700000000",
+    "provinceCode": "0702200000",
+    "municipalityCode": "0730600000",
+    "barangayCode": "0730600003",
+    "street1": "Gorordo Ave",
+    "postalCode": "6000",
+    "latitude": 10.3312,
+    "longitude": 123.9056,
+    "salesOrgCode": "1000",
+    "distributionChannelCode": "41",
+    "customerGroup1Code": "RSF",
+    "customerGroup2Code": "RSS",
+    "customerGroupCode": "74",
+    "typeOfBusiness": "Sole Proprietor",
+    "registeredName": "Aling Rosa Store Inc.",
+    "customerAddress": "Apas, City of Cebu, Cebu 6000",
+    "taxClassificationCode": "1",
+    "countryCode": "PH",
+    "salesOfficeCode": "100",
+    "paymentTermsCode": "0003",
+    "pricingProcedureCode": "2",
+    "deliveringPlantCode": "1000",
+    "shipTos": [
+     {
+      "sameAsCustomer": true,
+      "shipToParty": "Aling Rosa Store",
+      "shipToAddress": "Apas, City of Cebu, Cebu 6000",
+      "contactPerson": "Rosa",
+      "mobileNo": "639175550101"
+     }
+    ]
+   },
+   "geography": {
+    "region": {
+     "code": "0700000000",
+     "name": "Region VII (Central Visayas)"
+    },
+    "province": {
+     "code": "0702200000",
+     "name": "Cebu",
+     "regionCode": "0700000000"
+    },
+    "municipality": {
+     "code": "0730600000",
+     "name": "City of Cebu",
+     "provinceCode": "0702200000",
+     "regionCode": "0700000000"
+    },
+    "barangay": {
+     "code": "0730600003",
+     "name": "Apas",
+     "municipalityCode": "0730600000"
+    },
+    "postalCodes": [
+     "6000"
+    ]
+   },
+   "expected": {
+    "ok": true,
+    "errors": [],
+    "value": {
+     "mobileNo": "09175550101",
+     "tin": null,
+     "email": null
+    }
+   }
+  },
+  {
+   "name": "SP-0330 mobile   +63 (917) 555 - 0101  ",
+   "level": "field",
+   "input": {
+    "customerName": "Aling Rosa Store",
+    "mobileNo": "  +63 (917) 555 - 0101  ",
+    "regionCode": "0700000000",
+    "provinceCode": "0702200000",
+    "municipalityCode": "0730600000",
+    "barangayCode": "0730600003",
+    "street1": "Gorordo Ave",
+    "postalCode": "6000",
+    "latitude": 10.3312,
+    "longitude": 123.9056,
+    "salesOrgCode": "1000",
+    "distributionChannelCode": "41",
+    "customerGroup1Code": "RSF",
+    "customerGroup2Code": "RSS",
+    "customerGroupCode": "74",
+    "typeOfBusiness": "Sole Proprietor",
+    "registeredName": "Aling Rosa Store Inc.",
+    "customerAddress": "Apas, City of Cebu, Cebu 6000",
+    "taxClassificationCode": "1",
+    "countryCode": "PH",
+    "salesOfficeCode": "100",
+    "paymentTermsCode": "0003",
+    "pricingProcedureCode": "2",
+    "deliveringPlantCode": "1000",
+    "shipTos": [
+     {
+      "sameAsCustomer": true,
+      "shipToParty": "Aling Rosa Store",
+      "shipToAddress": "Apas, City of Cebu, Cebu 6000",
+      "contactPerson": "Rosa",
+      "mobileNo": "  +63 (917) 555 - 0101  "
+     }
+    ]
+   },
+   "geography": {
+    "region": {
+     "code": "0700000000",
+     "name": "Region VII (Central Visayas)"
+    },
+    "province": {
+     "code": "0702200000",
+     "name": "Cebu",
+     "regionCode": "0700000000"
+    },
+    "municipality": {
+     "code": "0730600000",
+     "name": "City of Cebu",
+     "provinceCode": "0702200000",
+     "regionCode": "0700000000"
+    },
+    "barangay": {
+     "code": "0730600003",
+     "name": "Apas",
+     "municipalityCode": "0730600000"
+    },
+    "postalCodes": [
+     "6000"
+    ]
+   },
+   "expected": {
+    "ok": true,
+    "errors": [],
+    "value": {
+     "mobileNo": "09175550101",
+     "tin": null,
+     "email": null
+    }
+   }
+  },
+  {
+   "name": "SP-0330 mobile +63 917 555 0101",
+   "level": "field",
+   "input": {
+    "customerName": "Aling Rosa Store",
+    "mobileNo": "+63 917 555 0101",
+    "regionCode": "0700000000",
+    "provinceCode": "0702200000",
+    "municipalityCode": "0730600000",
+    "barangayCode": "0730600003",
+    "street1": "Gorordo Ave",
+    "postalCode": "6000",
+    "latitude": 10.3312,
+    "longitude": 123.9056,
+    "salesOrgCode": "1000",
+    "distributionChannelCode": "41",
+    "customerGroup1Code": "RSF",
+    "customerGroup2Code": "RSS",
+    "customerGroupCode": "74",
+    "typeOfBusiness": "Sole Proprietor",
+    "registeredName": "Aling Rosa Store Inc.",
+    "customerAddress": "Apas, City of Cebu, Cebu 6000",
+    "taxClassificationCode": "1",
+    "countryCode": "PH",
+    "salesOfficeCode": "100",
+    "paymentTermsCode": "0003",
+    "pricingProcedureCode": "2",
+    "deliveringPlantCode": "1000",
+    "shipTos": [
+     {
+      "sameAsCustomer": true,
+      "shipToParty": "Aling Rosa Store",
+      "shipToAddress": "Apas, City of Cebu, Cebu 6000",
+      "contactPerson": "Rosa",
+      "mobileNo": "+63 917 555 0101"
+     }
+    ]
+   },
+   "geography": {
+    "region": {
+     "code": "0700000000",
+     "name": "Region VII (Central Visayas)"
+    },
+    "province": {
+     "code": "0702200000",
+     "name": "Cebu",
+     "regionCode": "0700000000"
+    },
+    "municipality": {
+     "code": "0730600000",
+     "name": "City of Cebu",
+     "provinceCode": "0702200000",
+     "regionCode": "0700000000"
+    },
+    "barangay": {
+     "code": "0730600003",
+     "name": "Apas",
+     "municipalityCode": "0730600000"
+    },
+    "postalCodes": [
+     "6000"
+    ]
+   },
+   "expected": {
+    "ok": true,
+    "errors": [],
+    "value": {
+     "mobileNo": "09175550101",
+     "tin": null,
+     "email": null
+    }
+   }
+  },
+  {
+   "name": "SP-0330 mobile 09175550101 ext 2",
+   "level": "field",
+   "input": {
+    "customerName": "Aling Rosa Store",
+    "mobileNo": "09175550101 ext 2",
+    "regionCode": "0700000000",
+    "provinceCode": "0702200000",
+    "municipalityCode": "0730600000",
+    "barangayCode": "0730600003",
+    "street1": "Gorordo Ave",
+    "postalCode": "6000",
+    "latitude": 10.3312,
+    "longitude": 123.9056,
+    "salesOrgCode": "1000",
+    "distributionChannelCode": "41",
+    "customerGroup1Code": "RSF",
+    "customerGroup2Code": "RSS",
+    "customerGroupCode": "74",
+    "typeOfBusiness": "Sole Proprietor",
+    "registeredName": "Aling Rosa Store Inc.",
+    "customerAddress": "Apas, City of Cebu, Cebu 6000",
+    "taxClassificationCode": "1",
+    "countryCode": "PH",
+    "salesOfficeCode": "100",
+    "paymentTermsCode": "0003",
+    "pricingProcedureCode": "2",
+    "deliveringPlantCode": "1000",
+    "shipTos": [
+     {
+      "sameAsCustomer": true,
+      "shipToParty": "Aling Rosa Store",
+      "shipToAddress": "Apas, City of Cebu, Cebu 6000",
+      "contactPerson": "Rosa",
+      "mobileNo": "09175550101 ext 2"
+     }
+    ]
+   },
+   "geography": {
+    "region": {
+     "code": "0700000000",
+     "name": "Region VII (Central Visayas)"
+    },
+    "province": {
+     "code": "0702200000",
+     "name": "Cebu",
+     "regionCode": "0700000000"
+    },
+    "municipality": {
+     "code": "0730600000",
+     "name": "City of Cebu",
+     "provinceCode": "0702200000",
+     "regionCode": "0700000000"
+    },
+    "barangay": {
+     "code": "0730600003",
+     "name": "Apas",
+     "municipalityCode": "0730600000"
+    },
+    "postalCodes": [
+     "6000"
+    ]
+   },
+   "expected": {
+    "ok": false,
+    "errors": [
+     {
+      "code": "invalid_mobile",
+      "field": "mobileNo",
+      "message": "Mobile No. must be a Philippine mobile number: 09XXXXXXXXX, 9XXXXXXXXX, 639XXXXXXXXX or +639XXXXXXXXX."
+     },
+     {
+      "code": "invalid_mobile",
+      "field": "shipTos[0].mobileNo",
+      "message": "Mobile No. must be a Philippine mobile number: 09XXXXXXXXX, 9XXXXXXXXX, 639XXXXXXXXX or +639XXXXXXXXX."
+     }
+    ],
+    "value": {
+     "mobileNo": null,
      "tin": null,
      "email": null
     }

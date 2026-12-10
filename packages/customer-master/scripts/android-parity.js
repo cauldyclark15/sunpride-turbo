@@ -267,6 +267,25 @@ export async function buildParity() {
     ],
     ["field complete for CDM review", fieldInput, cebu, "field"],
     ...[
+      "9175550101",
+      "639175550101",
+      "  +63 (917) 555 - 0101  ",
+      "+63\u00a0917\u202f555\u20070101",
+      "09175550101 ext 2",
+    ].map(
+      (mobileNo) =>
+        /** @type {typeof CASES[number]} */ ([
+          `SP-0330 mobile ${mobileNo}`,
+          {
+            ...fieldInput,
+            mobileNo,
+            shipTos: [{ ...fieldInput.shipTos[0], mobileNo }],
+          },
+          cebu,
+          "field",
+        ]),
+    ),
+    ...[
       "001-002-003-0012",
       "0010020030012",
       "001-002-003-00123",
