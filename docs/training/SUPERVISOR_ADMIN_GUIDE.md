@@ -151,12 +151,19 @@ office complete the customer setup before completing the MCP.
 
 ### 3.3 Fill in the visit days
 
-1. Select a store card, then select a day, or drag the store card onto the intended day.
-2. Use the up and down arrows beside each plotted store to set the daily visit order.
-3. Use **Remove** on a plotted visit to take it off that day.
-4. Plot every store's required visits. Extra visits, duplicate store/day entries and
+1. Select a store card, then click **Add selected store** on the intended day, or drag
+   the store card onto that day. Selected dates and store cards have a highlighted border.
+   Date boards grow to show every plotted store without overlapping other cards.
+2. Alternatively, click the **+** on a day. In the window that opens, use **Search stores**
+   to find a store by name or code and click its card to add it. Keep choosing stores to
+   add more stops to that day, then click **Done** (or press Escape).
+3. Click **Collapse store panel** to give the calendar more room; each day's **+** still
+   works. Click **Expand store panel** to bring the store list back without losing visits.
+4. Use the up and down arrows beside each plotted store to set the daily visit order.
+5. Use **Remove** on a plotted visit to take it off that day.
+6. Plot every store's required visits. Extra visits, duplicate store/day entries and
    visits closer together than the configured interval are refused.
-5. Click **Save dated slots** when the plotting is complete. Saving and submitting both
+7. Click **Save dated slots** when the plotting is complete. Saving and submitting both
    require all assigned stores to meet their visit counts and spacing.
 
 To reuse last month, choose **Adopt previous month**, choose its version and click

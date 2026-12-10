@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { api, type PlottingContext, type SlotInput } from "./coverage-model";
 import { useCoverageQuery } from "./coverage-data";
+import { MonthlyStorePicker, PlottingStoreCard } from "./monthly-store-picker";
 import { coverageMonthDays } from "../lib/coverage-calendar";
 import {
   addPlottedVisit,
@@ -28,6 +29,10 @@ export function MonthlyPlotting({
   readOnly: boolean;
 }) {
   const [selected, setSelected] = useState("");
+  const [selectedDate, setSelectedDate] = useState("");
+  const [selectedSlot, setSelectedSlot] = useState("");
+  const [storesExpanded, setStoresExpanded] = useState(true);
+  const [pickerDate, setPickerDate] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [adopting, setAdopting] = useState(false);
@@ -55,14 +60,24 @@ export function MonthlyPlotting({
       onChange(next);
       setError("");
       setNotice(message);
+      return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       setNotice("");
+      return false;
     }
   }
   function add(date: string, id = selected) {
-    if (!readOnly && editableDay(date) && id)
-      change(() => addPlottedVisit(context, slots, id, date));
+    setSelectedDate(date);
+    if (
+      !readOnly &&
+      editableDay(date) &&
+      id &&
+      change(() => addPlottedVisit(context, slots, id, date))
+    ) {
+      setSelected(id);
+      setSelectedSlot(`visit:${id}:${date}`);
+    }
   }
   function template() {
     const csv = (value: string) => `"${value.replaceAll('"', '""')}"`;
@@ -93,9 +108,10 @@ export function MonthlyPlotting({
     <section aria-label="Monthly store plotting" className="grid gap-4">
       <h3 className="font-semibold">Plot assigned stores</h3>
       <p>
-        Choose a store, then a day, or drag a store onto a day. Use the arrows
-        to set the daily visit order. Frequency is maintained separately in the
-        customer details.
+        Choose a store, then use Add selected store on a day, or drag a store
+        onto a day. Each day also has a (+) button to find and add stores. Use
+        the arrows to set the daily visit order. Frequency is maintained
+        separately in the customer details.
       </p>
       <div className="flex flex-wrap gap-2">
         <button type="button" className={button} onClick={template}>
@@ -188,61 +204,58 @@ export function MonthlyPlotting({
           </button>
         </div>
       )}
-      {error && (
+      {error && !pickerDate && (
         <p role="alert" className="whitespace-pre-line text-danger">
           {error}
         </p>
       )}
       {notice && <p role="status">{notice}</p>}
-      <div className="grid gap-4 lg:grid-cols-[minmax(16rem,1fr)_3fr]">
+      <button
+        type="button"
+        className={`${button} justify-self-start`}
+        aria-expanded={storesExpanded}
+        onClick={() => setStoresExpanded((v) => !v)}
+      >
+        {storesExpanded ? "Collapse store panel" : "Expand store panel"}
+      </button>
+      <div
+        className={`grid min-w-0 items-start gap-4 ${storesExpanded ? "lg:grid-cols-[minmax(16rem,1fr)_minmax(0,3fr)]" : "grid-cols-1"}`}
+      >
+        {storesExpanded && (
+          <div
+            className="grid max-h-[40rem] min-w-0 gap-2 overflow-y-auto p-1"
+            aria-label="Assigned store cards"
+          >
+            {context.outlets.map((o) => {
+              const count = allSlots.filter(
+                (s) => s.kind === "outlet_visit" && s.outletId === o.outletId,
+              ).length;
+              const full = o.required != null && count >= o.required;
+              return (
+                <PlottingStoreCard
+                  key={o.outletId}
+                  store={o}
+                  count={count}
+                  selected={selected === o.outletId}
+                  disabled={readOnly || full}
+                  draggable
+                  onSelect={() => {
+                    setSelected(o.outletId);
+                    setSelectedSlot("");
+                  }}
+                />
+              );
+            })}
+            {!context.outlets.length && (
+              <p>
+                No active stores are assigned to this salesperson's territories
+                or routes.
+              </p>
+            )}
+          </div>
+        )}
         <div
-          className="max-h-[40rem] overflow-auto"
-          aria-label="Assigned store cards"
-        >
-          {context.outlets.map((o) => {
-            const count = allSlots.filter(
-              (s) => s.kind === "outlet_visit" && s.outletId === o.outletId,
-            ).length;
-            const full = o.required != null && count >= o.required;
-            return (
-              <button
-                key={o.outletId}
-                type="button"
-                className={`mb-2 block w-full rounded-lg border p-3 text-left ${selected === o.outletId ? "border-primary" : "border-border"}`}
-                aria-pressed={selected === o.outletId}
-                disabled={readOnly || full}
-                draggable={!readOnly && !full}
-                onDragStart={(e) =>
-                  e.dataTransfer.setData("text/plain", o.outletId)
-                }
-                onClick={() => setSelected(o.outletId)}
-              >
-                <strong className="block">
-                  {o.outletCode} · {o.outletName}
-                </strong>
-                <span className="block">
-                  Required: {o.required ?? "Not configured"} · Scheduled:{" "}
-                  {count} · Remaining:{" "}
-                  {o.required == null ? "—" : Math.max(0, o.required - count)}
-                </span>
-                <small>
-                  {o.cadence ?? "Cadence needs setup"}
-                  {o.intervalDays
-                    ? ` · at least ${o.intervalDays} days apart`
-                    : ""}
-                </small>
-              </button>
-            );
-          })}
-          {!context.outlets.length && (
-            <p>
-              No active stores are assigned to this salesperson's territories or
-              routes.
-            </p>
-          )}
-        </div>
-        <div
-          className="grid max-h-[48rem] grid-cols-1 gap-2 overflow-auto sm:grid-cols-2 xl:grid-cols-3"
+          className="grid min-w-0 grid-cols-1 items-start gap-2 sm:grid-cols-2 xl:grid-cols-3"
           aria-label="Plotting calendar"
         >
           {coverageMonthDays(month).map(({ date, weekday }) => {
@@ -252,28 +265,61 @@ export function MonthlyPlotting({
               )
               .sort((a, b) => a.sequence - b.sequence);
             return (
-              <div
+              <section
                 key={date}
-                className="min-h-28 rounded-lg border border-border p-2"
+                aria-label={`Date board ${date}`}
+                className={`min-h-28 min-w-0 rounded-lg border p-2 ${selectedDate === date ? "border-primary bg-primary/10 ring-2 ring-primary" : "border-border"}`}
+                onClick={(e) => {
+                  setSelectedDate(date);
+                  if (e.target === e.currentTarget) setSelectedSlot("");
+                }}
                 onDragOver={(e) => {
-                  if (!readOnly) e.preventDefault();
+                  if (!readOnly && editableDay(date)) e.preventDefault();
                 }}
                 onDrop={(e) => {
                   e.preventDefault();
                   add(date, e.dataTransfer.getData("text/plain"));
                 }}
               >
-                <button
-                  type="button"
-                  className={button}
-                  disabled={readOnly || !selected || !editableDay(date)}
-                  aria-label={`Plot selected store on ${date}`}
-                  onClick={() => add(date)}
-                >
-                  {date} ·{" "}
-                  {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][weekday]}
-                </button>
-                <ol>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    className={button}
+                    aria-label={`Select date ${date}`}
+                    aria-pressed={selectedDate === date}
+                    onClick={() => {
+                      setSelectedDate(date);
+                      setSelectedSlot("");
+                    }}
+                  >
+                    {date} ·{" "}
+                    {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][weekday]}
+                  </button>
+                  <button
+                    type="button"
+                    className={button}
+                    disabled={readOnly || !editableDay(date)}
+                    aria-label={`Add stores on ${date}`}
+                    onClick={() => {
+                      setSelectedDate(date);
+                      setPickerDate(date);
+                      setError("");
+                    }}
+                  >
+                    +
+                  </button>
+                </div>
+                {!readOnly && selected && editableDay(date) && (
+                  <button
+                    type="button"
+                    className={`${button} mt-2 w-full`}
+                    aria-label={`Plot selected store on ${date}`}
+                    onClick={() => add(date)}
+                  >
+                    Add selected store
+                  </button>
+                )}
+                <ol className="grid gap-2 pt-2">
                   {day.map((s, i) => {
                     const o = context.outlets.find(
                       (o) => o.outletId === s.outletId,
@@ -281,12 +327,25 @@ export function MonthlyPlotting({
                     return (
                       <li
                         key={s.slotKey}
-                        className="mt-2 rounded border border-border p-2"
+                        className={`min-w-0 rounded border p-2 ${selectedSlot === s.slotKey ? "border-primary bg-primary/10 ring-2 ring-primary" : "border-border bg-surface"}`}
+                        onClick={() => {
+                          setSelectedDate(date);
+                          setSelectedSlot(s.slotKey);
+                        }}
                       >
-                        <span>
+                        <button
+                          type="button"
+                          className="block w-full py-1 text-left break-words"
+                          aria-label={`Select ${o?.outletCode ?? "store"} on ${date}`}
+                          aria-pressed={selectedSlot === s.slotKey}
+                          onClick={() => {
+                            setSelectedDate(date);
+                            setSelectedSlot(s.slotKey);
+                          }}
+                        >
                           {s.sequence}. {o?.outletCode} ·{" "}
                           {o?.outletName ?? "Store unavailable"}
-                        </span>
+                        </button>
                         {!readOnly && editableDay(date) && (
                           <div className="flex flex-wrap gap-1">
                             <button
@@ -315,11 +374,15 @@ export function MonthlyPlotting({
                               type="button"
                               className={button}
                               aria-label={`Remove ${o?.outletCode} on ${date}`}
-                              onClick={() =>
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedDate(date);
                                 onChange(
                                   slots.filter((r) => r.slotKey !== s.slotKey),
-                                )
-                              }
+                                );
+                                if (selectedSlot === s.slotKey)
+                                  setSelectedSlot("");
+                              }}
                             >
                               Remove
                             </button>
@@ -329,11 +392,23 @@ export function MonthlyPlotting({
                     );
                   })}
                 </ol>
-              </div>
+              </section>
             );
           })}
         </div>
       </div>
+      {pickerDate && !readOnly && editableDay(pickerDate) && (
+        <MonthlyStorePicker
+          key={pickerDate}
+          date={pickerDate}
+          outlets={context.outlets}
+          slots={allSlots}
+          selected={selected}
+          error={error}
+          onAdd={(id) => add(pickerDate, id)}
+          onClose={() => setPickerDate("")}
+        />
+      )}
       {!!problems.length && (
         <details>
           <summary>

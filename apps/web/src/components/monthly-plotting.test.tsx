@@ -1,0 +1,295 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeEach, expect, it, vi } from "vitest";
+import type { PlottingContext, SlotInput } from "./coverage-model";
+import { MonthlyPlotting } from "./monthly-plotting";
+
+type Props = Record<string, unknown>;
+const state = vi.hoisted(() => ({
+  values: [] as unknown[],
+  index: 0,
+  controls: [] as { type: string; props: Props }[],
+}));
+vi.mock("react", async (original) => ({
+  ...(await original<typeof import("react")>()),
+  useState: (initial: unknown) => {
+    const i = state.index++;
+    if (!(i in state.values)) state.values[i] = initial;
+    return [
+      state.values[i],
+      (next: unknown) => {
+        state.values[i] =
+          typeof next === "function" ? next(state.values[i]) : next;
+      },
+    ];
+  },
+}));
+vi.mock("react/jsx-runtime", async (original) => {
+  const actual = await original<typeof import("react/jsx-runtime")>();
+  const capture =
+    (fn: typeof actual.jsx) =>
+    (...args: Parameters<typeof actual.jsx>) => {
+      if (typeof args[0] === "string")
+        state.controls.push({ type: args[0], props: args[1] as Props });
+      return fn(...args);
+    };
+  return { ...actual, jsx: capture(actual.jsx), jsxs: capture(actual.jsxs) };
+});
+vi.mock("react/jsx-dev-runtime", async (original) => {
+  const actual = await original<typeof import("react/jsx-dev-runtime")>();
+  return {
+    ...actual,
+    jsxDEV: (...args: Parameters<typeof actual.jsxDEV>) => {
+      if (typeof args[0] === "string")
+        state.controls.push({ type: args[0], props: args[1] as Props });
+      return actual.jsxDEV(...args);
+    },
+  };
+});
+vi.mock("./coverage-data", () => ({ useCoverageQuery: () => undefined }));
+
+const context: PlottingContext = {
+  assigneeProfileId: "sample",
+  assigneeName: "SAMPLE seller",
+  distributionChannel: "SAMPLE",
+  territories: [],
+  dateFrom: "2027-01-01",
+  dateTo: "2027-01-31",
+  outlets: ["Alpha", "Bravo", "Charlie"].map((name, i) => ({
+    outletId: name,
+    outletCode: `S${i + 1}`,
+    outletName: `SAMPLE ${name}`,
+    territoryId: "sample",
+    required: 2,
+    cadence: "monthly",
+    intervalDays: null,
+    expectedDurationMinutes: 30,
+    requiredObjectives: [],
+  })),
+};
+let slots: SlotInput[];
+let readOnly: boolean;
+let current: PlottingContext;
+const render = () => {
+  state.index = 0;
+  state.controls = [];
+  return renderToStaticMarkup(
+    createElement(MonthlyPlotting, {
+      context: current,
+      slots,
+      readOnly,
+      onChange: (next) => {
+        slots = next;
+      },
+    }),
+  );
+};
+const control = (label: string) => {
+  const c = state.controls.find((c) => c.props["aria-label"] === label);
+  expect(c, label).toBeDefined();
+  return c!.props;
+};
+const click = (label: string) =>
+  (control(label).onClick as (e: { stopPropagation: () => void }) => void)({
+    stopPropagation() {},
+  });
+const textClick = (text: string) => {
+  const c = state.controls.find(
+    (c) => c.type === "button" && c.props.children === text,
+  );
+  expect(c, text).toBeDefined();
+  (c!.props.onClick as () => void)();
+};
+const choices = () =>
+  state.controls.filter(
+    (c) =>
+      c.type === "button" &&
+      String(c.props["aria-label"]).startsWith("Choose "),
+  );
+const search = (value: string) => {
+  const input = state.controls.find(
+    (c) => c.type === "input" && c.props.type === "search",
+  )!;
+  (input.props.onChange as (e: { target: { value: string } }) => void)({
+    target: { value },
+  });
+};
+beforeEach(() => {
+  state.values = [];
+  slots = [];
+  readOnly = false;
+  current = context;
+});
+
+it("grows date boards with multiple selectable cards and separate daily order controls", () => {
+  render();
+  click("Choose S1 · SAMPLE Alpha");
+  render();
+  expect(control("Choose S1 · SAMPLE Alpha")["aria-pressed"]).toBe(true);
+  expect(control("Choose S1 · SAMPLE Alpha").className).toContain(
+    "ring-primary",
+  );
+  click("Plot selected store on 2027-01-02");
+  render();
+  click("Choose S2 · SAMPLE Bravo");
+  render();
+  click("Plot selected store on 2027-01-02");
+  render();
+  expect(slots.map((s) => [s.outletId, s.sequence])).toEqual([
+    ["Alpha", 1],
+    ["Bravo", 2],
+  ]);
+  expect(control("Date board 2027-01-02").className).toContain("ring-primary");
+  expect(control("Plotting calendar").className).not.toMatch(/max-h|overflow/);
+  click("Select S1 on 2027-01-02");
+  render();
+  expect(control("Select S1 on 2027-01-02")["aria-pressed"]).toBe(true);
+  expect(control("Select S2 on 2027-01-02")["aria-pressed"]).toBe(false);
+  click("Move S2 earlier on 2027-01-02");
+  render();
+  expect(slots.find((s) => s.outletId === "Bravo")?.sequence).toBe(1);
+  click("Select date 2027-01-03");
+  render();
+  expect(control("Select date 2027-01-03")["aria-pressed"]).toBe(true);
+  expect(control("Select date 2027-01-02")["aria-pressed"]).toBe(false);
+  expect(control("Select S1 on 2027-01-02")["aria-pressed"]).toBe(false);
+  // The blank board and card body are selection targets too, not just their labels.
+  const blank = {};
+  (control("Date board 2027-01-04").onClick as (e: unknown) => void)({
+    target: blank,
+    currentTarget: blank,
+  });
+  render();
+  expect(control("Select date 2027-01-04")["aria-pressed"]).toBe(true);
+  (state.controls.find((c) => c.type === "li")!.props.onClick as () => void)();
+  render();
+  expect(control("Select S2 on 2027-01-02")["aria-pressed"]).toBe(true);
+  expect(control("Select date 2027-01-02")["aria-pressed"]).toBe(true);
+  expect(slots).toHaveLength(2); // selecting does not add an accidental stop
+});
+
+it("collapses the panel and adds multiple searched stores through (+) without reopening", () => {
+  render();
+  textClick("Collapse store panel");
+  render();
+  expect(
+    state.controls.some(
+      (c) => c.props["aria-label"] === "Assigned store cards",
+    ),
+  ).toBe(false);
+  click("Add stores on 2027-01-05");
+  render();
+  expect(state.controls.some((c) => c.type === "dialog")).toBe(true);
+  search("bRaV");
+  render();
+  expect(choices().map((c) => c.props["aria-label"])).toEqual([
+    "Choose S2 · SAMPLE Bravo",
+  ]);
+  click("Choose S2 · SAMPLE Bravo");
+  render();
+  expect(slots[0]).toMatchObject({
+    outletId: "Bravo",
+    serviceDate: "2027-01-05",
+    sequence: 1,
+  });
+  expect(render()).toContain("No available stores match your search");
+  search("S3");
+  render();
+  click("Choose S3 · SAMPLE Charlie");
+  render();
+  expect(slots).toHaveLength(2);
+  textClick("Done");
+  render();
+  expect(state.controls.some((c) => c.type === "dialog")).toBe(false);
+  textClick("Expand store panel");
+  render();
+  expect(control("Assigned store cards")).toBeDefined();
+  expect(slots.map((s) => s.outletId)).toEqual(["Bravo", "Charlie"]);
+});
+
+it("keeps spacing, required counts, same-day duplicate rules and removal recovery in the picker", () => {
+  current = {
+    ...context,
+    outlets: [{ ...context.outlets[0]!, intervalDays: 15 }],
+  };
+  render();
+  textClick("Collapse store panel");
+  render();
+  click("Add stores on 2027-01-01");
+  render();
+  click("Choose S1 · SAMPLE Alpha");
+  expect(render()).toContain(
+    "All assigned stores are already on this date or fully scheduled",
+  );
+  textClick("Done");
+  render();
+  click("Add stores on 2027-01-08");
+  render();
+  click("Choose S1 · SAMPLE Alpha");
+  expect(render()).toContain("allow at least 15 days");
+  expect(slots).toHaveLength(1);
+  textClick("Done");
+  render();
+  click("Add stores on 2027-01-16");
+  render();
+  click("Choose S1 · SAMPLE Alpha");
+  render();
+  expect(slots).toHaveLength(2);
+  textClick("Done");
+  render();
+  click("Add stores on 2027-01-31");
+  render();
+  expect(choices()).toHaveLength(0); // required monthly count includes earlier dates
+  textClick("Done");
+  render();
+  click("Remove S1 on 2027-01-16");
+  render();
+  click("Add stores on 2027-01-31");
+  render();
+  expect(choices()).toHaveLength(1);
+});
+
+it("leaves retained earlier visits readable but immutable and counts them when choosing stores", () => {
+  current = {
+    ...context,
+    editableFrom: "2027-01-15",
+    retainedSlots: [
+      {
+        slotKey: "retained",
+        serviceDate: "2027-01-01",
+        kind: "outlet_visit",
+        outletId: "Alpha",
+        sequence: 1,
+        requiredObjectives: [],
+        intents: [],
+        expectedDurationMinutes: 30,
+      },
+    ],
+    outlets: [{ ...context.outlets[0]!, required: 1 }],
+  };
+  render();
+  expect(control("Add stores on 2027-01-01").disabled).toBe(true);
+  expect(control("Select S1 on 2027-01-01")).toBeDefined();
+  expect(
+    state.controls.some(
+      (c) => c.props["aria-label"] === "Remove S1 on 2027-01-01",
+    ),
+  ).toBe(false);
+  textClick("Collapse store panel");
+  render();
+  click("Add stores on 2027-01-16");
+  render();
+  expect(choices()).toHaveLength(0);
+});
+
+it("cannot edit an approved plan through either card actions, drops or (+)", () => {
+  readOnly = true;
+  render();
+  expect(control("Add stores on 2027-01-01").disabled).toBe(true);
+  expect(choices().every((c) => c.props.disabled)).toBe(true);
+  (control("Date board 2027-01-01").onDrop as (e: unknown) => void)({
+    preventDefault() {},
+    dataTransfer: { getData: () => "Alpha" },
+  });
+  expect(slots).toEqual([]);
+});
