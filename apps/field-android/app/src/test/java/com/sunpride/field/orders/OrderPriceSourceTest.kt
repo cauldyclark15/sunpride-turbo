@@ -78,4 +78,39 @@ class OrderPriceSourceTest {
         assertEquals("Credit", OrderSubmission.creditCheck(old, summary, listOf(exclusive.copy(submittedRequestId = "sample-queued"))).label)
         assertFalse(OrderSubmission.creditCheck(exclusive, summary).blocking)
     }
+
+    /** SP-0317 confirmed rules: the server sends the gross (net + 12% VAT, or net for a VAT-exempt material). */
+    private fun grossSnapshot(exempt: Boolean, gross: Int, label: String): String {
+        val raw = JSONObject(snapshot("exclusive", label))
+        raw.getJSONArray("prices").getJSONObject(0).put("unitPriceCentavos", gross).put("grossKnown", true)
+            .put("vatExempt", exempt).put("netUnitCentavos", 1250).put("vatRateBasisPoints", if (exempt) 0 else 1200)
+        return raw.toString()
+    }
+
+    @Test fun exclusivePricesWithKnownGrossCountTheirGrossForCreditAndKeepTheServerLabel() {
+        // ₱12.50 before VAT + 12% = ₱1.50 VAT → ₱14.00 per unit; 2 units = ₱28.00.
+        val label = "Sample · Material price · ₱12.50 before VAT + 12% VAT"
+        val raw = grossSnapshot(false, 1400, label)
+        val order = draft(raw).copy(lines = listOf(OrderDraftLine("sample-material", "SAMPLE", "SAMPLE SP-0317 material", "PC", 2, 1400)))
+        assertFalse(OrderPriceSource.beforeVat(order))
+        assertEquals(label, OrderPriceSource.label(raw, "sample-material", "PC"))
+        assertEquals(2800L, OrderSubmission.totals(order).totalMinor)
+        val summary = AccountSummary("sample-customer", "2026-12-09", "available", 100000L, null, AccountOpenOrders(0, 0))
+        assertEquals("Within the customer's credit limit", OrderSubmission.creditCheck(order, summary).label)
+        val tight = summary.copy(creditLimitMinor = 2000L)
+        assertTrue(OrderSubmission.creditCheck(order, tight).warning)
+        // Additive keys still pass the unchanged legacy codec.
+        val terms = OrderTerms(order.outletId, order.priceList, listOf(OrderUnit("sample-material", "PC", 1400)), raw)
+        assertEquals(terms.lines, OrderTermsCodec.decode(OrderTermsCodec.encode(terms)).lines)
+        assertEquals(setOf("productId", "uom", "quantity"), OrderSubmission.activity(order).getJSONArray("lines")
+            .getJSONObject(0).keys().asSequence().toSet())
+    }
+
+    @Test fun vatExemptExclusivePriceHasNoVatAndIsNotBeforeVat() {
+        val raw = grossSnapshot(true, 1250, "Material price · before VAT, VAT exempt")
+        val order = draft(raw)
+        assertFalse(OrderPriceSource.beforeVat(order))
+        assertEquals("Material price · before VAT, VAT exempt", OrderPriceSource.label(raw, "sample-material", "PC"))
+        assertEquals(2500L, OrderSubmission.totals(order).totalMinor)
+    }
 }
