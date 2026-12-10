@@ -282,6 +282,51 @@ it("leaves retained earlier visits readable but immutable and counts them when c
   expect(choices()).toHaveLength(0);
 });
 
+it("shows period/count in the shared sidebar and searchable picker while enforcing each week's visits", () => {
+  current = {
+    ...context,
+    outlets: [
+      {
+        ...context.outlets[0]!,
+        required: 10,
+        cadence: "weekly",
+        visitsPerPeriod: 2,
+        periods: [
+          { from: "2027-01-01", to: "2027-01-07", required: 2 },
+          { from: "2027-01-08", to: "2027-01-14", required: 2 },
+          { from: "2027-01-15", to: "2027-01-21", required: 2 },
+          { from: "2027-01-22", to: "2027-01-28", required: 2 },
+          { from: "2027-01-29", to: "2027-01-31", required: 2 },
+        ],
+      },
+    ],
+  };
+  expect(render()).toContain("weekly · 2 visits per period");
+  click("Choose S1 · SAMPLE Alpha");
+  render();
+  click("Plot selected store on 2027-01-01");
+  render();
+  click("Plot selected store on 2027-01-02");
+  expect(slots).toHaveLength(2); // no inherited seven-day gap for two weekly visits
+  render();
+  textClick("Collapse store panel");
+  render();
+  click("Add stores on 2027-01-03");
+  expect(render()).toContain("weekly · 2 visits per period");
+  click("Choose S1 · SAMPLE Alpha");
+  expect(render()).toContain(
+    "plot 2 required visits from 2027-01-01 to 2027-01-07",
+  );
+  expect(slots).toHaveLength(2);
+  textClick("Done");
+  render();
+  click("Add stores on 2027-01-08");
+  render();
+  click("Choose S1 · SAMPLE Alpha");
+  expect(slots).toHaveLength(3);
+  expect(slots[2]?.serviceDate).toBe("2027-01-08");
+});
+
 it("cannot edit an approved plan through either card actions, drops or (+)", () => {
   readOnly = true;
   render();
