@@ -123,7 +123,7 @@ class AddCustomerScreenTest {
         type("creditLimit", "1000.50")
         choose("customer-pricingProcedureCode", "Standard Inclusive Tax (2)")
         rule.onNodeWithTag("customer-pricingProcedureCode-confirm").performClick()
-        choose("customer-deliveringPlantCode", "Cebu Production (1000)")
+        rule.onNodeWithTag("customer-deliveringPlantCode-option-1000").performScrollTo().performClick()
         rule.onNodeWithTag("customer-sameAsCustomer").performScrollTo().performClick()
         type("shipToParty", "Nena Warehouse"); type("shipToAddress", "99 Delivery Road")
         type("shipToMobileNo", "09175550202"); type("shipToEmail", "delivery@example.ph")
@@ -185,29 +185,58 @@ class AddCustomerScreenTest {
         waitTag("customer-firstName")
         val tag = "customer-deliveringPlantCode"
         rule.onNodeWithTag("$tag-help").performScrollTo().assertTextContains("Search by name or number", substring = true)
-        // This fixture has only one plant: search must not depend on the long-list threshold.
-        rule.onNodeWithTag(tag).performScrollTo().performClick()
-        waitTag("$tag-dialog")
-        rule.onNodeWithTag("$tag-required-help").assertTextContains("Submit for approval", substring = true)
-        rule.onNodeWithTag("$tag-blank").assertTextContains("Leave blank for draft")
-        rule.onNodeWithTag("$tag-search").performTextInput("1000")
-        rule.onNodeWithTag("$tag-confirm").assertTextContains("Use Cebu Production (1000)")
+        // A single option is visible without opening a dialog, but is never chosen automatically.
+        rule.onNodeWithTag("$tag-selected").assertTextContains("No delivering plant selected.")
+        rule.onNodeWithTag("$tag-option-1000").assertExists()
+        rule.onNodeWithTag("$tag-clear-draft").assertDoesNotExist()
+        rule.onNodeWithTag("$tag-search").performScrollTo().performTextInput("1000")
         rule.runOnIdle { assertEquals("", holder.draft!!.form.detail("deliveringPlantCode")) }
-        rule.onNodeWithTag("$tag-confirm").performClick()
-        rule.onNodeWithTag(tag).assertTextContains("Cebu Production (1000)", substring = true)
+        rule.onNodeWithTag("$tag-option-1000").performScrollTo().performClick()
+        rule.onNodeWithTag("$tag-selected").performScrollTo().assertTextContains("Selected: Cebu Production (1000)")
         rule.runOnIdle { assertEquals("1000", holder.draft!!.form.detail("deliveringPlantCode")) }
-        // Cancelling a later search must never clear the previously confirmed plant.
-        rule.onNodeWithTag(tag).performClick()
-        rule.onNodeWithTag("$tag-search").performTextInput("Bacolod")
-        rule.onNodeWithText("Cancel").performClick()
+        // Searching later must never replace or clear the selected plant, even with no results.
+        rule.onNodeWithTag("$tag-search").performScrollTo().performTextReplacement("Bacolod")
+        rule.onNodeWithTag("$tag-no-match").performScrollTo().assertExists()
+        rule.onNodeWithTag("$tag-use-typed").assertDoesNotExist()
+        rule.onNodeWithTag("$tag-selected").performScrollTo().assertTextContains("Selected: Cebu Production (1000)")
         rule.runOnIdle { assertEquals("1000", holder.draft!!.form.detail("deliveringPlantCode")) }
-        rule.onNodeWithTag(tag).performClick()
-        rule.onNodeWithTag("$tag-blank").performClick()
+        rule.onNodeWithTag("$tag-clear-draft").performScrollTo().assertTextContains("Clear for draft").performClick()
         rule.runOnIdle { assertEquals("", holder.draft!!.form.detail("deliveringPlantCode")) }
         rule.onNodeWithTag("census-save").performClick()
         waitTag("customer-missing-deliveringPlantCode")
         assertTrue(backend.queued.isEmpty())
         rule.onNodeWithTag("customer-save-draft").assertExists()
+    }
+
+    @Test fun missingPlantListOffersDraftRecoveryWithoutTypedOrAutomaticPlants() {
+        val cfg = JSONObject(config.toString())
+        val rows = cfg.getJSONObject("customerMaster").getJSONArray("lists")
+        val kept = JSONArray()
+        for (i in 0 until rows.length()) if (rows.getJSONObject(i).getString("list") != "delivering_plant") kept.put(rows.getJSONObject(i))
+        cfg.getJSONObject("customerMaster").put("lists", kept)
+        val holder = CustomerDraftHolder()
+        val backend = Backend(cfg, geography); show(backend, holder); waitTag("customer-firstName")
+        rule.onNodeWithTag("customer-deliveringPlantCode-help").performScrollTo()
+            .assertTextContains("connect and refresh", substring = true)
+        rule.onNodeWithTag("customer-deliveringPlantCode-selected").assertTextContains("No delivering plant selected.")
+        rule.onNodeWithTag("customer-deliveringPlantCode-search").assertDoesNotExist()
+        rule.onNodeWithTag("customer-deliveringPlantCode-manual").assertDoesNotExist()
+        rule.runOnIdle { assertEquals("", holder.draft!!.form.detail("deliveringPlantCode")) }
+        rule.onNodeWithTag("customer-save-draft").assertExists()
+        assertTrue(backend.queued.isEmpty())
+    }
+
+    @Test fun plantSelectionSurvivesChannelChangesButNotSalesOrganizationChanges() {
+        val holder = CustomerDraftHolder()
+        val backend = Backend(config, geography); show(backend, holder); waitTag("customer-firstName")
+        rule.onNodeWithTag("customer-deliveringPlantCode-option-1000").performScrollTo().performClick()
+        choose("customer-distributionChannelCode", "Services (50)")
+        rule.runOnIdle { assertEquals("1000", holder.draft!!.form.detail("deliveringPlantCode")) }
+        choose("customer-salesOrgCode", "ARI (2000)")
+        rule.onNodeWithTag("customer-deliveringPlantCode-help").performScrollTo()
+        rule.onNodeWithTag("customer-deliveringPlantCode-option-1000").assertDoesNotExist()
+        rule.onNodeWithTag("customer-deliveringPlantCode-selected").assertTextContains("No delivering plant selected.")
+        rule.runOnIdle { assertEquals("", holder.draft!!.form.detail("deliveringPlantCode")) }
     }
 
     @Test fun paymentTermsSearchChoosesTheListedCodeInsteadOfTheTypedDescription() {

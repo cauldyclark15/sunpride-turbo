@@ -1051,7 +1051,8 @@ private fun CustomerSections(setup: CustomerCapture.Setup?, geography: CustomerC
     }
     SectionCard(CustomerMaster.DELIVERY) {
         Column(pad, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            CustomerDetailFields(listOf("deliveringPlantCode"), setup, form, onChange, marks, requester)
+            DeliveringPlantField(setup, form, { onChange(form.withDetail("deliveringPlantCode", it)) },
+                marks["deliveringPlantCode"], Modifier.bringIntoViewRequester(requester("deliveringPlantCode")))
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 androidx.compose.material3.Checkbox(form.sameAsCustomer, { onChange(form.copy(sameAsCustomer = it)) },
                     modifier = Modifier.testTag("customer-sameAsCustomer"))
@@ -1099,11 +1100,7 @@ private fun CustomerDetailFields(keys: List<String>, setup: CustomerCapture.Setu
             CmPicker(key, options, form.detail(key), { onChange(form.withDetail(key, it)) }, marks, requester,
                 if (orgScoped && form.salesOrgCode.isEmpty()) "Choose Sales Organization first" else "Choose…",
                 CustomerCapture.formLabel(key, setup, form), selectionOnly = key == "paymentTermsCode",
-                requiredForSubmission = CustomerCapture.requiredForCompletion(key, setup, form),
-                searchable = key == "deliveringPlantCode")
-            if (key == "deliveringPlantCode") Text(CustomerCapture.deliveringPlantHelp(setup, form),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.testTag("customer-deliveringPlantCode-help"))
+                requiredForSubmission = CustomerCapture.requiredForCompletion(key, setup, form))
             if (key == "paymentTermsCode") Text(when {
                 options.isEmpty() -> "Payment terms are not saved on this phone yet. Connect to the internet and reopen Add customer to download them, or use Save as draft to finish later."
                 form.detail(key).isNotBlank() && options.none { it.code == form.detail(key).trim() } ->

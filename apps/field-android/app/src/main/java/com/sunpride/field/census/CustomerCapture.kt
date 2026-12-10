@@ -348,7 +348,7 @@ object CustomerCapture {
         f.salesOrgCode.isBlank() -> "Choose Sales Organization first to see its delivering plants."
         detailOptions("deliveringPlantCode", s, f).isEmpty() ->
             "The delivering plant list is not saved on this phone. Use Save as draft, then connect and refresh the customer lists before submitting."
-        else -> "Choose the plant supplying this customer. Search by name or number, then tap a result or Use. If unsure, use Save as draft; a plant is needed before Submit for approval."
+        else -> "Choose the plant supplying this customer. Search by name or number, then tap its circle or name to select it. Search text alone does not select a plant. If unsure, use Save as draft; a plant is needed before Submit for approval."
     }
     /** Rule 6: whether Customer Grp 1 / Grp 2 apply to the chosen chain (null = choose the channel first). */
     fun applicability(s: Setup, f: Form) = CustomerMaster.applicability(s.index, f.salesOrgCode, f.distributionChannelCode,

@@ -605,11 +605,17 @@ class CustomerCaptureTest {
             assertTrue(reopened.detail("deliveringPlantCode").isBlank())
             val incomplete = CustomerCapture.payload(UUID.randomUUID().toString(), reopened, geography, 5000L, fix, null)
             assertThrows(IllegalArgumentException::class.java) { CensusRules.validate(incomplete) }
-            for (plant in CustomerCapture.detailOptions("deliveringPlantCode", setup, reopened)) {
+            for (plant in DeliveringPlantChoices(setup, reopened).matching("")) {
                 val corrected = reopened.withDetail("deliveringPlantCode", plant.code)
+                val selected = DeliveringPlantChoices(setup, corrected)
+                assertEquals(plant, selected.selected)
+                selected.matching("no matching plant")
+                assertEquals(plant, selected.selected)
+                val savedAgain = CustomerCapture.parseDraft(CustomerCapture.draftJson(CustomerCapture.Draft(corrected, fix, null)))!!
+                assertEquals(plant, DeliveringPlantChoices(setup, savedAgain.form).selected)
                 assertTrue(CustomerCapture.missing(corrected, setup, geography, true, true).isEmpty())
                 assertTrue(CustomerCapture.draftErrors(corrected, setup, geography, 10.3312, 123.9056).isEmpty())
-                val p = CustomerCapture.payload(UUID.randomUUID().toString(), corrected, geography, 5000L, fix, null)
+                val p = CustomerCapture.payload(UUID.randomUUID().toString(), savedAgain.form, geography, 5000L, savedAgain.fix, null)
                 val intent = CensusRules.intent(StoreScope("account", "device", "scope"), p, 5000L)
                 val queued = JSONObject(intent.serializedOperation).getJSONObject("payload")
                 assertEquals(plant.code, queued.getJSONObject("customer").getString("deliveringPlantCode"))
