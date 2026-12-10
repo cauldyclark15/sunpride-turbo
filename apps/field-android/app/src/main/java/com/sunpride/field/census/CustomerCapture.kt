@@ -354,6 +354,16 @@ object CustomerCapture {
     fun applicability(s: Setup, f: Form) = CustomerMaster.applicability(s.index, f.salesOrgCode, f.distributionChannelCode,
         f.customerGroup1Code.ifEmpty { null })
 
+    /** SP-0332: a missing Province needs an actionable choice, not a guessed code or a waived requirement. */
+    fun provinceHelp(f: Form, g: Geography?): String = when {
+        g == null -> "The location list is not saved on this phone yet. Connect to the internet and reopen Add customer, or use Save as draft to keep your entries."
+        g.region(f.regionCode) == null -> "Choose Region first, then choose the customer's Province."
+        g.provincesOf(f.regionCode).isEmpty() -> "The province list for this Region is not saved on this phone yet. Connect to the internet and reopen Add customer, or use Save as draft to finish later."
+        f.provinceCode.isNotBlank() && g.provincesOf(f.regionCode).none { it.code == f.provinceCode } ->
+            "The saved Province is not in the chosen Region's list. Tap Province and choose a listed place, or use Save as draft to check the address later."
+        else -> "Search by province name or code, then tap a result or Use to select it. Changing Region clears Province; use Save as draft if you need to check the address."
+    }
+
     /** A required field Save found missing, in form order; [key] matches the contract key. */
     data class Missing(val key: String, val message: String)
     /** SP-0184: all required sheet fields before submission, including conditional ADP and ship-to.

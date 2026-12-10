@@ -150,6 +150,72 @@ class AddCustomerScreenTest {
         shot("05-saved")
     }
 
+    @Test fun provinceWaitsForRegionAndRequiresAnExplicitListedSelectionByCode() {
+        val holder = CustomerDraftHolder()
+        val backend = Backend(config, geography); show(backend, holder); waitTag("customer-firstName")
+        val tag = "customer-provinceCode"
+        rule.onNodeWithTag(tag).performScrollTo().assertIsNotEnabled()
+        rule.onNodeWithTag("$tag-help").assertTextContains("Choose Region first", substring = true)
+        rule.onNodeWithTag("customer-municipalityCode").performScrollTo().assertIsNotEnabled()
+        rule.onNodeWithTag("customer-barangayCode").performScrollTo().assertIsNotEnabled()
+        choose("customer-regionCode", "Region VII (Central Visayas)")
+        rule.onNodeWithTag(tag).performScrollTo().assertIsEnabled().performClick()
+        waitTag("$tag-search") // even a one-province list is searchable
+        rule.onNodeWithTag("$tag-required-help").assertTextContains("Submit for approval", substring = true)
+        rule.onNodeWithTag("$tag-blank").assertTextContains("Leave blank for draft")
+        rule.onNodeWithTag("$tag-search").performTextInput("unknown province")
+        rule.onNodeWithTag("$tag-no-match").assertExists()
+        rule.onNodeWithTag("$tag-use-typed").assertDoesNotExist()
+        rule.onNodeWithTag("$tag-manual").assertDoesNotExist()
+        rule.onNodeWithTag("$tag-search").performTextReplacement("0702200000")
+        rule.onNodeWithTag("$tag-confirm").assertTextContains("Use Cebu")
+        rule.runOnIdle { assertEquals("", holder.draft!!.form.provinceCode) }
+        rule.onNodeWithTag("$tag-confirm").performClick()
+        rule.onNodeWithTag(tag).assertTextContains("Cebu")
+        rule.runOnIdle { assertEquals("0702200000", holder.draft!!.form.provinceCode) }
+        choose("customer-municipalityCode", "City of Cebu"); choose("customer-barangayCode", "Apas")
+        rule.onNodeWithTag(tag).performScrollTo().performClick()
+        rule.onNodeWithTag("$tag-search").performTextInput("Bohol")
+        rule.onNodeWithText("Cancel").performClick()
+        rule.runOnIdle { assertEquals("0702200000", holder.draft!!.form.provinceCode) }
+        rule.onNodeWithTag(tag).performClick()
+        rule.onNodeWithTag("$tag-blank").performClick()
+        rule.runOnIdle {
+            assertEquals("", holder.draft!!.form.provinceCode)
+            assertEquals("", holder.draft!!.form.municipalityCode)
+            assertEquals("", holder.draft!!.form.barangayCode)
+            assertEquals("", holder.draft!!.form.postalCode)
+        }
+        rule.onNodeWithTag("customer-municipalityCode").performScrollTo().assertIsNotEnabled()
+        rule.onNodeWithTag("census-save").performClick()
+        waitTag("customer-missing-provinceCode")
+        rule.onNodeWithTag("customer-save-draft").assertExists()
+        assertTrue(backend.queued.isEmpty())
+    }
+
+    @Test fun changingRegionClearsProvinceAndMissingProvinceListsExplainRecovery() {
+        val holder = CustomerDraftHolder()
+        val geo = CustomerCapture.Geography(geography.regions + CustomerMaster.GeoRegion("1300000000", "Sample Region"),
+            geography.provinces, geography.municipalities, emptyMap())
+        val backend = Backend(config, geo); show(backend, holder); waitTag("customer-firstName")
+        type("registeredName", "Sample Store")
+        choose("customer-regionCode", "Region VII (Central Visayas)"); choose("customer-provinceCode", "Cebu")
+        choose("customer-regionCode", "Sample Region")
+        rule.runOnIdle {
+            assertEquals("", holder.draft!!.form.provinceCode)
+            assertEquals("Sample Store", holder.draft!!.form.registeredName)
+        }
+        rule.onNodeWithTag("customer-provinceCode-help").performScrollTo()
+            .assertTextContains("province list for this Region is not saved", substring = true)
+        rule.onNodeWithTag("customer-provinceCode").performScrollTo().performClick()
+        rule.onNodeWithText("This list is not saved on this phone yet. Connect to the internet and reopen Add customer to download it. You can use Save as draft to keep your entries for later.").assertExists()
+        rule.onNodeWithTag("customer-provinceCode-manual").assertDoesNotExist()
+        rule.onNodeWithText("Use value").assertDoesNotExist()
+        rule.onNodeWithText("Close").performClick()
+        rule.onNodeWithTag("customer-save-draft").assertExists()
+        assertTrue(backend.queued.isEmpty())
+    }
+
     @Test fun groupPickersWaitForParentsAndSearchOfficialNamesOrCodes() {
         val backend = Backend(config, geography); show(backend); waitTag("customer-firstName")
         rule.onNodeWithTag("customer-customerGroup1Code").performScrollTo().assertIsNotEnabled()

@@ -350,6 +350,64 @@ class CustomerCaptureTest {
         assertEquals("Apas", g.resolve(f).barangay?.name)
     }
 
+    @Test fun provinceSelectionSurvivesDraftReopenAndTheImmutableOutboxWithLeadingZeroes() {
+        val choices = geography.provincesOf(complete().regionCode).map { it.code to it.name }
+        for (search in listOf("cebu", "0702200000")) {
+            val before = complete().withProvince("")
+            val choice = requireNotNull(pickerConfirmation(choices, search))
+            assertEquals("", before.provinceCode) // searching/confirming is not an automatic form mutation
+            val picked = before.withProvince(choice.first).withMunicipality("0730600000", geography).withBarangay("0730600003", geography)
+            val book = CustomerDrafts.parse(CustomerDrafts().save(CustomerCapture.Draft(picked, fix, null)).json())
+            val reopened = book.open(book.saved.single().id).active!!.form
+            assertEquals("0702200000", reopened.provinceCode)
+            assertTrue(CustomerCapture.missing(reopened, setup, geography, true, false).isEmpty())
+            assertTrue(CustomerCapture.draftErrors(reopened, setup, geography, 10.3312, 123.9056).isEmpty())
+            val payload = CustomerCapture.payload(UUID.randomUUID().toString(), reopened, geography, 5000L, fix, null)
+            val intent = CensusRules.intent(StoreScope("account", "device", "scope"), payload, 5000L)
+            val customer = JSONObject(intent.serializedOperation).getJSONObject("payload").getJSONObject("customer")
+            assertEquals("0702200000", customer.getString("provinceCode"))
+            assertEquals("0730600000", customer.getString("municipalityCode"))
+            assertEquals("0730600003", customer.getString("barangayCode"))
+        }
+    }
+
+    @Test fun provinceGuidanceExplainsParentsMissingListsAndUnknownSavedAnswersWithoutChangingThem() {
+        val empty = CustomerCapture.Form()
+        assertTrue(CustomerCapture.provinceHelp(empty, geography).contains("Choose Region first"))
+        assertTrue(CustomerCapture.provinceHelp(empty.copy(regionCode = "unknown"), geography).contains("Choose Region first"))
+        assertTrue(CustomerCapture.provinceHelp(complete(), null).contains("reopen Add customer"))
+        val noProvinces = CustomerCapture.Geography(geography.regions, emptyList(), emptyList(), emptyMap())
+        assertTrue(CustomerCapture.provinceHelp(complete(), noProvinces).contains("province list for this Region"))
+        assertTrue(CustomerCapture.provinceHelp(complete(), geography).contains("tap a result or Use"))
+        val old = complete().copy(provinceCode = "unlisted province")
+        assertTrue(CustomerCapture.provinceHelp(old, geography).contains("saved Province is not in"))
+        assertEquals("unlisted province", CustomerCapture.parseDraft(CustomerCapture.draftJson(CustomerCapture.Draft(old, null, null)))!!.form.provinceCode)
+        assertTrue(CustomerCapture.draftErrors(old, setup, geography, 10.3312, 123.9056).any { it.field == "provinceCode" })
+    }
+
+    @Test fun blankProvinceCanBeKeptInADraftButStillNeedsASelectionBeforeSubmission() {
+        for (blank in listOf("", " ", "\t\n")) {
+            val f = complete().copy(provinceCode = blank)
+            val restored = CustomerCapture.parseDraft(CustomerCapture.draftJson(CustomerCapture.Draft(f, null, null)))!!.form
+            assertEquals("", restored.provinceCode)
+            assertTrue(CustomerCapture.missing(restored, setup, geography, true, false).any { it.key == "provinceCode" })
+            assertThrows(IllegalArgumentException::class.java) {
+                CensusRules.validate(CustomerCapture.payload(UUID.randomUUID().toString(), restored, geography, 5000L, fix, null))
+            }
+        }
+        for (blank in listOf(null, JSONObject.NULL, "", " ")) {
+            val payload = CustomerCapture.payload(UUID.randomUUID().toString(), complete(), geography, 5000L, fix, null)
+            if (blank == null) payload.getJSONObject("customer").remove("provinceCode") else payload.getJSONObject("customer").put("provinceCode", blank)
+            assertThrows(IllegalArgumentException::class.java) { CensusRules.validate(payload) }
+        }
+        val changedRegion = complete().withRegion("1300000000")
+        assertEquals("", changedRegion.provinceCode)
+        assertEquals("", changedRegion.municipalityCode)
+        assertEquals("", changedRegion.barangayCode)
+        assertEquals("", changedRegion.postalCode)
+        assertEquals("Aling Nena Store Inc.", changedRegion.registeredName)
+    }
+
     @Test fun barangayAutofillUsesAreaMetadataAndNeverGuessesAmongUnknownAreas() {
         val packWithAreas = JSONObject(pack.toString())
         packWithAreas.getJSONArray("postalCodes").getJSONObject(1).put("area", "Alang-alang")

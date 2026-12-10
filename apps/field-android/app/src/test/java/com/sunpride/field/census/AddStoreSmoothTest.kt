@@ -110,6 +110,19 @@ class AddStoreSmoothTest {
         assertEquals("Leave blank", pickerBlankLabel(false))
     }
 
+    @Test fun provinceSearchFindsOfficialCodesEvenWhenOnlyTheNameIsDisplayed() {
+        val choices = listOf("0702200000" to "Cebu", "0704600000" to "Bohol")
+        for (query in listOf("cebu", "0702200000", "Cebu 0702200000")) {
+            assertEquals(listOf(choices[0]), choices.filter { pickerMatches(it, query) })
+            assertEquals(choices[0], pickerConfirmation(choices, query))
+        }
+        assertNull(pickerConfirmation(choices, "070")) // shared prefix is not a choice
+        assertNull(pickerConfirmation(choices, "unknown province"))
+        assertNull(pickerConfirmation(choices, ""))
+        assertTrue(pickerMatches("0123" to "Sample Niño", "nino 0123"))
+        assertFalse(pickerMatches(choices[0], "Bohol 0702200000"))
+    }
+
     @Test fun longPickersSearchByAnyWordIgnoringCaseAndAccents() {
         assertTrue(pickerMatches("Sto. Niño (Pob.)", "nino sto"))
         assertTrue(pickerMatches("NO GROUP (74)", "group"))

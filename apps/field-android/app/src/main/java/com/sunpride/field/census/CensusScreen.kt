@@ -806,7 +806,10 @@ internal const val SEARCH_PICKER_MIN = 12
 internal fun pickerBlankLabel(requiredForSubmission: Boolean) = if (requiredForSubmission) "Leave blank for draft" else "Leave blank"
 /** Searching alone is not a selection. Offer an explicit confirmation only for one unambiguous match. */
 internal fun pickerConfirmation(choices: List<Pair<String, String>>, query: String): Pair<String, String>? =
-    if (query.isBlank()) null else choices.filter { pickerMatches(it.second, query) }.distinctBy { it.first }.singleOrNull()
+    if (query.isBlank()) null else choices.filter { pickerMatches(it, query) }.distinctBy { it.first }.singleOrNull()
+/** Geography labels show names only; their official codes must be searchable too. */
+internal fun pickerMatches(choice: Pair<String, String>, query: String): Boolean =
+    pickerMatches("${choice.second} ${choice.first}", query)
 /** Words in any order, case and accents ignored ("sto nino" finds "Santo Niño"? no: "sto" must be in the label). */
 internal fun pickerMatches(label: String, query: String): Boolean {
     fun norm(t: String) = java.text.Normalizer.normalize(t, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase()
@@ -816,7 +819,7 @@ internal fun pickerMatches(label: String, query: String): Boolean {
 private fun SearchPickerDialog(label: String, choices: List<Pair<String, String>>, onPick: (String) -> Unit, onDismiss: () -> Unit, tag: String,
     allowCustom: Boolean = true, requiredForSubmission: Boolean = false) {
     var q by remember { mutableStateOf("") }
-    val shown = remember(q, choices) { choices.filter { pickerMatches(it.second, q) } }
+    val shown = remember(q, choices) { choices.filter { pickerMatches(it, q) } }
     val confirmation = remember(q, choices) { pickerConfirmation(choices, q) }
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
         Surface(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().fillMaxHeight(0.85f).testTag("$tag-dialog")) {
@@ -927,19 +930,29 @@ private fun AddressFields(geography: CustomerCapture.Geography?, form: CustomerC
     fun label(key: String) = if (completionIndicators) CustomerCapture.formLabel(key) else CustomerCapture.label(key)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         val g = geography
+        val validRegion = g?.region(form.regionCode) != null
+        val validProvince = validRegion && g?.province(form.provinceCode)?.regionCode == form.regionCode
+        val validMunicipality = validProvince && g?.municipality(form.municipalityCode)?.provinceCode == form.provinceCode
         geoNote?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.testTag("customer-geo-note")) }
+        // Enrollment uses official selections. Edit retains its missing-list typed-place recovery.
         CmPicker("regionCode", geoOptions(g?.regions.orEmpty().map { it.code to it.name }), form.regionCode,
-            { onChange(form.withRegion(it)) }, marks, requester, label = label("regionCode"), requiredForSubmission = completionIndicators)
+            { onChange(form.withRegion(it)) }, marks, requester, label = label("regionCode"),
+            selectionOnly = completionIndicators, requiredForSubmission = completionIndicators)
         CmPicker("provinceCode", geoOptions(g?.provincesOf(form.regionCode).orEmpty().map { it.code to it.name }), form.provinceCode,
-            { onChange(form.withProvince(it)) }, marks, requester, if (form.regionCode.isEmpty()) "Choose Region first" else "Choose…", label("provinceCode"), requiredForSubmission = completionIndicators)
+            { onChange(form.withProvince(it)) }, marks, requester, if (form.regionCode.isEmpty()) "Choose Region first" else "Choose…", label("provinceCode"),
+            enabled = !completionIndicators || validRegion, selectionOnly = completionIndicators, requiredForSubmission = completionIndicators)
+        if (completionIndicators) Text(CustomerCapture.provinceHelp(form, g), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("customer-provinceCode-help"))
         CmPicker("municipalityCode", geoOptions(g?.municipalitiesOf(form.provinceCode).orEmpty().map { it.code to it.name }),
             form.municipalityCode, { onChange(form.withMunicipality(it, g)) }, marks, requester,
-            if (form.provinceCode.isEmpty()) "Choose Province first" else "Choose…", label("municipalityCode"), requiredForSubmission = completionIndicators)
+            if (form.provinceCode.isEmpty()) "Choose Province first" else "Choose…", label("municipalityCode"),
+            enabled = !completionIndicators || validProvince, selectionOnly = completionIndicators, requiredForSubmission = completionIndicators)
         val barangays = g?.barangaysOf(form.municipalityCode)
         CmPicker("barangayCode", geoOptions(barangays.orEmpty().map { it.code to it.name }), form.barangayCode,
             { onChange(form.withBarangay(it, g)) }, marks, requester,
-            when { form.municipalityCode.isEmpty() -> "Choose Municipality first"; barangays == null -> "Not on this phone yet"; else -> "Choose…" }, label("barangayCode"), requiredForSubmission = completionIndicators)
+            when { form.municipalityCode.isEmpty() -> "Choose Municipality first"; barangays == null -> "Not on this phone yet"; else -> "Choose…" }, label("barangayCode"),
+            enabled = !completionIndicators || validMunicipality, selectionOnly = completionIndicators, requiredForSubmission = completionIndicators)
         CmText("houseNo", form.houseNo, { onChange(form.copy(houseNo = it)) }, marks, requester, 60)
         CmText("street1", form.street1, { onChange(form.copy(street1 = it)) }, marks, requester, 200)
         CmText("street2", form.street2, { onChange(form.copy(street2 = it)) }, marks, requester, 200)
