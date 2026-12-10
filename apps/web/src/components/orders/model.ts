@@ -168,7 +168,7 @@ export function creditExposureLines(order: {
   if (order.pricing?.requiresVatCalculation)
     return [
       ...lines,
-      "Gross amount unknown: before VAT prices need a VAT rule",
+      "Gross amount unknown: priced before VAT was added. Create a corrected order",
     ];
   if (exposure === null) return [...lines, "Exposure unknown"];
   const open = ["draft", "pending_approval", "review_required"].includes(

@@ -351,7 +351,7 @@ export const privilegeLabel = (type) =>
  * Per-line tax snapshot. Same shape as invoiceTaxSnapshot plus the privilege fields.
  *   totalMinor            = what the customer pays
  *   vatable+vat+exempt+zero = totalMinor + privilegeDiscountMinor  (buckets are shown before the privilege discount)
- * @param {Array<{totalMinor:string,grossMinor?:string,promoDiscountMinor?:string,taxBasisPoints:number,taxTreatment:string,taxCode:string,sourceTaxInclusive:boolean,sourceSellingUnitMinor?:string,sourceNetUnitMinor?:string,sapConditionKey?:any,sapConditionVersion?:any}>} lines
+ * @param {Array<{totalMinor:string,grossMinor?:string,promoDiscountMinor?:string,taxBasisPoints:number,taxTreatment:string,taxCode:string,sourceTaxInclusive:boolean,sourceSellingUnitMinor?:string,sourceNetUnitMinor?:string,sapConditionKey?:any,sapConditionVersion?:any,priceConditionId?:any}>} lines
  * @param {{results?:any[]|null,claim?:Claim|null,totalMinor:string}} o
  */
 export function buildTaxSnapshot(
@@ -424,7 +424,7 @@ export function buildTaxSnapshot(
         privilegeType: r.privilegeType,
         privilegeDiscountMinor: String(r.privilegeDiscountCentavos),
         vatRemovedMinor: String(r.vatRemovedCentavos),
-        sourceKey: l.sapConditionKey ?? null,
+        sourceKey: l.sapConditionKey ?? l.priceConditionId ?? null,
         sourceVersion: l.sapConditionVersion ?? null,
       });
     } else {

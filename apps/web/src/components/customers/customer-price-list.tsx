@@ -54,9 +54,9 @@ export function CustomerPriceList({ outletId }: { outletId: string }) {
     >
       <h3 className="font-medium">Customer price list</h3>
       <p className="text-sm text-muted">
-        Optional assignment for Prices &gt; Price conditions. Empty skips the
-        Pricelist combination. This interpretation is a default awaiting
-        Sunpride confirmation.
+        Optional. When the customer has no customer price, the prices of this
+        price list are used (Prices &gt; Price conditions). Leave it empty to
+        skip the Pricelist level.
       </p>
       {data.error ? (
         <p role="alert">{data.error.message}</p>

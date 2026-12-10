@@ -756,6 +756,15 @@ async function sale(db, trip, actor, p, opId, env) {
         : {}),
       priceListId: price.priceListId,
       priceSource: price.source,
+      // SP-0317 additive: which office price condition applied, kept in the fiscal record.
+      ...(price.conditionId
+        ? {
+            priceConditionId: price.conditionId,
+            priceCombination: price.combination ?? null,
+            priceVatBasis: price.vatBasis ?? null,
+            priceSourceLabel: price.sourceLabel ?? null,
+          }
+        : {}),
       taxCode: price.taxCode ?? null,
       taxBasisPoints: price.taxBasisPoints ?? null,
       taxTreatment: price.taxTreatment ?? null,

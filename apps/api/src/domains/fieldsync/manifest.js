@@ -96,6 +96,11 @@ export async function checkDayManifest(ctx) {
         and effective_from<=${at} and (effective_to is null or effective_to>${at}) order by id limit 5001`,
       5000,
     );
+    // SP-0317: the VAT-exempt marker changes the gross of before-VAT condition prices.
+    const vatExempt = bounded(
+      await db`select id from products where vat_exempt and deleted_at is null order by id limit 5001`,
+      5000,
+    );
     const callflow = bounded(
       await db`select 'definition' as kind,id,version from call_flow_definitions where effective_from<=${at} and (effective_to is null or effective_to>${at})
       union all select 'policy',id,version from call_flow_policies where effective_from<=${at} and (effective_to is null or effective_to>${at})
@@ -168,6 +173,7 @@ export async function checkDayManifest(ctx) {
         assortments,
         prices,
         conditions,
+        ...(vatExempt.length ? { vatExempt } : {}),
         day: date,
         ...(ctx.params.includeWorkforce === true ? { workforce } : {}),
         ...(ctx.params.schemeEngine === 1 ? { schemes } : {}),

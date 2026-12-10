@@ -115,6 +115,14 @@ export async function nativeSchemeContext(c, q) {
             combination: p.combination,
             vatBasis: p.vatBasis,
             sourceLabel: p.sourceLabel,
+            // SP-0317 additive: unitPriceCentavos is the gross when grossKnown is true.
+            grossKnown: p.grossKnown === true,
+            vatExempt: p.vatExempt === true,
+            netUnitCentavos:
+              p.vatBasis === "exclusive"
+                ? (p.sourceUnitPriceCentavos ?? null)
+                : null,
+            vatRateBasisPoints: p.taxBasisPoints ?? null,
           }
         : {}),
     })),

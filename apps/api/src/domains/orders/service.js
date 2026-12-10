@@ -299,20 +299,20 @@ export async function quote(ctx, input) {
       discountCentavos: 0,
     });
   }
+  // SP-0317: exclusive prices carry their gross (net + governed VAT) and count normally.
+  // Only a before-VAT amount with no governed rate for its date stays gross-unknown.
+  const grossUnknown = priced.some(
+    (l) => l.vatBasis === "exclusive" && l.grossKnown !== true,
+  );
   const credit = await creditCheck(ctx.db, {
     customerCode: input.customerCode ?? "",
-    // A before-VAT subtotal is not a gross amount for credit authorization.
-    addCentavos: priced.some((l) => l.vatBasis === "exclusive")
-      ? null
-      : promo.totalCentavos,
+    addCentavos: grossUnknown ? null : promo.totalCentavos,
   });
   return {
     lines: net,
     ...promo,
     credit,
-    ...(priced.some((l) => l.vatBasis === "exclusive")
-      ? { requiresVatCalculation: true }
-      : {}),
+    ...(grossUnknown ? { requiresVatCalculation: true } : {}),
     pricedAt: input.at ?? ctx.now,
     currency: "PHP",
   };
@@ -459,9 +459,10 @@ export async function transition(ctx, id, status, reason, input = {}) {
     !(status === "voided" && row.outside_call_id)
   )
     fail("Only the requester can change this order");
+  // Orders saved before VAT was added to before-VAT prices keep their frozen amounts.
   if (status === "approved" && row.pricing_snapshot?.requiresVatCalculation)
     fail(
-      "The order contains before-VAT prices. Confirm the VAT rule and gross amount before approval",
+      "This order was priced before VAT was added to before-VAT prices. Create a corrected order before approval",
       "price_unknown",
     );
   if (status === "approved" && !row.amount_known)

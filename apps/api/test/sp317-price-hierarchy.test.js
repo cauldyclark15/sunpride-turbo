@@ -9,11 +9,20 @@ import { bundle as vanBundle } from "../src/domains/van/projection.js";
 import { recordDeviceAssessment } from "../src/domains/integrity/governance.js";
 import { domainInstallers } from "../src/domains/index.js";
 import { actorFor } from "../src/core/context.js";
-import { resolvePrice } from "../src/domains/orders/pricing.js";
+import { resolvePrice, creditCheck } from "../src/domains/orders/pricing.js";
 import {
   priceHierarchy,
-  DEFAULT_PRICE_HIERARCHY,
+  PRICE_HIERARCHY,
+  conditionTax,
 } from "../src/domains/orders/price-hierarchy.js";
+import { VAT_POLICY, vatRateAt } from "../src/domains/orders/vat-policy.js";
+import { invoiceTaxSnapshot } from "../src/domains/fiscal/taxes.js";
+import {
+  saveRegistration,
+  createSeries,
+  allocateDocumentNumber,
+} from "../src/domains/fiscal/series.js";
+import { invoiceForSale } from "../src/domains/fiscal/transactions.js";
 import { quote } from "../src/domains/orders/service.js";
 import { ingestMaster } from "../src/domains/integration/replicas.js";
 import { configureSap } from "../src/domains/integration/transport.js";
@@ -180,45 +189,133 @@ afterAll(async () => {
 beforeEach(async () => {
   await role("super_admin");
   await h.db`delete from price_conditions`;
+  await h.db`update products set vat_exempt=false where id=${product}`;
   await h.db`update outlets set status='active',enrolment_status=null where id=${outlet}`;
   await h.db`update customer_profiles set sales_org_code='1000',distribution_channel_code='10',pricing_procedure_code='2',delivering_plant_code='1000',price_list_code='SAMPLE-SP317-LIST' where outlet_id=${outlet}`;
 });
 
-test("four levels win in the supplied order, with general before Plant, for both VAT bases", async () => {
-  expect(DEFAULT_PRICE_HIERARCHY.order).toEqual([
+test("four levels win in the confirmed order, with general before Plant, for both VAT bases, exempt and not", async () => {
+  expect(PRICE_HIERARCHY.order).toEqual([
     "customer",
     "price_list",
     "general",
     "plant",
   ]);
-  for (const vat of ["inclusive", "exclusive"]) {
-    await h.db`update customer_profiles set pricing_procedure_code=${vat === "inclusive" ? "2" : "1"} where outlet_id=${outlet}`;
-    const ids = [];
-    for (const [i, k] of DEFAULT_PRICE_HIERARCHY.order.entries())
-      ids.push(
-        (await create(k, { vatBasis: vat, unitPriceCentavos: 1000 + i * 100 }))
-          .id,
-      );
-    for (const [i, k] of DEFAULT_PRICE_HIERARCHY.order.entries()) {
-      const price = await resolvePrice(h.db, q());
-      expect(price).toMatchObject({
-        conditionId: ids[i],
-        combination: k,
-        unitPriceCentavos: 1000 + i * 100,
-        vatBasis: vat,
-        taxInclusive: vat === "inclusive",
-        source: "hierarchy_sample",
-        priceListId: null,
-      });
-      expect(price.taxBasisPoints).toBeUndefined();
-      expect(price.taxCode).toBeUndefined();
-      expect(price.sourceLabel).toContain(
-        vat === "exclusive" ? "before VAT" : "VAT inclusive",
-      );
-      await h.db`delete from price_conditions where id=${ids[i]}`;
+  for (const exempt of [false, true]) {
+    await h.db`update products set vat_exempt=${exempt} where id=${product}`;
+    for (const vat of ["inclusive", "exclusive"]) {
+      await h.db`delete from price_conditions`;
+      await h.db`update customer_profiles set pricing_procedure_code=${vat === "inclusive" ? "2" : "1"} where outlet_id=${outlet}`;
+      const ids = [];
+      for (const [i, k] of PRICE_HIERARCHY.order.entries())
+        ids.push(
+          (
+            await create(k, {
+              vatBasis: vat,
+              unitPriceCentavos: 1000 + i * 100,
+            })
+          ).id,
+        );
+      for (const [i, k] of PRICE_HIERARCHY.order.entries()) {
+        const amount = 1000 + i * 100;
+        // 12% half-up per unit: 1000→120, 1100→132, 1200→144, 1300→156.
+        const vatAdded =
+          vat === "exclusive" && !exempt ? (amount * 12) / 100 : 0;
+        const price = await resolvePrice(h.db, q());
+        expect(price).toMatchObject({
+          conditionId: ids[i],
+          combination: k,
+          unitPriceCentavos: amount + vatAdded,
+          sourceUnitPriceCentavos: amount,
+          vatBasis: vat,
+          vatExempt: exempt,
+          grossKnown: true,
+          taxInclusive: true,
+          sourceTaxInclusive: vat === "inclusive",
+          taxTreatment: exempt ? "exempt" : "vatable",
+          taxBasisPoints: exempt ? 0 : 1200,
+          taxCode: exempt ? VAT_POLICY.exemptTaxCode : VAT_POLICY.taxCode,
+          source: "hierarchy_sample",
+          priceListId: null,
+        });
+        expect(price.unitVatCentavos).toBe(
+          exempt
+            ? 0
+            : vat === "exclusive"
+              ? vatAdded
+              : amount - Math.round((amount * 100) / 112),
+        );
+        expect(price.sourceLabel).toContain(
+          exempt
+            ? "VAT exempt"
+            : vat === "exclusive"
+              ? "before VAT + 12% VAT"
+              : "VAT inclusive",
+        );
+        if (vat === "exclusive")
+          expect(price.sourceLabel).toContain("before VAT");
+        await h.db`delete from price_conditions where id=${ids[i]}`;
+      }
+      expect((await resolvePrice(h.db, q())).unitPriceCentavos).toBe(9000);
     }
-    expect((await resolvePrice(h.db, q())).unitPriceCentavos).toBe(9000);
   }
+});
+
+test("12% is one dated governed rate with half-up centavo rounding; a date without a rate keeps the old safety refusal", async () => {
+  expect(VAT_POLICY.rates).toHaveLength(1);
+  expect(VAT_POLICY.rates[0].rateBasisPoints).toBe(1200);
+  expect(vatRateAt(at)).toBe(1200);
+  expect(vatRateAt(Date.parse("2000-01-01T00:00:00+08:00"))).toBeNull();
+  const ex = (/** @type {number} */ amount, exempt = false, when = at) =>
+    conditionTax({ amount, vatBasis: "exclusive", exempt, at: when });
+  // 0.48 rounds down, 0.60 up, 125.04 down, 1.08 down; exempt adds nothing.
+  for (const [net, vat] of [
+    [4, 0],
+    [5, 1],
+    [1042, 125],
+    [9, 1],
+    [1250, 150],
+    [0, 0],
+  ]) {
+    expect(ex(net)).toMatchObject({
+      unitPriceCentavos: net + vat,
+      unitVatCentavos: vat,
+      grossKnown: true,
+      taxTreatment: "vatable",
+      taxBasisPoints: 1200,
+    });
+    expect(ex(net, true)).toMatchObject({
+      unitPriceCentavos: net,
+      unitVatCentavos: 0,
+      taxTreatment: "exempt",
+      taxBasisPoints: 0,
+    });
+  }
+  // Inclusive: unchanged gross, VAT portion derived 12/112 exactly as receipts do.
+  expect(
+    conditionTax({ amount: 1120, vatBasis: "inclusive", exempt: false, at }),
+  ).toMatchObject({ unitPriceCentavos: 1120, unitVatCentavos: 120 });
+  const old = ex(1000, false, Date.parse("2000-01-01T00:00:00+08:00"));
+  expect(old).toMatchObject({
+    unitPriceCentavos: 1000,
+    grossKnown: false,
+    taxTreatment: null,
+  });
+  // A quote dated before any governed rate is still captured but never certified.
+  await create("general", {
+    vatBasis: "exclusive",
+    effectiveFrom: Date.parse("1999-01-01T00:00:00+08:00"),
+    effectiveTo: to,
+  });
+  await h.db`update customer_profiles set pricing_procedure_code='1' where outlet_id=${outlet}`;
+  const early = await quote(await context(), {
+    outletId: outlet,
+    customerCode: "SAMPLE-SP317-CUSTOMER",
+    at: Date.parse("2000-01-01T00:00:00+08:00"),
+    lines: [{ productId: product, uom: "PC", quantity: 1 }],
+  });
+  expect(early.requiresVatCalculation).toBe(true);
+  expect(early.credit.status).toBe("unknown");
 });
 
 test("exact units, date boundaries, replacement and end-date retain history", async () => {
@@ -282,7 +379,9 @@ test("no profile, unknown procedure, missing list assignment and nonmatching cus
   await create("general");
   for (const procedure of [null, "unconfirmed"]) {
     await h.db`update customer_profiles set pricing_procedure_code=${procedure} where outlet_id=${outlet}`;
-    expect((await priceHierarchy(h.db, q())).reason).toContain("VAT basis");
+    expect((await priceHierarchy(h.db, q())).reason).toContain(
+      "pricing procedure",
+    );
     expect((await resolvePrice(h.db, q())).unitPriceCentavos).toBe(9000);
   }
   await h.db`update customer_profiles set pricing_procedure_code='2',distribution_channel_code='20' where outlet_id=${outlet}`;
@@ -317,7 +416,22 @@ test("national admins and operations can maintain; area editors and sales cannot
         })
       ).status,
     ).toBe(200);
+    for (const vatExempt of [true, false]) {
+      const marked = await api("pricing/conditions/vat-exempt", {
+        productId: product,
+        vatExempt,
+      });
+      expect(marked.status, JSON.stringify(marked.body)).toBe(200);
+      const listed = await api("pricing/conditions/vat-exempt");
+      expect(
+        listed.body.rows.some((/** @type {any} */ r) => r.id === product),
+      ).toBe(vatExempt);
+      expect(listed.body.canEdit).toBe(true);
+    }
   }
+  const [exemptAudit] =
+    await h.db`select count(*)::int as n from audit_logs where action='product.vat_exempt' and entity_id=${product}`;
+  expect(exemptAudit.n).toBe(4);
   const [row] = await h.db`select id from price_conditions limit 1`;
   for (const [r, unit] of [
     ["admin", area],
@@ -332,6 +446,7 @@ test("national admins and operations can maintain; area editors and sales cannot
       ["end", { id: row.id, effectiveTo: at }],
       ["import", { rows: [input()] }],
       ["assign", { outletId: outlet, priceListCode: null }],
+      ["vat-exempt", { productId: product, vatExempt: true }],
     ]) {
       const denied = await api(`pricing/conditions/${action}`, body);
       expect(
@@ -344,8 +459,16 @@ test("national admins and operations can maintain; area editors and sales cannot
   const list = await api("pricing/conditions");
   expect(list.status).toBe(200);
   expect(list.body.canEdit).toBe(false);
+  const exemptList = await api("pricing/conditions/vat-exempt");
+  expect(exemptList.status).toBe(200);
+  expect(exemptList.body.canEdit).toBe(false);
+  expect(
+    (await h.db`select vat_exempt from products where id=${product}`)[0]
+      .vat_exempt,
+  ).toBe(false);
   await role("admin", area);
   expect((await api("pricing/conditions")).status).toBe(403);
+  expect((await api("pricing/conditions/vat-exempt")).status).toBe(403);
   expect(
     (
       await api(
@@ -500,7 +623,7 @@ test("Check a price explains the order and every match, and filters return the e
   expect(checked.status, JSON.stringify(checked.body)).toBe(200);
   expect(
     checked.body.attempts.map((/** @type {any} */ a) => a.combination),
-  ).toEqual(DEFAULT_PRICE_HIERARCHY.order);
+  ).toEqual(PRICE_HIERARCHY.order);
   expect(checked.body.attempts[2].matched).toBe(true);
   expect(checked.body.attempts[3].reason).toContain("higher");
   expect(checked.body.applied.conditionId).toBe(general.id);
@@ -554,38 +677,85 @@ test("price checker follows the dated accounting link rather than treating the s
   }
 });
 
-test("web and quantity-only Field orders use the shared price; exclusive totals never certify credit or approve as gross", async () => {
+test("exclusive orders count their gross (net + 12%, exempt none) for credit and approval; orders saved earlier are never rewritten", async () => {
   await create("customer", { vatBasis: "exclusive", unitPriceCentavos: 1000 });
   await h.db`update customer_profiles set pricing_procedure_code='1' where outlet_id=${outlet}`;
+  const line = [{ productId: product, uom: "PC", quantity: 2 }];
   const price = await quote(await context(), {
     outletId: outlet,
     customerCode: "SAMPLE-SP317-CUSTOMER",
     at,
-    lines: [{ productId: product, uom: "PC", quantity: 2 }],
+    lines: line,
   });
-  expect(price.lines[0].unitPriceCentavos).toBe(1000);
-  expect(price.totalCentavos).toBe(2000);
-  expect(price.credit.status).toBe("unknown");
-  expect(price.requiresVatCalculation).toBe(true);
+  expect(price.lines[0].unitPriceCentavos).toBe(1120);
+  expect(price.lines[0].sourceUnitPriceCentavos).toBe(1000);
+  expect(price.totalCentavos).toBe(2240);
+  expect(price.requiresVatCalculation).toBeUndefined();
+  expect(price.credit).toEqual(
+    await creditCheck(h.db, {
+      customerCode: "SAMPLE-SP317-CUSTOMER",
+      addCentavos: 2240,
+    }),
+  );
+  await h.db`update products set vat_exempt=true where id=${product}`;
+  const exempt = await quote(await context(), {
+    outletId: outlet,
+    customerCode: "SAMPLE-SP317-CUSTOMER",
+    at,
+    lines: line,
+  });
+  expect(exempt.totalCentavos).toBe(2000);
+  expect(exempt.lines[0]).toMatchObject({
+    taxTreatment: "exempt",
+    taxBasisPoints: 0,
+    unitVatCentavos: 0,
+  });
+  await h.db`update products set vat_exempt=false where id=${product}`;
   const order = await api("orders/create", {
     customerCode: "SAMPLE-SP317-CUSTOMER",
     outletId: outlet,
     at,
-    lines: [{ productId: product, uom: "PC", quantity: 2 }],
+    lines: line,
   });
   expect(order.status, JSON.stringify(order.body)).toBe(200);
   const [row] = await h.db`select * from orders where id=${order.body.id}`;
-  expect(row.pricing_snapshot.lines[0].vatBasis).toBe("exclusive");
+  expect(row.pricing_snapshot.lines[0]).toMatchObject({
+    vatBasis: "exclusive",
+    grossKnown: true,
+    unitPriceCentavos: 1120,
+  });
+  expect(row.pricing_snapshot.requiresVatCalculation).toBeUndefined();
+  expect(Number(row.total_centavos)).toBe(2240);
   const approval = await api("orders/transition", {
     id: row.id,
     status: "approved",
     reason: "SAMPLE SP-0317 approval",
   });
-  expect(approval.status).toBe(422);
-  expect(approval.body.error.message).toContain("VAT");
+  expect(JSON.stringify(approval.body)).not.toContain("before-VAT");
+  expect(JSON.stringify(approval.body)).not.toContain("price_unknown");
+  // An order saved under the old before-VAT handling keeps its frozen amounts and stays held.
+  const legacy = await api("orders/create", {
+    customerCode: "SAMPLE-SP317-CUSTOMER",
+    outletId: outlet,
+    at,
+    lines: line,
+  });
+  await h.db`update orders set pricing_snapshot=jsonb_set(pricing_snapshot,'{requiresVatCalculation}','true'::jsonb) where id=${legacy.body.id}`;
+  const [frozen] =
+    await h.db`select total_centavos,pricing_snapshot from orders where id=${legacy.body.id}`;
+  const held = await api("orders/transition", {
+    id: legacy.body.id,
+    status: "approved",
+    reason: "SAMPLE SP-0317 approval",
+  });
+  expect(held.status).toBe(422);
+  expect(held.body.error.message).toContain("corrected order");
+  const [after] =
+    await h.db`select total_centavos,pricing_snapshot from orders where id=${legacy.body.id}`;
+  expect(after).toEqual(frozen);
 });
 
-test("unchanged Van projection skips hierarchy-only prices instead of inventing fiscal tax facts", async () => {
+test("Van uses the same prices: projection, receipt source, 12%/exempt tax quotes and the issued fiscal record", async () => {
   const c = await context();
   if (!c.actor) throw new Error("Missing sample actor");
   const deviceId = await registerDevice(h, {
@@ -611,24 +781,207 @@ test("unchanged Van projection skips hierarchy-only prices instead of inventing 
     await h.db`insert into vehicles(organization_id,org_unit_id,vehicle_code,plate_number,truck_location_id,home_location_id,status,created_by)
     values('sunpride',${root},'SAMPLE-SP317-VAN','SAMPLE',${locations[1]},${locations[0]},'active',${user}) returning id`;
   const date = new Date(at + 8 * 3600000).toISOString().slice(0, 10);
-  await h.db`insert into van_trips(organization_id,org_unit_id,trip_number,vehicle_id,truck_location_id,source_location_id,service_date,salesperson_profile_id,salesperson_subject,status,created_by)
-    values('sunpride',${root},'SAMPLE-SP317-TRIP',${vehicle.id},${locations[1]},${locations[0]},${date},${c.actor.profileId},${c.actor.subject},'active',${user})`;
-  await h.db`insert into inventory_balances(product_code,warehouse_code,on_hand,reserved,available,as_of,organization_id,product_id,location_id,physical_base,available_base,damaged_base)
-    values('SAMPLE-SP317-MATERIAL','SAMPLE-SP317-truck',1,0,1,now(),'sunpride',${product},${locations[1]},1,1,0)`;
+  const [trip] =
+    await h.db`insert into van_trips(organization_id,org_unit_id,trip_number,vehicle_id,truck_location_id,source_location_id,service_date,salesperson_profile_id,salesperson_subject,status,created_by)
+    values('sunpride',${root},'SAMPLE-SP317-TRIP',${vehicle.id},${locations[1]},${locations[0]},${date},${c.actor.profileId},${c.actor.subject},'active',${user}) returning *`;
+  const [pc] =
+    await h.db`select id from units_of_measure where organization_id='sunpride' and code='PC'`;
+  const [exemptProduct] =
+    await h.db`insert into products(organization_id,code,name,category,uom,unit_price,active,base_uom_id,quantity_scale) values('sunpride','SAMPLE-SP317-EXEMPT','SAMPLE SP-0317 VAT-exempt material','Sample','PC',0,true,${pc.id},1) returning id`;
+  for (const [code, id] of [
+    ["SAMPLE-SP317-MATERIAL", product],
+    ["SAMPLE-SP317-EXEMPT", exemptProduct.id],
+  ])
+    await h.db`insert into inventory_balances(product_code,warehouse_code,on_hand,reserved,available,as_of,organization_id,product_id,location_id,physical_base,available_base,damaged_base)
+    values(${code},'SAMPLE-SP317-truck',9,0,9,now(),'sunpride',${id},${locations[1]},9,9,0)`;
+  const marked = await api("pricing/conditions/vat-exempt", {
+    productId: exemptProduct.id,
+    vatExempt: true,
+  });
+  expect(marked.status, JSON.stringify(marked.body)).toBe(200);
   const ctx = {
     ...c,
     device: { id: deviceId },
     params: { serviceDate: date, schemeEngine: 1 },
   };
-  const before = await vanBundle(ctx, h.env);
-  expect(before.priceLines).toHaveLength(1);
-  await create("general");
-  /** @type {any} */ const after = await vanBundle(ctx, h.env);
-  expect(after.products).toEqual(before.products);
-  expect(after.priceLines).toEqual([]);
-  expect(after.policy.fiscal.taxQuotes).toEqual([]);
-  expect(after.customers[0].priceListId).toBeNull();
-  expect(after.policy.schemes.outlets[0].prices).toEqual([]);
+  // Exclusive customer: ₱12.50 before VAT + 12% = ₱14.00; exempt ₱10.00 has no VAT.
+  await h.db`update customer_profiles set pricing_procedure_code='1' where outlet_id=${outlet}`;
+  const taxed = await create("general", {
+    vatBasis: "exclusive",
+    unitPriceCentavos: 1250,
+  });
+  const free = await create("general", {
+    vatBasis: "exclusive",
+    unitPriceCentavos: 1000,
+    productId: exemptProduct.id,
+  });
+  /** @type {any} */ const b = await vanBundle(ctx, h.env);
+  const byProduct = (/** @type {any[]} */ rows) =>
+    Object.fromEntries(rows.map((r) => [r.productId, r]));
+  const lines = byProduct(b.priceLines),
+    quotes = byProduct(b.policy.fiscal.taxQuotes);
+  expect(lines[product]).toMatchObject({
+    unitPriceMinor: "1400",
+    priceListCode: "Sample · Material price",
+  });
+  expect(lines[exemptProduct.id]).toMatchObject({
+    unitPriceMinor: "1000",
+    priceListCode: "Sample · Material price",
+  });
+  // The frozen Van/Field codecs accept exactly these priceLine keys (≤40-character code).
+  for (const l of b.priceLines) {
+    expect(Object.keys(l).sort()).toEqual(
+      [
+        "currency",
+        "effectiveFrom",
+        "effectiveTo",
+        "priceListCode",
+        "priceListId",
+        "productId",
+        "uomCode",
+        "unitPriceMinor",
+      ].sort(),
+    );
+    expect(l.priceListCode.length).toBeLessThanOrEqual(40);
+  }
+  expect(b.customers[0].priceListId).toBe(lines[product].priceListId);
+  expect(quotes[product]).toMatchObject({
+    treatment: "vatable",
+    taxCode: "VAT12",
+    taxBasisPoints: 1200,
+    sourceTaxInclusive: false,
+    sourceNetUnitMinor: "1250",
+    sourceSellingUnitMinor: "1400",
+    sourceKey: taxed.id,
+  });
+  expect(quotes[exemptProduct.id]).toMatchObject({
+    treatment: "exempt",
+    taxCode: "VAT-EXEMPT",
+    taxBasisPoints: 0,
+    sourceKey: free.id,
+  });
+  expect(byProduct(b.policy.schemes.outlets[0].prices)[product]).toMatchObject({
+    unitPriceCentavos: 1400,
+    vatBasis: "exclusive",
+    grossKnown: true,
+    netUnitCentavos: 1250,
+    vatRateBasisPoints: 1200,
+  });
+  // Receipt lines are built exactly as the Van sale writer does (resolvePrice → quoted line).
+  /** @type {any[]} */ const receiptLines = [];
+  for (const [id, qty] of [
+    [product, 3n],
+    [exemptProduct.id, 2n],
+  ]) {
+    const price = await resolvePrice(h.db, { ...q(), productId: id, at });
+    const gross = BigInt(Number(price.unitPriceCentavos)) * qty;
+    receiptLines.push({
+      productId: id,
+      quantityBase: String(qty),
+      unitPriceMinor: String(price.unitPriceCentavos),
+      grossMinor: String(gross),
+      discountMinor: "0",
+      totalMinor: String(gross),
+      priceListId: price.priceListId,
+      priceSource: price.source,
+      priceConditionId: price.conditionId,
+      priceCombination: price.combination,
+      priceVatBasis: price.vatBasis,
+      priceSourceLabel: price.sourceLabel,
+      taxCode: price.taxCode ?? null,
+      taxBasisPoints: price.taxBasisPoints ?? null,
+      taxTreatment: price.taxTreatment ?? null,
+      sourceTaxInclusive: price.sourceTaxInclusive ?? null,
+      sourceNetUnitMinor: String(price.sourceUnitPriceCentavos),
+      sourceSellingUnitMinor: String(price.unitPriceCentavos),
+      taxInclusive: price.taxInclusive ?? null,
+      sapConditionKey: price.sapKey ?? null,
+      sapConditionVersion: price.sapVersion ?? null,
+    });
+  }
+  const tax = invoiceTaxSnapshot(receiptLines, "6200");
+  // Same numbers as the Field Android HierarchyPriceTaxTest (first two lines).
+  expect(tax).toMatchObject({
+    totalMinor: "6200",
+    vatableSalesMinor: "3750",
+    vatMinor: "450",
+    vatExemptMinor: "2000",
+    rateBasisPoints: 1200,
+  });
+  expect(tax.lines[1]).toMatchObject({
+    treatment: "exempt",
+    rateBasisPoints: 0,
+    vatMinor: "0",
+  });
+  expect(tax.lines.map((/** @type {any} */ l) => l.sourceKey)).toEqual([
+    taxed.id,
+    free.id,
+  ]);
+  // Issue the sales invoice: the fiscal record keeps the tax split and the price source.
+  // Isolated test database only: the branch is marked sample so a sample (unfiled) series is allowed.
+  await h.db`insert into sample_data_rows(batch,table_name,row_id,key) values('sp317','org_units',${root},'SAMPLE SP-0317')`;
+  const reg = await tx(h.db, (db) =>
+    saveRegistration(db, c.actor, {
+      orgUnitId: root,
+      entityName: "SAMPLE",
+      branchName: "SAMPLE",
+      tin: "SAMPLE",
+      address: "SAMPLE",
+      documentType: "sales_invoice",
+      status: "sample_not_filed",
+      effectiveFrom: "2026-01-01T00:00:00Z",
+    }),
+  );
+  const series = await tx(h.db, (db) =>
+    createSeries(db, c.actor, {
+      registrationId: reg.id,
+      prefix: "SAMPLE-SP317",
+      firstSerial: "3170",
+      lastSerial: "3171",
+      effectiveFrom: "2026-01-01T00:00:00Z",
+    }),
+  );
+  const range = await tx(h.db, (db) =>
+    allocateDocumentNumber(db, {
+      actor: c.actor,
+      deviceId,
+      seriesId: series.id,
+      requestKey: crypto.randomUUID(),
+      count: 1,
+    }),
+  );
+  const document = await tx(h.db, (db) =>
+    invoiceForSale(
+      db,
+      c.actor,
+      trip,
+      {
+        saleId: crypto.randomUUID(),
+        deviceTime: at,
+        fiscal: { allocationId: range.allocationId, serial: "3170", tax },
+      },
+      { totalMinor: "6200", lines: receiptLines },
+      deviceId,
+    ),
+  );
+  const [stored] =
+    await h.db`select snapshot from fiscal_documents where id=${document.id}`;
+  expect(stored.snapshot.tax).toEqual(tax);
+  expect(stored.snapshot.lines[0]).toMatchObject({
+    priceSource: "hierarchy_sample",
+    priceConditionId: taxed.id,
+    priceSourceLabel: "Sample · Material price · ₱12.50 before VAT + 12% VAT",
+  });
+  // Inclusive customer: the amount is used as entered and the VAT portion is derived.
+  await h.db`update customer_profiles set pricing_procedure_code='2' where outlet_id=${outlet}`;
+  await create("general", { vatBasis: "inclusive", unitPriceCentavos: 1120 });
+  /** @type {any} */ const inclusive = await vanBundle(ctx, h.env);
+  expect(byProduct(inclusive.priceLines)[product].unitPriceMinor).toBe("1120");
+  expect(byProduct(inclusive.policy.fiscal.taxQuotes)[product]).toMatchObject({
+    treatment: "vatable",
+    taxBasisPoints: 1200,
+    sourceTaxInclusive: true,
+  });
 });
 
 test("real Field projection exports additive source facts, unchanged priceLines and well-formed list; timed changes fence the manifest", async () => {
@@ -668,7 +1021,45 @@ test("real Field projection exports additive source facts, unchanged priceLines 
     vatBasis: "inclusive",
     combination: "general",
     sourceLabel: "Sample · Material price · VAT inclusive",
+    grossKnown: true,
+    netUnitCentavos: null,
+    vatRateBasisPoints: 1200,
   });
   await checkDayManifest(c);
   await expect(checkDayManifest({ ...c, now: to + 1 })).rejects.toThrow();
+  // Exclusive customer: the old line DTO keeps its keys but now carries the gross,
+  // and the new condition fences the earlier phone snapshot.
+  await h.db`update customer_profiles set pricing_procedure_code='1' where outlet_id=${outlet}`;
+  const exclusive = await create("general", { vatBasis: "exclusive" });
+  await expect(checkDayManifest(c)).rejects.toThrow();
+  const c2 = { ...c, device: { id: crypto.randomUUID() } };
+  const again = (
+    await registry.get("field.bundle").snapshot(c2)
+  ).data.orderTerms.find((/** @type {any} */ t) => t.outletId === outlet);
+  expect(again.lines[0]).toEqual({
+    productId: product,
+    uom: "PC",
+    unitPriceMinor: 1400,
+  });
+  expect(again.schemes.prices[0]).toMatchObject({
+    conditionId: exclusive.id,
+    vatBasis: "exclusive",
+    unitPriceCentavos: 1400,
+    grossKnown: true,
+    vatExempt: false,
+    netUnitCentavos: 1250,
+    vatRateBasisPoints: 1200,
+    sourceLabel: "Sample · Material price · ₱12.50 before VAT + 12% VAT",
+  });
+  // Marking the material VAT exempt changes its gross, so the phone snapshot is fenced too.
+  await checkDayManifest(c2);
+  expect(
+    (
+      await api("pricing/conditions/vat-exempt", {
+        productId: product,
+        vatExempt: true,
+      })
+    ).status,
+  ).toBe(200);
+  await expect(checkDayManifest(c2)).rejects.toThrow();
 });

@@ -34,8 +34,10 @@ type Config = {
   label: string;
   order: Combination[];
   vatProcedures: Record<string, string>;
+  procedureNames?: Record<string, string>;
   priceList: string;
   plant: string;
+  vat?: { rateBasisPoints: number; rule: string };
 };
 type Page = {
   rows: Condition[];
@@ -49,10 +51,16 @@ type Price = {
   sourceLabel?: string;
   source: string;
   vatBasis?: string;
+  vatExempt?: boolean;
+  grossKnown?: boolean;
+  sourceUnitPriceCentavos?: number;
+  unitVatCentavos?: number | null;
+  taxBasisPoints?: number;
 };
 export type PriceTrace = {
   reason: string | null;
   vatBasis: string | null;
+  pricingProcedure?: { code: string; name: string | null } | null;
   applied: Price;
   attempts: {
     combination: string;
@@ -151,15 +159,47 @@ export function PricingChoice({
 }
 
 export function PriceCheckResult({ trace }: { trace: PriceTrace }) {
+  const a = trace.applied;
+  const exclusive = a.vatBasis === "exclusive";
   return (
     <section className="grid gap-3" aria-label="Price check result">
       <p>
-        {trace.applied.sourceLabel ??
-          (trace.applied.unitPriceCentavos === null
+        {a.sourceLabel ??
+          (a.unitPriceCentavos === null
             ? "No available price"
             : "Existing price-list or account price")}{" "}
-        · {money(trace.applied.unitPriceCentavos)}
+        · {money(a.unitPriceCentavos)}
       </p>
+      {trace.pricingProcedure ? (
+        <p className="text-sm">
+          Customer pricing procedure:{" "}
+          {trace.pricingProcedure.name ?? trace.pricingProcedure.code}
+        </p>
+      ) : null}
+      {a.vatBasis && a.grossKnown !== false ? (
+        <dl className="grid grid-cols-2 gap-1 text-sm sm:max-w-sm">
+          {exclusive ? (
+            <>
+              <dt>Price before VAT</dt>
+              <dd className="text-right">
+                {money(a.sourceUnitPriceCentavos ?? null)}
+              </dd>
+            </>
+          ) : null}
+          <dt>{a.vatExempt ? "VAT (VAT exempt)" : `VAT ${vatRate(a)}`}</dt>
+          <dd className="text-right">
+            {a.vatExempt ? "None" : money(a.unitVatCentavos ?? null)}
+          </dd>
+          <dt>Selling price</dt>
+          <dd className="text-right">{money(a.unitPriceCentavos)}</dd>
+        </dl>
+      ) : null}
+      {a.grossKnown === false ? (
+        <p role="alert">
+          No VAT rate covers this date, so the amount stays before VAT and the
+          office confirms the total.
+        </p>
+      ) : null}
       {trace.reason ? (
         <p>
           {trace.reason}. Existing price lists and account prices are checked
@@ -182,13 +222,14 @@ export function PriceCheckResult({ trace }: { trace: PriceTrace }) {
           </li>
         ))}
       </ol>
-      <p className="text-sm text-muted">
-        No VAT rate or tax amount is calculated here. Before-VAT amounts are not
-        a confirmed total for credit.
-      </p>
+      <p className="text-sm text-muted">{VAT_RULE}</p>
     </section>
   );
 }
+const VAT_RULE =
+  "VAT-exclusive prices add 12% VAT unless the material is VAT exempt. VAT-inclusive prices are used as entered.";
+const vatRate = (p: Price) =>
+  p.taxBasisPoints ? `${p.taxBasisPoints / 100}%` : "";
 
 export function PriceConditions() {
   const [filters, setFilters] = useState<Record<string, string>>({});
@@ -361,13 +402,12 @@ export function PriceConditions() {
     <div className="grid gap-5">
       <section
         className="rounded-xl border border-border p-4 grid gap-2"
-        aria-label="Pricing defaults"
+        aria-label="Pricing rules"
       >
         <h2 className="font-semibold">Price conditions</h2>
         <p>
-          {page.data?.config.label ?? "Default, awaiting Sunpride confirmation"}
-          . First available price wins, with Plant after the general material
-          price.
+          The first available price wins, in this order. The general material
+          price comes before the Plant price.
         </p>
         <ol className="list-decimal pl-5">
           {page.data?.config.order.map((k) => (
@@ -375,14 +415,19 @@ export function PriceConditions() {
           ))}
         </ol>
         <p className="text-sm text-muted">
-          Customer pricing procedure:{" "}
+          Pricelist is the price list assigned to the customer. Plant is the
+          customer&rsquo;s delivering plant. The customer&rsquo;s pricing
+          procedure sets the VAT basis:{" "}
           {Object.entries(page.data?.config.vatProcedures ?? {})
-            .map(([code, basis]) => `${code} = VAT ${basis}`)
+            .map(
+              ([code, basis]) =>
+                `${page.data?.config.procedureNames?.[code] ?? code} = VAT ${basis}`,
+            )
             .join("; ")}
-          . Pricelist uses the customer’s price-list assignment. Plant uses the
-          customer’s delivering plant. No VAT rate is assumed.
+          . {VAT_RULE}
         </p>
       </section>
+      <VatExemptMaterials />
       {error || page.error ? (
         <p role="alert">{error || page.error?.message}</p>
       ) : null}
@@ -726,7 +771,7 @@ export function PriceConditions() {
           ) : (
             <FormField
               label="Unit price in centavos"
-              hint="Enter the amount on the chosen VAT basis. No tax is added or removed."
+              hint="Enter the amount on the chosen VAT basis. Before-VAT amounts get 12% VAT added when sold, unless the material is VAT exempt."
             >
               <input
                 name="price"
@@ -790,6 +835,118 @@ export function PriceConditions() {
         ) : null}
       </Drawer>
     </div>
+  );
+}
+/** SP-0317: office-maintained VAT-exempt materials. Not exempt unless marked here. */
+export function VatExemptMaterials() {
+  const [cursors, setCursors] = useState<string[]>([]);
+  const query = { cursor: cursors.at(-1) };
+  const list = useApi<{
+    rows: { id: string; code: string; name: string }[];
+    next: string | null;
+    canEdit: boolean;
+  }>(["pricing", "vat-exempt", query], ({ signal }) =>
+    apiFetch("/api/v1/pricing/conditions/vat-exempt", { query, signal }),
+  );
+  const [product, setProduct] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const intent = useRef<{ hash: string; key: string } | null>(null);
+  async function mark(productId: string, vatExempt: boolean) {
+    if (busy || !productId) return;
+    const body = { productId, vatExempt },
+      hash = JSON.stringify(body);
+    if (intent.current?.hash !== hash)
+      intent.current = { hash, key: crypto.randomUUID() };
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await mutate("/api/v1/pricing/conditions/vat-exempt", body, {
+        invalidate: [["pricing"]],
+        idempotencyKey: intent.current.key,
+      });
+      intent.current = null;
+      setNotice(
+        vatExempt
+          ? "Material marked VAT exempt."
+          : "Material no longer VAT exempt.",
+      );
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section
+      className="grid gap-3 rounded-xl border border-border p-4"
+      aria-label="VAT-exempt materials"
+    >
+      <h3 className="font-semibold">VAT-exempt materials</h3>
+      <p className="text-sm text-muted">
+        Materials are not VAT exempt unless marked here. VAT-exempt materials
+        get no VAT amount and no VAT rate.
+      </p>
+      {list.error ? <p role="alert">{list.error.message}</p> : null}
+      {list.data && !list.data.rows.length ? (
+        <p>No material is marked VAT exempt.</p>
+      ) : null}
+      <ul className="grid gap-2">
+        {list.data?.rows.map((r) => (
+          <li key={r.id} className="flex flex-wrap items-center gap-3">
+            <span>
+              {r.name} ({r.code})
+            </span>
+            {list.data?.canEdit ? (
+              <Button
+                variant="outline"
+                isDisabled={busy}
+                onPress={() => void mark(r.id, false)}
+              >
+                Remove VAT exempt
+              </Button>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+      <Pager
+        label="VAT-exempt material pages"
+        page={cursors.length + 1}
+        canPrevious={!!cursors.length}
+        canNext={!!list.data?.next}
+        onPrevious={() => setCursors((c) => c.slice(0, -1))}
+        onNext={() =>
+          list.data?.next && setCursors((c) => [...c, list.data!.next!])
+        }
+      />
+      {list.data?.canEdit ? (
+        <form
+          className="grid gap-3 sm:grid-cols-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void mark(product, true);
+          }}
+        >
+          <PricingChoice
+            kind="product"
+            name="vatExemptProduct"
+            value={product}
+            onChange={setProduct}
+          />
+          <div>
+            <Button type="submit" isDisabled={busy || !product}>
+              Mark VAT exempt
+            </Button>
+          </div>
+        </form>
+      ) : (
+        <p className="text-sm text-muted">Read only</p>
+      )}
+      {error ? <p role="alert">{error}</p> : null}
+      {notice ? <p role="status">{notice}</p> : null}
+    </section>
   );
 }
 function shortDateInput(at: number) {

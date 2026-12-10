@@ -39,9 +39,14 @@ vi.mock("../../lib/api", () => ({
             ],
             next: null,
             config: {
-              label: "Default, awaiting Sunpride confirmation",
+              label: "Sunpride's pricing rules",
               order: ["customer", "price_list", "general", "plant"],
               vatProcedures: { "1": "exclusive", "2": "inclusive" },
+              procedureNames: {
+                "1": "Standard Exclusive Tax",
+                "2": "Standard Inclusive Tax",
+              },
+              vat: { rateBasisPoints: 1200, rule: "sample" },
             },
             combinations: {
               customer: "Sales Org./Dist. Channel/Customer/Material",
@@ -54,15 +59,28 @@ vi.mock("../../lib/api", () => ({
           ? { lists: {} }
           : key[1] === "customer-list"
             ? { priceListCode: "SAMPLE-LIST", canEdit: state.canEdit }
-            : { rows: [], next: null },
+            : key[1] === "vat-exempt"
+              ? {
+                  rows: [
+                    {
+                      id: "sample-exempt",
+                      code: "SAMPLE-EXEMPT",
+                      name: "SAMPLE SP-0317 exempt material",
+                    },
+                  ],
+                  next: null,
+                  canEdit: state.canEdit,
+                }
+              : { rows: [], next: null },
   }),
 }));
 beforeEach(() => {
   state.canEdit = true;
 });
-it("shows the supplied order, configurable default mapping, sample source, filters and price checker", () => {
+it("states Sunpride's confirmed rules without any provisional notice, with sample source, filters and price checker", () => {
   const html = renderToStaticMarkup(createElement(PriceConditions));
-  expect(html).toContain("Default, awaiting Sunpride confirmation");
+  expect(html).not.toMatch(/awaiting|default|provisional|unconfirmed/i);
+  expect(html).toContain("The first available price wins");
   expect(html.indexOf("/Customer/Material")).toBeLessThan(
     html.indexOf("/Pricelist/Material"),
   );
@@ -70,8 +88,11 @@ it("shows the supplied order, configurable default mapping, sample source, filte
     html.indexOf("/Plant/Material"),
   );
   for (const label of [
-    "1 = VAT exclusive",
-    "2 = VAT inclusive",
+    "Standard Exclusive Tax = VAT exclusive",
+    "Standard Inclusive Tax = VAT inclusive",
+    "price list assigned to the customer",
+    "delivering plant",
+    "add 12% VAT unless the material is VAT exempt",
     "before VAT",
     "Sample data",
     "Active on date",
@@ -80,67 +101,109 @@ it("shows the supplied order, configurable default mapping, sample source, filte
     "Add price condition",
     "Replace / end-date",
     "Check a price",
+    "VAT-exempt materials",
+    "SAMPLE SP-0317 exempt material",
+    "Mark VAT exempt",
+    "Remove VAT exempt",
   ])
     expect(html).toContain(label);
 });
-it("keeps maintained prices and the checker read-only when the office authority refuses editing", () => {
+it("keeps maintained prices, VAT-exempt materials and the checker read-only when the office authority refuses editing", () => {
   state.canEdit = false;
   const html = renderToStaticMarkup(createElement(PriceConditions));
   expect(html).toContain("SAMPLE SP-0317 material");
+  expect(html).toContain("SAMPLE SP-0317 exempt material");
   expect(html).toContain("Check a price");
   expect(html).not.toContain("Add price condition");
   expect(html).not.toContain("Replace / end-date");
+  expect(html).not.toContain("Mark VAT exempt");
+  expect(html).not.toContain("Remove VAT exempt");
 });
-it("explains every level and the exclusive amount without inventing a rate", () => {
+const attempts: PriceTrace["attempts"] = [
+  {
+    combination: "customer",
+    label: "Customer",
+    matched: false,
+    reason: "No active price",
+    unitPriceCentavos: null,
+  },
+  {
+    combination: "price_list",
+    label: "Pricelist",
+    matched: false,
+    reason: "Customer has no price-list assignment",
+    unitPriceCentavos: null,
+  },
+  {
+    combination: "general",
+    label: "Material",
+    matched: true,
+    reason: "Applied",
+    unitPriceCentavos: 1250,
+  },
+  {
+    combination: "plant",
+    label: "Plant",
+    matched: false,
+    reason: "A higher level matched first",
+    unitPriceCentavos: 1500,
+  },
+];
+it("explains every level and the exclusive amount with 12% VAT and the gross selling price", () => {
+  const trace: PriceTrace = {
+    reason: null,
+    vatBasis: "exclusive",
+    pricingProcedure: { code: "1", name: "Standard Exclusive Tax" },
+    applied: {
+      unitPriceCentavos: 1400,
+      source: "hierarchy_sample",
+      sourceLabel: "Sample · Material price · ₱12.50 before VAT + 12% VAT",
+      vatBasis: "exclusive",
+      grossKnown: true,
+      vatExempt: false,
+      sourceUnitPriceCentavos: 1250,
+      unitVatCentavos: 150,
+      taxBasisPoints: 1200,
+    },
+    attempts,
+  };
+  const html = renderToStaticMarkup(createElement(PriceCheckResult, { trace }));
+  for (const text of [
+    "Standard Exclusive Tax",
+    "Price before VAT",
+    "₱12.50",
+    "VAT 12%",
+    "₱1.50",
+    "Selling price",
+    "₱14.00",
+    "no price-list assignment",
+    "higher level matched first",
+  ])
+    expect(html).toContain(text);
+  expect(html).not.toContain("No VAT rate or tax amount is calculated");
+});
+it("shows no VAT amount or rate for a VAT-exempt material", () => {
   const trace: PriceTrace = {
     reason: null,
     vatBasis: "exclusive",
     applied: {
       unitPriceCentavos: 1250,
       source: "hierarchy_sample",
-      sourceLabel: "Sample · Material price · before VAT",
+      sourceLabel: "Sample · Material price · before VAT, VAT exempt",
+      vatBasis: "exclusive",
+      grossKnown: true,
+      vatExempt: true,
+      sourceUnitPriceCentavos: 1250,
+      unitVatCentavos: 0,
+      taxBasisPoints: 0,
     },
-    attempts: [
-      {
-        combination: "customer",
-        label: "Customer",
-        matched: false,
-        reason: "No active price",
-        unitPriceCentavos: null,
-      },
-      {
-        combination: "price_list",
-        label: "Pricelist",
-        matched: false,
-        reason: "Customer has no price-list assignment",
-        unitPriceCentavos: null,
-      },
-      {
-        combination: "general",
-        label: "Material",
-        matched: true,
-        reason: "Applied",
-        unitPriceCentavos: 1250,
-      },
-      {
-        combination: "plant",
-        label: "Plant",
-        matched: false,
-        reason: "A higher level matched first",
-        unitPriceCentavos: 1500,
-      },
-    ],
+    attempts,
   };
   const html = renderToStaticMarkup(createElement(PriceCheckResult, { trace }));
-  for (const text of [
-    "before VAT",
-    "₱12.50",
-    "no price-list assignment",
-    "higher level matched first",
-    "No VAT rate or tax amount is calculated",
-  ])
-    expect(html).toContain(text);
-  expect(html).not.toContain("12%");
+  expect(html).toContain("VAT (VAT exempt)");
+  expect(html).toContain("None");
+  expect(html).not.toContain("VAT 12%");
+  expect(html).not.toContain("₱1.50");
 });
 it("customer assignment is optional and editable only with the returned national authority", () => {
   const html = renderToStaticMarkup(
@@ -148,7 +211,7 @@ it("customer assignment is optional and editable only with the returned national
   );
   expect(html).toContain("No price-list assignment");
   expect(html).toContain("Save price list");
-  expect(html).toContain("awaiting Sunpride confirmation");
+  expect(html).not.toMatch(/awaiting|default|provisional/i);
   state.canEdit = false;
   const read = renderToStaticMarkup(
     createElement(CustomerPriceList, { outletId: "sample-customer" }),
@@ -156,7 +219,7 @@ it("customer assignment is optional and editable only with the returned national
   expect(read).toContain("SAMPLE-LIST");
   expect(read).not.toContain("Save price list");
 });
-it("never adds before-VAT subtotals to a known gross credit exposure", () => {
+it("orders saved before VAT was added never add their subtotal to a known gross credit exposure", () => {
   const text = creditExposureLines({
     status: "draft",
     totalCentavos: 1250,

@@ -524,7 +524,17 @@ export async function bundle(ctx, env) {
           outletId: o.id,
           at: Date.now(),
         });
-        if (price.unitPriceCentavos === null || !price.priceListId) continue;
+        // SP-0317: office price conditions carry governed tax facts and a known gross; one
+        // without them (no dated VAT rate) is still skipped rather than inventing receipt tax.
+        const condition =
+          Boolean(price.conditionId) &&
+          price.grossKnown === true &&
+          Boolean(price.taxTreatment);
+        if (
+          price.unitPriceCentavos === null ||
+          (!price.priceListId && !condition)
+        )
+          continue;
         sourceList.set(p.productId, price.priceListId);
         nativePrices.push({ productId: p.productId, uom: p.uomCode, ...price });
         quoteRows.push({
@@ -535,7 +545,10 @@ export async function bundle(ctx, env) {
             currency: "PHP",
             effectiveFrom: price.effectiveFrom ?? quotedAt,
             effectiveTo: price.effectiveTo ?? null,
-            priceListCode: "SAP replicated conditions",
+            // Printed on the receipt as "Prices: …" (wire limit 40 characters).
+            priceListCode: condition
+              ? String(price.sourceName).slice(0, 40)
+              : "SAP replicated conditions",
           },
           tax: {
             productId: p.productId,
@@ -550,7 +563,7 @@ export async function bundle(ctx, env) {
                 ? null
                 : String(price.sourceUnitPriceCentavos),
             sourceSellingUnitMinor: String(price.unitPriceCentavos),
-            sourceKey: price.sapKey ?? null,
+            sourceKey: price.sapKey ?? price.conditionId ?? null,
             sourceVersion: price.sapVersion ?? null,
             effectiveFrom: price.effectiveFrom ?? quotedAt,
             effectiveTo: price.effectiveTo ?? null,

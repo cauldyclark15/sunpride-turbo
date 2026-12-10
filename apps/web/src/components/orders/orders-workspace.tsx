@@ -657,7 +657,7 @@ export function OrderDrawer({
                 {money(d.totalCentavos)}
                 {d.pricing?.requiresVatCalculation ? (
                   <span className="block text-sm font-normal">
-                    Includes before VAT amounts · VAT not calculated
+                    Priced before VAT was added · create a corrected order
                   </span>
                 ) : null}
               </p>

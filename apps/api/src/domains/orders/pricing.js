@@ -14,7 +14,7 @@ import {
 /** SP-0317 office hierarchy precedes the existing account/SAP authority; shared ORDERS seam.
  * @param {any} db
  * @param {{organizationId:string,productId:string,uom:string,channelKey:string|null,customerCode:string|null,outletId?:string|null,at:number}} q
- * @returns {Promise<{unitPriceCentavos:number|null,priceListId:string|null,source:string,conditionId?:string,combination?:string,vatBasis?:string,sourceLabel?:string,taxCode?:string,taxBasisPoints?:number,taxTreatment?:string|null,taxInclusive?:boolean,sourceTaxInclusive?:boolean,sourceUnitPriceCentavos?:number,sapKey?:string,sapVersion?:number,effectiveFrom?:number,effectiveTo?:number|null}>}
+ * @returns {Promise<{unitPriceCentavos:number|null,priceListId:string|null,source:string,conditionId?:string,combination?:string,vatBasis?:string,vatExempt?:boolean,grossKnown?:boolean,unitVatCentavos?:number|null,sourceName?:string,sourceLabel?:string,taxCode?:string,taxBasisPoints?:number,taxTreatment?:string|null,taxInclusive?:boolean,sourceTaxInclusive?:boolean,sourceUnitPriceCentavos?:number,sapKey?:string,sapVersion?:number,effectiveFrom?:number,effectiveTo?:number|null}>}
  */
 export async function resolvePrice(db, q) {
   if (q.outletId) {

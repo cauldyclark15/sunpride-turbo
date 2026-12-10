@@ -68,7 +68,7 @@ export function invoiceTaxSnapshot(lines, totalMinor) {
       netMinor: String(net),
       vatMinor: String(kind === "vatable" ? gross - net : 0n),
       totalMinor: String(gross),
-      sourceKey: l.sapConditionKey ?? null,
+      sourceKey: l.sapConditionKey ?? l.priceConditionId ?? null,
       sourceVersion: l.sapConditionVersion ?? null,
     });
   }

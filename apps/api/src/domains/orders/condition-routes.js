@@ -5,7 +5,7 @@ import { access } from "../org/readers.js";
 import { audit, command, notify } from "./service.js";
 import { baseQuantity, resolvePrice } from "./pricing.js";
 import {
-  DEFAULT_PRICE_HIERARCHY,
+  PRICE_HIERARCHY,
   COMBINATION_LABELS,
   priceHierarchy,
 } from "./price-hierarchy.js";
@@ -79,7 +79,7 @@ async function changed(c, action, row) {
 async function validate(c, b) {
   const combination = choice(
     b.combination,
-    DEFAULT_PRICE_HIERARCHY.order,
+    PRICE_HIERARCHY.order,
     "Price combination",
   );
   const vat = choice(b.vatBasis, ["inclusive", "exclusive"], "VAT basis");
@@ -229,7 +229,7 @@ export function installConditionRoutes(router) {
     return {
       rows: rows.slice(0, 100).map(conditionView),
       next: rows.length > 100 ? rows[99].id : null,
-      config: DEFAULT_PRICE_HIERARCHY,
+      config: PRICE_HIERARCHY,
       combinations: COMBINATION_LABELS,
       canEdit,
     };
@@ -282,7 +282,7 @@ export function installConditionRoutes(router) {
         kind === "customer"
           ? await c.db`select id,code,name from outlets where organization_id=${ORGANIZATION} and deleted_at is null and code>${cursor}
       and strpos(lower(code||' '||name),lower(${search}))>0 order by code limit 51`
-          : await c.db`select id,code,name,uom from products where (organization_id=${ORGANIZATION} or organization_id is null) and active and deleted_at is null and code>${cursor}
+          : await c.db`select id,code,name,uom,vat_exempt as "vatExempt" from products where (organization_id=${ORGANIZATION} or organization_id is null) and active and deleted_at is null and code>${cursor}
       and strpos(lower(code||' '||name),lower(${search}))>0 order by code limit 51`;
       return {
         rows: rows.slice(0, 50),
@@ -305,6 +305,69 @@ export function installConditionRoutes(router) {
         canEdit = false;
       }
       return { priceListCode: p?.price_list_code ?? null, canEdit };
+    },
+  );
+  router.get(
+    "/api/v1/pricing/conditions/vat-exempt",
+    async (/** @type {any} */ c) => {
+      await read(c);
+      const cursor = c.url.searchParams.get("cursor") ?? "";
+      const rows =
+        await c.db`select id,code,name from products where (organization_id=${ORGANIZATION} or organization_id is null)
+        and deleted_at is null and vat_exempt and code>${cursor} order by code limit 101`;
+      let canEdit = true;
+      try {
+        await authorizeConditions(c);
+      } catch {
+        canEdit = false;
+      }
+      return {
+        rows: rows.slice(0, 100),
+        next: rows.length > 100 ? rows[99].code : null,
+        canEdit,
+      };
+    },
+  );
+  // Tax master, not a price: the national price authority maintains it even when SAP owns prices.
+  router.post(
+    "/api/v1/pricing/conditions/vat-exempt",
+    async (/** @type {any} */ c) => {
+      const b = { ...c.body };
+      b.idempotencyKey ??=
+        c.req.headers.get("idempotency-key") ?? crypto.randomUUID();
+      const result = await command(
+        c,
+        "condition.vat_exempt",
+        b,
+        authorizeConditions,
+        async (cc) => {
+          if (typeof b.vatExempt !== "boolean")
+            fail("Choose whether the material is VAT exempt");
+          await cc.db`select pg_advisory_xact_lock(hashtextextended('orders:pricing',0))`;
+          const [old] =
+            await cc.db`select id,vat_exempt from products where id=${uuid(b.productId, "Material")}
+            and deleted_at is null and (organization_id=${ORGANIZATION} or organization_id is null) for update`;
+          if (!old) fail("Choose a material");
+          if (old.vat_exempt !== b.vatExempt) {
+            await cc.db`update products set vat_exempt=${b.vatExempt},updated_at=now() where id=${old.id}`;
+            await audit(
+              cc,
+              "product.vat_exempt",
+              old.id,
+              canonicalJson({ before: old.vat_exempt, after: b.vatExempt }),
+              "product",
+            );
+            await recordChange(cc.db, {
+              entity: "product",
+              entityId: old.id,
+              scopeKey: "catalog",
+            });
+          }
+          return { ok: true, productId: old.id, vatExempt: b.vatExempt };
+        },
+      );
+      await notify(c);
+      return result;
     },
   );
   for (const action of ["create", "replace", "end", "import", "assign"])
