@@ -1062,7 +1062,16 @@ private fun CustomerSections(setup: CustomerCapture.Setup?, geography: CustomerC
                 { onChange(form.copy(shipToParty = it)) }, marks, requester, 200, enabled = !form.sameAsCustomer)
             CmText("shipToAddress", if (form.sameAsCustomer) ship["shipToAddress"] as String else form.shipToAddress,
                 { onChange(form.copy(shipToAddress = it)) }, marks, requester, 500, enabled = !form.sameAsCustomer)
-            CmText("contactPerson", form.contactPerson, { onChange(form.copy(contactPerson = it)) }, marks, requester, 150)
+            CmText("contactPerson", form.contactPerson, { onChange(form.copy(contactPerson = it)) }, marks, requester, CustomerCapture.CONTACT_PERSON_MAX,
+                hint = "Person to contact for deliveries")
+            Text(CustomerCapture.CONTACT_PERSON_HELP, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("customer-contactPerson-help"))
+            CustomerCapture.contactPersonSuggestion(form)?.let { suggested ->
+                Text("Customer name: $suggested", style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.testTag("customer-contactPerson-suggestion"))
+                TextButton({ onChange(CustomerCapture.useCustomerNameAsContact(form)) },
+                    Modifier.testTag("customer-use-customer-name-as-contact"), enabled = !busy) { Text("Use customer name") }
+            }
             CmText("shipToMobileNo", ship["mobileNo"] as String, { onChange(form.copy(shipToMobileNo = it)) }, marks, requester, 20, phone, enabled = !form.sameAsCustomer)
             CmText("shipToEmail", ship["email"] as String, { onChange(form.copy(shipToEmail = it)) }, marks, requester, 200,
                 androidx.compose.ui.text.input.KeyboardType.Email, enabled = !form.sameAsCustomer)

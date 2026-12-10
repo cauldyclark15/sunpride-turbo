@@ -243,6 +243,15 @@ object CustomerCapture {
 
     const val REGISTERED_NAME_HELP = "Enter the store's registered business name, not the person's name. If you do not have it yet, use Save as draft and complete it later."
     const val REGISTERED_NAME_REQUIRED = "Registered Name is required. Enter the store's registered business name, or use Save as draft to finish later."
+    const val CONTACT_PERSON_HELP = "Enter the delivery contact even when ship-to is the same as the customer. Tap Use customer name only if they are the same person, or type a different name. If unsure, use Save as draft."
+    const val CONTACT_PERSON_REQUIRED = "Contact Person is required. Enter the delivery contact or tap Use customer name if they are the same person. You can also use Save as draft to finish later."
+    const val CONTACT_PERSON_MAX = 150 // Also sent as ownerName in the capture envelope.
+
+    /** SP-0328: offer an explicit copy, never infer a contact from the ship-to checkbox or store name.
+     * Preserve an existing contact and never truncate a longer customer name into a different identity. */
+    fun contactPersonSuggestion(f: Form): String? = if (f.contactPerson.isNotBlank()) null else
+        normalizeText("contactPerson", customerName(f)).takeIf { it.isNotBlank() && it.length <= CONTACT_PERSON_MAX }
+    fun useCustomerNameAsContact(f: Form): Form = contactPersonSuggestion(f)?.let { f.copy(contactPerson = it) } ?: f
 
     /** Search can also contain an address or code: use it as a name only after the agent confirms.
      * Never replace an entered name or copy store-search text into the person's name. */
@@ -363,7 +372,8 @@ object CustomerCapture {
         for (field in CustomerMaster.SHIP_TO_FIELDS.filter { it.required }) {
             if (f.sameAsCustomer && field.key != "contactPerson") continue
             val key = if (field.key == "mobileNo") "shipToMobileNo" else field.key
-            if ((ship[field.key] as? String).isNullOrBlank()) add(Missing(key, "${label(key)} is required."))
+            if ((ship[field.key] as? String).isNullOrBlank()) add(Missing(key,
+                if (key == "contactPerson") CONTACT_PERSON_REQUIRED else "${label(key)} is required."))
         }
         // SP-0241: a storefront photo is always optional, including approval submission.
         EnrollmentFields.errors(s?.enrollmentFields.orEmpty(), f).forEach { (key,message) -> add(Missing(key,message)) }
@@ -481,7 +491,7 @@ object CustomerCapture {
         require(p.getString("address").trim().length in 1..500) { "Fill in the customer location." }
         val incomplete = p.optBoolean("allowIncomplete")
         require(!p.optBoolean("submitForApproval") || !incomplete) { "Complete the required fields before submitting for approval." }
-        require(p.optString("ownerName").trim().length <= 150 && (incomplete || p.optString("ownerName").isNotBlank())) { "Contact Person is required." }
+        require(p.optString("ownerName").trim().length <= CONTACT_PERSON_MAX && (incomplete || p.optString("ownerName").isNotBlank())) { "Contact Person is required." }
         if (incomplete) {
             require((c.opt("registeredName") as? String)?.trim()?.isNotEmpty() == true) { "Registered Name is required." }
             require((c.opt("customerName") as? String)?.trim()?.isNotEmpty() == true) { "Enter the person's name." }

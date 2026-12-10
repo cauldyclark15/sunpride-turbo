@@ -123,6 +123,79 @@ class CustomerCaptureTest {
         }
     }
 
+    @Test fun customerNameBecomesTheDeliveryContactOnlyAfterConfirmation() {
+        val form = complete().copy(firstName = "  María José  ", middleName = "Peña", lastName = "O’Neil", contactPerson = "")
+        assertEquals("María José Peña O’Neil", CustomerCapture.contactPersonSuggestion(form))
+        assertEquals("", form.contactPerson)
+        assertEquals("", CustomerCapture.shipTo(form, geography)["contactPerson"])
+        val confirmed = CustomerCapture.useCustomerNameAsContact(form)
+        assertEquals(form.copy(contactPerson = "María José Peña O’Neil"), confirmed)
+        assertNull(CustomerCapture.contactPersonSuggestion(confirmed))
+        // A later name edit must not replace the separately confirmed delivery contact.
+        val renamed = confirmed.copy(firstName = "Changed")
+        assertSame(renamed, CustomerCapture.useCustomerNameAsContact(renamed))
+        val differentContact = form.copy(contactPerson = "Delivery manager")
+        assertSame(differentContact, CustomerCapture.useCustomerNameAsContact(differentContact))
+        val unnamed = CustomerCapture.Form(registeredName = "Not a person's name", tradeName = "A store")
+        assertNull(CustomerCapture.contactPersonSuggestion(unnamed))
+        assertSame(unnamed, CustomerCapture.useCustomerNameAsContact(unnamed))
+        val legacy = CustomerCapture.Form(customerName = "Ana Cruz")
+        assertEquals("Ana Cruz", CustomerCapture.useCustomerNameAsContact(legacy).contactPerson)
+        val tooLong = form.copy(firstName = "A".repeat(150), middleName = "", lastName = "B")
+        assertNull(CustomerCapture.contactPersonSuggestion(tooLong))
+        assertSame(tooLong, CustomerCapture.useCustomerNameAsContact(tooLong))
+    }
+
+    @Test fun confirmedAndDifferentDeliveryContactsSurviveDraftReopenAndImmutableOutbox() {
+        for (same in listOf(true, false)) for (contact in listOf("A", "Peña & O’Neil", "王小明", "A".repeat(150))) {
+            val base = complete().copy(contactPerson = "", sameAsCustomer = same,
+                shipToParty = "Sample warehouse", shipToAddress = "Sample delivery address",
+                shipToMobileNo = "09175550202", shipToEmail = "delivery@example.ph")
+            for (form in listOf(CustomerCapture.useCustomerNameAsContact(base), base.copy(contactPerson = contact))) {
+                val book = CustomerDrafts().save(CustomerCapture.Draft(form, fix, null))
+                val reopened = CustomerDrafts.parse(book.json()).open(book.saved.single().id).active!!.form
+                assertEquals(form.contactPerson, reopened.contactPerson)
+                assertTrue(CustomerCapture.missing(reopened, setup, geography, true, false).none { it.key == "contactPerson" })
+                assertTrue(CustomerCapture.draftErrors(reopened, setup, geography, 10.3312, 123.9056).isEmpty())
+                val payload = CustomerCapture.payload(UUID.randomUUID().toString(), reopened, geography, 5000L, fix, null)
+                    .put("submitForApproval", true)
+                val intent = CensusRules.intent(StoreScope("account", "device", "scope"), payload, 5000L)
+                val queued = JSONObject(intent.serializedOperation).getJSONObject("payload")
+                CensusRules.validate(queued)
+                val expected = CustomerCapture.normalizeText("contactPerson", form.contactPerson)
+                assertEquals(expected, queued.getString("ownerName"))
+                val ship = queued.getJSONObject("customer").getJSONArray("shipTos").getJSONObject(0)
+                assertEquals(expected, ship.getString("contactPerson"))
+                assertEquals(same, ship.getBoolean("sameAsCustomer"))
+                assertEquals(plain(payload), plain(queued))
+            }
+        }
+    }
+
+    @Test fun missingDeliveryContactOffersDraftRecoveryWithoutWaivingCompletionOrGuessing() {
+        for (same in listOf(true, false)) for (blank in listOf("", " ", "\t\n")) {
+            val form = complete().copy(contactPerson = blank, sameAsCustomer = same,
+                shipToParty = "Sample warehouse", shipToAddress = "Sample delivery address", shipToMobileNo = "09175550202")
+            val book = CustomerDrafts().save(CustomerCapture.Draft(form, fix, null))
+            val reopened = CustomerDrafts.parse(book.json()).open(book.saved.single().id).active!!.form
+            val missing = CustomerCapture.missing(reopened, setup, geography, true, false).single()
+            assertEquals("contactPerson", missing.key)
+            assertEquals(CustomerCapture.CONTACT_PERSON_REQUIRED, missing.message)
+            assertTrue(missing.message.contains("Use customer name"))
+            assertTrue(missing.message.contains("Save as draft"))
+            assertTrue(reopened.contactPerson.isBlank())
+            assertFalse(CustomerCapture.isComplete(reopened, setup, geography, fix))
+            val payload = CustomerCapture.payload(UUID.randomUUID().toString(), reopened, geography, 5000L, fix, null)
+                .put("submitForApproval", true)
+            assertThrows(IllegalArgumentException::class.java) { CensusRules.validate(payload) }
+            val corrected = CustomerCapture.useCustomerNameAsContact(reopened)
+            assertTrue(CustomerCapture.missing(corrected, setup, geography, true, false).isEmpty())
+            assertTrue(CustomerCapture.isComplete(corrected, setup, geography, fix))
+            CensusRules.validate(CustomerCapture.payload(UUID.randomUUID().toString(), corrected, geography, 5000L, fix, null)
+                .put("submitForApproval", true))
+        }
+    }
+
     @Test fun optionalStorePhotoSurvivesDraftAndImmutableOutbox() {
         assertTrue(CustomerCapture.missing(complete(), setup, geography, true, false).isEmpty())
         val restored = CustomerCapture.parseDraft(CustomerCapture.draftJson(CustomerCapture.Draft(complete(), fix, null)))!!
@@ -365,7 +438,7 @@ class CustomerCaptureTest {
             "salesOrgCode", "salesOfficeCode", "distributionChannelCode", "customerGroup1Code", "customerGroup2Code", "customerGroupCode", "typeOfBusiness",
             "paymentTermsCode", "pricingProcedureCode", "deliveringPlantCode", "contactPerson"), blank.map { it.key })
         assertEquals(CustomerCapture.REGISTERED_NAME_REQUIRED, blank.first().message)
-        assertEquals("Contact Person is required.", blank.first { it.key == "contactPerson" }.message)
+        assertEquals(CustomerCapture.CONTACT_PERSON_REQUIRED, blank.first { it.key == "contactPerson" }.message)
     }
 
     @Test fun longerTinBranchesSurviveDraftPayloadAndOutbox() {
