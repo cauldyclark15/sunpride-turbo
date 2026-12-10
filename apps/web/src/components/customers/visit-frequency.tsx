@@ -3,6 +3,8 @@
 import { useState } from "react";
 import {
   parseVisitFrequency,
+  visitFrequencyConfig,
+  VISIT_PERIODS,
   visitFrequencySummary,
 } from "@sunpride/customer-master";
 import { mutate } from "../../lib/api";
@@ -17,50 +19,43 @@ export function VisitFrequencyPicker({
   onChange: (value: string) => void;
   disabled?: boolean;
 }) {
-  const fixed = ["Weekly", "Every 2 weeks", "Monthly"];
-  const custom = /^(.*) times? a month$/.exec(value);
-  const selection = custom ? "custom" : value;
+  const config = visitFrequencyConfig(value);
+  const choice = VISIT_PERIODS.find((p) => p.value === config.period);
+  const label = (period: string, visits: string | number) => {
+    const unit = VISIT_PERIODS.find((p) => p.value === period)?.unit;
+    return unit ? `${visits} visits ${unit}` : "";
+  };
   return (
     <div className="grid gap-2 sm:grid-cols-2">
       <label className="grid gap-1 text-sm">
         Visit frequency
         <select
           className={`${inputClass} border-border`}
-          value={selection}
+          value={config.period}
           disabled={disabled}
-          onChange={(e) =>
-            onChange(
-              e.target.value === "custom" ? "4 times a month" : e.target.value,
-            )
-          }
+          onChange={(e) => onChange(label(e.target.value, config.visits ?? 1))}
         >
           <option value="">Choose…</option>
-          {!fixed.includes(value) && value && !custom ? (
-            <option value={value}>{value}</option>
-          ) : null}
-          {fixed.map((choice) => (
-            <option key={choice} value={choice}>
-              {choice}
+          {VISIT_PERIODS.map((period) => (
+            <option key={period.value} value={period.value}>
+              {period.label}
             </option>
           ))}
-          <option value="custom">N times a month</option>
         </select>
       </label>
-      {custom ? (
-        <label className="grid gap-1 text-sm">
-          Required visits per month
-          <input
-            className={`${inputClass} border-border`}
-            type="number"
-            min={1}
-            max={31}
-            step={1}
-            value={custom[1]}
-            disabled={disabled}
-            onChange={(e) => onChange(`${e.target.value} times a month`)}
-          />
-        </label>
-      ) : null}
+      <label className="grid gap-1 text-sm">
+        Required visits {choice?.unit ?? "per period"}
+        <input
+          className={`${inputClass} border-border`}
+          type="number"
+          min={1}
+          max={31}
+          step={1}
+          value={config.visits ?? 1}
+          disabled={disabled || !choice}
+          onChange={(e) => onChange(label(config.period, e.target.value))}
+        />
+      </label>
     </div>
   );
 }
@@ -97,9 +92,16 @@ export function CustomerFrequencyEditor({
       await mutate(
         "/api/v1/customers/visit-frequency",
         { customerIds, visitFrequency: parsed.label },
-        { invalidate: [["customers"], ["stores"], ["outlets"]] },
+        { invalidate: [["customers"], ["stores"], ["outlets"], ["coverage"]] },
       );
-      setSavedSummary(visitFrequencySummary(parsed.days, parsed.perMonth));
+      setSavedSummary(
+        visitFrequencySummary(
+          parsed.days,
+          parsed.perMonth,
+          parsed.period,
+          parsed.visits,
+        ),
+      );
       setNotice(
         `Visit frequency saved for ${customerIds.length} ${customerIds.length === 1 ? "customer" : "customers"}.`,
       );
@@ -133,8 +135,10 @@ export function CustomerFrequencyEditor({
             disabled={busy}
           />
           <p className="text-xs text-muted">
-            Set by the office or Sales Head. Weekly and every-two-week schedules
-            follow the calendar; a monthly number is an exact requirement.
+            Set by the office or Sales Head. Enter the number of visits for the
+            selected period; Bi-Weekly means every two weeks. The monthly
+            planner starts 7-day or 14-day periods on the first of the month;
+            the last shorter period allows up to one visit per remaining day.
           </p>
           <div className="flex gap-2">
             <button

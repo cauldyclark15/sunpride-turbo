@@ -67,6 +67,8 @@ export type Customer = Record<string, unknown> & {
   visitFrequency?: string;
   visitFrequencyDays?: number | null;
   visitFrequencyPerMonth?: number | null;
+  visitFrequencyPeriod?: string | null;
+  visitFrequencyCount?: number | null;
   completeness: "draft" | "complete";
   enrolmentStatus: string | null;
   customerState?: string;
@@ -118,6 +120,8 @@ export type CustomerRow = {
   visitFrequency?: string;
   visitFrequencyDays?: number | null;
   visitFrequencyPerMonth?: number | null;
+  visitFrequencyPeriod?: string | null;
+  visitFrequencyCount?: number | null;
   enrolmentStatus: string | null;
   completeness: "draft" | "complete";
   salesOrgCode: string | null;

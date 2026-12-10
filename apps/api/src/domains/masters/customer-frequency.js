@@ -31,8 +31,8 @@ export async function setCustomerFrequency(c, ids, frequency) {
     customers.push(customer);
   }
   for (const customer of customers) {
-    await c.db`update outlets set visit_frequency_days=${value.days}, visit_frequency_per_month=${value.perMonth} where id=${customer.id}`;
-    await c.db`insert into audit_logs(subject,action,entity_type,entity_id,details) values(${c.actor.subject},'customer.visit_frequency','outlets',${customer.id},${JSON.stringify({ before: { days: customer.visit_frequency_days, perMonth: customer.visit_frequency_per_month }, after: value })})`;
+    await c.db`update outlets set visit_frequency_days=${value.days}, visit_frequency_per_month=${value.perMonth}, visit_frequency_period=${value.period ?? null}, visit_frequency_count=${value.visits ?? null} where id=${customer.id}`;
+    await c.db`insert into audit_logs(subject,action,entity_type,entity_id,details) values(${c.actor.subject},'customer.visit_frequency','outlets',${customer.id},${JSON.stringify({ before: { days: customer.visit_frequency_days, perMonth: customer.visit_frequency_per_month, period: customer.visit_frequency_period, visits: customer.visit_frequency_count }, after: value })})`;
   }
   return customers.map((c) => c.id);
 }

@@ -75,6 +75,15 @@ export function plottingProblems(
       errors.push(
         `${o.outletCode}: ${o.required - dates.length} required visits still to plot.`,
       );
+    for (const period of o.periods ?? []) {
+      const count = dates.filter(
+        (d) => d >= period.from && d <= period.to,
+      ).length;
+      if (count > period.required || (complete && count < period.required))
+        errors.push(
+          `${o.outletCode}: plot ${period.required} required visits from ${period.from} to ${period.to}.`,
+        );
+    }
     for (let i = 1; i < dates.length; i++)
       if (
         o.intervalDays &&

@@ -137,6 +137,8 @@ export type Outlet = Base & {
   preferredWeekday?: number;
   visitFrequencyDays?: number;
   visitFrequencyPerMonth?: number | null;
+  visitFrequencyPeriod?: string | null;
+  visitFrequencyCount?: number | null;
   visitWindow?: string;
   territoryName?: string;
   customerGroupId?: string;

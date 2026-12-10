@@ -132,7 +132,9 @@ test("SP-0223 refuses field/read-only roles, foreign scope, inactive customers a
   for (const who of ["agent", "viewer"])
     expect((await set([ids.A], "Monthly", who)).status).toBe(403);
   // Loosened (jc): the head (manager) is company-wide, so a foreign store saves too.
-  expect((await set([ids.A, ids.FOREIGN], "Monthly", "head")).status).toBe(/* loosened (jc): was 403 */ 200);
+  expect((await set([ids.A, ids.FOREIGN], "Monthly", "head")).status).toBe(
+    /* loosened (jc): was 403 */ 200,
+  );
   const before = await stored(ids.A);
   expect((await set([ids.A, ids.CLOSED], "Monthly")).status).toBe(422);
   for (const batch of [[], [ids.A, ids.A], Array(101).fill(ids.A)])
@@ -229,6 +231,32 @@ test("SP-0223 upload uses the same representation; omitted frequency preserves t
     "Updated trade name",
   );
   expect(await stored(id)).toEqual({ days: 10, monthly: 3 });
+  // SP-0327: the same canonical update retains the explicit period/count on unrelated edits.
+  expect(
+    (
+      await call(
+        "office",
+        `customers/${id}`,
+        { customer: { visitFrequency: { period: "weekly", visits: 2 } } },
+        "PUT",
+      )
+    ).status,
+  ).toBe(200);
+  expect(
+    (
+      await call(
+        "office",
+        `customers/${id}`,
+        { customer: { tradeName: "Frequency unchanged" } },
+        "PUT",
+      )
+    ).status,
+  ).toBe(200);
+  expect((await call("office", `customers/${id}`)).body).toMatchObject({
+    visitFrequencyPeriod: "weekly",
+    visitFrequencyCount: 2,
+    visitFrequency: "2 visits per week",
+  });
 });
 
 test("SP-0223 legacy day edits clear the exact monthly marker while omitted edits preserve it", async () => {

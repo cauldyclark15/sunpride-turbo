@@ -356,3 +356,43 @@ test("F-201 additive sample seeding is idempotent and never classifies unmarked 
     )[0].n,
   ).toBe(1);
 });
+
+test("SP-0327 stored customer frequency reaches journey simulation/generation and invalidates stale publication", async () => {
+  const id = outlets[0].id;
+  try {
+    await h.db`update outlets set visit_frequency_period='weekly',visit_frequency_count=2,visit_frequency_days=3,visit_frequency_per_month=null where id=${id}`;
+    const t = await run(sales, "template", {
+      ...templateBody(),
+      fromDate: "2030-02-01",
+      toDate: "2030-03-01",
+      capacityMinutes: 480,
+      sellingWeekdays: [0, 1, 2, 3, 4, 5, 6],
+      stops: [{ outletId: id }],
+    });
+    const s = await run(sales, "simulate", {
+      templateId: t._id,
+      month: "2030-02",
+    });
+    expect(s.result.totalVisits).toBe(8);
+    const p = await run(sales, "generate", {
+      templateId: t._id,
+      simulationId: s.simulationId,
+    });
+    expect(p.status).toBe("submitted");
+    expect(
+      (
+        await h.db`select count(*)::int as n from coverage_plan_slots where plan_id=${p._id}`
+      )[0].n,
+    ).toBe(8);
+    await h.db`update outlets set visit_frequency_period='biweekly',visit_frequency_count=2,visit_frequency_days=7 where id=${id}`;
+    await expect(run(manager, "publish", { planId: p._id })).rejects.toThrow(
+      "inputs changed",
+    );
+    expect(
+      (await h.db`select status from coverage_plans where id=${p._id}`)[0]
+        .status,
+    ).toBe("submitted");
+  } finally {
+    await h.db`update outlets set visit_frequency_period=null,visit_frequency_count=null,visit_frequency_days=null,visit_frequency_per_month=null where id=${id}`;
+  }
+});

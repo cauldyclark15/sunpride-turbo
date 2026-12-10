@@ -1,3 +1,4 @@
+import { visitFrequencyWindows } from "@sunpride/customer-master";
 import { verifySignature } from "./activation.js";
 import { ApiError } from "../../core/errors.js";
 import { requireCapability } from "../../core/capabilities.js";
@@ -48,6 +49,20 @@ export async function assigneeAccess(ctx, profileId, approval = false) {
 /** Same authority as the customer frequency screen. No salesman-edited defaults.
  * @param {any} outlet @param {string} month */
 export function requirement(outlet, month) {
+  if (outlet.visit_frequency_period && outlet.visit_frequency_count != null) {
+    const periods = visitFrequencyWindows(
+      month,
+      outlet.visit_frequency_period,
+      outlet.visit_frequency_count,
+    );
+    return {
+      required: periods.reduce((total, p) => total + p.required, 0),
+      intervalDays: null,
+      cadence: outlet.visit_frequency_period,
+      visitsPerPeriod: outlet.visit_frequency_count,
+      periods,
+    };
+  }
   const interval = Number(outlet.visit_frequency_days) || null;
   const required =
     outlet.visit_frequency_per_month ??
@@ -250,6 +265,15 @@ export async function validatePlotting(
     }
     if (dates.length > o.required)
       fail(`${o.outletCode}: no more than ${o.required} visits are required`);
+    for (const period of o.periods ?? []) {
+      const count = dates.filter(
+        (/** @type {string} */ d) => d >= period.from && d <= period.to,
+      ).length;
+      if (count > period.required || (complete && count < period.required))
+        fail(
+          `${o.outletCode}: plot ${period.required} required visits from ${period.from} to ${period.to}`,
+        );
+    }
     for (let i = 1; i < dates.length; i++)
       if (
         o.intervalDays != null &&

@@ -1,12 +1,6 @@
 import { visitFrequencyLabel } from "@sunpride/customer-master";
-import {
-  DAY,
-  bounded,
-  civil,
-  localDate,
-  monthDates,
-  planRows,
-} from "./model.js";
+import { requirement } from "./plotting.js";
+import { DAY, bounded, civil, localDate, planRows } from "./model.js";
 import { eligibleOutlets } from "./roster.js";
 
 /** Create immutable dated route identities inside the approval transaction.
@@ -42,7 +36,6 @@ export async function dateRoutes(db, p, snapshots) {
  * @param {any} ctx @param {any} p @param {any[]} [slots] */
 export async function frequencyWarnings(ctx, p, slots) {
   const eligible = await eligibleOutlets(ctx, p);
-  const days = monthDates(p.local_month);
   const counts = new Map();
   const add = (
     /** @type {any[]} */ rows,
@@ -82,13 +75,7 @@ export async function frequencyWarnings(ctx, p, slots) {
   }
   return bounded(
     eligible.flatMap(({ outlet: o }) => {
-      const expected =
-        o.visit_frequency_per_month ??
-        (o.visit_frequency_days === 30
-          ? 1
-          : o.visit_frequency_days
-            ? Math.ceil(days.length / o.visit_frequency_days)
-            : null);
+      const expected = requirement(o, p.local_month).required;
       const planned = counts.get(o.id)?.size ?? 0;
       return expected != null
         ? [
@@ -100,6 +87,8 @@ export async function frequencyWarnings(ctx, p, slots) {
               requirement: visitFrequencyLabel(
                 o.visit_frequency_days,
                 o.visit_frequency_per_month,
+                o.visit_frequency_period,
+                o.visit_frequency_count,
               ),
             },
           ]

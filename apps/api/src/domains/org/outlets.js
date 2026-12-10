@@ -76,6 +76,8 @@ function profileFields(b, allowBlankName = false) {
     fields.visit_frequency_days = integer(b.visitFrequencyDays, 1, 366);
     // Legacy day editor explicitly switches back to a day cadence.
     fields.visit_frequency_per_month = null;
+    fields.visit_frequency_period = null;
+    fields.visit_frequency_count = null;
   }
   return fields;
 }

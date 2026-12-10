@@ -52,6 +52,8 @@ export const OUTLET_ENROLMENT_EVENT_KIND = /** @type {const} */ ([
  * @property {number | null} preferredWeekday
  * @property {number | null} visitFrequencyDays
  * @property {number | null} visitFrequencyPerMonth
+ * @property {"weekly" | "biweekly" | "monthly" | null} visitFrequencyPeriod
+ * @property {number | null} visitFrequencyCount
  * @property {string | null} visitWindow
  * @property {"provisional" | "approved" | "rejected" | null} enrolmentStatus
  * @property {string} createdBy

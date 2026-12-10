@@ -354,9 +354,13 @@ export async function readCustomers(db, ids) {
         addressCustom: o.address_custom ?? false,
         visitFrequencyDays: o.visit_frequency_days ?? null,
         visitFrequencyPerMonth: o.visit_frequency_per_month ?? null,
+        visitFrequencyPeriod: o.visit_frequency_period ?? null,
+        visitFrequencyCount: o.visit_frequency_count ?? null,
         visitFrequency: visitFrequencyLabel(
           o.visit_frequency_days,
           o.visit_frequency_per_month,
+          o.visit_frequency_period,
+          o.visit_frequency_count,
         ),
       };
       for (const [key, column] of PROFILE_COLUMNS)
@@ -1108,7 +1112,7 @@ export async function listCustomers(c) {
     throw new ApiError("invalid_request", 400, "Choose a valid date.");
   const nationwide = unitIds === null;
   const rows =
-    await c.db`with lifecycle as materialized (select * from customer_lifecycle) select x.*,count(*) over() as total_count from (select o.id,o.code,o.name,o.address,o.status,o.enrolment_status,lifecycle.customer_state,o.visit_frequency_days,o.visit_frequency_per_month,p.approval_requested,p.completeness,p.registered_name,p.field_missing,p.custom_fields,
+    await c.db`with lifecycle as materialized (select * from customer_lifecycle) select x.*,count(*) over() as total_count from (select o.id,o.code,o.name,o.address,o.status,o.enrolment_status,lifecycle.customer_state,o.visit_frequency_days,o.visit_frequency_per_month,o.visit_frequency_period,o.visit_frequency_count,p.approval_requested,p.completeness,p.registered_name,p.field_missing,p.custom_fields,
       lifecycle.customer_state as list_status,
       count(*) over() as n_all,count(*) filter (where lifecycle.customer_state='prospect') over() as n_prospect,
       count(*) filter (where lifecycle.customer_state='active') over() as n_active,count(*) filter (where lifecycle.customer_state='inactive') over() as n_inactive,count(*) filter (where coalesce(p.completeness,'draft')='draft') over() as n_draft,
@@ -1224,9 +1228,13 @@ export async function listCustomers(c) {
       customerName: r.name,
       visitFrequencyDays: r.visit_frequency_days ?? null,
       visitFrequencyPerMonth: r.visit_frequency_per_month ?? null,
+      visitFrequencyPeriod: r.visit_frequency_period ?? null,
+      visitFrequencyCount: r.visit_frequency_count ?? null,
       visitFrequency: visitFrequencyLabel(
         r.visit_frequency_days,
         r.visit_frequency_per_month,
+        r.visit_frequency_period,
+        r.visit_frequency_count,
       ),
       addedById: addedById.get(r.id)?.pid ?? null,
       addedByName: addedById.get(r.id)?.name ?? null,

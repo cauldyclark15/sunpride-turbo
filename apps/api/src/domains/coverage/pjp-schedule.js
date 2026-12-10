@@ -1,3 +1,4 @@
+import { visitFrequencyWindows } from "@sunpride/customer-master";
 import { DAY, fail, localDate, manilaDate, monthDates } from "./model.js";
 
 /** F-201: deterministic, capacity-aware beat-cycle generation; no writes.
@@ -54,8 +55,10 @@ export function schedulePjp(template, outlets, policies, month) {
         : [stop.phaseWeek];
     const weekdays =
       stop.weekday == null ? template.selling_weekdays : [stop.weekday];
+    const configured =
+      outlet.visit_frequency_period && outlet.visit_frequency_count != null;
     const candidates = [];
-    for (const weekday of weekdays)
+    for (const weekday of configured ? [] : weekdays)
       for (const phase of phases) {
         if (
           !template.selling_weekdays.includes(weekday) ||
@@ -92,7 +95,51 @@ export function schedulePjp(template, outlets, policies, month) {
     candidates.sort(
       (a, b) => a.score - b.score || a.weekday - b.weekday || a.phase - b.phase,
     );
-    const chosen = candidates[0];
+    let chosen = candidates[0];
+    if (configured) {
+      // Store setup overrides class cadence, not its service work or objectives.
+      // Allocate distinct selling days per period; never silently drop a required visit.
+      const matches = [];
+      for (const period of visitFrequencyWindows(
+        month,
+        outlet.visit_frequency_period,
+        outlet.visit_frequency_count,
+      )) {
+        if (period.to < dates[0] || period.from > dates[dates.length - 1])
+          continue;
+        const available = days.filter(
+          (d) =>
+            d.date >= period.from &&
+            d.date <= period.to &&
+            template.selling_weekdays.includes(d.weekday),
+        );
+        const score = (/** @type {typeof days[number]} */ d) => {
+          const load =
+            d.totalMinutes +
+            applicable(d.date).service_minutes +
+            template.travel_minutes;
+          return Math.max(0, load - d.capacityMinutes) * 1000000 + load * load;
+        };
+        available.sort(
+          (a, b) =>
+            score(a) - score(b) ||
+            Number(b.weekday === stop.weekday) -
+              Number(a.weekday === stop.weekday) ||
+            a.date.localeCompare(b.date),
+        );
+        if (available.length < period.required)
+          fail(
+            `${outlet.name}: allow ${period.required} selling days from ${period.from} to ${period.to} for the customer's visit frequency`,
+          );
+        matches.push(...available.slice(0, period.required));
+      }
+      chosen = {
+        weekday: matches[0]?.weekday ?? 0,
+        phase: 0,
+        matches,
+        score: 0,
+      };
+    }
     if (!chosen) fail("At least one selling weekday is required");
     assignments.push({
       outletId: outlet.id,

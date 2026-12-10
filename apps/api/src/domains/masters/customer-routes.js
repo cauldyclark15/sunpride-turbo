@@ -263,7 +263,7 @@ export function installCustomers(router, platform) {
           });
         return ids;
       });
-      for (const topic of ["masters", "outlets", "org"])
+      for (const topic of ["masters", "outlets", "org", "coverage"])
         await ctx.publish(topic);
       return { customerIds: ids, updated: ids.length };
     },

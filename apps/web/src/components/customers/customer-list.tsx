@@ -133,9 +133,19 @@ export function customerColumns(
       key: "visitFrequency",
       label: "Required visits",
       render: (r) =>
-        visitFrequencySummary(r.visitFrequencyDays, r.visitFrequencyPerMonth),
+        visitFrequencySummary(
+          r.visitFrequencyDays,
+          r.visitFrequencyPerMonth,
+          r.visitFrequencyPeriod,
+          r.visitFrequencyCount,
+        ),
       text: (r) =>
-        visitFrequencySummary(r.visitFrequencyDays, r.visitFrequencyPerMonth),
+        visitFrequencySummary(
+          r.visitFrequencyDays,
+          r.visitFrequencyPerMonth,
+          r.visitFrequencyPeriod,
+          r.visitFrequencyCount,
+        ),
     },
     {
       key: "added",

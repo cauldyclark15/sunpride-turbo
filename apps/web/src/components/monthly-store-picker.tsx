@@ -44,6 +44,9 @@ export function PlottingStoreCard({
       </span>
       <small>
         {store.cadence ?? "Cadence needs setup"}
+        {store.visitsPerPeriod != null
+          ? ` · ${store.visitsPerPeriod} ${store.visitsPerPeriod === 1 ? "visit" : "visits"} per period`
+          : ""}
         {store.intervalDays
           ? ` · at least ${store.intervalDays} days apart`
           : ""}

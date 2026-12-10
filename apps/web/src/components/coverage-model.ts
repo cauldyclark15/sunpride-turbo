@@ -276,6 +276,8 @@ export type PlottingContext = {
     required: number | null;
     intervalDays: number | null;
     cadence: "weekly" | "biweekly" | "monthly" | null;
+    visitsPerPeriod?: number;
+    periods?: { from: string; to: string; required: number }[];
     expectedDurationMinutes: number;
     requiredObjectives: string[];
   }[];

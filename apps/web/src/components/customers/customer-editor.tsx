@@ -139,6 +139,8 @@ export function CustomerEditor({
           summary={visitFrequencySummary(
             loaded.data.visitFrequencyDays,
             loaded.data.visitFrequencyPerMonth,
+            loaded.data.visitFrequencyPeriod,
+            loaded.data.visitFrequencyCount,
           )}
           canManage={
             can("outlet.frequency.manage") && loaded.data.status !== "inactive"

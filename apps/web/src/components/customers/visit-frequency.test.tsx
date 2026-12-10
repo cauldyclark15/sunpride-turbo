@@ -102,9 +102,8 @@ it("offers the requested plain choices and an exact monthly count", () => {
   );
   for (const label of [
     "Weekly",
-    "Every 2 weeks",
+    "Bi-Weekly",
     "Monthly",
-    "N times a month",
     "Required visits per month",
   ])
     expect(html).toContain(label);
@@ -200,4 +199,63 @@ it("the list and export show exact monthly visits separately from weekly cadence
     "Weekly · 4–5 visits/month",
   );
   expect(column.text!({} as CustomerRow)).toBe("Not set");
+  expect(
+    column.text!({
+      visitFrequencyDays: 3,
+      visitFrequencyPeriod: "weekly",
+      visitFrequencyCount: 2,
+    } as CustomerRow),
+  ).toBe("2 visits per week");
+});
+
+it.each([
+  ["weekly", "1 visit per week", "2 visits per week"],
+  ["biweekly", "1 visit every 2 weeks", "2 visits every 2 weeks"],
+  ["monthly", "1 visit per month", "2 visits per month"],
+])(
+  "defaults %s to one and saves an editable count through the real editor callbacks",
+  async (period, single, double) => {
+    render(editor({ initialValue: "" }));
+    expect(node("input").value).toBe(1);
+    (node("select").onChange as (e: unknown) => void)({
+      target: { value: period },
+    });
+    render(editor({ initialValue: "" }));
+    expect(node("input").value).toBe(1);
+    await (
+      node("button", "Save visit frequency").onClick as () => Promise<void>
+    )();
+    expect(state.mutate.mock.calls[0]?.[1]).toEqual({
+      customerIds: ["one", "two"],
+      visitFrequency: single,
+    });
+    (node("input").onChange as (e: unknown) => void)({
+      target: { value: "2" },
+    });
+    render(editor({ initialValue: "" }));
+    expect(node("input").value).toBe(2);
+    await (
+      node("button", "Save visit frequency").onClick as () => Promise<void>
+    )();
+    expect(state.mutate.mock.calls[1]?.[1]).toEqual({
+      customerIds: ["one", "two"],
+      visitFrequency: double,
+    });
+    const html = render(editor({ initialValue: "", summary: "Not set" }));
+    expect(html).toContain(double);
+  },
+);
+
+it("does not replace a cleared count with one or claim a save", async () => {
+  render(editor({ initialValue: "2 visits per week" }));
+  (node("input").onChange as (e: unknown) => void)({ target: { value: "" } });
+  render(editor({ initialValue: "2 visits per week" }));
+  expect(node("input").value).toBe("");
+  await (
+    node("button", "Save visit frequency").onClick as () => Promise<void>
+  )();
+  expect(state.mutate).not.toHaveBeenCalled();
+  expect(render(editor({ initialValue: "2 visits per week" }))).toContain(
+    "1–31",
+  );
 });

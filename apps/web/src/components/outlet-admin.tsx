@@ -366,6 +366,8 @@ export function OutletEditor({
                   {visitFrequencySummary(
                     detail.outlet.visitFrequencyDays,
                     detail.outlet.visitFrequencyPerMonth,
+                    detail.outlet.visitFrequencyPeriod,
+                    detail.outlet.visitFrequencyCount,
                   )}
                 </p>
                 <Link

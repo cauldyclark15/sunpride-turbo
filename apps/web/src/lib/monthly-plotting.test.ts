@@ -130,6 +130,57 @@ describe("monthly MCP plotting", () => {
       "can only change visits",
     );
   });
+  it("SP-0327 accepts two visits in each week and rejects a matching monthly total clustered in one period", () => {
+    const weekly: PlottingContext = {
+      ...context,
+      outlets: [
+        {
+          ...context.outlets[0]!,
+          required: 10,
+          intervalDays: null,
+          cadence: "weekly",
+          visitsPerPeriod: 2,
+          periods: [1, 8, 15, 22, 29].map((day) => ({
+            from: `2027-01-${String(day).padStart(2, "0")}`,
+            to: `2027-01-${String(Math.min(day + 6, 31)).padStart(2, "0")}`,
+            required: 2,
+          })),
+        },
+      ],
+    };
+    let slots: SlotInput[] = [];
+    for (const day of [1, 2, 8, 9, 15, 16, 22, 23, 29, 30])
+      slots = addPlottedVisit(
+        weekly,
+        slots,
+        "one",
+        `2027-01-${String(day).padStart(2, "0")}`,
+      );
+    expect(plottingProblems(weekly, slots, true)).toEqual([]);
+    const misplaced = slots.map((s, i) => ({
+      ...s,
+      serviceDate: `2027-01-${String(i + 1).padStart(2, "0")}`,
+    }));
+    expect(plottingProblems(weekly, misplaced, true).join()).toContain(
+      "2027-01-01 to 2027-01-07",
+    );
+    expect(() =>
+      addPlottedVisit(weekly, slots.slice(0, 2), "one", "2027-01-03"),
+    ).toThrow("2 required visits");
+    expect(plottingProblems(weekly, slots.slice(1), true).join()).toContain(
+      "required visits",
+    );
+    const csv =
+      "Store Code,Visit Date,Sequence\n" +
+      slots.map((s) => `001,${s.serviceDate},1`).join("\n");
+    expect(importPlotting(csv, weekly)).toHaveLength(10);
+    const revision = {
+      ...weekly,
+      editableFrom: "2027-01-08",
+      retainedSlots: slots.slice(0, 2),
+    };
+    expect(plottingProblems(revision, slots.slice(2), true)).toEqual([]);
+  });
   it("requires separately maintained cadence and an unambiguous daily sequence", () => {
     const one = addPlottedVisit(context, [], "one", "2027-01-01");
     expect(
