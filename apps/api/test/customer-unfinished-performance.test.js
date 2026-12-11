@@ -3,7 +3,10 @@ import { startHarness } from "./harness.js";
 import { install as masters } from "../src/domains/masters/index.js";
 import { install as org } from "../src/domains/org/index.js";
 import { ensureRoot } from "../src/domains/org/identity.js";
-import { readCustomer } from "../src/domains/masters/customers.js";
+import {
+  readCustomer,
+  readCustomers,
+} from "../src/domains/masters/customers.js";
 import { sha256Hex } from "../src/core/util.js";
 
 /** @type {Awaited<ReturnType<typeof startHarness>>} */ let h;
@@ -197,6 +200,64 @@ test("unfinished page stays below three seconds with a synthetic 10ms cost per r
     delayMs = 0;
   }
 }, 30000);
+
+test("batched projection preserves saved answers and does not mix facts across customers", async () => {
+  const fieldMissing = [
+    { field: "street1", message: "Street 1 is required." },
+    { field: "email", message: "Check the email address." },
+  ];
+  const fieldSubmitted = { email: "unfinished@", street1: "" };
+  const customFields = { cf_0123456789abcdef0123456789abcdef: "Saved answer" };
+  await h.db`update customer_profiles set trade_name='Saved trade name',tin='001-002-003-00004',credit_limit=123.45,
+    sales_org_code='1000',sales_office_code='100',tax_classification_code='1',
+    field_missing=${JSON.stringify(fieldMissing)}::text::jsonb,field_submitted=${JSON.stringify(fieldSubmitted)}::text::jsonb,custom_fields=${JSON.stringify(customFields)}::text::jsonb where outlet_id=${ids[0]}`;
+  await h.db`insert into customer_ship_tos(outlet_id,ordinal,ship_to_party,updated_by,deleted_at)
+    values(${ids[0]},2,'Removed delivery','fixture',now())`;
+
+  const missingId = crypto.randomUUID();
+  const projected = await readCustomers(h.db, [ids[1], missingId, ids[0]]);
+  expect(projected.map((r) => r.id)).toEqual([ids[1], ids[0]]);
+  expect(projected[0]).toMatchObject({
+    tradeName: null,
+    creditLimit: null,
+    fieldMissing: null,
+    fieldSubmitted: null,
+    customFields: {},
+    latitude: null,
+  });
+  expect(projected[1]).toMatchObject({
+    tradeName: "Saved trade name",
+    tin: "001-002-003-00004",
+    creditLimit: 123.45,
+    salesOrgName: "SFI",
+    salesOfficeName: "SFI Cebu",
+    taxClassificationName: "Liable for Taxes",
+    fieldMissing: [fieldMissing[1]],
+    fieldSubmitted,
+    customFields,
+    latitude: 10.1,
+    longitude: 123.1,
+    pinStatus: "verified",
+    customerState: "draft",
+  });
+  expect(
+    projected[1].shipTos.map((/** @type {any} */ s) => s.shipToParty),
+  ).toEqual(["First delivery", "Second delivery"]);
+  expect((await request()).body.rows[0]).toEqual(projected[1]);
+  await expect(readCustomer(h.db, missingId)).rejects.toMatchObject({
+    status: 404,
+  });
+});
+
+test("batch projection skips empty pages and refuses unbounded reads before querying", async () => {
+  const unusedDb = () => {
+    throw new Error("No query should run");
+  };
+  expect(await readCustomers(unusedDb, [])).toEqual([]);
+  await expect(
+    readCustomers(unusedDb, Array(101).fill(ids[0])),
+  ).rejects.toThrow("Choose up to 100 customers.");
+});
 
 test("an entirely denied page keeps its cursor so later accessible customers are not lost", async () => {
   const units =
