@@ -40,3 +40,15 @@ The timing helper retains its existing account-oriented internal name to avoid u
 6. Correct the measured cause and verify the real loading time on the published version before calling SP-0338 fixed. Synthetic local HTTP, deterministic-clock and MockWebServer checks validate diagnostics, not the historic 18-second wait.
 
 No Sunpride business data, client decision or paid service is needed for this preparation. No new scheduled job, production access credential, retention change or telemetry suppression is introduced.
+
+## Rollout prerequisite found on continuation
+
+The 12 December attempt did not deliver these diagnostics. The rollout log's statement that the replacement API "did not start" is not evidence of an application crash:
+
+- The attempted image was `cauldyclark15/sunpride-api:ee0b06cfbf`; its replacement pod was `sunpride-api-5c6c8f6cd9-tc9jc`.
+- Read-only cluster events for that exact pod show `FailedScheduling` at `2026-12-11T16:17:18.083912Z` and `2026-12-11T16:22:43.308534Z`. Kubernetes reported zero of 14 nodes available: 12 did not match pod affinity, two lacked CPU and one lacked memory. These reason counts overlap; do not sum them as distinct nodes. The pod also did not trigger scale-up.
+- `deploy/k8s/30-api.yaml` deliberately requires the replacement beside the existing API pod because both persistent volumes are ReadWriteOnce, while `maxUnavailable: 0` keeps the old pod serving. Do not remove that constraint, weaken requests or switch to a stop-first update as a speculative application fix.
+- After rollback, the running API and web still use `c177d4962b`; the API has one ready replica. This identifies an internal delivery obstacle, not the cause of the earlier slow customer calls.
+- The exact already-built image was exercised locally on port 5012 against only `sunpride_lane_sp338`, with its complete application installers but scheduling and realtime listening disabled. It started, returned HTTP 200 with `ok: true, db: true`, and returned the expected HTTP 401 plus the census trace/timing headers without a session. This verifies image imports/startup and the refusal path, not cluster readiness, the production entrypoint's background jobs or live phone speed.
+
+The authorized operations owner must make room for the overlapping pod on the permitted node, or approve a different capacity/storage/availability approach, before retrying delivery. This investigation does not stop other services, change cluster resources, incur costs or modify the live checkout. After successful delivery of both the application and Field build, resume the same-response investigation above; neither a successful rollout nor a fast local check closes the latency issue.
