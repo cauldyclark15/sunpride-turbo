@@ -153,6 +153,39 @@ class VisitSyncTest {
         assertEquals(tag.serializedOperation, store.rows.last().first.serializedOperation)
         assertTrue(store.rows.all { it.second.state == "done" })
     }
+    @Test fun noFixTimeoutAndNextVisitRetryKeepOneCustomerAndUploadOnlyTheLaterReading() = runBlocking {
+        val store = Store(); val transport = Transport()
+        val original = enqueue(store, "visit.checkIn")
+        val op = JSONObject(original.serializedOperation).put("kind", com.sunpride.field.census.CensusRules.KIND)
+        store.rows[0] = original.copy(kind = com.sunpride.field.census.CensusRules.KIND, serializedOperation = op.toString()) to store.rows[0].second
+        val customerBytes = store.rows.single().first.serializedOperation
+        val now = System.currentTimeMillis()
+        val first = com.sunpride.field.census.StoreLocationTag.start(original.requestId, null, null,
+            now - com.sunpride.field.census.StoreLocationTag.WINDOW)
+        val timeout = com.sunpride.field.census.StoreLocationTag.tick(first, null, now)
+        assertFalse(timeout.improved); assertEquals("failed", timeout.report!!.status)
+        assertEquals(1, store.rows.size) // no fabricated pin or second customer on timeout
+        val retry = com.sunpride.field.census.StoreLocationTag.retry(JSONObject(first.toString()), original.requestId, null, null, now)
+        val fix = JSONObject().put("latitude", 10.0).put("longitude", 123.0).put("accuracyMeters", 10.0)
+            .put("fixTime", now).put("provider", "gps").put("mockSignal", false)
+        assertTrue(com.sunpride.field.census.StoreLocationTag.tick(retry, fix, now).improved)
+        val later = com.sunpride.field.census.StoreLocationTag.intent(identity, retry, fix, now)
+        store.enqueue(later, now)
+        transport.handler = { path, body -> if (path.endsWith("push")) 200 to pushResult(body.getJSONArray("operations")) else 200 to pull() }
+        engine(store, transport).sync()
+        engine(store, transport).sync()
+        val pushes = transport.sent.filter { it.first.endsWith("push") }.map { JSONObject(String(it.second)).getJSONArray("operations") }
+        assertEquals(2, pushes.size)
+        assertEquals(original.requestId, pushes[0].getJSONObject(0).getString("clientRequestId"))
+        val sent = pushes[1].getJSONObject(0)
+        assertEquals(later.requestId, sent.getString("clientRequestId"))
+        assertEquals(original.requestId, sent.getJSONArray("dependsOn").getString(0))
+        assertEquals(original.requestId, sent.getJSONObject("payload").getString("captureId"))
+        assertEquals(fix.toString(), sent.getJSONObject("payload").getJSONObject("location").toString())
+        assertEquals(customerBytes, store.rows.first().first.serializedOperation)
+        assertEquals(later.serializedOperation, store.rows.last().first.serializedOperation)
+        assertTrue(store.rows.all { it.second.state == "done" })
+    }
     @Test fun missingOriginalStoreFreezesOnlyItsFollowUp() = runBlocking {
         val store = Store(); val transport = Transport(); val at = System.currentTimeMillis()
         val fix = JSONObject().put("latitude", 10.0).put("longitude", 123.0).put("accuracyMeters", 10.0)

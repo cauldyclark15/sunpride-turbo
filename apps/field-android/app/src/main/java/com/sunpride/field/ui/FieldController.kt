@@ -170,6 +170,8 @@ interface FieldBackend {
         saveCustomerDraft(remainingDrafts)
     }
     fun tagStoreLocation(captureId: String? = null, outletId: String? = null, initial: JSONObject? = null) {}
+    fun storeLocationStatus(captureId: String?, outletId: String?): com.sunpride.field.census.StoreLocationTag.Status =
+        com.sunpride.field.census.StoreLocationTag.Status.MISSING
     /** SP-0170 Add customer: PSGC geography kept on this phone (national pack + barangays of [provinces] and of
      * every province fetched before). Downloads what is missing or older than 30 days when online. */
     fun customerGeography(provinces: List<String>): com.sunpride.field.census.CustomerCapture.Geography? = null
@@ -775,17 +777,41 @@ class LiveFieldBackend(
     }
     override fun censusPlaces(): com.sunpride.field.census.CensusPlaces =
         com.sunpride.field.census.CensusPlaces({ path -> functions.api.get(path) }, { path, body -> functions.api.post(path, body) })
+    override fun storeLocationStatus(captureId: String?, outletId: String?): com.sunpride.field.census.StoreLocationTag.Status {
+        val epoch = authorizationEpoch
+        val partition = storedScope()
+        if (!isSignedIn || partition == null) return com.sunpride.field.census.StoreLocationTag.Status.MISSING
+        return withStore { store ->
+            val session = store.localCache(com.sunpride.field.census.StoreLocationTag.ENTITY, "session")
+                ?.takeUnless { it.tombstone }?.json?.let(::JSONObject)
+            check(isSignedIn && epoch == authorizationEpoch && partition == storedScope()) { "Session changed" }
+            com.sunpride.field.census.StoreLocationTag.status(session, captureId, outletId, System.currentTimeMillis())
+        }
+    }
     override fun tagStoreLocation(captureId: String?, outletId: String?, initial: JSONObject?) {
         val epoch = authorizationEpoch; val partition = storedScope() ?: error("No verified local partition")
-        withStore { store -> store.retailTransaction {
+        val saved = withStore { store -> store.retailTransaction {
             check(epoch == authorizationEpoch && storedScope() == partition && isSignedIn)
             val at = System.currentTimeMillis()
             check(store.isLeaseValid(at)) { "Refresh today's access before tagging." }
-            val session = com.sunpride.field.census.StoreLocationTag.start(captureId, outletId, initial, at)
-            store.putLocalCache(com.sunpride.field.census.StoreLocationTag.ENTITY, "session", session.toString(), at, "session")
+            val previous = store.localCache(com.sunpride.field.census.StoreLocationTag.ENTITY, "session")
+                ?.takeUnless { it.tombstone }?.json?.let(::JSONObject)
+            val session = com.sunpride.field.census.StoreLocationTag.retry(previous, captureId, outletId, initial, at).toString()
+            store.putLocalCache(com.sunpride.field.census.StoreLocationTag.ENTITY, "session", session, at, "session")
+            session
         } }
+        if (!com.sunpride.field.census.StoreLocationService.start(context)) {
+            withStore { store -> store.retailTransaction {
+                if (epoch == authorizationEpoch && storedScope() == partition && isSignedIn &&
+                    store.localCache(com.sunpride.field.census.StoreLocationTag.ENTITY, "session")?.json == saved) {
+                    val stopped = JSONObject(saved).put("stopped", true)
+                    store.putLocalCache(com.sunpride.field.census.StoreLocationTag.ENTITY, "session", stopped.toString(), System.currentTimeMillis(), "session")
+                }
+            } }
+            Telemetry.process("location_tag", "start", "failed", ref = captureId ?: outletId, errorCode = "gps_unavailable")
+            error("Could not start GPS")
+        }
         Telemetry.process("location_tag", "start", "started", ref = captureId ?: outletId)
-        com.sunpride.field.census.StoreLocationService.start(context)
     }
     fun improveStoreLocations(fix: JSONObject?, epoch: Long, account: String?): Boolean {
         if (!isSignedIn || epoch != authorizationEpoch || account != locationAccount()) return false
@@ -796,20 +822,16 @@ class LiveFieldBackend(
             if (!store.isLeaseValid(at)) return@retailTransaction false
             val row = store.localCache(com.sunpride.field.census.StoreLocationTag.ENTITY, "session") ?: return@retailTransaction false
             val session = JSONObject(row.json ?: return@retailTransaction false)
-            if (fix != null && com.sunpride.field.census.StoreLocationTag.accept(session, fix, at)) {
-                store.enqueue(com.sunpride.field.census.StoreLocationTag.intent(partition, session, fix, at), at)
+            val tick = com.sunpride.field.census.StoreLocationTag.tick(session, fix, at)
+            if (tick.improved) {
+                store.enqueue(com.sunpride.field.census.StoreLocationTag.intent(partition, session, requireNotNull(fix), at), at)
                 runCatching { com.sunpride.field.sync.work.SyncWork.enqueue(context) }
             }
             check(epoch == authorizationEpoch && storedScope() == partition && isSignedIn)
-            val stillActive = com.sunpride.field.census.StoreLocationTag.active(session, at)
-            // SP-0277: the deferred GPS window ends once: tagged (a fix was kept) or abandoned (no usable fix).
-            val report = !stillActive && !session.optBoolean("telemetryReported")
-            if (report) session.put("telemetryReported", true)
             store.putLocalCache(com.sunpride.field.census.StoreLocationTag.ENTITY, "session", session.toString(), at, "session")
-            if (report) Telemetry.process("location_tag", "window",
-                if (session.has("best")) "completed" else "abandoned", ref = session.optString("captureId").ifEmpty { session.optString("outletId") },
-                errorCode = if (session.has("best")) null else "no_fix")
-            stillActive
+            tick.report?.let { report -> Telemetry.process("location_tag", "window", report.status,
+                ref = session.optString("captureId").ifEmpty { session.optString("outletId") }, errorCode = report.errorCode) }
+            tick.active
         } }
         return active
     }

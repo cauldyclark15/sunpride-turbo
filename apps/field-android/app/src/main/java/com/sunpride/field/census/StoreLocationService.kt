@@ -25,9 +25,16 @@ import org.json.JSONObject
 /** Started while the app is visible; keeps direct satellite GPS working when the screen closes. */
 class StoreLocationService : Service() {
     companion object {
-        fun start(context: Context) {
-            if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED)
-                runCatching { ContextCompat.startForegroundService(context, Intent(context, StoreLocationService::class.java)) }
+        fun start(context: Context): Boolean {
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return false
+            return runCatching {
+                val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+                if (!manager.isProviderEnabled(LocationManager.GPS_PROVIDER)) false
+                else {
+                    ContextCompat.startForegroundService(context, Intent(context, StoreLocationService::class.java))
+                    true
+                }
+            }.getOrDefault(false)
         }
     }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
