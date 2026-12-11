@@ -24,6 +24,7 @@ import {
   listCustomers,
   derive,
   readCustomer,
+  readCustomers,
   referenceRows,
   saveCustomer,
 } from "./customers.js";
@@ -330,24 +331,42 @@ export function installCustomers(router, platform) {
           where r.profile_id=${c.actor.profileId} and r.outlet_id=o.id
           and (${!recoverTracked} or r.draft_id::text=any(${c.db.array(knownDrafts, "TEXT")})))
       order by o.id limit ${limit + 1}`;
-    const rows = [];
-    for (const row of candidates.slice(0, limit)) {
-      try {
-        if (await customerEditAccess(c, row.id))
-          rows.push({
-            ...(await readCustomer(c.db, row.id)),
-            // A lost old submission gets a new editable draft identity, never a second customer.
-            ...(recoverTracked && row.prior_drafts.length
-              ? {
-                  recoveryDraftId: crypto.randomUUID(),
-                  recoveryOriginalDraftIds: row.prior_drafts,
-                }
-              : {}),
-          });
-      } catch (e) {
-        if (!(e instanceof ApiError) || ![403, 404].includes(e.status)) throw e;
-      }
+    // These are independent pool reads (not a transaction handle). Limit concurrent
+    // authorization work to five customers and retain candidate order, even if the
+    // checks finish out of order. Every row still uses the canonical access check.
+    const editable = [];
+    const page = candidates.slice(0, limit);
+    for (let i = 0; i < page.length; i += 5) {
+      const allowed = await Promise.all(
+        page.slice(i, i + 5).map(async (/** @type {any} */ row) => {
+          try {
+            return (await customerEditAccess(c, row.id)) ? row : null;
+          } catch (e) {
+            if (!(e instanceof ApiError) || ![403, 404].includes(e.status))
+              throw e;
+            return null;
+          }
+        }),
+      );
+      editable.push(...allowed.filter(Boolean));
     }
+    const customers = await readCustomers(
+      c.db,
+      editable.map((row) => row.id),
+    );
+    const byId = new Map(customers.map((row) => [row.id, row]));
+    const rows = editable
+      .filter((row) => byId.has(row.id))
+      .map((row) => ({
+        ...byId.get(row.id),
+        // A lost old submission gets a new editable draft identity, never a second customer.
+        ...(recoverTracked && row.prior_drafts.length
+          ? {
+              recoveryDraftId: crypto.randomUUID(),
+              recoveryOriginalDraftIds: row.prior_drafts,
+            }
+          : {}),
+      }));
     return {
       rows,
       nextCursor: candidates.length > limit ? candidates[limit - 1].id : null,

@@ -304,90 +304,114 @@ function currentFieldMissing(raw) {
 
 /** Read one customer in the API shape. @param {any} db @param {string} id */
 export async function readCustomer(db, id) {
-  const [o] =
+  const [customer] = await readCustomers(db, [id]);
+  if (!customer) throw new ApiError("not_found", 404, "Customer not found.");
+  return customer;
+}
+
+/** Bounded page projection: load shared lists and child rows once, not once per customer.
+ * Callers must authorize each customer before returning these facts.
+ * @param {any} db @param {string[]} ids */
+export async function readCustomers(db, ids) {
+  if (!ids.length) return [];
+  if (ids.length > 100) rule("Choose up to 100 customers.");
+  const records =
     await db`select o.*,p.*,o.created_at as outlet_created_at,o.updated_at as outlet_updated_at,
       p.outlet_id is not null as has_profile,
       (select l.customer_id from outlet_customer_links l where l.outlet_id=o.id and l.deleted_at is null and l.effective_from<=now() and (l.effective_to is null or l.effective_to>now()) order by l.effective_from desc limit 1) as customer_id,
       (select a.territory_id from outlet_assignments a where a.outlet_id=o.id and a.deleted_at is null and a.effective_from<=now() and (a.effective_to is null or a.effective_to>now()) order by a.effective_from desc limit 1) as territory_id
-      from outlets o left join customer_profiles p on p.outlet_id=o.id and p.deleted_at is null where o.id=${id} and o.deleted_at is null`;
-  if (!o) throw new ApiError("not_found", 404, "Customer not found.");
+      from outlets o left join customer_profiles p on p.outlet_id=o.id and p.deleted_at is null where o.id=any(${db.array(ids, "UUID")}) and o.deleted_at is null`;
+  if (!records.length) return [];
   const index = referenceIndex(await referenceRows(db));
-  /** @type {Record<string, any>} */ const out = {
-    id: o.id,
-    code: o.code,
-    status: o.status,
-    completeness: o.completeness ?? "draft",
-    enrolmentStatus: o.enrolment_status ?? null,
-    approvalRequested: o.approval_requested !== false,
-    // SP-0188: a field app save the office must finish, with what the agent typed.
-    fieldMissing: currentFieldMissing(o.field_missing),
-    fieldSubmitted: asJsonValue(o.field_submitted),
-    customFields: asJsonValue(o.custom_fields) ?? {},
-    customerName: o.name,
-    customerAddress: o.address ?? null,
-    addressCustom: o.address_custom ?? false,
-    visitFrequencyDays: o.visit_frequency_days ?? null,
-    visitFrequencyPerMonth: o.visit_frequency_per_month ?? null,
-    visitFrequency: visitFrequencyLabel(
-      o.visit_frequency_days,
-      o.visit_frequency_per_month,
-    ),
-  };
-  for (const [key, column] of PROFILE_COLUMNS)
-    out[key] =
-      column === "credit_limit"
-        ? o.credit_limit == null
-          ? null
-          : Number(o.credit_limit)
-        : (o[column] ?? null);
-  out.countryCode = o.country_code ?? "PH";
-  out.regionName = o.region_name ?? null;
-  out.provinceName = o.province_name ?? null;
-  out.municipalityName = o.municipality_name ?? null;
-  out.barangayName = o.barangay_name ?? null;
-  for (const [key, list, nameKey] of NAME_KEYS) {
-    const v = out[key];
-    const opts = index.all(list).filter((r) => r.code === v);
-    const match =
-      opts.find(
-        (r) =>
-          (!r.salesOrgCode || r.salesOrgCode === out.salesOrgCode) &&
-          (!r.channelCode || r.channelCode === out.distributionChannelCode) &&
-          (!r.group1Code || r.group1Code === out.customerGroup1Code),
-      ) ?? null;
-    out[nameKey] = match?.name ?? null;
-  }
-  const pin = await currentPin(db, o.id);
-  out.latitude = pin ? Number(pin.latitude) : null;
-  out.longitude = pin ? Number(pin.longitude) : null;
-  out.pinStatus = pin?.status ?? null;
-  const [lifecycle] =
-    await db`select customer_state from customer_lifecycle where id=${id}`;
-  out.customerState = lifecycle?.customer_state ?? o.status;
-  out.shipTos = (
-    await db`select * from customer_ship_tos where outlet_id=${o.id} and deleted_at is null order by ordinal`
-  ).map((/** @type {any} */ s) => ({
-    id: s.id,
-    ordinal: s.ordinal,
-    sameAsCustomer: s.same_as_customer,
-    shipToParty: s.ship_to_party,
-    shipToAddress: s.ship_to_address,
-    contactPerson: s.contact_person,
-    mobileNo: s.mobile_no,
-    email: s.email,
-  }));
-  out.custodianOrgUnitId = o.custodian_org_unit_id;
-  out.territoryId = o.territory_id ?? null;
-  out.accountingCustomerId = o.customer_id ?? null;
-  out.legacyChannel = o.channel ?? null;
-  // WEB-059: who proposed a pending field enrolment, so the web can disable Approve/Reject on one's own proposal
-  // (the server refuses it anyway: org/outlets.js "The proposer cannot decide their own store").
-  const [pending] = await db`select e.proposed_by_profile_id as profile_id
-      from outlet_enrolments e where e.outlet_id=${o.id} and e.status='pending' and e.deleted_at is null order by e.created_at desc limit 1`;
-  out.proposedByProfileId = pending?.profile_id ?? null;
-  out.createdAt = new Date(o.outlet_created_at).getTime();
-  out.updatedAt = new Date(o.outlet_updated_at).getTime();
-  return out;
+  const pins =
+    await db`select distinct on (outlet_id) * from outlet_pins where outlet_id=any(${db.array(ids, "UUID")}) and deleted_at is null and status in ('verified','pending') and effective_from<=statement_timestamp() and (effective_to is null or effective_to>statement_timestamp())
+    order by outlet_id,(status='verified' and effective_from<=now() and (effective_to is null or effective_to>now())) desc, proposed_at desc`;
+  const lifecycles =
+    await db`select id,customer_state from customer_lifecycle where id=any(${db.array(ids, "UUID")})`;
+  const ships =
+    await db`select * from customer_ship_tos where outlet_id=any(${db.array(ids, "UUID")}) and deleted_at is null order by outlet_id,ordinal`;
+  const pending =
+    await db`select distinct on (outlet_id) outlet_id,proposed_by_profile_id as profile_id
+    from outlet_enrolments where outlet_id=any(${db.array(ids, "UUID")}) and status='pending' and deleted_at is null order by outlet_id,created_at desc`;
+  const byId = new Map(records.map((/** @type {any} */ o) => [o.id, o]));
+  return ids
+    .filter((id) => byId.has(id))
+    .map((id) => {
+      const o = byId.get(id);
+      /** @type {Record<string, any>} */ const out = {
+        id: o.id,
+        code: o.code,
+        status: o.status,
+        completeness: o.completeness ?? "draft",
+        enrolmentStatus: o.enrolment_status ?? null,
+        approvalRequested: o.approval_requested !== false,
+        // SP-0188: retain the original field submission and current missing-field guidance.
+        fieldMissing: currentFieldMissing(o.field_missing),
+        fieldSubmitted: asJsonValue(o.field_submitted),
+        customFields: asJsonValue(o.custom_fields) ?? {},
+        customerName: o.name,
+        customerAddress: o.address ?? null,
+        addressCustom: o.address_custom ?? false,
+        visitFrequencyDays: o.visit_frequency_days ?? null,
+        visitFrequencyPerMonth: o.visit_frequency_per_month ?? null,
+        visitFrequency: visitFrequencyLabel(
+          o.visit_frequency_days,
+          o.visit_frequency_per_month,
+        ),
+      };
+      for (const [key, column] of PROFILE_COLUMNS)
+        out[key] =
+          column === "credit_limit"
+            ? o.credit_limit == null
+              ? null
+              : Number(o.credit_limit)
+            : (o[column] ?? null);
+      out.countryCode = o.country_code ?? "PH";
+      out.regionName = o.region_name ?? null;
+      out.provinceName = o.province_name ?? null;
+      out.municipalityName = o.municipality_name ?? null;
+      out.barangayName = o.barangay_name ?? null;
+      for (const [key, list, nameKey] of NAME_KEYS) {
+        const opts = index.all(list).filter((r) => r.code === out[key]);
+        out[nameKey] =
+          opts.find(
+            (r) =>
+              (!r.salesOrgCode || r.salesOrgCode === out.salesOrgCode) &&
+              (!r.channelCode ||
+                r.channelCode === out.distributionChannelCode) &&
+              (!r.group1Code || r.group1Code === out.customerGroup1Code),
+          )?.name ?? null;
+      }
+      const pin = pins.find((/** @type {any} */ p) => p.outlet_id === id);
+      out.latitude = pin ? Number(pin.latitude) : null;
+      out.longitude = pin ? Number(pin.longitude) : null;
+      out.pinStatus = pin?.status ?? null;
+      out.customerState =
+        lifecycles.find((/** @type {any} */ l) => l.id === id)
+          ?.customer_state ?? o.status;
+      out.shipTos = ships
+        .filter((/** @type {any} */ s) => s.outlet_id === id)
+        .map((/** @type {any} */ s) => ({
+          id: s.id,
+          ordinal: s.ordinal,
+          sameAsCustomer: s.same_as_customer,
+          shipToParty: s.ship_to_party,
+          shipToAddress: s.ship_to_address,
+          contactPerson: s.contact_person,
+          mobileNo: s.mobile_no,
+          email: s.email,
+        }));
+      out.custodianOrgUnitId = o.custodian_org_unit_id;
+      out.territoryId = o.territory_id ?? null;
+      out.accountingCustomerId = o.customer_id ?? null;
+      out.legacyChannel = o.channel ?? null;
+      out.proposedByProfileId =
+        pending.find((/** @type {any} */ p) => p.outlet_id === id)
+          ?.profile_id ?? null;
+      out.createdAt = new Date(o.outlet_created_at).getTime();
+      out.updatedAt = new Date(o.outlet_updated_at).getTime();
+      return out;
+    });
 }
 
 /** Accounting `customers` row 1:1 with the same code; link kept current (SPEC rule 2).
