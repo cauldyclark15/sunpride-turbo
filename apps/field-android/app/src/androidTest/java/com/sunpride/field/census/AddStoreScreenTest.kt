@@ -8,6 +8,8 @@ import android.graphics.Bitmap
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -204,6 +206,43 @@ class AddStoreScreenTest {
         assertEquals("", p.getString("ownerPhone"))
         assertTrue(p.getJSONObject("addressParts").isNull("street1"))
         assertFalse(p.has("location")); assertFalse(p.has("photoJpegBase64"))
+    }
+
+    @Test fun editCustomerCanSaveWhileGpsIsStillSearching() {
+        val backend = Backend(config(false), oldServer)
+        val reading = kotlinx.coroutines.CompletableDeferred<JSONObject?>()
+        var started = false
+        var cancelled = false
+        val slowGps = object : VisitLocation {
+            override val requiresPermission = false
+            override suspend fun fix(): JSONObject? {
+                started = true
+                try { return reading.await() }
+                finally { cancelled = true }
+            }
+        }
+        rule.setContent { MaterialTheme(colorScheme = SunprideTokens.lightColors) {
+            CensusScreen(backend, slowGps, {}, editing = editStore()) } }
+        waitTag("census-edit-note")
+        rule.onNodeWithTag("census-name").performTextClearance()
+        rule.onNodeWithTag("census-name").performTextInput("Customer Kept While Searching")
+        hideKeyboard()
+        rule.onNodeWithTag("census-gps").performScrollTo().performClick()
+        rule.waitUntil(5_000) { started }
+        rule.onNodeWithTag("census-gps").assertTextContains("Looking for GPS…").assertIsNotEnabled()
+        rule.onNodeWithTag("census-location-note").assertTextContains(CustomerLocation.SEARCHING)
+        rule.onNodeWithTag("census-save").assertIsEnabled()
+        // Saving is not tied to the longer GPS deadline; it cancels this form's search.
+        rule.onNodeWithTag("census-save").performClick()
+        rule.waitUntil(10_000) { backend.queued.isNotEmpty() && cancelled }
+        val saved = backend.queued.single()
+        assertEquals(target, saved.getString("targetOutletId"))
+        assertEquals("Customer Kept While Searching", saved.getString("name"))
+        assertFalse(saved.has("location"))
+        reading.complete(JSONObject().put("latitude", 10.3).put("longitude", 123.9).put("accuracyMeters", 10)
+            .put("fixTime", System.currentTimeMillis()).put("provider", "gps").put("mockSignal", false))
+        rule.waitForIdle()
+        assertFalse(saved.has("location"))
     }
 
     @Test fun editStoreWithNothingChangedSendsNothing() {

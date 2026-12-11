@@ -22,6 +22,8 @@ interface VisitLocation {
     /** New customers can use a weaker, older cached reading without changing visit checks. */
     suspend fun customerFix(): JSONObject? = fixWithinAccuracy(com.sunpride.field.census.CustomerLocation.MAX_ACCURACY_METERS)
     fun cachedCustomerFix(): JSONObject? = null
+    suspend fun customerCapture(): LocationCapture = LocationFix.fromJson(customerFix())
+        ?.let { LocationCapture.Captured(it) } ?: LocationCapture.Unavailable(UnavailableReason.NO_FIX)
     /** Fix plus the reason it is missing; fakes that only implement [fix] report NO_FIX. */
     suspend fun capture(): LocationCapture = LocationFix.fromJson(fix())
         ?.let { LocationCapture.Captured(it) } ?: LocationCapture.Unavailable(UnavailableReason.NO_FIX)
@@ -56,13 +58,16 @@ class AndroidVisitLocation(private val context: Context) : VisitLocation {
         } catch (_: SecurityException) { null } catch (_: IllegalArgumentException) { null }
     }
 
-    override suspend fun customerFix(): JSONObject? = try { captureTarget(500.0, customer = true).wire }
+    override suspend fun customerFix(): JSONObject? = try { customerCapture().wire }
         catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+
+    override suspend fun customerCapture(): LocationCapture = captureTarget(
+        com.sunpride.field.census.CustomerLocation.MAX_ACCURACY_METERS, customer = true)
 
     private suspend fun captureTarget(requiredAccuracy: Double?, customer: Boolean = false): LocationCapture {
         val precise = granted(Manifest.permission.ACCESS_FINE_LOCATION)
         val approximate = granted(Manifest.permission.ACCESS_COARSE_LOCATION)
-        if (!precise && !approximate) return LocationCapture.Unavailable(UnavailableReason.PERMISSION_DENIED)
+        if ((!precise && !approximate) || (customer && !precise)) return LocationCapture.Unavailable(UnavailableReason.PERMISSION_DENIED)
         val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
         if (!manager.isLocationEnabled) return LocationCapture.Unavailable(UnavailableReason.LOCATION_OFF)
         // F-024: a clean fused cache must not hide a fresh mock on another enabled source.
@@ -101,7 +106,9 @@ class AndroidVisitLocation(private val context: Context) : VisitLocation {
                 // Permission revoked between the check and the request.
                 return LocationCapture.Unavailable(UnavailableReason.PERMISSION_DENIED)
             }
-            withTimeoutOrNull(LocationPolicy.CAPTURE_BUDGET_MS) {
+            if (customer) {
+                best = com.sunpride.field.census.CustomerLocation.awaitFix({ updates.receive().toFix() })
+            } else withTimeoutOrNull(LocationPolicy.CAPTURE_BUDGET_MS) {
                 for (location in updates) {
                     val candidate = location.toFix() ?: continue
                     val now = System.currentTimeMillis()
@@ -109,15 +116,9 @@ class AndroidVisitLocation(private val context: Context) : VisitLocation {
                         best = candidate
                         break
                     }
-                    if (customer) {
-                        best = com.sunpride.field.census.CustomerLocation.best(best?.toJson(), candidate.toJson(), now)
-                            ?.let { LocationFix.fromJson(it) }
-                        if (best?.let { FixSelector.reliable(it, now, 50.0) } == true) break
-                    } else {
-                        val chosen = FixSelector.better(best, candidate, now)
-                        best = chosen
-                        if (FixSelector.reliable(chosen, now, requiredAccuracy)) break
-                    }
+                    val chosen = FixSelector.better(best, candidate, now)
+                    best = chosen
+                    if (FixSelector.reliable(chosen, now, requiredAccuracy)) break
                 }
             }
         } finally {

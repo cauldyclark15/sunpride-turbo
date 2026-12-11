@@ -92,6 +92,12 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
     var message by remember { mutableStateOf("Loading customer setup…") }
     var busy by remember { mutableStateOf(false) }
     var locationJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var locating by remember { mutableStateOf(false) }
+    var locationRequest by remember { mutableLongStateOf(0L) }
+    fun stopLocation() {
+        locationRequest++
+        locationJob?.cancel(); locationJob = null; locating = false
+    }
     var savingDraft by remember { mutableStateOf(false) }
     // Edit store: the same form, filled from the store; the office checks the changes before they replace the record.
     // E2E-010: keyed by the store, so the form fills from the customer even when the record arrives after the
@@ -302,26 +308,26 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
     val customerMarks: Map<String, String> = if (edit) emptyMap() else
         (if (attempted) customerMissing().associate { it.key to it.message } else emptyMap()) + formErrors
     fun useMyLocation() {
+        // Do not restart a satellite cold start on repeated taps, or lock customer saving behind it.
+        if (locating || busy || savingDraft) return
         if (location.requiresPermission && ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-                locationPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)); return
-            }
+            locationPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)); return
         }
         // E2E-010: on Edit the searched pin and the agent's own fix are kept side by side (both are sent).
         if (!edit || picked == null) { mode = "gps"; picked = null }
         predictions = emptyList()
-        locationJob?.cancel()
+        val request = ++locationRequest
+        locating = true
+        locationNote = CustomerLocation.SEARCHING
         locationJob = scope.launch {
-            if (edit) busy = true
-            locationNote = StoreLocationTag.TIP
             try {
-                val got = try { location.customerFix() }
-                    catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
-                fix = CustomerLocation.best(fix, got, System.currentTimeMillis())
-                Telemetry.process("location_tag", "capture", if (got != null) "completed" else "failed", errorCode = if (got == null) "no_fix" else null)
+                val result = CustomerLocation.capture(location, fix)
+                if (request != locationRequest || keep.session != draftSession || backend?.authorizationEpoch != draftEpoch) return@launch
+                fix = result.fix
+                result.record()
                 fix?.let { lastFix = it.getDouble("latitude") to it.getDouble("longitude") }
-                locationNote = if (fix == null) CustomerLocation.UNCONFIRMED else "Best available location kept. You can save this customer."
-            } finally { if (edit) busy = false }
+                locationNote = result.note
+            } finally { if (request == locationRequest) locating = false }
         }
     }
     fun pick(p: CensusPlaces.Prediction) {
@@ -342,7 +348,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
         }
     }
     fun reset(keepLocation: Boolean = true) {
-        locationJob?.cancel(); locationJob = null
+        stopLocation()
         name = ""; address = ""; owner = ""; phone = ""; fix = null; jpeg = null; landmark = ""; mode = ""; picked = null
         reverse = null; autoAddress = null; query = ""; predictions = emptyList(); locationNote = null; searchNote = null
         duplicates = emptyList(); pending = null; attempted = false; saveNote = null; searchedName = null
@@ -352,6 +358,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
     }
     fun storeDrafts(next: CustomerDrafts, notice: String, list: Boolean = false, after: () -> Unit = {}) {
         if (busy || !draftLoaded || backend == null || keep.session != draftSession) return
+        stopLocation() // a late fix must never land in a different or already-saved draft
         val json = next.json(); val ticket = keep.ticket()
         val progress = CustomerEnrollmentProgress.stored(keep.customers, next)
         busy = true; savingDraft = true
@@ -405,6 +412,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
     }
     fun queue(p: JSONObject) {
         val backendNow = backend ?: return
+        stopLocation()
         val complete = !CensusRules.isChange(p) && p.optBoolean("submitForApproval")
         val completed = if (CensusRules.isChange(p)) keep.customers else
             keep.customers.queued(p, CustomerCapture.Draft(form, fix, jpeg), complete)
@@ -576,7 +584,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
             }
             if (edit || !showDrafts) {
             if (!edit) CustomerSections(setup ?: CustomerCapture.Setup("", emptyList(), CustomerMaster.ReferenceIndex(emptyList())), geography, form, { formErrors = formErrors - changedKeys(form, it); form = it }, customerMarks, ::requester,
-                geoNote, fix, busy, ::useMyLocation, locationNote, searchedName)
+                geoNote, fix, busy, locating, ::useMyLocation, locationNote, searchedName)
             if (edit) {
             SectionCard("Customer") {
                 Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -603,11 +611,12 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
             SectionCard("Location") {
                 Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        if (mode == "gps" || !searchOffered) PrimaryBottomButton("Use my location", ::useMyLocation, Modifier.weight(1f).testTag("census-gps"), !busy)
-                        else TonalButton("Use my location", ::useMyLocation, Modifier.weight(1f).testTag("census-gps"), !busy, glyph = GlyphKind.PIN)
+                        val gpsLabel = if (locating) "Looking for GPS…" else "Use my location"
+                        if (mode == "gps" || !searchOffered) PrimaryBottomButton(gpsLabel, ::useMyLocation, Modifier.weight(1f).testTag("census-gps"), !busy && !locating)
+                        else TonalButton(gpsLabel, ::useMyLocation, Modifier.weight(1f).testTag("census-gps"), !busy && !locating, glyph = GlyphKind.PIN)
                         if (searchOffered) {
                             if (mode == "places") PrimaryBottomButton("Search address", { }, Modifier.weight(1f).testTag("census-search-mode"), !busy)
-                            else TonalButton("Search address", { mode = "places"; if (!edit) fix = null; reverse = null; locationNote = null; session = CensusPlaces.session() },
+                            else TonalButton("Search address", { stopLocation(); mode = "places"; if (!edit) fix = null; reverse = null; locationNote = null; session = CensusPlaces.session() },
                                 Modifier.weight(1f).testTag("census-search-mode"), !busy)
                         }
                     }
@@ -986,7 +995,7 @@ private fun AddressFields(geography: CustomerCapture.Geography?, form: CustomerC
 @Composable
 private fun CustomerSections(setup: CustomerCapture.Setup?, geography: CustomerCapture.Geography?, form: CustomerCapture.Form,
     onChange: (CustomerCapture.Form) -> Unit, marks: Map<String, String>, requester: (String) -> BringIntoViewRequester,
-    geoNote: String?, fix: JSONObject?, busy: Boolean, useMyLocation: () -> Unit, locationNote: String?, searchedName: String?) {
+    geoNote: String?, fix: JSONObject?, busy: Boolean, locating: Boolean, useMyLocation: () -> Unit, locationNote: String?, searchedName: String?) {
     val pad = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
     val phone = androidx.compose.ui.text.input.KeyboardType.Phone
     Text("* Required to complete the customer profile. Save as draft keeps unfinished details for later. Location is captured when available; Street 1, postal code and storefront photo are optional.",
@@ -1028,8 +1037,9 @@ private fun CustomerSections(setup: CustomerCapture.Setup?, geography: CustomerC
             AddressFields(geography, form, onChange, marks, requester, geoNote, completionIndicators = true)
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(CustomerCapture.formLabel("coordinates"), style = MaterialTheme.typography.labelMedium)
-                if (fix == null) PrimaryBottomButton("Use my location", useMyLocation, Modifier.fillMaxWidth().testTag("census-gps"), !busy)
-                else TonalButton("Use my location again", useMyLocation, Modifier.fillMaxWidth().testTag("census-gps"), !busy, glyph = GlyphKind.PIN)
+                val gpsLabel = if (locating) "Looking for GPS…" else if (fix == null) "Use my location" else "Use my location again"
+                if (fix == null) PrimaryBottomButton(gpsLabel, useMyLocation, Modifier.fillMaxWidth().testTag("census-gps"), !busy && !locating)
+                else TonalButton(gpsLabel, useMyLocation, Modifier.fillMaxWidth().testTag("census-gps"), !busy && !locating, glyph = GlyphKind.PIN)
                 if (!CustomerLocation.usable(fix, System.currentTimeMillis())) Text(CustomerLocation.UNCONFIRMED,
                     style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("customer-location-unconfirmed"))
                 fix?.let { StatusChip("%.6f, %.6f · ±%d m".format(java.util.Locale.US, it.getDouble("latitude"), it.getDouble("longitude"),
