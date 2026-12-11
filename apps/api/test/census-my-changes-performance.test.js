@@ -285,3 +285,82 @@ test("my changes keeps retained decisions but refreshes live customer states", a
     reason: null,
   });
 });
+
+test("SP-0338 actual customer responses carry private correlated timings through telemetry ingestion", async () => {
+  const headers = {
+    authorization: `Bearer ${people[2].access}`,
+    "x-app": "field-android",
+    "x-census-trace-id": people[2].profileId,
+    "x-request-id": "SAMPLE-sensitive",
+  };
+  const res = await h.fetch(
+    "/api/v1/masters/census/my-changes?ignored=SAMPLE-sensitive",
+    { headers },
+  );
+  expect(res.status).toBe(200);
+  expect(res.headers.get("cache-control")).toBe("private, no-store");
+  expect(await res.json()).toEqual((await request(2)).body);
+  const trace = res.headers.get("x-census-trace-id");
+  const phases = res.headers.get("server-timing");
+  expect(trace).toMatch(
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+  );
+  expect(trace).not.toBe(people[2].profileId);
+  expect(res.headers.has("x-me-trace-id")).toBe(false);
+  expect(phases).toMatch(
+    /^app;dur=\d+\.\d, auth;dur=\d+\.\d, access;dur=\d+\.\d, edits;dur=\d+\.\d, states;dur=\d+\.\d, customers;dur=\d+\.\d$/,
+  );
+  expect(phases).not.toContain("SAMPLE");
+  const eventId = crypto.randomUUID();
+  // Synthetic phone elapsed time with the real local response timings, not live latency proof.
+  const props = {
+    endpoint: "GET /api/v1/masters/census/my-changes",
+    method: "GET",
+    status: 200,
+    duration_ms: 4000,
+    offline: false,
+    request_id: trace,
+    ...Object.fromEntries(
+      [
+        ...String(phases).matchAll(
+          /(app|auth|access|edits|states|customers);dur=([\d.]+)/g,
+        ),
+      ].map((m) => [`${m[1]}_ms`, Number(m[2])]),
+    ),
+  };
+  const uploaded = await h.fetch("/api/v1/telemetry/batch", {
+    method: "POST",
+    headers: { ...headers, "content-type": "application/json" },
+    body: JSON.stringify({
+      app: "field_android",
+      app_version: "SAMPLE-SP0338",
+      build: "SAMPLE",
+      install_id: crypto.randomUUID(),
+      events: [
+        { id: eventId, ts: new Date().toISOString(), type: "api_call", props },
+      ],
+    }),
+  });
+  expect(uploaded.status).toBe(200);
+  expect((await uploaded.json()).accepted).toBe(1);
+  const [stored] =
+    await h.db`select props from telemetry_events where id=${eventId}`;
+  expect(stored.props).toEqual(props);
+  const refused = await h.fetch("/api/v1/masters/census/my-changes", {
+    headers: { "x-app": "field-android" },
+  });
+  expect(refused.status).toBe(401);
+  expect(refused.headers.get("x-census-trace-id")).not.toBe(trace);
+  expect(refused.headers.get("server-timing")).toMatch(
+    /^app;dur=[\d.]+, auth;dur=[\d.]+, access;dur=[\d.]+$/,
+  );
+  expect((await refused.json()).error.code).toBe("unauthenticated");
+  const denied = await h.fetch("/api/v1/masters/census/my-changes", {
+    headers: { authorization: `Bearer ${people[3].access}` },
+  });
+  expect(denied.status).toBe(403);
+  expect(denied.headers.get("server-timing")).not.toContain("edits");
+  const unrelated = await h.fetch("/healthz");
+  expect(unrelated.headers.has("server-timing")).toBe(false);
+  expect(unrelated.headers.has("x-census-trace-id")).toBe(false);
+});

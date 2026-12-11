@@ -82,9 +82,13 @@ export function createApp(opts) {
     const now = Date.now();
     const url = new URL(req.url);
     const meTiming =
-      req.method === "GET" && url.pathname === "/api/me"
-        ? new MeTiming()
-        : null;
+      req.method !== "GET"
+        ? null
+        : url.pathname === "/api/me"
+          ? new MeTiming()
+          : url.pathname === "/api/v1/masters/census/my-changes"
+            ? new MeTiming({ kind: "census" })
+            : null;
     let v2 = Boolean(
       req.headers.get("authorization") || req.headers.get("x-app"),
     );
@@ -171,6 +175,7 @@ export function createApp(opts) {
           enqueue,
         }),
       );
+      ctx.timing = meTiming;
       // Routes open to every caller (telemetry) skip the signed-in person's restrictions.
       if (!route.options.anyCaller) {
         if (passwordChangeBlocks(ctx.user, url.pathname))

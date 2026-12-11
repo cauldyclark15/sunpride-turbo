@@ -28,7 +28,7 @@ class ApiCallInterceptor(private val record: (endpoint: String, method: String, 
             val method = request.method
             val status = response.code
             val report = {
-                val timing = if (method == "GET" && path == "/api/me") MeCallTiming.read(response) else null
+                val timing = if (method == "GET") MeCallTiming.read(response) else null
                 if (timing != null && recordMeTiming != null) recordMeTiming.invoke(status, took, timing)
                 else record(endpoint, method, status, took, false)
             }

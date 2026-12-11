@@ -13,7 +13,7 @@ import { sha256Hex } from "./util.js";
  *   db: Db, actor: Actor|null, req: Request, url: URL, body: any, rawBody: Uint8Array, now: number,
  *   params: Record<string,string>, user: UserInfo|null, session: SessionInfo|null, via: 'cookie'|'access'|null,
  *   accessExpiresAt: number|null, device: any, v2: boolean, cookies: string[], env: Record<string,string|undefined>,
- *   server: any,
+ *   server: any, timing?: import('./me-timing.js').MeTiming|null,
  *   publish: (topic: string) => Promise<void>, enqueue: (job: JobSpec) => Promise<string|null>,
  * }} Ctx
  */

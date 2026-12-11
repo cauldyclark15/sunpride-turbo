@@ -84,3 +84,68 @@ test("SP-0325 correlated phone timings survive ingestion without replacing the m
   };
   expect(cleanProps(fields, "api_call")).toEqual(fields);
 });
+
+test("SP-0338 personal customer checks expose only their fixed phases and independent traces", async () => {
+  let now = 0;
+  /** @type {string[]} */ const logs = [];
+  const timing = new MeTiming({
+    kind: "census",
+    clock: () => now,
+    log: (s) => logs.push(s),
+  });
+  for (const phase of ["auth", "access", "edits", "states", "customers"])
+    await timeMe(timing, phase, () => {
+      now += 1;
+    });
+  await timeMe(timing, "profile", () => {});
+  await timeMe(timing, "SAMPLE-sensitive", () => {});
+  const res = timing.finish(new Response("unchanged"));
+  expect(await res.text()).toBe("unchanged");
+  expect(res.headers.get("server-timing")).toBe(
+    "app;dur=5.0, auth;dur=1.0, access;dur=1.0, edits;dur=1.0, states;dur=1.0, customers;dur=1.0",
+  );
+  expect(res.headers.get("x-census-trace-id")).toBe(timing.id);
+  expect(res.headers.has("x-me-trace-id")).toBe(false);
+  expect(new MeTiming({ kind: "census" }).id).not.toBe(timing.id);
+  expect(logs).toEqual([]);
+});
+
+test("SP-0338 failed customer queries retain phase time without sensitive log content", async () => {
+  let now = 0;
+  /** @type {string[]} */ const logs = [];
+  const timing = new MeTiming({
+    kind: "census",
+    clock: () => now,
+    log: (s) => logs.push(s),
+  });
+  const failure = new Error("SAMPLE-sensitive SQL and identity");
+  expect(
+    await timeMe(timing, "states", () => {
+      now = 4000;
+      throw failure;
+    }).catch((e) => e),
+  ).toBe(failure);
+  const res = timing.finish(new Response(null, { status: 500 }));
+  expect(res.headers.get("server-timing")).toBe(
+    "app;dur=4000.0, states;dur=4000.0",
+  );
+  expect(JSON.parse(logs[0])).toEqual({
+    event: "census_timing",
+    request_id: timing.id,
+    status: 500,
+    app_ms: 4000,
+    states_ms: 4000,
+  });
+  expect(logs[0]).not.toContain("SAMPLE");
+  const brokenSink = new MeTiming({
+    kind: "census",
+    clock: () => now,
+    log: () => {
+      throw failure;
+    },
+  });
+  now += 4000;
+  expect(brokenSink.finish(new Response(null, { status: 403 })).status).toBe(
+    403,
+  );
+});

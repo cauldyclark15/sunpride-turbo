@@ -1,12 +1,15 @@
-/** SP-0325: timings for one account check, not cached identity or authorization.
+/** Timings for account and personal customer checks, not cached authorization.
  * Only fixed phase names, durations and a fresh unrelated UUID leave this module.
  * Phone telemetry can compare the application's time with its own elapsed time.
  */
-const PHASES = ["auth", "access", "profile"];
+const ACCOUNT_PHASES = ["auth", "access", "profile"];
+const CENSUS_PHASES = ["auth", "access", "edits", "states", "customers"];
 
 export class MeTiming {
-  /** @param {{clock?:()=>number, log?:(entry:string)=>void}} [options] */
+  /** @param {{clock?:()=>number, log?:(entry:string)=>void, kind?:'census'}} [options] */
   constructor(options = {}) {
+    this.kind = options.kind;
+    this.phaseNames = this.kind === "census" ? CENSUS_PHASES : ACCOUNT_PHASES;
     this.clock = options.clock ?? (() => performance.now());
     this.log = options.log ?? ((entry) => console.info(entry));
     this.started = this.clock();
@@ -21,7 +24,7 @@ export class MeTiming {
     try {
       return await work();
     } finally {
-      if (PHASES.includes(phase))
+      if (this.phaseNames.includes(phase))
         this.phases[phase] =
           (this.phases[phase] ?? 0) + Math.max(0, this.clock() - start);
     }
@@ -31,7 +34,10 @@ export class MeTiming {
   finish(response) {
     const app = Math.max(0, this.clock() - this.started);
     const durations = { app, ...this.phases };
-    response.headers.set("x-me-trace-id", this.id);
+    response.headers.set(
+      this.kind === "census" ? "x-census-trace-id" : "x-me-trace-id",
+      this.id,
+    );
     response.headers.set(
       "server-timing",
       Object.entries(durations)
@@ -44,7 +50,7 @@ export class MeTiming {
       try {
         this.log(
           JSON.stringify({
-            event: "me_timing",
+            event: this.kind === "census" ? "census_timing" : "me_timing",
             request_id: this.id,
             status: response.status,
             ...Object.fromEntries(
