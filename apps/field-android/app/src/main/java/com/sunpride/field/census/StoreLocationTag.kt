@@ -22,7 +22,8 @@ object StoreLocationTag {
     }
     fun start(captureId: String?, outletId: String?, initial: JSONObject?, now: Long): JSONObject {
         require((captureId == null) != (outletId == null))
-        val s = JSONObject().put("startedAt", now).put("captureId", captureId).put("outletId", outletId)
+        val s = JSONObject().put("attemptId", UUID.randomUUID().toString())
+            .put("startedAt", now).put("captureId", captureId).put("outletId", outletId)
         initial?.takeIf { fresh(it, now) }?.let { s.put("anchor", it).put("best", it) }
         return s
     }

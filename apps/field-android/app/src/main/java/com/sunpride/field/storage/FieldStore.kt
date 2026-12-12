@@ -537,18 +537,18 @@ class RoomFieldStore(private val db: StoreDatabase, private val identity: StoreS
     }
 
     /** Save, draft removal, sharing and the resumable GPS attempt commit together, even if the screen closes. */
-    suspend fun enqueueCustomerCapture(intent: IntentRow, remainingDrafts: String?, now: Long) {
+    suspend fun enqueueCustomerCapture(intent: IntentRow, remainingDrafts: String?, now: Long): List<com.sunpride.field.census.StoreLocationAttempts.Report> =
         db.withTransaction {
             enqueue(intent, now)
-            com.sunpride.field.census.StoreLocationTag.forCapture(intent, now)?.let { session ->
-                putLocalCache(com.sunpride.field.census.StoreLocationTag.ENTITY, "session", session.toString(), now, "session")
-            }
+            val reports = com.sunpride.field.census.StoreLocationTag.forCapture(intent, now)?.let { session ->
+                com.sunpride.field.census.StoreLocationAttempts.replace(this@RoomFieldStore, session, now).reports
+            }.orEmpty()
             val config = localCache("local.census", "config")?.takeUnless { it.tombstone }?.json?.let { JSONObject(it).optJSONObject("config") }
             val customerCatalog = com.sunpride.field.census.LocalCustomers.catalog(config, catalog())
             putLocalCache(com.sunpride.field.census.LocalCustomers.CATALOG, intent.requestId, customerCatalog, now, "")
             saveCustomerDraftBook(remainingDrafts, now)
+            reports
         }
-    }
 
     /** Test seam: throwing after the intent insertion proves Room rolls back both rows. */
     internal suspend fun enqueueWithCheckpoint(intent: IntentRow, now: Long, checkpoint: () -> Unit) {

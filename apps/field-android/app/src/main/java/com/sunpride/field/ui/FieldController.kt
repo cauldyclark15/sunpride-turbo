@@ -44,6 +44,7 @@ import com.sunpride.field.auth.SessionStorageFailure
 import com.sunpride.field.device.DeviceSigner
 import com.sunpride.field.device.fingerprint
 import com.sunpride.field.telemetry.Telemetry
+import com.sunpride.field.census.StoreLocationAttempts
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -447,8 +448,8 @@ class LiveFieldBackend(
     }
     override fun schedulePendingWork() {
         if (isSignedIn && storedScope() != null) {
-            val pending = runCatching { withStore { store -> store.localCache(com.sunpride.field.census.StoreLocationTag.ENTITY, "session")?.json?.let { com.sunpride.field.census.StoreLocationTag.active(JSONObject(it), System.currentTimeMillis()) } == true } }.getOrDefault(false)
-            if (pending) com.sunpride.field.census.StoreLocationService.start(context)
+            // Settle expired persisted attempts too: they must not remain at Start after a cold reopen.
+            runCatching { resumeStoreLocations() }
         }
         val status = syncStatus()
         if (status.queued + status.sending > 0 && status.health != "held_for_review")
@@ -790,50 +791,51 @@ class LiveFieldBackend(
     }
     override fun tagStoreLocation(captureId: String?, outletId: String?, initial: JSONObject?) {
         val epoch = authorizationEpoch; val partition = storedScope() ?: error("No verified local partition")
-        val saved = withStore { store -> store.retailTransaction {
+        val update = withStore { store -> store.retailTransaction {
             check(epoch == authorizationEpoch && storedScope() == partition && isSignedIn)
-            val at = System.currentTimeMillis()
-            check(store.isLeaseValid(at)) { "Refresh today's access before tagging." }
-            val previous = store.localCache(com.sunpride.field.census.StoreLocationTag.ENTITY, "session")
-                ?.takeUnless { it.tombstone }?.json?.let(::JSONObject)
-            val session = com.sunpride.field.census.StoreLocationTag.retry(previous, captureId, outletId, initial, at).toString()
-            store.putLocalCache(com.sunpride.field.census.StoreLocationTag.ENTITY, "session", session, at, "session")
-            session
+            val result = StoreLocationAttempts.begin(store, captureId, outletId, initial, System.currentTimeMillis())
+            check(epoch == authorizationEpoch && storedScope() == partition && isSignedIn)
+            result
         } }
+        update.reports.forEach { it.record() }
+        startStoreLocationService(update, epoch, partition)
+    }
+    private fun startStoreLocationService(update: StoreLocationAttempts.Update, epoch: Long, partition: StoreScope) {
+        if (!update.active) return
+        check(epoch == authorizationEpoch && storedScope() == partition && isSignedIn)
         if (!com.sunpride.field.census.StoreLocationService.start(context)) {
-            withStore { store -> store.retailTransaction {
-                if (epoch == authorizationEpoch && storedScope() == partition && isSignedIn &&
-                    store.localCache(com.sunpride.field.census.StoreLocationTag.ENTITY, "session")?.json == saved) {
-                    val stopped = JSONObject(saved).put("stopped", true)
-                    store.putLocalCache(com.sunpride.field.census.StoreLocationTag.ENTITY, "session", stopped.toString(), System.currentTimeMillis(), "session")
-                }
+            val stopped = withStore { store -> store.retailTransaction {
+                if (epoch != authorizationEpoch || storedScope() != partition || !isSignedIn)
+                    return@retailTransaction StoreLocationAttempts.Update()
+                val result = StoreLocationAttempts.stop(store, System.currentTimeMillis(), "gps_unavailable", update.ref)
+                check(epoch == authorizationEpoch && storedScope() == partition && isSignedIn)
+                result
             } }
-            Telemetry.process("location_tag", "start", "failed", ref = captureId ?: outletId, errorCode = "gps_unavailable")
+            stopped.reports.forEach { it.record() }
             error("Could not start GPS")
         }
-        Telemetry.process("location_tag", "start", "started", ref = captureId ?: outletId)
     }
-    fun improveStoreLocations(fix: JSONObject?, epoch: Long, account: String?): Boolean {
-        if (!isSignedIn || epoch != authorizationEpoch || account != locationAccount()) return false
-        val partition = storedScope() ?: return false
-        val active = withStore { store -> store.retailTransaction {
-            if (!isSignedIn || epoch != authorizationEpoch || account != locationAccount() || storedScope() != partition) return@retailTransaction false
-            val at = System.currentTimeMillis()
-            if (!store.isLeaseValid(at)) return@retailTransaction false
-            val row = store.localCache(com.sunpride.field.census.StoreLocationTag.ENTITY, "session") ?: return@retailTransaction false
-            val session = JSONObject(row.json ?: return@retailTransaction false)
-            val tick = com.sunpride.field.census.StoreLocationTag.tick(session, fix, at)
-            if (tick.improved) {
-                store.enqueue(com.sunpride.field.census.StoreLocationTag.intent(partition, session, requireNotNull(fix), at), at)
-                runCatching { com.sunpride.field.sync.work.SyncWork.enqueue(context) }
-            }
+    private fun advanceStoreLocations(fix: JSONObject?, epoch: Long, account: String?): StoreLocationAttempts.Update {
+        if (!isSignedIn || epoch != authorizationEpoch || account != locationAccount()) return StoreLocationAttempts.Update()
+        val partition = storedScope() ?: return StoreLocationAttempts.Update()
+        val update = withStore { store -> store.retailTransaction {
+            if (!isSignedIn || epoch != authorizationEpoch || account != locationAccount() || storedScope() != partition)
+                return@retailTransaction StoreLocationAttempts.Update()
+            val result = StoreLocationAttempts.advance(store, partition, fix, System.currentTimeMillis())
             check(epoch == authorizationEpoch && storedScope() == partition && isSignedIn)
-            store.putLocalCache(com.sunpride.field.census.StoreLocationTag.ENTITY, "session", session.toString(), at, "session")
-            tick.report?.let { report -> Telemetry.process("location_tag", "window", report.status,
-                ref = session.optString("captureId").ifEmpty { session.optString("outletId") }, errorCode = report.errorCode) }
-            tick.active
+            result
         } }
-        return active
+        // Never report completion or schedule upload for a transaction that rolled back.
+        update.reports.forEach { it.record() }
+        if (update.queued) runCatching { com.sunpride.field.sync.work.SyncWork.enqueue(context) }
+        return update
+    }
+    fun improveStoreLocations(fix: JSONObject?, epoch: Long, account: String?): Boolean =
+        advanceStoreLocations(fix, epoch, account).active
+    private fun resumeStoreLocations() {
+        val epoch = authorizationEpoch; val partition = storedScope() ?: return
+        val update = advanceStoreLocations(null, epoch, locationAccount())
+        startStoreLocationService(update, epoch, partition)
     }
     override fun queueCensus(payload: JSONObject) {
         val scope = storedScope() ?: error("No verified local partition")
@@ -846,13 +848,15 @@ class LiveFieldBackend(
     override fun queueCustomer(payload: JSONObject, remainingDrafts: String?) {
         val partition = storedScope() ?: error("No verified local partition")
         val epoch = authorizationEpoch
-        withStore { store -> store.retailTransaction {
+        val reports = withStore { store -> store.retailTransaction {
             check(epoch == authorizationEpoch && storedScope() == partition) { "Session changed" }
             val at = System.currentTimeMillis()
-            store.enqueueCustomerCapture(com.sunpride.field.census.CensusRules.intent(partition, payload, at), remainingDrafts, at)
+            val result = store.enqueueCustomerCapture(com.sunpride.field.census.CensusRules.intent(partition, payload, at), remainingDrafts, at)
             check(epoch == authorizationEpoch && storedScope() == partition) { "Session changed" }
+            result
         } }
-        com.sunpride.field.census.StoreLocationService.start(context)
+        reports.forEach { it.record() }
+        runCatching { resumeStoreLocations() }
         runCatching { com.sunpride.field.sync.work.SyncWork.enqueue(context) }
     }
     override fun photoTypes(): List<com.sunpride.field.storage.PhotoType> {

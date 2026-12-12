@@ -86,7 +86,8 @@ class CensusStoreTest {
         assertNull(target.localCache(StoreLocationTag.ENTITY, "session"))
         assertEquals(original, target.localCache("local.customerdraft", "draft")!!.json)
         val remaining = book.open(book.saved.first().id).clear().json()
-        target.enqueueCustomerCapture(intent, remaining, 1003)
+        val reports = target.enqueueCustomerCapture(intent, remaining, 1003)
+        assertEquals("started", reports.single().status)
         db.close(); db = EncryptedFieldDatabase.open(context)
         assertEquals(intent.serializedOperation, store().pending().single { it.first.kind == CensusRules.KIND }.first.serializedOperation)
         val session = JSONObject(store().localCache(StoreLocationTag.ENTITY, "session")!!.json!!)
@@ -94,6 +95,39 @@ class CensusStoreTest {
         assertTrue(StoreLocationTag.active(session, 1004))
         assertTrue(store().pending().any { it.first.kind == CustomerDraftSharing.KIND })
         assertEquals(listOf(book.saved.last().id), CustomerDrafts.parse(store().localCache("local.customerdraft", "draft")!!.json).saved.map { it.id })
+        Unit
+    }
+
+    @Test fun savingAnotherCustomerSettlesThePriorAttemptAndRollbackPublishesNothing() = runBlocking {
+        val target = store()
+        val snapshot = ScopedSnapshot("{}", null, emptyList(), emptyList(), emptyList(), emptyList())
+        target.swap(target.stage(snapshot), "location-cursor", Long.MAX_VALUE, Long.MAX_VALUE)
+        val first = target.retailTransaction { StoreLocationAttempts.begin(target, "first-capture", null, null, 1000) }
+        val before = target.localCache(StoreLocationTag.ENTITY, "session")!!.json
+        val capture = CensusRules.intent(scope, payload().also { it.remove("location") }, 1001)
+        assertThrows(org.json.JSONException::class.java) { runBlocking {
+            target.enqueueCustomerCapture(capture, "", 1001)
+        } }
+        assertEquals(before, target.localCache(StoreLocationTag.ENTITY, "session")!!.json)
+        assertTrue(target.history().isEmpty())
+        val reports = target.enqueueCustomerCapture(capture, null, 1001)
+        assertEquals(listOf("failed", "started"), reports.map { it.status })
+        assertEquals(first.ref, reports.first().ref)
+        assertEquals("replaced", reports.first().errorCode)
+        assertNotEquals(first.ref, reports.last().ref)
+        assertEquals(capture.serializedOperation, target.pending().single { it.first.kind == CensusRules.KIND }.first.serializedOperation)
+        db.close(); db = EncryptedFieldDatabase.open(context)
+        val reopened = store()
+        val expired = reopened.retailTransaction {
+            StoreLocationAttempts.advance(reopened, scope, null, 1001 + StoreLocationTag.WINDOW)
+        }
+        assertEquals("failed", expired.reports.single().status)
+        assertEquals("no_fix", expired.reports.single().errorCode)
+        assertEquals(reports.last().ref, expired.reports.single().ref)
+        assertFalse(expired.active)
+        assertTrue(reopened.retailTransaction {
+            StoreLocationAttempts.advance(reopened, scope, null, 1002 + StoreLocationTag.WINDOW)
+        }.reports.isEmpty())
         Unit
     }
 

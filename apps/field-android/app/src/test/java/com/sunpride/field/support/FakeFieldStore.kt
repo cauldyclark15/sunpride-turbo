@@ -107,11 +107,12 @@ class FakeFieldStore(val identity: StoreScope) : FieldStore {
         deltas[entity to key] = DeltaRow(identity.account, identity.deviceId, identity.fingerprint, entity, key, at, reason, true)
     }
     override suspend fun activityRules() = active?.activityRules ?: emptyList()
+    override suspend fun isHeld() = held
     override suspend fun isLeaseValid(now: Long) = !held && active != null && now < lease
     override suspend fun enqueue(intent: IntentRow, now: Long) {
         require(intent.account == identity.account && intent.deviceId == identity.deviceId && intent.scope == identity.fingerprint)
         require(intent.requestId.isNotBlank() && intent.clientVisitId.isNotBlank() &&
-            intent.kind in setOf("visit.checkIn", "visit.activity", "visit.checkOut", com.sunpride.field.census.CensusRules.KIND, VisitCollection.KIND, RetailCaptureQueue.KIND, MockAttempts.KIND) && intent.serializedOperation.isNotBlank())
+            intent.kind in setOf("visit.checkIn", "visit.activity", "visit.checkOut", com.sunpride.field.census.CensusRules.KIND, com.sunpride.field.census.StoreLocationTag.KIND, VisitCollection.KIND, RetailCaptureQueue.KIND, MockAttempts.KIND) && intent.serializedOperation.isNotBlank())
         check(isLeaseValid(now))
         MockAttempts.validate(intent)
         VisitCollection.requireOpen(this, intent)
