@@ -18,7 +18,9 @@ The seed writer also sets `jit=off` and `work_mem=64MB` inside its own transacti
 
 ## Bound test pressure on the shared engine
 
-A later diagnostic run hit PostgreSQL error 53300 (ordinary connection slots exhausted) while other native lanes were active. Do not increase the shared server's connection limit or grant reserved/superuser access to make a suite pass. Run the normal API command with `SP_TEST_CONCURRENCY=1 SP_LANE=core bun run test`. The runner still executes every selected file and preserves all test limits; it only prevents several disposable-file pools overlapping. With no override the existing maximum of four files remains unchanged. The explicit bound is validated and logged.
+A later diagnostic run hit PostgreSQL error 53300 (ordinary connection slots exhausted) while other native lanes were active. Do not increase the shared server's connection limit or grant reserved/superuser access to make a suite pass. The API runner defaults to one disposable file at a time; `SP_LANE=core bun run test` still executes every selected file and preserves all test limits. An explicit `SP_TEST_CONCURRENCY=1` selects the same behavior; validated values 2–4 remain available for hosts that can support parallel disposable databases. The actual bound is logged.
+
+SP-0327 traced three unchanged analytics lifecycle failures to `DROP DATABASE` waiting on PostgreSQL `CheckpointStart` / `CheckpointDone` while a fourth file was still writing. Stopping the application and closing its pool completed promptly. Running the same files serially removed the waits and passed every original assertion and five-second lifecycle limit. Serializing files by default avoids this shared-engine checkpoint contention without altering domain assertions or lifecycle timeouts, relaxing cleanup errors, adding privileges, or changing the server's configuration. When using a single fixed `SP_TEST_PORT`, keep concurrency at 1 as well; parallel files otherwise compete for that port.
 
 ## Apply as the operator, not the application
 

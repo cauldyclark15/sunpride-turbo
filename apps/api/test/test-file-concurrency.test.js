@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { testFileConcurrency } from "../scripts/test-file-concurrency.js";
 
-test("F-025 retains the existing four-file default when no bound is requested", () => {
-  expect(testFileConcurrency(undefined)).toBe(4);
+test("SP-0327 defaults to one disposable file so cleanup checkpoints do not overlap active writers", () => {
+  expect(testFileConcurrency(undefined)).toBe(1);
 });
 test("F-025 native shared-engine proof can run one disposable file at a time", () => {
   expect(testFileConcurrency("1")).toBe(1);
