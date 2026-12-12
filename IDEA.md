@@ -31,7 +31,7 @@ Analytics also appears as its own navigation surface, but belongs to this same m
 This is the decision the whole system bends around (ADR-003):
 
 - **SAP is authoritative** for approved ERP master data, accounting and financial inventory outcomes, closed-period policy, and final SAP document identifiers.
-- **Convex is authoritative** for operational physical inventory, exact lot allocation, identity and profiles, approval state, integration tracking, and audit events.
+- The Bun API and PostgreSQL are authoritative for operational physical inventory, exact lot allocation, identity and profiles, approval state, integration tracking, and audit events.
 - **IndexedDB is a device-local working store**, never an independent system of record.
 - **Connector SQLite is delivery state**, retained for deduplication and evidence.
 
@@ -48,14 +48,14 @@ Consequence: a SAP inventory snapshot is an _observation for reconciliation_ and
 
 ## Shape of the build
 
-A Bun/Turborepo monorepo with seven packages: `packages/backend` (Convex — schema, ledger engine, auth, HTTP integration endpoint), `apps/web` (Next.js management and approvals), `apps/pwa` (Vite/React offline field app on Dexie), `apps/sap-connector` (JavaScript-only Bun service with a SQLite retry queue; no build step so it can run on client infrastructure), `packages/ui` (Sunpride theme and workspace primitives on HeroUI), `packages/integration-contracts` (versioned JSON Schemas), plus shared lint/TypeScript config.
+A Bun/Turborepo monorepo with `apps/api` (Bun HTTP API and domain transactions), `packages/db` (PostgreSQL schema, migrations and seeds), `apps/web` (Next.js management and approvals), `apps/field-android` and `apps/van-sales-android` (native field and van/store apps with local SQLite), `apps/sap-connector` (JavaScript-only Bun service with a SQLite retry queue), `packages/ui` (shared theme and workspace primitives), and shared contracts, lint and TypeScript configuration. The old PWA is retired.
 
 ```text
 Next.js web ───────┐
-                   ├── Better Auth + Convex functions + Convex database
-React/Vite PWA ────┘                         ▲
-                                             │ signed outbound HTTPS
-Local SAP ◄── Bun connector + SQLite queue ──┘
+                   ├── Bun API + PostgreSQL
+Native Android ───┘              ▲
+                                  │ signed outbound HTTPS
+Local SAP ◄── Bun connector + SQLite queue
 ```
 
 ## Deliberately not in this idea

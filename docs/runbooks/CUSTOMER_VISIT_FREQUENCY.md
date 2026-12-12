@@ -14,6 +14,8 @@ The planner displays the required monthly count and configured visits per period
 
 Generated journey plans use an explicitly configured store period/count in preference to the class cadence, while retaining class service durations/objectives, capacity scoring and distinct selling days. An insufficient number of selling days is reported instead of silently dropping required visits. Stores without explicit period/count setup keep the existing class-policy generator. The complete customer projection already participates in the simulation hash, so a changed frequency invalidates an old simulation before publication.
 
+The sample-only kickoff helper uses these same requirements and monthly validation in its read-only readiness check and when preparing visits. It schedules only the configured count, not a daily repeat of every selected store, and refuses a window that cannot satisfy the complete assigned roster, period counts, legacy spacing or the pre-month submission deadline. It never changes a store's frequency to make a sample work. Its tests explicitly configure five sample stores, approve before the month and then activate at the effective date; this is not permission to change a client's customer setup.
+
 Automated evidence uses tiny clearly named SAMPLE fixtures, real PostgreSQL migrations/authenticated HTTP and React callback rendering. It is not production, phone or client acceptance evidence.
 
 ## Earlier compatible setup

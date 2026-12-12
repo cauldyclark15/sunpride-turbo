@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
+import { seedApprovedMcp } from "../../../apps/api/test/mcp-fixture.js";
 import { seedDemo } from "./index.js";
 import { addTrialRow, copyTrialRow } from "./trial-wiring.js";
 import {
@@ -93,6 +94,8 @@ beforeAll(async () => {
   });
   [seller] =
     await h.db`select id,user_id,email,org_unit_id from profiles where email=${SELLER}`;
+  // Commercial-chain prerequisite only; this signed fixture does not prove MCP approval.
+  await seedApprovedMcp(h.db, seller.id, seller.org_unit_id, today);
   // Dedicated EMPTY marked truck for this seller (what trial-wiring does for trial vans), plus the seeded busy truck.
   const [vehicle] =
     await h.db`select * from vehicles where org_unit_id=${seller.org_unit_id} and vehicle_code='SMP-VAN-1'`;

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { createDb } from "../src/client.js";
+import { createDb, tx } from "../src/client.js";
 import { migrate } from "../src/migrate.js";
 import { seedDemo } from "./index.js";
 import { BATCH, ident, rowId } from "./store.js";
@@ -81,6 +81,20 @@ beforeAll(async () => {
   db = createDb(dbUrl, { max: 4 });
   await migrate(db);
   await seedDemo(db, { anchorDate: anchor, days: 7 });
+  // This disposable fixture intentionally has five active assigned stores, each requiring
+  // seven visits per month. The helper must not alter real/seeded store requirements to
+  // manufacture seven daily calls. Historical executions and every ownership guard stay.
+  const id = await agentId();
+  const stores = await db`select o.id from outlets o join outlet_assignments a on a.outlet_id=o.id
+    join territory_salespeople ts on ts.territory_id=a.territory_id and ts.profile_id=${id}
+    join route_salespeople rp on rp.route_id=a.route_id and rp.profile_id=${id} and rp.deleted_at is null
+    where o.status='active' and o.deleted_at is null and a.deleted_at is null
+    order by a.sequence nulls last,o.code limit 5`;
+  await db`update outlets o set status='inactive' where o.status='active' and o.id not in ${db(stores.map((/** @type {any} */ s) => s.id))}
+    and exists(select 1 from outlet_assignments a join territory_salespeople ts on ts.territory_id=a.territory_id
+      where a.outlet_id=o.id and ts.profile_id=${id} and a.deleted_at is null)`;
+  await db`update outlets set visit_frequency_days=4,visit_frequency_per_month=7,
+    visit_frequency_period='monthly',visit_frequency_count=7 where id in ${db(stores.map((/** @type {any} */ s) => s.id))}`;
   for (const table of GUARDED)
     baselineIds[table] = (await db.unsafe(`select id::text as id from ${ident(table)}`)).map((/** @type {any} */ r) => r.id);
   baseline = await fingerprint();
@@ -124,6 +138,52 @@ test("dry run is the default, reads only, and finds the five stores", async () =
   expect(r.window.dates).toHaveLength(7);
   expect(r.approver?.email).toBe("supervisor@sunpride.test");
   expect(r.mode).toBe("submit-only");
+  expect(delta(before, await counts())).toEqual({});
+  expect(await fingerprint()).toEqual(fp);
+});
+
+test("SP-0327 demo preflight refuses incompatible frequency, omitted stores and late preparation without writes", async () => {
+  const before = await counts();
+  const fp = await fingerprint();
+  const rollback = new Error("rollback sample setup");
+  await expect(tx(db, async (t) => {
+    const ids = (await planKickoffDemo(t, { from: FREE, now })).stores.map((s) => s.outletId);
+    await t`update outlets set visit_frequency_period=null,visit_frequency_count=null,
+      visit_frequency_per_month=null,visit_frequency_days=6 where id=${ids[0]}`;
+    const dry = await planKickoffDemo(t, { from: FREE, now });
+    expect(dry.ok).toBe(false);
+    expect(codes(dry)).toContain("coverage_requirements_not_met");
+    const err = await applyKickoffDemo(t, { from: FREE, now }).catch((e) => e);
+    expect(err).toBeInstanceOf(KickoffConflict);
+    expect(codes(err.report)).toContain("coverage_requirements_not_met");
+    throw rollback;
+  })).rejects.toBe(rollback);
+  const late = await planKickoffDemo(db, { from: FREE, now: Date.parse(`${FREE}T09:00:00+08:00`) });
+  expect(late.ok).toBe(false);
+  expect(codes(late)).toContain("coverage_requirements_not_met");
+  const omitted = await planKickoffDemo(db, { from: FREE, now, storesPerDay: 4 });
+  expect(omitted.ok).toBe(false);
+  expect(codes(omitted)).toContain("coverage_requirements_not_met");
+  expect(delta(before, await counts())).toEqual({});
+  expect(await fingerprint()).toEqual(fp);
+});
+
+test("SP-0327 demo schedules the configured monthly count rather than repeating every store daily", async () => {
+  const before = await counts();
+  const fp = await fingerprint();
+  const rollback = new Error("rollback sample setup");
+  await expect(tx(db, async (t) => {
+    const ids = (await planKickoffDemo(t, { from: FREE, now })).stores.map((s) => s.outletId);
+    await t`update outlets set visit_frequency_days=15,visit_frequency_per_month=2,visit_frequency_count=2 where id in ${t(ids)}`;
+    const dry = await planKickoffDemo(t, { from: FREE, now });
+    expect(dry.ok).toBe(true);
+    expect(dry.schedules[0].slots).toHaveLength(10);
+    const applied = await applyKickoffDemo(t, { from: FREE, now, approve: true });
+    expect(applied.verify.slots).toBe(10);
+    expect(applied.verify.plans[0]).toMatchObject({ status: "approved", signed: true });
+    expect((await t`select distinct visit_frequency_count from outlets where id in ${t(ids)}`).map((/** @type {any} */ s) => s.visit_frequency_count)).toEqual([2]);
+    throw rollback;
+  })).rejects.toBe(rollback);
   expect(delta(before, await counts())).toEqual({});
   expect(await fingerprint()).toEqual(fp);
 });
@@ -284,13 +344,10 @@ test("non-sample outlets are never planned; requesting one is refused", async ()
   const ok = await planKickoffDemo(db, { from: FREE, now, approve: true });
   const five = ok.stores;
   expect(five).toHaveLength(5);
-  // strip one default store: the plan silently moves to another SAMPLE store, never the unmarked one
+  // Missing ownership cannot be bypassed by silently substituting a different store.
   await withoutMarkers([["outlets", five[0].outletId]], async () => {
-    const r = await planKickoffDemo(db, { from: FREE, now });
-    expect(r.ok).toBe(true);
-    expect(r.stores.map((/** @type {any} */ s) => s.code)).not.toContain(five[0].code);
-    // asking for it by code is refused with the real reason
-    await expectRefused({ stores: five.map((/** @type {any} */ s) => s.code) }, "store_not_sample");
+    await expectRefused({}, "not_enough_eligible_stores");
+    await expectRefused({ stores: five.map((s) => s.code) }, "store_not_sample");
   });
   // no verified store at all: refuse rather than plan an unmarked one
   const all = (await db`select o.id from outlets o`).map((/** @type {any} */ r) => /** @type {[string,string]} */ (["outlets", r.id]));
@@ -392,13 +449,20 @@ test("rerun is a no-op (idempotent replay from the real command ledger)", async 
   expect(dry.ownedPlans).toHaveLength(1);
 });
 
-test("a different store set under the same window is refused and rolls everything back", async () => {
-  const pool = await planKickoffDemo(db, { from: FREE, now, storesPerDay: 8 });
-  const other = pool.stores.slice(3, 8).map((/** @type {any} */ s) => s.code);
+test("a different store set or ordering under the same window is refused and rolls everything back", async () => {
+  const pool = await planKickoffDemo(db, { from: FREE, now });
+  const other = pool.stores.map((s) => s.code).reverse();
   const before = await counts();
+  const fp = await fingerprint();
   const err = await applyKickoffDemo(db, { from: FREE, now, stores: other }).catch((e) => e);
   expect(String(err?.message ?? err)).toMatch(/already used for different content|idempotency/i);
+  // A different set also fails closed; it cannot pull another seller's store into the plan.
+  const [foreign] = await db`select code from outlets where status='active' and code not in ${db(other)} order by code limit 1`;
+  const changed = await applyKickoffDemo(db, { from: FREE, now, stores: [foreign.code, ...other.slice(1)] }).catch((e) => e);
+  expect(changed).toBeInstanceOf(KickoffConflict);
+  expect(codes(changed.report)).toContain("requested_store_not_eligible");
   expect(delta(before, await counts())).toEqual({});
+  expect(await fingerprint()).toEqual(fp);
 });
 
 test("apply with approval: real supervisor approval; activation waits for the effective date", async () => {
@@ -456,12 +520,25 @@ test("apply with approval: real supervisor approval; activation waits for the ef
 });
 
 test("a window that crosses a month boundary produces one plan per month", async () => {
-  const start = Date.parse("2027-03-29T09:00:00+08:00"); // demo day one: both plans are approved, the first can activate
-  const r = await applyKickoffDemo(db, { from: "2027-03-29", now: start, approve: true });
-  expect(r.plans).toHaveLength(2);
-  expect(r.activation).toEqual(["activated", "pending_effective_date_scheduler"]);
-  expect(r.verify.plans.map((/** @type {any} */ p) => [p.month, p.status])).toEqual([["2027-03", "active"], ["2027-04", "approved"]]);
-  expect(Object.values(r.verify.plannedVisitsPerDay)).toEqual([5, 5, 5]); // Mar 29-31; April waits for its own date
+  // One monthly visit fits in both short segments; seven would not. Prepare/approve
+  // both months before their deadline, then replay at the March activation date.
+  const ids = (await planKickoffDemo(db, { from: FREE, now })).stores.map((s) => s.outletId);
+  await db`update outlets set visit_frequency_days=30,visit_frequency_per_month=1,visit_frequency_count=1 where id in ${db(ids)}`;
+  try {
+    const options = { from: "2027-03-29", now, approve: true };
+    const prepared = await applyKickoffDemo(db, options);
+    expect(prepared.plans).toHaveLength(2);
+    expect(prepared.verify.slots).toBe(10);
+    expect(prepared.activation).toEqual(["pending_effective_date_scheduler", "pending_effective_date_scheduler"]);
+    const start = Date.parse("2027-03-29T09:00:00+08:00");
+    const r = await applyKickoffDemo(db, { ...options, now: start });
+    expect(r.plans).toEqual(prepared.plans);
+    expect(r.activation).toEqual(["activated", "pending_effective_date_scheduler"]);
+    expect(r.verify.plans.map((/** @type {any} */ p) => [p.month, p.status])).toEqual([["2027-03", "active"], ["2027-04", "approved"]]);
+    expect(r.verify.plannedVisitsPerDay).toEqual({ "2027-03-29": 5 });
+  } finally {
+    await db`update outlets set visit_frequency_days=4,visit_frequency_per_month=7,visit_frequency_count=7 where id in ${db(ids)}`;
+  }
 });
 
 test("van/truck leg is read-only and reports the real blocker", async () => {

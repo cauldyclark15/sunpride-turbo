@@ -39,7 +39,7 @@
  */
 import { createHash } from "node:crypto";
 import { createDb, tx } from "../src/client.js";
-import { BATCH, rowId } from "./store.js";
+import { BATCH, nextMonth, rowId } from "./store.js";
 
 export const DEFAULT_ASSIGNEE = "agent@sunpride.test";
 export const DEFAULT_VAN_SELLER = "van@sunpride.test";
@@ -184,6 +184,7 @@ async function preflight(db, o) {
     ownedPlans: /** @type {any[]} */ ([]),
     devices: /** @type {any[]} */ ([]),
     conflicts,
+    schedules: /** @type {any[]} */ ([]),
     van: /** @type {any} */ (null),
     ok: false,
   };
@@ -293,7 +294,80 @@ async function preflight(db, o) {
   } else if (report.stores.length < o.storesPerDay)
     refuse("not_enough_eligible_stores", { found: report.stores.length, needed: o.storesPerDay });
 
+  if (!conflicts.length) {
+    const domain = await loadDomain();
+    await domain.withScopeHooks(async () => {
+      const ctx = { db, now: o.now, actor: domain.actorFor(agent) };
+      for (const seg of segs) {
+        try {
+          const ownedPlan = report.ownedPlans.find((p) => p.local_month === seg.month);
+          const plan = {
+            assignee_profile_id: agent.id,
+            local_month: seg.month,
+            effective_from: new Date(midnightMs(seg.from)),
+            effective_to: new Date(midnightMs(`${nextMonth(seg.month)}-01`)),
+          };
+          if (!ownedPlan || !["approved", "active"].includes(ownedPlan.status))
+            domain.beforeMonth(ctx, plan);
+          const context = await domain.plottingContext(ctx, agent.id, seg.month, midnightMs(seg.from));
+          const slots = kickoffSlots(seg, report.stores, context.outlets);
+          const outlets = report.stores.map((s, i) => ({
+            outletId: s.outletId,
+            territoryId: s.territoryId,
+            routeId: s.routeId,
+            frequency: "custom",
+            preferredWeekdays: [],
+            customLocalDates: slots.filter((v) => v.outletId === s.outletId).map((v) => v.serviceDate),
+            sequence: i + 1,
+            priority: 1,
+            expectedDurationMinutes: 15,
+            requiredObjectives: ["sell"],
+          }));
+          await domain.validatePlotting(ctx, plan, outlets, slots, true);
+          report.schedules.push({ month: seg.month, outlets, slots });
+        } catch (e) {
+          if (!(e instanceof domain.ApiError)) throw e;
+          refuse("coverage_requirements_not_met", { month: seg.month, message: /** @type {Error} */ (e).message });
+        }
+      }
+    });
+  }
   return finish();
+}
+
+/** Build only the customer's required visits; never rewrite its settings to fit a demo.
+ * The public validator below also checks the full roster, spacing and monthly completeness.
+ * @param {ReturnType<typeof segments>[number]} seg @param {any[]} stores @param {any[]} requirements */
+function kickoffSlots(seg, stores, requirements) {
+  /** @type {any[]} */ const slots = [];
+  for (const [i, store] of stores.entries()) {
+    const required = requirements.find((r) => r.outletId === store.outletId);
+    if (!required || required.required == null) continue;
+    const periods = required.periods ?? [{ from: seg.from, to: addDays(seg.to, -1), required: required.required }];
+    for (const period of periods) {
+      let remaining = period.required;
+      let last = -Infinity;
+      for (const date of seg.dates) {
+        if (!remaining || date < period.from || date > period.to) continue;
+        const at = midnightMs(date);
+        if (at - last < (required.intervalDays ?? 1) * DAY_MS) continue;
+        slots.push({
+          slotKey: `kickoff:${date}:${i + 1}`,
+          serviceDate: date,
+          kind: "outlet_visit",
+          outletId: store.outletId,
+          routeId: store.routeId,
+          sequence: i + 1,
+          expectedDurationMinutes: 15,
+          requiredObjectives: ["sell"],
+          intents: ["sell"],
+        });
+        last = at;
+        remaining--;
+      }
+    }
+  }
+  return slots;
 }
 
 /** Stores the agent can really check in to: single effective assignment on an active route the agent walks, owned by
@@ -379,19 +453,27 @@ export async function planKickoffDemo(db, options = {}) {
   return { dryRun: true, ...(await preflight(db, o)) };
 }
 
-/** The coverage domain is loaded lazily so a dry run needs none of the API. The org identity hooks supply the real
+// No credentials are read by this helper. Dry runs use the domain's read-only
+// monthly validation before reporting readiness; they never bypass its deadlines.
+/** The coverage domain is loaded lazily after sample ownership checks. The org identity hooks supply the real
  * org-subtree scope check (`unitInScope`); only those READ-ONLY scope hooks are installed (not `loadProfile`, which can
  * write), and the previous hooks are restored afterwards. */
 async function loadDomain() {
   const base = new URL("../../../apps/api/src/", import.meta.url);
-  const [cov, caps, sync, hookMod, identity] = await Promise.all([
+  const [cov, caps, sync, hookMod, identity, plotting, errors] = await Promise.all([
     import(new URL("domains/coverage/index.js", base).href),
     import(new URL("core/capabilities.js", base).href),
     import(new URL("core/sync.js", base).href),
     import(new URL("core/hooks.js", base).href),
     import(new URL("domains/org/identity.js", base).href),
+    import(new URL("domains/coverage/plotting.js", base).href),
+    import(new URL("core/errors.js", base).href),
   ]);
   return {
+    ApiError: errors.ApiError,
+    plottingContext: plotting.plottingContext,
+    validatePlotting: plotting.validatePlotting,
+    beforeMonth: plotting.beforeMonth,
     command: cov.command,
     recordChange: sync.recordChange,
     /** @param {any} p */
@@ -463,36 +545,14 @@ export async function applyKickoffDemo(db, options = {}, deps = {}) {
         effectiveTo: midnightMs(seg.to),
         reason: "Kickoff demo window",
       });
+      const schedule = report.schedules.find((s) => s.month === seg.month);
       await run(agentActor, "plans/saveOutlets", seg, "outlets", {
         planId,
-        outlets: report.stores.map((s, i) => ({
-          outletId: s.outletId,
-          territoryId: s.territoryId,
-          routeId: s.routeId,
-          frequency: "custom",
-          preferredWeekdays: [],
-          customLocalDates: seg.dates,
-          sequence: i + 1,
-          priority: 1,
-          expectedDurationMinutes: 15,
-          requiredObjectives: ["sell"],
-        })),
+        outlets: schedule.outlets,
       });
       await run(agentActor, "plans/saveSlots", seg, "slots", {
         planId,
-        slots: seg.dates.flatMap((date) =>
-          report.stores.map((s, i) => ({
-            slotKey: `kickoff:${date}:${i + 1}`,
-            serviceDate: date,
-            kind: "outlet_visit",
-            outletId: s.outletId,
-            routeId: s.routeId,
-            sequence: i + 1,
-            expectedDurationMinutes: 15,
-            requiredObjectives: ["sell"],
-            intents: ["sell"],
-          })),
-        ),
+        slots: schedule.slots,
       });
       await run(agentActor, "plans/submit", seg, "submit", { planId });
       let approved = null,

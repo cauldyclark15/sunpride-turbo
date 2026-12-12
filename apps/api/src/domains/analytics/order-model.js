@@ -119,7 +119,7 @@ export function trainOrderModel(rows) {
   ]);
   const size = means.length + 1,
     weights = Array(size).fill(0);
-  // Coordinate descent solves the convex ridge objective; no opaque remote training service.
+  // Coordinate descent solves the ridge-regression objective; no opaque remote training service.
   for (let step = 0; step < 200; step++)
     for (let j = 0; j < size; j++) {
       let numerator = 0,
