@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import com.sunpride.field.auth.EnrollmentState
 import com.sunpride.field.device.DeviceSigner
 import com.sunpride.field.ui.FieldBackend
@@ -104,6 +105,36 @@ class RegisteredNameScreenTest {
         assertEquals("", saved.registeredName)
         assertEquals("", saved.customerName)
         assertEquals("Ana", saved.firstName)
+    }
+
+    @Test fun conflictingDraftDetailsCannotRejectOrReplaceTheVisibleName() {
+        val backend = Backend()
+        // Deliberately conflicting serialized copies, not a claim about a real person's draft.
+        val draft = JSONObject(CustomerCapture.draftJson(CustomerCapture.Draft(
+            CustomerCapture.Form(registeredName = "Visible Store", firstName = "Ana"), null, null)))
+        draft.getJSONObject("details").put("registeredName", "")
+        backend.disk = draft.toString()
+        val generation = mutableStateOf(0)
+        rule.setContent {
+            key(generation.value) { MaterialTheme { CensusScreen(backend, noLocation, {}) } }
+        }
+        waitTag("customer-save-draft")
+        rule.onNodeWithTag("customer-registeredName").performScrollTo().assertTextContains("Visible Store")
+        rule.onNodeWithTag("census-save").performClick()
+        waitTag("customer-missing-lastName")
+        rule.onNodeWithTag("customer-missing-registeredName").assertDoesNotExist()
+        rule.onNodeWithTag("customer-registeredName").performScrollTo().performTextReplacement("Peña & Sons #7")
+        rule.onNodeWithTag("customer-save-draft").performClick()
+        waitTag("customer-drafts-new")
+        val saved = CustomerDrafts.parse(backend.disk).saved.single()
+        assertEquals("Peña & Sons #7", saved.draft.form.registeredName)
+        rule.runOnIdle { generation.value++ }
+        waitTag("customer-drafts-new")
+        rule.onNodeWithTag("customer-draft-${saved.id}").performScrollTo().performClick()
+        rule.onNodeWithTag("customer-registeredName").performScrollTo().assertTextContains("Peña & Sons #7")
+        rule.onNodeWithTag("customer-registeredName").performTextReplacement("")
+        rule.onNodeWithTag("census-save").performClick()
+        waitTag("customer-missing-registeredName")
     }
 
     @Test fun missingNameExplainsHowToContinueAndDisappearsWhenFilled() {

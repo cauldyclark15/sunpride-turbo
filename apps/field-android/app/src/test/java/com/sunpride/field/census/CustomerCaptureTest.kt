@@ -105,6 +105,47 @@ class CustomerCaptureTest {
         }
     }
 
+    @Test fun visibleRegisteredNameWinsOverAConflictingDraftDetailThroughValidationAndOutbox() {
+        for (hidden in listOf("", " ", "Earlier store name")) {
+            // The draft decoder accepts main fields in details as well as form.
+            // A hidden duplicate must not replace the answer shown in the actual control.
+            val form = complete().copy(details = complete().details + ("registeredName" to hidden))
+            assertEquals(form.registeredName, form.values()["registeredName"])
+            val disk = CustomerCapture.draftJson(CustomerCapture.Draft(form, fix, null))
+            val restored = CustomerCapture.parseDraft(disk)!!.form
+            assertEquals(form.registeredName, restored.registeredName)
+            assertTrue(CustomerCapture.missing(restored, setup, geography, true, false).isEmpty())
+            val edited = restored.copy(registeredName = "Peña & Sons #7")
+            val book = CustomerDrafts().save(CustomerCapture.Draft(edited, fix, null))
+            val reopened = CustomerDrafts.parse(book.json()).open(book.saved.single().id).active!!.form
+            assertEquals(edited.registeredName, reopened.registeredName)
+            val payload = CustomerCapture.payload(UUID.randomUUID().toString(), reopened, geography, 5000L, fix, null)
+            val queued = JSONObject(CensusRules.intent(StoreScope("account", "device", "scope"), payload, 5000L).serializedOperation)
+                .getJSONObject("payload")
+            assertEquals("Peña & Sons #7", queued.getJSONObject("customer").getString("registeredName"))
+            assertEquals("Peña & Sons #7", queued.getString("name"))
+        }
+    }
+
+    @Test fun duplicateDraftDetailsCannotShadowOtherDedicatedControls() {
+        val form = complete()
+        val mainKeys = form.values().keys - form.details.keys - "countryCode"
+        val shadowed = form.copy(details = form.details + mainKeys.associateWith { "" })
+        assertEquals(form.values(), shadowed.values())
+        assertEquals("1", shadowed.values()["taxClassificationCode"])
+        assertEquals("0003", shadowed.values()["paymentTermsCode"])
+        assertEquals("PH", shadowed.values()["countryCode"])
+    }
+
+    @Test fun aHiddenDraftNameCannotSupplyAClearedVisibleRegisteredName() {
+        val form = complete().copy(registeredName = "", details = complete().details + ("registeredName" to "Hidden store"))
+        val missing = CustomerCapture.missing(form, setup, geography, true, false)
+        assertEquals("registeredName", missing.single().key)
+        assertFalse(form.values().containsKey("registeredName"))
+        val payload = CustomerCapture.payload(UUID.randomUUID().toString(), form, geography, 5000L, fix, null)
+        assertThrows(IllegalArgumentException::class.java) { CensusRules.validate(payload) }
+    }
+
     @Test fun missingRegisteredNameGivesARecoveryWithoutInventingItFromAnotherName() {
         for (blank in listOf("", " ", "\t\n")) {
             val f = complete().copy(registeredName = blank, tradeName = "Sample trading name")
@@ -616,9 +657,13 @@ class CustomerCaptureTest {
         assertEquals("09175550202", ship.getString("mobileNo"))
         assertEquals("delivery@example.ph", ship.getString("email"))
         // Every scalar contract field has a control/model value; coordinates come from GPS.
+        // Blank dedicated controls are still main fields, not extension details.
+        val direct = f.copy(tradeName = "sample", email = "sample", telNo = "sample", tin = "sample",
+            street2 = "sample", floor = "sample", roomStallNo = "sample")
+        val dedicatedKeys = direct.values().keys - f.values().keys
         val fields = CustomerMaster.CUSTOMER_FIELDS.filter { it.key !in complete().values() && it.key !in listOf("coordinates", "customerAddress") }
         for (field in fields) {
-            val set = f.withDetail(field.key, "sample")
+            val set = if (field.key in dedicatedKeys) direct else f.withDetail(field.key, "sample")
             assertEquals(field.key, "sample", set.values()[field.key])
         }
     }

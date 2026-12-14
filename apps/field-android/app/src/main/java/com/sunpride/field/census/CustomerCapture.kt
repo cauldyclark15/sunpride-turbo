@@ -156,7 +156,9 @@ object CustomerCapture {
         ).also { out ->
             out["countryCode"] = detail("countryCode")
             for (field in CustomerMaster.CUSTOMER_FIELDS) {
-                if (field.key in details && (!field.adp || distributionChannelCode == CustomerMaster.ADP_CHANNEL))
+                // Dedicated controls are authoritative, even when deliberately cleared.
+                // A duplicate in a restored draft's details must not shadow the visible answer.
+                if (field.key !in out && field.key in details && (!field.adp || distributionChannelCode == CustomerMaster.ADP_CHANNEL))
                     out[field.key] = details.getValue(field.key)
             }
         }.mapValuesTo(linkedMapOf()) { it.value.trim() }.filterValues { it.isNotEmpty() }.toMap(linkedMapOf())
