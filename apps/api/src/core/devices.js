@@ -242,12 +242,20 @@ export async function verifyDeviceProof(ctx) {
   const cleanName =
     code !== null && name && /^[0-9A-Za-z._+-]{1,40}$/.test(name) ? name : null;
   const { manufacturer, model } = phoneHardware(h);
-  await ctx.db`update registered_devices set last_seen_at=now(),
-    manufacturer=coalesce(${manufacturer},manufacturer), model=coalesce(${model},model),
-    app_version_code=coalesce(${code},app_version_code),
-    app_version_name=case when ${code}::int is not null then ${cleanName} else app_version_name end,
-    app_version_seen_at=case when ${code}::int is not null then now() else app_version_seen_at end
-    where id=${device.id}`;
+  // Phone reporting must not queue field sync behind another operation's FOR
+  // SHARE lock. A later verified request retries skipped details. Van build
+  // reports are the exception: the stored version enforces the legacy Z/PIN
+  // boundary, so a valid build report must land before that request's operations.
+  const available =
+    device.app === "van-android" && code !== null
+      ? ctx.db`select id from registered_devices where id=${device.id} for no key update`
+      : ctx.db`select id from registered_devices where id=${device.id} for no key update skip locked`;
+  await ctx.db`with available as (${available}) update registered_devices d set last_seen_at=now(),
+    manufacturer=coalesce(${manufacturer},d.manufacturer), model=coalesce(${model},d.model),
+    app_version_code=coalesce(${code},d.app_version_code),
+    app_version_name=case when ${code}::int is not null then ${cleanName} else d.app_version_name end,
+    app_version_seen_at=case when ${code}::int is not null then now() else d.app_version_seen_at end
+    from available a where d.id=a.id`;
   ctx.device = device;
   return device;
 }
