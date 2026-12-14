@@ -27,7 +27,7 @@ import { storeWorkResults } from "./store-work.js";
 import { verifySignature } from "./activation.js";
 import { eligibleOutlets, routeProjection } from "./roster.js";
 import { frequencyWarnings, weeklyWindow } from "./monthly-routes.js";
-import { plottingContext, retainedPlotting } from "./plotting.js";
+import { plottingContext, planPlottingContext } from "./plotting.js";
 /** @param {any} ctx @param {string} month */
 export async function summary(ctx, month) {
   monthBounds(month);
@@ -563,18 +563,7 @@ export async function read(ctx, action, b) {
         await db`select * from coverage_daily_routes where plan_id=${p.id} order by service_date`,
       ),
       plotting:
-        p.status === "draft"
-          ? {
-              ...(await plottingContext(
-                ctx,
-                p.assignee_profile_id,
-                p.local_month,
-                +new Date(p.effective_from),
-              )),
-              editableFrom: manilaDate(+new Date(p.effective_from)),
-              retainedSlots: await retainedPlotting(ctx, p),
-            }
-          : undefined,
+        p.status === "draft" ? await planPlottingContext(ctx, p) : undefined,
       frequencyRequirements: await frequencyWarnings(ctx, p),
       notices: problem ? [problem] : [],
       signatureValid: !problem,

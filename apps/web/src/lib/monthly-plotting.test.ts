@@ -238,6 +238,60 @@ describe("monthly MCP plotting", () => {
     };
     expect(plottingProblems(revision, slots.slice(2), true)).toEqual([]);
   });
+  it("SP-0342 completes a partial-month count and CSV without requiring elapsed days or weakening spacing", () => {
+    const partial: PlottingContext = {
+      ...context,
+      dateFrom: "2027-01-14",
+      editableFrom: "2027-01-14",
+      outlets: [{ ...context.outlets[0]!, required: 3, intervalDays: 6 }],
+    };
+    let slots: SlotInput[] = [];
+    for (const day of [14, 20, 26])
+      slots = addPlottedVisit(partial, slots, "one", `2027-01-${day}`);
+    expect(plottingProblems(partial, slots, true)).toEqual([]);
+    expect(plottingProblems(partial, slots.slice(1), true).join()).toContain(
+      "1 required visits",
+    );
+    expect(() =>
+      addPlottedVisit(partial, slots.slice(0, 1), "one", "2027-01-19"),
+    ).toThrow("6 days");
+    expect(() => addPlottedVisit(partial, [], "one", "2027-01-13")).toThrow();
+    expect(() => addPlottedVisit(partial, slots, "one", "2027-01-31")).toThrow(
+      "no more than 3",
+    );
+    const csv =
+      "Store Code,Visit Date,Sequence\n" +
+      slots.map((s) => `001,${s.serviceDate},1`).join("\n");
+    expect(importPlotting(csv, partial)).toEqual(slots);
+    const revision = {
+      ...partial,
+      editableFrom: "2027-01-21",
+      retainedSlots: slots.slice(0, 2),
+    };
+    expect(plottingProblems(revision, slots.slice(2), true)).toEqual([]);
+    const weekly = {
+      ...partial,
+      outlets: [
+        {
+          ...partial.outlets[0]!,
+          intervalDays: null,
+          periods: [14, 21, 28].map((day) => ({
+            from: `2027-01-${day}`,
+            to: `2027-01-${Math.min(day + 6, 31)}`,
+            required: 1,
+          })),
+        },
+      ],
+    };
+    const weeklySlots = [14, 21, 28].reduce(
+      (rows, day) => addPlottedVisit(weekly, rows, "one", `2027-01-${day}`),
+      [] as SlotInput[],
+    );
+    expect(plottingProblems(weekly, weeklySlots, true)).toEqual([]);
+    expect(plottingProblems(weekly, slots, true).join()).toContain(
+      "2027-01-14 to 2027-01-20",
+    );
+  });
   it("requires separately maintained cadence and an unambiguous daily sequence", () => {
     const one = addPlottedVisit(context, [], "one", "2027-01-01");
     expect(

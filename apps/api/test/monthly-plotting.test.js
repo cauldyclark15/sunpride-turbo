@@ -318,3 +318,241 @@ test("real authenticated HTTP creates an on-behalf plan, returns its automatic r
   });
   expect(submitted.status).toBe(422);
 });
+
+test("SP-0342 Dec 14 start completes, signs and activates feasible visits, retaining that window through two revisions", async () => {
+  const clock = localDate("2026-12-14") + 12 * 3600000;
+  await h.db`update outlets set visit_frequency_per_month=null,visit_frequency_days=14 where id=${stores[1].id}`;
+  await h.db`update outlets set visit_frequency_per_month=null,visit_frequency_days=6 where id=${stores[2].id}`;
+  const p = await run(
+    seller,
+    "plans/create",
+    {
+      assigneeProfileId: seller.id,
+      localMonth: "2026-12",
+    },
+    clock,
+  );
+  const detail = await read(ctx(seller, clock), "plans/detail", {
+    planId: p._id,
+  });
+  expect(detail.plotting.dateFrom).toBe("2026-12-14");
+  expect(detail.plotting.dateTo).toBe("2026-12-31");
+  expect(
+    detail.plotting.outlets.map((/** @type {any} */ o) => o.required),
+  ).toEqual([1, 2, 3]);
+  expect(
+    detail.frequencyRequirements.map((/** @type {any} */ o) => o.expected),
+  ).toEqual([1, 2, 3]);
+  const slots = [
+    slot(0, "2026-12-14"),
+    slot(1, "2026-12-14", 2),
+    slot(1, "2026-12-28"),
+    slot(2, "2026-12-14", 3),
+    slot(2, "2026-12-20"),
+    slot(2, "2026-12-26"),
+  ];
+  await run(
+    seller,
+    "plans/saveSlots",
+    { planId: p._id, slots: slots.slice(0, -1) },
+    clock,
+  );
+  await expect(
+    run(seller, "plans/submit", { planId: p._id }, clock),
+  ).rejects.toThrow("required visits");
+  const before =
+    await h.db`select * from coverage_plan_slots where plan_id=${p._id} order by id`;
+  for (const bad of [
+    slots.map((s) =>
+      s.serviceDate === "2026-12-20" ? { ...s, serviceDate: "2026-12-19" } : s,
+    ),
+    [...slots, slot(2, "2026-12-31")],
+    slots.map((s) =>
+      s.serviceDate === "2026-12-14" ? { ...s, serviceDate: "2026-12-13" } : s,
+    ),
+  ]) {
+    await expect(
+      run(seller, "plans/saveSlots", { planId: p._id, slots: bad }, clock),
+    ).rejects.toBeTruthy();
+    expect(
+      await h.db`select * from coverage_plan_slots where plan_id=${p._id} order by id`,
+    ).toEqual(before);
+  }
+  await run(
+    seller,
+    "plans/saveDraft",
+    { planId: p._id, outlets: detail.outlets, slots, submit: true },
+    clock,
+  );
+  expect(
+    (await run(boss, "plans/approve", { planId: p._id }, clock)).status,
+  ).toBe("approved");
+  const approvedDetail = await read(ctx(boss, clock), "plans/detail", {
+    planId: p._id,
+  });
+  expect(approvedDetail.signatureValid).toBe(true);
+  expect(approvedDetail.review.frequencyGaps).toEqual([]);
+  expect(
+    approvedDetail.frequencyRequirements.map((/** @type {any} */ r) => [
+      r.expected,
+      r.planned,
+    ]),
+  ).toEqual([
+    [1, 1],
+    [2, 2],
+    [3, 3],
+  ]);
+  expect(
+    (await run(boss, "activation/activate", { planId: p._id }, clock)).count,
+  ).toBe(6);
+  const [original] =
+    await h.db`select signed_content,content_hash from coverage_plans where id=${p._id}`;
+  expect(original.signed_content.plotting.dateFrom).toBe("2026-12-14");
+  expect(original.signed_content.plotting.outlets[2]).toMatchObject({
+    required: 3,
+    intervalDays: 6,
+  });
+  let previous = p;
+  for (const day of [21, 27]) {
+    const date = `2026-12-${day}`;
+    const revision = await run(
+      seller,
+      "plans/createRevision",
+      {
+        planId: previous._id,
+        effectiveFromDate: date,
+        reason: "SAMPLE prospective correction",
+      },
+      clock,
+    );
+    const revised = await read(ctx(seller, clock), "plans/detail", {
+      planId: revision._id,
+    });
+    expect(revised.plotting.dateFrom).toBe("2026-12-14");
+    expect(revised.plotting.editableFrom).toBe(date);
+    expect(
+      revised.plotting.outlets.map((/** @type {any} */ o) => o.required),
+    ).toEqual([1, 2, 3]);
+    expect(revised.plotting.retainedSlots).toHaveLength(day === 21 ? 4 : 5);
+    expect(
+      revised.frequencyRequirements.map((/** @type {any} */ r) => [
+        r.expected,
+        r.planned,
+      ]),
+    ).toEqual([
+      [1, 1],
+      [2, 2],
+      [3, 3],
+    ]);
+    await run(seller, "plans/submit", { planId: revision._id }, clock);
+    expect(
+      (await run(boss, "plans/approve", { planId: revision._id }, clock))
+        .status,
+    ).toBe("approved");
+    const activation = await run(
+      boss,
+      "activation/activate",
+      { planId: revision._id },
+      localDate(date) + 12 * 3600000,
+    );
+    expect(activation.count).toBe(day === 21 ? 2 : 1);
+    previous = revision;
+  }
+  expect(
+    (
+      await h.db`select signed_content,content_hash from coverage_plans where id=${p._id}`
+    )[0],
+  ).toEqual(original);
+}, 30000);
+
+test("SP-0342 authenticated HTTP approves a partial-month weekly store with no elapsed-week requirements", async () => {
+  await h.db`update outlets set visit_frequency_days=7,visit_frequency_per_month=null,visit_frequency_period='weekly',visit_frequency_count=1 where id=${stores[2].id}`;
+  const who = await person("SAMPLE partial HTTP", "sales", boss.id);
+  await h.db`insert into territory_salespeople(territory_id,profile_id,kind,effective_from,actor_subject,reason) values(${territory.id},${who.id},'secondary','2020-01-01','sample','SAMPLE HTTP setup')`;
+  const headersByPerson = new Map();
+  for (const person of [who, boss]) {
+    const token = "sps_" + crypto.randomUUID().replaceAll("-", "");
+    await h.db`insert into sessions(token_hash,user_id,app,expires_at) values(${new Bun.CryptoHasher("sha256").update(token).digest("hex")},${person.user_id},'web',now()+interval '1 hour')`;
+    headersByPerson.set(person.id, {
+      cookie: `sp_session=${token}`,
+      "content-type": "application/json",
+    });
+  }
+  const day = new Date(Date.now() + 28800000).toISOString().slice(0, 10);
+  // Use the actual current month after day 1; otherwise an explicit future partial start.
+  const date =
+    day.slice(-2) === "01" ? `${Number(day.slice(0, 4)) + 1}-12-14` : day;
+  const http = async (
+    /** @type {any} */ person,
+    /** @type {string} */ path,
+    /** @type {any} */ body,
+  ) => {
+    const r = await h.fetch(`/api/v1/coverage/${path}`, {
+      method: body === undefined ? "GET" : "POST",
+      headers: headersByPerson.get(person.id),
+      ...(body === undefined
+        ? {}
+        : {
+            body: JSON.stringify({
+              distributionChannelId: channelId,
+              ...body,
+              idempotencyKey: crypto.randomUUID(),
+            }),
+          }),
+    });
+    const result = await r.json();
+    expect({
+      status: r.status,
+      ...(r.status !== 200 ? { result } : {}),
+    }).toEqual({ status: 200 });
+    return result;
+  };
+  const created = await http(who, "plans/create", {
+    assigneeProfileId: who.id,
+    localMonth: date.slice(0, 7),
+    effectiveFromDate: date,
+  });
+  const detail = await http(
+    who,
+    `plans/detail?planId=${created._id}`,
+    undefined,
+  );
+  const slots = [];
+  for (const [i, o] of detail.plotting.outlets.entries()) {
+    const dates =
+      o.periods?.flatMap((/** @type {any} */ p) =>
+        Array.from({ length: p.required }, (_, n) =>
+          new Date(localDate(p.from) + n * 86400000 + 28800000)
+            .toISOString()
+            .slice(0, 10),
+        ),
+      ) ??
+      Array.from({ length: o.required }, (_, n) =>
+        new Date(
+          localDate(date) + n * (o.intervalDays ?? 1) * 86400000 + 28800000,
+        )
+          .toISOString()
+          .slice(0, 10),
+      );
+    for (const d of dates) slots.push(slot(i, d, i + 1));
+  }
+  await http(who, "plans/saveDraft", {
+    planId: created._id,
+    outlets: detail.outlets,
+    slots,
+    submit: true,
+  });
+  const approved = await http(boss, "plans/approve", { planId: created._id });
+  expect(approved.status).toBe("approved");
+  const reopened = await http(
+    who,
+    `plans/detail?planId=${created._id}`,
+    undefined,
+  );
+  expect(reopened.signatureValid).toBe(true);
+  expect(
+    reopened.frequencyRequirements.every(
+      (/** @type {any} */ r) => r.expected === r.planned,
+    ),
+  ).toBe(true);
+}, 30000);

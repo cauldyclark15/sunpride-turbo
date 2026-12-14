@@ -1,5 +1,5 @@
 import { visitFrequencyLabel } from "@sunpride/customer-master";
-import { requirement } from "./plotting.js";
+import { requirement, plottingHistory } from "./plotting.js";
 import { DAY, bounded, civil, localDate, planRows } from "./model.js";
 import { eligibleOutlets } from "./roster.js";
 
@@ -31,7 +31,7 @@ export async function dateRoutes(db, p, snapshots) {
   }
 }
 
-/** Full-month, distinct visit-day counts, including the retained prefix of each predecessor.
+/** Distinct visit-day counts over the original covered period, including each retained prefix.
  * Customer requirements, not the salesman's editable cadence, define the advisory.
  * @param {any} ctx @param {any} p @param {any[]} [slots] */
 export async function frequencyWarnings(ctx, p, slots) {
@@ -59,23 +59,16 @@ export async function frequencyWarnings(ctx, p, slots) {
     +new Date(p.effective_from),
     +new Date(p.effective_to),
   );
-  let parentId = p.based_on_plan_id,
-    before = +new Date(p.effective_from);
-  const seen = new Set([p.id]);
-  while (parentId) {
-    if (seen.has(parentId) || seen.size > 100)
-      throw new Error("Invalid plan revision chain");
-    seen.add(parentId);
-    const [parent] =
-      await ctx.db`select * from coverage_plans where id=${parentId} and assignee_profile_id=${p.assignee_profile_id} and local_month=${p.local_month} and deleted_at is null`;
-    if (!parent?.signed_content) break;
-    add(parent.signed_content.slots, +new Date(parent.effective_from), before);
-    before = +new Date(parent.effective_from);
-    parentId = parent.based_on_plan_id;
-  }
+  const history = await plottingHistory(ctx, p);
+  add(history.slots, history.from, +new Date(p.effective_to));
   return bounded(
     eligible.flatMap(({ outlet: o }) => {
-      const expected = requirement(o, p.local_month).required;
+      const expected = requirement(
+        o,
+        p.local_month,
+        history.from,
+        +new Date(p.effective_to),
+      ).required;
       const planned = counts.get(o.id)?.size ?? 0;
       return expected != null
         ? [

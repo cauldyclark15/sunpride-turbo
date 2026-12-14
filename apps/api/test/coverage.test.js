@@ -778,23 +778,32 @@ test("same-day hire draft uses live employee, outlet and routine lookups while s
     slots: [slot("2026-09-15")],
   });
   const before = await approvalState(p._id);
-  // Invoke the service-date validator separately: the new initial-plan deadline
-  // deliberately rejects this month's submission before approval reaches it.
+  // Mid-month plans can now be submitted; the service-date assignment check
+  // must still refuse a visit before this person's noon hire.
   await expect(
     tx(h.db, (db) =>
       snapshotSlot({ ...ctx(supervisor), db }, before.plan[0], before.slots[0]),
     ),
   ).rejects.toThrow("Assignee not assigned on 2026-09-15");
   expect(await approvalState(p._id)).toEqual(before);
-  await expect(run(seller, "plans/submit", { planId: p._id })).rejects.toThrow(
-    "before the covered month",
-  );
-  expect(await approvalState(p._id)).toEqual(before);
-  const nextDay = { ...before.slots[0], service_date: "2026-09-16" };
-  const snapshot = await tx(h.db, (db) =>
-    snapshotSlot({ ...ctx(supervisor), db }, before.plan[0], nextDay),
-  );
-  expect(snapshot?.approvedAssigneeProfileId).toBe(seller.id);
+  await run(seller, "plans/submit", { planId: p._id });
+  const submitted = await approvalState(p._id);
+  await expect(
+    run(supervisor, "plans/approve", { planId: p._id }),
+  ).rejects.toThrow("Assignee not assigned on 2026-09-15");
+  expect(await approvalState(p._id)).toEqual(submitted);
+  await run(supervisor, "plans/returnPlan", {
+    planId: p._id,
+    reason: "SAMPLE next-day correction",
+  });
+  await run(seller, "plans/saveSlots", {
+    planId: p._id,
+    slots: [slot("2026-09-16")],
+  });
+  await run(seller, "plans/submit", { planId: p._id });
+  expect(
+    (await run(supervisor, "plans/approve", { planId: p._id })).status,
+  ).toBe("approved");
 });
 
 test("pre-month approval independently rejects a mid-day service assignment gap without writes, then accepts the next-day correction", async () => {

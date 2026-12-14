@@ -113,9 +113,12 @@ plan: per diem is checked against it (Client rule).
 Who can write a plan: the salesperson for themselves, a CDM (Sales manager) for their
 reporting-line subordinates, or an authorized Administrator or Super admin.
 
-SP-0321 requirement: submit and approve the initial monthly MCP before the covered month
-begins in Manila time. The last seven days of the preceding month are the usual submission
-window; earlier submissions are accepted. Late initial submissions and approvals are refused.
+Full-month MCPs must be submitted and approved before the covered month begins in Manila
+time. The last seven days of the preceding month are the usual submission window;
+earlier submissions are accepted. A plan starting partway through the month can be
+submitted and approved during that month, before its covered period ends. Its required
+visits count only the covered days, while keeping the customer's visit spacing.
+For example, a weekly store needs three visits from December 14 to 31, not six.
 A signed approved MCP is required for stock requests and sales in that month.
 
 ### 3.1 Start a plan
@@ -130,7 +133,7 @@ A signed approved MCP is required for stock requests and sales in that month.
 
 To continue an existing plan, click its version button (v1, v2, …) instead. Its status is
 shown next to it. You cannot create a plan for a past month. A new draft for the current
-month starts today, but the initial monthly submission and approval deadline still applies.
+month starts today, with the required visits adjusted to its covered days.
 
 Only change **Assignment period** if the person starts or stops mid-month:
 
@@ -229,8 +232,9 @@ by semicolons; Route defaults cannot use the custom frequency.
 5. The version now shows **submitted** and cannot be edited until it is returned.
 
 Submit saves the current plotting and sends it for review together. Incomplete,
-over-frequency, invalidly spaced or unordered plotting is refused. Submit and obtain
-approval before the covered month begins.
+over-frequency, invalidly spaced or unordered plotting is refused. Full-month plans need
+approval before the covered month begins. Plans starting partway through the month can
+be submitted and approved during their covered period.
 
 ## 4. Reviewing, returning and approving a plan
 

@@ -9,6 +9,7 @@ import {
   employeeAt,
   fail,
   localDate,
+  manilaDate,
   monthBounds,
   monthDates,
   outletAt,
@@ -46,31 +47,64 @@ export async function assigneeAccess(ctx, profileId, approval = false) {
     );
 }
 
-/** Same authority as the customer frequency screen. No salesman-edited defaults.
- * @param {any} outlet @param {string} month */
-export function requirement(outlet, month) {
+/** Same authority as the customer frequency screen, over the covered calendar days.
+ * Full months keep their configured counts; partial months never demand more visits
+ * than fit at the customer's minimum spacing. No salesman-edited defaults.
+ * @param {any} outlet @param {string} month @param {number} [from] @param {number} [to] */
+export function requirement(outlet, month, from, to) {
+  const bounds = monthBounds(month);
+  const start = Math.max(from ?? bounds.from, bounds.from);
+  const end = Math.min(to ?? bounds.to, bounds.to);
+  const days = Math.max(0, (end - start) / DAY);
+  const monthDays = monthDates(month).length;
+  const partial = days < monthDays;
   if (outlet.visit_frequency_period && outlet.visit_frequency_count != null) {
+    const count = outlet.visit_frequency_count;
+    // Anchor weeks/fortnights at the original plan start, not at elapsed days
+    // before it. Revisions keep that anchor together with their signed prefix.
     const periods = visitFrequencyWindows(
       month,
       outlet.visit_frequency_period,
-      outlet.visit_frequency_count,
-    );
+      count,
+    ).flatMap((p) => {
+      const windowFrom = localDate(p.from) + start - bounds.from;
+      const windowTo = Math.min(
+        localDate(p.to) + DAY + start - bounds.from,
+        end,
+      );
+      if (windowFrom >= windowTo) return [];
+      const available = (windowTo - windowFrom) / DAY;
+      return [
+        {
+          from: manilaDate(windowFrom),
+          to: manilaDate(windowTo - DAY),
+          required: !partial
+            ? p.required
+            : outlet.visit_frequency_period === "monthly"
+              ? Math.min(available, Math.ceil((count * days) / monthDays))
+              : Math.min(count, available),
+        },
+      ];
+    });
     return {
       required: periods.reduce((total, p) => total + p.required, 0),
       intervalDays: null,
       cadence: outlet.visit_frequency_period,
-      visitsPerPeriod: outlet.visit_frequency_count,
+      visitsPerPeriod: count,
       periods,
     };
   }
   const interval = Number(outlet.visit_frequency_days) || null;
-  const required =
+  let required =
     outlet.visit_frequency_per_month ??
-    (interval
-      ? interval === 30
-        ? 1
-        : Math.ceil(monthDates(month).length / interval)
-      : null);
+    (interval ? (interval === 30 ? 1 : Math.ceil(days / interval)) : null);
+  if (partial && required != null) {
+    if (outlet.visit_frequency_per_month != null)
+      required = Math.ceil((required * days) / monthDays);
+    const capacity =
+      days === 0 ? 0 : interval ? Math.floor((days - 1) / interval) + 1 : days;
+    required = Math.min(required, capacity);
+  }
   return {
     required,
     intervalDays: interval,
@@ -86,12 +120,24 @@ export function requirement(outlet, month) {
 }
 
 /** Complete assignee roster at the plan's first live instant, checked against current ownership too.
- * @param {any} ctx @param {string} profileId @param {string} month @param {number} [from] */
-export async function plottingContext(ctx, profileId, month, from) {
+ * @param {any} ctx @param {string} profileId @param {string} month @param {number} [from]
+ * @param {{from?:number,to?:number}} [period] */
+export async function plottingContext(
+  ctx,
+  profileId,
+  month,
+  from,
+  period = {},
+) {
   await assigneeAccess(ctx, profileId);
   const bounds = monthBounds(month),
     db = ctx.db;
-  const instant = Math.max(from ?? bounds.from, ctx.now),
+  const start =
+    period.from ??
+    from ??
+    Math.max(bounds.from, localDate(manilaDate(ctx.now)));
+  const end = period.to ?? bounds.to;
+  const instant = Math.max(from ?? start, ctx.now),
     at = new Date(instant);
   const employee = await employeeAt(db, profileId, instant);
   await requireCapability(ctx, "mcp.read", employee.org_unit_id);
@@ -128,7 +174,7 @@ export async function plottingContext(ctx, profileId, month, from) {
       territoryId: a.territory_id,
       routeId: a.route_id ?? undefined,
       sequence: a.sequence ?? undefined,
-      ...requirement(o, month),
+      ...requirement(o, month, start, end),
       expectedDurationMinutes: 30,
       requiredObjectives: [],
     });
@@ -146,8 +192,8 @@ export async function plottingContext(ctx, profileId, month, from) {
       code: t.code,
       name: t.name,
     })),
-    dateFrom: `${month}-01`,
-    dateTo: monthDates(month).at(-1),
+    dateFrom: manilaDate(start),
+    dateTo: manilaDate(end - DAY),
     outlets,
   };
 }
@@ -167,9 +213,9 @@ export function rosterInput(row) {
   };
 }
 
-/** Signed, immutable earlier days retained by a prospective revision.
- * @param {any} ctx @param {any} p @returns {Promise<any[]>} */
-export async function retainedPlotting(ctx, p) {
+/** Signed, immutable earlier days and original start retained by a prospective revision.
+ * @param {any} ctx @param {any} p */
+export async function plottingHistory(ctx, p) {
   const visits = [];
   let parentId = p.based_on_plan_id,
     before = +new Date(p.effective_from);
@@ -197,7 +243,27 @@ export async function retainedPlotting(ctx, p) {
   bounded(visits, "Retained visits", PLAN_ROW_LIMIT);
   for (const id of new Set(visits.map((s) => s.outletId)))
     await outletAt(ctx, id, ctx.now);
-  return visits;
+  return { from: before, slots: visits };
+}
+
+/** Roster resolves at the revision's live instant; requirements include its signed prefix.
+ * @param {any} ctx @param {any} p */
+export async function planPlottingContext(ctx, p) {
+  const history = await plottingHistory(ctx, p);
+  return {
+    ...(await plottingContext(
+      ctx,
+      p.assignee_profile_id,
+      p.local_month,
+      +new Date(p.effective_from),
+      {
+        from: history.from,
+        to: +new Date(p.effective_to),
+      },
+    )),
+    editableFrom: manilaDate(+new Date(p.effective_from)),
+    retainedSlots: history.slots,
+  };
 }
 
 /** Incomplete work may be retained, but never over-frequency or invalidly spaced.
@@ -211,24 +277,17 @@ export async function validatePlotting(
   complete = false,
 ) {
   if (p.pjp_source) return; // Generated journey plans have their own publication validator.
-  const context = await plottingContext(
-    ctx,
-    p.assignee_profile_id,
-    p.local_month,
-    +new Date(p.effective_from),
-  );
+  const context = await planPlottingContext(ctx, p);
   const roster = new Map(context.outlets.map((o) => [o.outletId, o]));
   const visits = slots
     .map((s) => (s.service_date ? civil(s) : s))
     .filter((s) => s.kind === "outlet_visit");
-  visits.push(...(await retainedPlotting(ctx, p)));
+  visits.push(...context.retainedSlots);
   const counts = new Map(),
     sequences = new Set();
   for (const s of visits) {
     const instant = localDate(s.serviceDate);
-    const from = p.based_on_plan_id
-      ? monthBounds(p.local_month).from
-      : +new Date(p.effective_from);
+    const from = localDate(context.dateFrom);
     if (instant < from || instant >= +new Date(p.effective_to))
       return fail("Slot outside plan period");
     const o = roster.get(s.outletId);
@@ -290,13 +349,17 @@ export async function validatePlotting(
   return context;
 }
 
-/** Initial monthly plans must be approved before the month, but prospective revisions remain possible.
+/** Full-month plans keep their deadline; partial starts and prospective revisions remain possible.
  * @param {any} ctx @param {any} p */
 export function beforeMonth(ctx, p) {
+  if (!p.pjp_source && ctx.now >= +new Date(p.effective_to))
+    fail("Cannot submit or approve a plan whose covered period has ended");
+  const monthFrom = monthBounds(p.local_month).from;
   if (
     !p.based_on_plan_id &&
     !p.pjp_source &&
-    ctx.now >= monthBounds(p.local_month).from
+    +new Date(p.effective_from) === monthFrom &&
+    ctx.now >= monthFrom
   )
     fail("Submit and approve the MCP before the covered month begins");
 }
