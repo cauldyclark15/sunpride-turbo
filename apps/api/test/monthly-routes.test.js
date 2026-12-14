@@ -29,6 +29,7 @@ import { weeklyWindow } from "../src/domains/coverage/monthly-routes.js";
 /** @type {any} */ let other;
 /** @type {any} */ let legacy;
 /** @type {any} */ let plan;
+const taskId = crypto.randomUUID();
 /** @type {any[]} */ let stores = [];
 let now = 0,
   date = "",
@@ -77,6 +78,7 @@ const roster = () =>
 /** @param {string} day @param {any} [o] @param {number} [sequence] */
 const slot = (day, o = stores[0], sequence = 1) => ({
   slotKey: `${o.id}:${day}`,
+  storeWork: { activityIds: [taskId] },
   serviceDate: day,
   kind: "outlet_visit",
   outletId: o.id,
@@ -125,6 +127,7 @@ beforeAll(async () => {
       () => setHooks(identityHooks({})),
     ],
   });
+  await h.db`insert into store_activity_definitions(id,name,active,updated_by) values(${taskId},'SAMPLE route task',true,'fixture')`;
   [unit] =
     await h.db`insert into org_units(organization_id,code,name,type_code,status,effective_from) values ('sunpride','SUNPRIDE','Sample team','region','active','2020-01-01') returning *`;
   manager = await person("Manager224", "manager");

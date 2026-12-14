@@ -30,7 +30,7 @@ import {
   validatePlotting,
 } from "./plotting.js";
 import { dateRoutes, weeklyWindow } from "./monthly-routes.js";
-import { resolveStoreWork, storeWorkChannel } from "./store-work.js";
+import { resolveStoreWork, storeWorkChannel, validateStopActivities } from "./store-work.js";
 import { resolveNonVisitActivity } from "./non-visit-activities.js";
 
 /** @param {any} v @returns {string} */
@@ -154,8 +154,8 @@ async function saveOutlets(ctx, p, outlets) {
   for (const id of new Set(outlets.map((o) => o.territoryId)))
     await db`insert into coverage_plan_territories(coverage_plan_id,ordinal,territory_id) values (${p.id},${ordinal++},${id})`;
 }
-/** @param {any} ctx @param {any} p @param {any[]} slots @param {any[]} [inherited] */
-async function saveSlots(ctx, p, slots, inherited = []) {
+/** @param {any} ctx @param {any} p @param {any[]} slots @param {any[]} [inherited] @param {boolean} [journeyGeneration] */
+async function saveSlots(ctx, p, slots, inherited = [], journeyGeneration = false) {
   draft(p);
   if (!Array.isArray(slots)) fail("Plan slots must be an array");
   bounded(slots, "Plan slots", PLAN_ROW_LIMIT);
@@ -213,6 +213,7 @@ async function saveSlots(ctx, p, slots, inherited = []) {
     if (s.kind !== "outlet_visit" && s.storeWork.activities.length)
       fail("Store activities belong to a customer stop");
   }
+  if (!inherited.length && !journeyGeneration) validateStopActivities(p, slots);
   // Draft rows have never been published; signed rows are never edited.
   await validatePlotting(ctx, p, (await planRows(db, p.id)).outlets, slots);
   await db`delete from coverage_plan_slots where plan_id=${p.id}`;
@@ -363,8 +364,9 @@ async function create(ctx, body) {
   await saveOutlets(ctx, p, context.outlets.map(rosterInput));
   return p;
 }
-/** Called within command transaction. @param {any} ctx @param {string} action @param {any} b */
-export async function workflow(ctx, action, b) {
+/** Called within command transaction. The final flag is internal to journey generation.
+ * @param {any} ctx @param {string} action @param {any} b @param {boolean} [journeyGeneration] */
+export async function workflow(ctx, action, b, journeyGeneration = false) {
   const db = ctx.db;
   if (action === "create") return dto(await create(ctx, b));
   const p = await loadPlan(db, b.planId, true);
@@ -490,7 +492,7 @@ export async function workflow(ctx, action, b) {
         b.slots,
       );
   } else if (action === "saveOutlets") await saveOutlets(ctx, p, b.outlets);
-  else if (action === "saveSlots") await saveSlots(ctx, p, b.slots);
+  else if (action === "saveSlots") await saveSlots(ctx, p, b.slots, [], journeyGeneration);
   else if (action === "setAssignment") {
     draft(p);
     optionalReason(b.reason, "Assignment reason");
@@ -591,6 +593,7 @@ export async function workflow(ctx, action, b) {
     beforeMonth(ctx, p);
     const rows = await planRows(db, p.id);
     await validatePlotting(ctx, p, rows.outlets, rows.slots, true);
+    validateStopActivities(p, rows.slots);
     if (!rows.assignments.length) fail("Primary coverage assignment required");
     if (!rows.slots.length) fail("Plan needs dated slots before submitting");
     await db`update coverage_plans set status='submitted',submitted_by=${ctx.actor.subject},submitted_at=${new Date(ctx.now)} where id=${p.id}`;
@@ -616,6 +619,7 @@ export async function workflow(ctx, action, b) {
       rows.slots,
       true,
     );
+    validateStopActivities(p, rows.slots);
     if (!rows.slots.length) fail("Plan needs dated slots before approval");
     const [assignment] = rows.assignments;
     // WEB-118 (SP-0169 r6web5): say what is missing and who fixes it.

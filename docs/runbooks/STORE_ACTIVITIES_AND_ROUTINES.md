@@ -14,9 +14,9 @@ The national office maintains this shared list. Other people can read it and cho
 ## Plan a stop
 
 1. Open Coverage plans, choose the salesperson, month and Distribution Channel, then add a plan and open its Plan tab. An older draft can select its channel with Save Distribution Channel; this saves its current stops at the same time. Channel choices show the master description, code and sales organization so repeated descriptions are distinguishable.
-2. Schedule the customer visits in the dated grid.
-3. Expand each visit under Activities at each stop. Only active activities assigned to the plan's Distribution Channel are offered; a routine is offered only when all its activities apply. Select a routine, individual activities, or both. To use only part of a routine, choose Individual activities only and select the activities you need.
-4. Press Save dated slots, then submit the plan for the manager's approval.
+2. Place stores on dates in the Date Board. Each dated store card immediately shows its own activity checklist.
+3. Select at least one activity for every card, either individually or through a routine. Only active activities assigned to the plan's Distribution Channel are offered; a routine is offered only when all its activities apply. A selection affects only that store on that date, not another store or another date. To use only part of a routine, choose Individual activities only and select the activities you need.
+4. Press Save dated slots, then submit the plan for the manager's approval. Both actions refuse any store card without activities. Imported or adopted visits need the same checklist review. Non-visit activities do not need a store checklist.
 5. The approved daily route keeps the agreed activity names. Changing the master list does not rewrite an approved stop. Changes to approved work require a plan revision and approval.
 
 Existing activities are not assigned guessed channels. Edit them to choose their applicable channels before new selection. Existing approved checklists remain intact, including their agreed names; removing a channel from a master does not rewrite history. Changing a draft's channel is refused if its retained activities do not apply; remove or replace those activities explicitly first.

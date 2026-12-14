@@ -336,13 +336,18 @@ export async function pjpCommand(ctx, platform, action, b) {
         )
           fail("Choose an earlier signed plan for this rep and month");
       }
-      const created = await workflow(c, "create", {
-        assigneeProfileId: t.assignee_profile_id,
-        localMonth: s.local_month,
-        effectiveFromDate: r.fromDate,
-        basedOnPlanId: b.basedOnPlanId ?? null,
-        reason: b.reason ?? "Generated permanent journey plan",
-      });
+      const created = await workflow(
+        c,
+        "create",
+        {
+          assigneeProfileId: t.assignee_profile_id,
+          localMonth: s.local_month,
+          effectiveFromDate: r.fromDate,
+          basedOnPlanId: b.basedOnPlanId ?? null,
+          reason: b.reason ?? "Generated permanent journey plan",
+        },
+        true,
+      );
       await workflow(c, "setAssignment", {
         planId: created._id,
         effectiveFrom: localDate(r.fromDate),
@@ -353,7 +358,12 @@ export async function pjpCommand(ctx, platform, action, b) {
         planId: created._id,
         outlets: r.outlets,
       });
-      await workflow(c, "saveSlots", { planId: created._id, slots: r.slots });
+      await workflow(
+        c,
+        "saveSlots",
+        { planId: created._id, slots: r.slots },
+        true,
+      );
       const source = {
         templateId: t.id,
         templateVersion: t.version,

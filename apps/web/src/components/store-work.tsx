@@ -432,6 +432,82 @@ export function changeStopWork(
   };
 }
 
+export function StopWorkChecklist({
+  slot,
+  catalog,
+  error,
+  readOnly,
+  onChange,
+}: {
+  slot: SlotInput;
+  catalog?: StoreWorkCatalog;
+  error?: Error;
+  readOnly: boolean;
+  onChange: (slot: SlotInput) => void;
+}) {
+  const work: StoreWork = slot.storeWork ?? { activities: [] };
+  const extras = (work.activityIds ?? work.activities
+    .filter((a) => !work.routineActivityIds?.includes(a.activityId))
+    .map((a) => a.activityId)).filter((id) => catalog?.activities.some((a) => a.activityId === id));
+  const update = (routineId: string | undefined, activityIds: string[]) => {
+    if (catalog && !readOnly)
+      onChange(changeStopWork(slot, catalog, routineId, activityIds));
+  };
+  const unavailable = work.activities.filter(
+    (a) => !catalog?.activities.some((r) => r.active && r.activityId === a.activityId),
+  );
+  return (
+    <div className="grid min-w-0 gap-2 border-t border-border pt-2" aria-label={`Activity checklist ${slot.slotKey}`}>
+      <p className="text-sm font-medium">{countOf(work.activities.length, "activity", "activities")} selected</p>
+      {!readOnly && !work.activities.length && <p className="text-sm text-danger">Choose at least one activity before saving.</p>}
+      {readOnly ? (
+        <>
+          <p>{work.routineName}</p>
+          <ul>{work.activities.map((a) => <li key={a.activityId}>{a.name}</li>)}</ul>
+          {!work.activities.length && <p>No store activities planned.</p>}
+        </>
+      ) : (
+        <>
+          {error && <p role="alert">Could not load activities. Reload this page to try again.</p>}
+          {!catalog && !error && <p>Loading activities…</p>}
+          {catalog && (
+            <>
+              {!catalog.activities.length && <p>No activities apply to this Distribution Channel. Choose and save the plan&apos;s channel, or assign activities in Setup &gt; Field work &gt; Activities and routines.</p>}
+              <label>
+                Routine
+                <select className="w-full min-w-0" aria-label={`Routine ${slot.slotKey}`} value={work.routineId ?? ""} onChange={(e) => update(e.target.value || undefined, extras)}>
+                  <option value="">Individual activities only</option>
+                  {work.routineId && !catalog.routines.some((r) => r.active && r.routineId === work.routineId) && <option value={work.routineId}>{work.routineName} (previously saved)</option>}
+                  {catalog.routines.filter((r) => r.active).map((r) => <option key={r.routineId} value={r.routineId}>{r.routineId === work.routineId ? work.routineName : r.name}</option>)}
+                </select>
+              </label>
+              <fieldset>
+                <legend>Activities for this visit</legend>
+                {catalog.activities.filter((a) => a.active).map((a) => {
+                  const inRoutine = work.routineActivityIds?.includes(a.activityId) ?? false;
+                  return (
+                    <label className="flex items-start gap-2 py-1 text-sm break-words" key={a.activityId}>
+                      <input type="checkbox" aria-label={`${a.name} ${slot.slotKey}`} checked={inRoutine || extras.includes(a.activityId)} disabled={inRoutine} onChange={(e) => update(work.routineId, e.target.checked ? [...extras, a.activityId] : extras.filter((id) => id !== a.activityId))} />
+                      <span>{work.activities.find((task) => task.activityId === a.activityId)?.name ?? a.name}{inRoutine && " · From routine"}</span>
+                    </label>
+                  );
+                })}
+              </fieldset>
+              {!!unavailable.length && (
+                <div>
+                  <p>Previously saved activities (not available for new selections):</p>
+                  <ul>{unavailable.map((a) => <li key={a.activityId}>{a.name}</li>)}</ul>
+                  <button type="button" className={button} onClick={() => update(undefined, extras)}>Use available activities only</button>
+                </div>
+              )}
+            </>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 export function StopWorkPlanner({
   slots,
   onChange,

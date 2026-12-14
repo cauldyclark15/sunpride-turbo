@@ -8,6 +8,7 @@ import { writeAudit } from "../org/audit.js";
 import {
   access,
   bounded,
+  civil,
   fail,
   loadPlan,
   outletAt,
@@ -115,6 +116,17 @@ export async function storeWorkCatalog(ctx) {
     ),
   };
 }
+/** Every dated customer card needs its own resolved work before saving or submitting.
+ * Previously saved work keeps main's retirement/history behavior.
+ * @param {any} plan @param {any[]} slots */
+export function validateStopActivities(plan, slots) {
+  if (plan.pjp_source) return; // Journey plans have their own publication authority.
+  for (const slot of slots) {
+    if (slot.kind === "outlet_visit" && !(slot.storeWork ?? slot.store_work)?.activities?.length)
+      fail(`${slot.serviceDate ?? civil(slot).serviceDate}: choose at least one activity for every store card before saving or submitting`);
+  }
+}
+
 /** @param {any} ctx @param {string} kind */
 export async function saveStoreMaster(ctx, kind) {
   return tx(ctx.db, async (db) => {

@@ -79,6 +79,10 @@ export async function saveCoverageSlots(
   ) => Promise<unknown>,
 ) {
   for (const slot of slots) {
+    if (slot.kind === "outlet_visit" && !slot.storeWork?.activities.length)
+      throw new Error(
+        `${slot.serviceDate}: choose at least one activity for every store card before saving or submitting`,
+      );
     manilaDateToUtcMs(slot.serviceDate);
     if (!Number.isSafeInteger(slot.sequence) || slot.sequence < 1)
       throw new Error("Sequence must be positive");
@@ -877,6 +881,8 @@ export function PlanEditor({
       {detail.plotting && (
         <MonthlyPlotting
           context={detail.plotting}
+          distributionChannelId={plan.distributionChannelId}
+          distributionChannelName={plan.distributionChannelName}
           slots={slots}
           onChange={setSlots}
           readOnly={!editable}
@@ -1201,13 +1207,15 @@ export function PlanEditor({
           {plan.distributionChannelName ?? "Not selected on this saved plan"}
         </p>
       )}
-      <StopWorkPlanner
-        slots={slots}
-        onChange={setSlots}
-        readOnly={!editable}
-        nameFor={named}
-        distributionChannelId={plan.distributionChannelId}
-      />
+      {!detail.plotting && (
+        <StopWorkPlanner
+          slots={slots}
+          onChange={setSlots}
+          readOnly={!editable}
+          nameFor={named}
+          distributionChannelId={plan.distributionChannelId}
+        />
+      )}
       <h3 className="font-semibold">
         Non-visit activities (including DS Work-With)
       </h3>

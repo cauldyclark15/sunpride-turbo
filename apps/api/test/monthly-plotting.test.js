@@ -15,6 +15,7 @@ import { digest } from "../src/domains/coverage/workflow.js";
 /** @type {any} */ let seller;
 /** @type {any} */ let territory;
 /** @type {any} */ let plan;
+const taskId = crypto.randomUUID();
 /** @type {any} */ let approved;
 /** @type {any[]} */ let stores = [];
 const now = Date.parse("2026-12-09T12:00:00+08:00");
@@ -51,6 +52,7 @@ const run = (p, path, b, clock = now) =>
 /** @param {number} index @param {string} date @param {number} [sequence] */
 const slot = (index, date, sequence = 1) => ({
   slotKey: `visit:${stores[index].id}:${date}`,
+  storeWork: { activityIds: [taskId] },
   serviceDate: date,
   kind: "outlet_visit",
   outletId: stores[index].id,
@@ -77,6 +79,7 @@ beforeAll(async () => {
       },
     ],
   });
+  await h.db`insert into store_activity_definitions(id,name,active,updated_by) values(${taskId},'SAMPLE plotting task',true,'fixture')`;
   h.setHooks({
     loadProfile: async (db, userId) => {
       const [p] = await db`select * from profiles where user_id=${userId}`;

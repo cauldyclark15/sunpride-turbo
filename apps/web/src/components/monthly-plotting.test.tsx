@@ -47,6 +47,22 @@ vi.mock("react/jsx-dev-runtime", async (original) => {
   };
 });
 vi.mock("./coverage-data", () => ({ useCoverageQuery: () => undefined }));
+vi.mock("../lib/api", () => ({
+  useApi: () => ({
+    data: {
+      canManage: false,
+      activities: [
+        { activityId: "shared", name: "SAMPLE shared task", active: true, distributionChannelIds: ["channel"] },
+        { activityId: "route", name: "SAMPLE route task", active: true, distributionChannelIds: ["channel"] },
+        { activityId: "foreign", name: "SAMPLE foreign task", active: true, distributionChannelIds: ["other"] },
+      ],
+      routines: [],
+    },
+  }),
+  useLive: vi.fn(),
+  apiFetch: vi.fn(),
+  useMutate: () => ({ mutate: vi.fn() }),
+}));
 
 const context: PlottingContext = {
   assigneeProfileId: "sample",
@@ -76,6 +92,8 @@ const render = () => {
   return renderToStaticMarkup(
     createElement(MonthlyPlotting, {
       context: current,
+      distributionChannelId: "channel",
+      distributionChannelName: "SAMPLE selected channel",
       slots,
       readOnly,
       onChange: (next) => {
@@ -363,6 +381,62 @@ it("re-imports visit order without clearing activities already assigned to the s
   expect(slots.map((s) => s.storeWork)).toEqual(before.map((s) => s.storeWork));
   expect(target.value).toBe("");
   expect(render()).toContain("Imported visits are ready to review");
+});
+
+it("shows independent checklists immediately for every store/date and preserves selections through reorder and removal", () => {
+  render();
+  click("Choose S1 · SAMPLE Alpha");
+  render();
+  click("Plot selected store on 2027-01-02");
+  render();
+  click("Choose S2 · SAMPLE Bravo");
+  render();
+  click("Plot selected store on 2027-01-02");
+  render();
+  click("Choose S1 · SAMPLE Alpha");
+  render();
+  click("Plot selected store on 2027-01-09");
+  const html = render();
+  const first = "visit:Alpha:2027-01-02",
+    second = "visit:Bravo:2027-01-02",
+    later = "visit:Alpha:2027-01-09";
+  expect(html).not.toContain("SAMPLE foreign task");
+  expect(html).toContain("SAMPLE selected channel");
+  for (const key of [first, second, later]) {
+    expect(html).toContain(`Activity checklist ${key}`);
+    expect(control(`SAMPLE shared task ${key}`).checked).toBe(false);
+  }
+  expect(html).not.toContain('aria-label="Activities at each stop"');
+  (control(`SAMPLE shared task ${first}`).onChange as (e: unknown) => void)({
+    target: { checked: true },
+  });
+  render();
+  expect(control(`SAMPLE shared task ${first}`).checked).toBe(true);
+  expect(control(`SAMPLE shared task ${second}`).checked).toBe(false);
+  expect(control(`SAMPLE shared task ${later}`).checked).toBe(false);
+  (control(`SAMPLE route task ${second}`).onChange as (e: unknown) => void)({
+    target: { checked: true },
+  });
+  render();
+  click("Move S2 earlier on 2027-01-02");
+  render();
+  expect(
+    slots.find((s) => s.slotKey === first)?.storeWork?.activityIds,
+  ).toEqual(["shared"]);
+  expect(
+    slots.find((s) => s.slotKey === second)?.storeWork?.activityIds,
+  ).toEqual(["route"]);
+  click("Remove S2 on 2027-01-02");
+  render();
+  expect(control(`SAMPLE shared task ${first}`).checked).toBe(true);
+  readOnly = true;
+  const frozen = render();
+  expect(frozen).toContain("SAMPLE shared task");
+  expect(
+    state.controls.some(
+      (c) => c.type === "input" && c.props.type === "checkbox",
+    ),
+  ).toBe(false);
 });
 
 it("cannot edit an approved plan through either card actions, drops or (+)", () => {

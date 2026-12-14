@@ -4,6 +4,7 @@ import { useState } from "react";
 import { api, type PlottingContext, type SlotInput } from "./coverage-model";
 import { useCoverageQuery } from "./coverage-data";
 import { MonthlyStorePicker, PlottingStoreCard } from "./monthly-store-picker";
+import { catalogForChannel, StopWorkChecklist, useStoreWorkCatalog } from "./store-work";
 import { coverageMonthDays } from "../lib/coverage-calendar";
 import {
   addPlottedVisit,
@@ -22,11 +23,15 @@ export function MonthlyPlotting({
   slots,
   onChange,
   readOnly,
+  distributionChannelId,
+  distributionChannelName,
 }: {
   context: PlottingContext;
   slots: SlotInput[];
   onChange: (slots: SlotInput[]) => void;
   readOnly: boolean;
+  distributionChannelId?: string;
+  distributionChannelName?: string;
 }) {
   const [selected, setSelected] = useState("");
   const [selectedDate, setSelectedDate] = useState("");
@@ -37,6 +42,8 @@ export function MonthlyPlotting({
   const [notice, setNotice] = useState("");
   const [adopting, setAdopting] = useState(false);
   const [previousId, setPreviousId] = useState("");
+  const { data: catalog, error: workError } = useStoreWorkCatalog(!readOnly);
+  const workCatalog = catalog && catalogForChannel(catalog, distributionChannelId);
   const month = context.dateFrom.slice(0, 7);
   const allSlots = [...(context.retainedSlots ?? []), ...slots];
   const editableDay = (date: string) =>
@@ -111,7 +118,12 @@ export function MonthlyPlotting({
         Choose a store, then use Add selected store on a day, or drag a store
         onto a day. Each day also has a (+) button to find and add stores. Use
         the arrows to set the daily visit order. Frequency is maintained
-        separately in the customer details.
+        separately in the customer details. Choose at least one activity inside
+        every store card; each dated visit has its own checklist.
+      </p>
+      <p className="text-sm">
+        Activities for Distribution Channel:{" "}
+        {distributionChannelName || "Not selected on this saved plan"}
       </p>
       <div className="flex flex-wrap gap-2">
         <button type="button" className={button} onClick={template}>
@@ -346,6 +358,19 @@ export function MonthlyPlotting({
                           {s.sequence}. {o?.outletCode} ·{" "}
                           {o?.outletName ?? "Store unavailable"}
                         </button>
+                        <StopWorkChecklist
+                          slot={s}
+                          catalog={workCatalog}
+                          error={workError}
+                          readOnly={readOnly || !editableDay(date)}
+                          onChange={(next) =>
+                            onChange(
+                              slots.map((row) =>
+                                row.slotKey === s.slotKey ? next : row,
+                              ),
+                            )
+                          }
+                        />
                         {!readOnly && editableDay(date) && (
                           <div className="flex flex-wrap gap-1">
                             <button

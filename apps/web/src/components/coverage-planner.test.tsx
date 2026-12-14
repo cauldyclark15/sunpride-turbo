@@ -105,6 +105,10 @@ const detail = (status = "draft") =>
     slots: [
       {
         ...toggleVisit([], visitOutlet, "2026-10-05")[0]!,
+        storeWork: {
+          activityIds: ["sample-task"],
+          activities: [{ activityId: "sample-task", name: "SAMPLE task" }],
+        },
         approvedSnapshot:
           status === "approved"
             ? {
@@ -373,7 +377,13 @@ describe("planner mutation payloads", () => {
       sequence: 1,
       expectedDurationMinutes: 30,
     });
-    const second = toggleVisit(first, visitOutlet, "2026-10-06");
+    const second = toggleVisit(first, visitOutlet, "2026-10-06").map((s) => ({
+      ...s,
+      storeWork: {
+        activityIds: ["sample-task"],
+        activities: [{ activityId: "sample-task", name: "SAMPLE task" }],
+      },
+    }));
     const activity = {
       slotKey: "activity:2026-10-05:1",
       serviceDate: "2026-10-05",
@@ -466,6 +476,21 @@ describe("planner mutation payloads", () => {
       slots: d.slots,
       submit: true,
     });
+  });
+  it("refuses Save and Submit locally when any dated store checklist is empty", async () => {
+    const d = detail();
+    d.slots.push({
+      ...d.slots[0]!,
+      slotKey: "unconfigured",
+      outletId: "another-store",
+      storeWork: undefined,
+    });
+    const save = vi.fn(async () => null);
+    for (const submit of [false, true])
+      await expect(
+        saveCoverageDraft(plan._id, d.outlets, d.slots, submit, save),
+      ).rejects.toThrow("every store card");
+    expect(save).not.toHaveBeenCalled();
   });
   it("submits the selected plan and requires a nonblank reason to revise", async () => {
     const submit = vi.fn(async () => null);

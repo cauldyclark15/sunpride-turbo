@@ -27,6 +27,7 @@ import {
 /** @type {any} */ let territory;
 /** @type {any} */ let route;
 /** @type {any} */ let outlet;
+const taskId = crypto.randomUUID();
 const now = Date.parse("2026-09-15T12:00:00+08:00");
 /** @param {string} name @param {string} role @param {string|null} boss */
 async function person(name, role, boss = null) {
@@ -61,6 +62,7 @@ const run = (p, action, body, clock = now) =>
 /** @param {string} date */
 const slot = (date) => ({
   slotKey: `visit:${date}`,
+  storeWork: { activityIds: [taskId] },
   serviceDate: date,
   kind: "outlet_visit",
   outletId: outlet.id,
@@ -93,6 +95,7 @@ beforeAll(async () => {
     ],
   });
   const db = h.db;
+  await db`insert into store_activity_definitions(id,name,active,updated_by) values(${taskId},'SAMPLE coverage task',true,'fixture')`;
   [unit] =
     await db`insert into org_units(organization_id,code,name,type_code,status,effective_from) values ('sunpride','CEB','Cebu','region','active',${new Date(now - 86400000)}) returning *`;
   [position] =
