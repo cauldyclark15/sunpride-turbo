@@ -132,7 +132,22 @@ class AuthClient(private val environment: AppEnvironment, private val vault: Ses
             { session, acks -> com.sunpride.integrity.PhoneCommands.check(http,environment.apiOrigin,session,NativeApi.APP,key,
                 com.sunpride.field.BuildConfig.VERSION_NAME,unsent(),acks,phoneHeaders()) },
             vault::readSession, phoneReceipt::readSession,
-            { value -> if(value == null) phoneReceipt.wipe() else phoneReceipt.saveSession(value) }, apply)
+            { value -> if(value == null) phoneReceipt.wipe() else phoneReceipt.saveSession(value) }, apply,
+            { session -> rejectPhoneSession(session, apply) })
+    }
+    /** SP-0344: stop polling an ended sign-in, but never retire a newer one after a delayed reply. */
+    @Synchronized private fun rejectPhoneSession(session: String, apply: (String) -> Unit): Boolean {
+        if (vault.readSession() != session) return false
+        invalidateAccessToken()
+        try {
+            // Keep the old scope readable until the ordinary effect has stopped sharing
+            // and held unsent work. Sign-out is idempotent even for an ended credential.
+            apply("sign_out")
+        } finally {
+            if (vault.readSession() == session) vault.wipe()
+            notifyEnded(false)
+        }
+        return true
     }
     @Synchronized fun invalidateAccessToken() { access = null; refreshAt = 0 }
     fun signOut(): Boolean {

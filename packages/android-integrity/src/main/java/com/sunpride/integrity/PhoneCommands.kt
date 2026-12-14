@@ -15,8 +15,12 @@ object PhoneCommands {
     const val PATH = "/api/auth/phone-check"
     const val POLL_MS = 60_000L
     val kinds = setOf("sign_out", "remove", "refresh", "resend", "update")
+    /** A definitive refusal, not a network failure that can succeed on the next poll. */
+    class SessionRejected : java.io.IOException("Phone session has ended")
+
     @Synchronized fun runSession(exchange: (String, JSONArray) -> JSONObject, readSession: () -> String?,
-        readReceipt: () -> String?, saveReceipt: (String?) -> Unit, apply: (String) -> Unit): Boolean {
+        readReceipt: () -> String?, saveReceipt: (String?) -> Unit, apply: (String) -> Unit,
+        rejectSession: (String) -> Boolean = { throw SessionRejected() }): Boolean {
         fun pending(): List<JSONObject> {
             val raw = readReceipt() ?: return emptyList()
             val list = if(raw.startsWith("[")) JSONArray(raw) else JSONArray().put(JSONObject(raw))
@@ -35,19 +39,32 @@ object PhoneCommands {
             runCatching {
                 exchange(old, JSONArray().put(receipt.getString("id")))
                 forget(receipt.getString("id"))
+            }.onFailure {
+                // No authority remains to confirm this receipt. Retire only its local retry;
+                // this is NOT a successful acknowledgement and never affects a newer sign-in.
+                if (it is SessionRejected) forget(receipt.getString("id"))
             }
             if (same) return true
         }
         val session = readSession() ?: return false
         var terminalId: String? = null
-        return run({ acks -> exchange(session, acks) }, { readSession() == session }, apply,
-            { id, kind ->
-                val receipts = pending()
-                check(receipts.size < 20) { "Phone receipts are still waiting" }
-                save(receipts + JSONObject().put("session",session).put("id",id).put("kind",kind))
-                terminalId = id
-            },
-            { forget(checkNotNull(terminalId)) })
+        return try {
+            run({ acks -> exchange(session, acks) }, { readSession() == session }, apply,
+                { id, kind ->
+                    val receipts = pending()
+                    check(receipts.size < 20) { "Phone receipts are still waiting" }
+                    save(receipts + JSONObject().put("session",session).put("id",id).put("kind",kind))
+                    terminalId = id
+                },
+                { forget(checkNotNull(terminalId)) })
+        } catch (e: SessionRejected) {
+            // The owner compares/retires the captured credential under its auth lock and
+            // holds local work through the ordinary sign-out effect. Never end a replacement.
+            if (readSession() != session) false
+            else rejectSession(session).also { ended ->
+                if (ended) check(readSession() != session) { "Phone is still signed in" }
+            }
+        }
     }
     fun run(exchange: (JSONArray) -> JSONObject, current: () -> Boolean, apply: (String) -> Unit,
         beforeTerminal: (String, String) -> Unit = { _, _ -> }, terminalDone: () -> Unit = {}): Boolean {
@@ -69,7 +86,9 @@ object PhoneCommands {
             if (terminal) {
                 check(!current()) { "Phone is still signed in" }
                 // Local lockout already happened. A lost reply remains in the encrypted receipt vault.
-                runCatching { exchange(JSONArray().put(id)); terminalDone() }
+                runCatching { exchange(JSONArray().put(id)); terminalDone() }.onFailure {
+                    if (it is SessionRejected) terminalDone()
+                }
                 return true
             }
             check(current()) { "Sign-in changed" }
@@ -87,6 +106,7 @@ object PhoneCommands {
             .apply { headers.forEach { (k,v) -> header(k,v) } }
             .post(body.toString().toRequestBody("application/json".toMediaType())).build()
         return http.newCall(request).execute().use { response ->
+            if (response.code == 401) throw SessionRejected()
             check(response.isSuccessful) { "Phone check unavailable" }
             val source = checkNotNull(response.body).source()
             source.request(64_001); require(source.buffer.size <= 64_000)

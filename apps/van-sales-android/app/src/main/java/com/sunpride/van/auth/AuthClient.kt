@@ -159,7 +159,21 @@ class AuthClient(
             { session, acks -> com.sunpride.integrity.PhoneCommands.check(http,environment.siteUrl,session,RestDeviceApi.APP,key,
                 com.sunpride.van.BuildConfig.VERSION_NAME,unsent(),acks,phoneHeaders()) },
             vault::readSession, phoneReceipt::readSession,
-            { value -> if(value == null) phoneReceipt.wipe() else phoneReceipt.saveSession(value) }, apply)
+            { value -> if(value == null) phoneReceipt.wipe() else phoneReceipt.saveSession(value) }, apply,
+            { session -> rejectPhoneSession(session, apply) })
+    }
+    /** SP-0344: a refused current sign-in ends once; a delayed refusal cannot end its replacement. */
+    @Synchronized private fun rejectPhoneSession(session: String, apply: (String) -> Unit): Boolean {
+        if (vault.readSession() != session) return false
+        invalidateAccessToken()
+        try {
+            // The existing effect holds unsent work and clears the visible enrollment.
+            apply("sign_out")
+        } finally {
+            if (vault.readSession() == session) vault.wipe()
+            temporary = null; mustChange.value = false
+        }
+        return true
     }
     @Synchronized fun invalidateAccessToken() { access = null; refreshAt = 0 }
     fun signOut(): Boolean {

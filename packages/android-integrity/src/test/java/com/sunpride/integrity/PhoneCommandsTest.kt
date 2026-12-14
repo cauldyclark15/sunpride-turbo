@@ -80,6 +80,52 @@ class PhoneCommandsTest {
             {"SAMPLE session"},{null},{throw IOException("sample storage failure")},{applied=true}) }.isFailure)
         assertFalse(applied)
     }
+    @Test fun refusedOldReceiptIsRetiredWithoutTouchingANewerSignIn() {
+        val id=UUID.randomUUID().toString()
+        var receipt:String?=JSONObject().put("id",id).put("kind","remove").put("session","SAMPLE old").toString()
+        val requests=mutableListOf<String>()
+        repeat(2) {
+            assertFalse(PhoneCommands.runSession({ session,acks ->
+                requests+=session
+                if(session=="SAMPLE old") { assertEquals(id,acks.getString(0));throw PhoneCommands.SessionRejected() }
+                response()
+            },{"SAMPLE new"},{receipt},{receipt=it},{fail("Must not end the newer sign-in")}))
+        }
+        assertNull(receipt)
+        assertEquals(listOf("SAMPLE old","SAMPLE new","SAMPLE new"),requests)
+    }
+    @Test fun refusedReceiptWithNoSignInStopsTheBackgroundRetry() {
+        val id=UUID.randomUUID().toString()
+        var receipt:String?=JSONObject().put("id",id).put("kind","sign_out").put("session","SAMPLE old").toString()
+        var calls=0
+        repeat(2) {
+            assertFalse(PhoneCommands.runSession({_,_ -> calls++;throw PhoneCommands.SessionRejected()},
+                {null},{receipt},{receipt=it},{fail("Already signed out")}))
+        }
+        assertNull(receipt);assertEquals(1,calls)
+    }
+    @Test fun transientOldReceiptFailureStillWaitsForARealAcknowledgement() {
+        val id=UUID.randomUUID().toString()
+        val original=JSONObject().put("id",id).put("kind","sign_out").put("session","SAMPLE old").toString()
+        var receipt:String?=original
+        assertFalse(PhoneCommands.runSession({_,_ -> throw IOException("sample offline")},
+            {null},{receipt},{receipt=it},{fail("Already signed out")}))
+        assertEquals(original,receipt)
+    }
+    @Test fun refusalOfTheFirstTerminalAcknowledgementDoesNotLeaveAnImpossibleRetry() {
+        val id=UUID.randomUUID().toString();var session:String?="SAMPLE old";var receipt:String?=null
+        assertTrue(PhoneCommands.runSession({_,acks ->
+            if(acks.length()>0) throw PhoneCommands.SessionRejected() else response(id to "remove")
+        },{session},{receipt},{receipt=it},{session=null}))
+        assertNull(session);assertNull(receipt)
+    }
+    @Test fun delayedRefusalAfterSessionReplacementDoesNotRunTheEndEffect() {
+        var session:String?="SAMPLE old"
+        assertFalse(PhoneCommands.runSession({_,_ -> session="SAMPLE new";throw PhoneCommands.SessionRejected()},
+            {session},{null},{fail("No receipt expected")},{fail("No terminal command")},
+            {fail("A newer sign-in must survive");false}))
+        assertEquals("SAMPLE new",session)
+    }
     @Test fun aTerminalEffectWhichLeavesTheSessionOpenIsNeverAcknowledged() {
         var receipt:String?=null;var acked=false
         assertTrue(runCatching { PhoneCommands.runSession({_,acks -> if(acks.length()>0) acked=true;response(UUID.randomUUID().toString() to "remove")},
