@@ -79,8 +79,9 @@ class LockableSessionVault(
 ) : SessionVault {
     override fun readSession(): String? = memory.token ?: if (sealed.read() != null) null else plain.readSession()
 
+    override val sessionLock: Any get() = memory
     /** Changes whenever the stored session changes; see [SessionMemory.epoch]. */
-    val epoch: Long get() = memory.epoch
+    override val epoch: Long get() = memory.epoch
 
     /** The sealed store holds a real biometric-sealed session (not the signed-out marker). */
     private fun sealedSession(): ByteArray? = sealed.read()?.takeUnless { it.contentEquals(SIGNED_OUT) }

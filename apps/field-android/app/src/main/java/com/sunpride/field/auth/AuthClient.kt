@@ -3,6 +3,7 @@ package com.sunpride.field.auth
 import com.sunpride.field.AppEnvironment
 import com.sunpride.field.device.DeviceSigner
 import com.sunpride.field.device.RequestSigner
+import kotlinx.coroutines.CancellationException
 import okhttp3.CookieJar
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -37,6 +38,21 @@ class AuthClient(private val environment: AppEnvironment, private val vault: Ses
     private val phoneReceipt: SessionVault = InMemorySessionVault()) {
     private var access: String? = null
     private var refreshAt = 0L
+    private data class SessionStamp(val token: String, val epoch: Long)
+    private var accessSession: SessionStamp? = null
+    /** Read/check/publication share the vault's lock across foreground, chat and worker clients. */
+    private fun sessionStamp(): SessionStamp? = vault.readSession()?.takeIf { it.startsWith("sps_") }
+        ?.let { SessionStamp(it, vault.epoch) }
+    private fun <T> withSession(stamp: SessionStamp, action: () -> T): T = synchronized(vault.sessionLock) {
+        if (sessionStamp() != stamp) throw CancellationException("Sign-in changed")
+        action()
+    }
+    private fun saveSignIn(session: String, token: String, expiry: Long) = synchronized(vault.sessionLock) {
+        invalidateAccessToken()
+        vault.saveSession(session)
+        accessSession = sessionStamp()
+        access = token; refreshAt = expiry - REFRESH_MARGIN_MS
+    }
     /** FLD-014/171: told why the server ended the session (true = the office removed/paused this phone). */
     @Volatile var onSessionEnded: ((removed: Boolean) -> Unit)? = null
     val isSignedIn: Boolean get() = vault.readSession()?.startsWith("sps_") == true
@@ -57,9 +73,7 @@ class AuthClient(private val environment: AppEnvironment, private val vault: Ses
         val token = credential(o, "accessToken", "spa_")
         val expiry = o.getLong("accessExpiresAt")
         requireExpiry(o, expiry)
-        invalidateAccessToken()
-        vault.saveSession(session)
-        access = token; refreshAt = expiry - REFRESH_MARGIN_MS
+        saveSignIn(session, token, expiry)
         val mustChange = o.optBoolean("mustChangePassword", false)
         PasswordChange.notifyRequired(mustChange)
         return mustChange
@@ -71,51 +85,66 @@ class AuthClient(private val environment: AppEnvironment, private val vault: Ses
         val token = credential(o,"accessToken","spa_")
         val expiry = o.getLong("accessExpiresAt"); requireExpiry(o,expiry)
         if(o.getLong("sessionExpiresAt") <= o.getLong("serverTime")) throw AuthFailure(AuthFailure.Kind.SERVER)
-        invalidateAccessToken(); vault.saveSession(session); access=token; refreshAt=expiry-REFRESH_MARGIN_MS
+        saveSignIn(session, token, expiry)
     }
     /** The short-lived opaque access token, held in memory and refreshed from the stored session. */
     @Synchronized fun accessToken(forceRefresh: Boolean = false): String {
-        access?.let { if (!forceRefresh && clock() < refreshAt && isSignedIn) return it }
-        access = null
+        val stamp = synchronized(vault.sessionLock) {
+            val current = sessionStamp() ?: run {
+                invalidateAccessToken()
+                throw AuthFailure(AuthFailure.Kind.SESSION_EXPIRED)
+            }
+            access?.let { if (!forceRefresh && clock() < refreshAt && accessSession == current) return it }
+            current
+        }
+        invalidateAccessToken()
         if (!environment.isReady) throw AuthFailure(AuthFailure.Kind.NOT_CONFIGURED)
-        val session = vault.readSession()?.takeIf { it.startsWith("sps_") }
-            ?: throw AuthFailure(AuthFailure.Kind.SESSION_EXPIRED)
         val o = exchange(REFRESH_PATH, JSONObject().put("version", 2).put("app", NativeApi.APP)
             .put("deviceKeyId", deviceKeyId() ?: JSONObject.NULL)
-            .put("integrity", com.sunpride.integrity.DeviceIntegrity.report()), session)
+            .put("integrity", com.sunpride.integrity.DeviceIntegrity.report()), stamp.token, expectedSession = stamp)
         val token = credential(o, "accessToken", "spa_")
         val expiry = o.getLong("accessExpiresAt"); requireExpiry(o, expiry)
-        access = token; refreshAt = expiry - REFRESH_MARGIN_MS
-        return token
+        return withSession(stamp) {
+            accessSession = stamp
+            access = token; refreshAt = expiry - REFRESH_MARGIN_MS
+            token
+        }
     }
     /** Keep this phone's session; the server revokes every other session atomically. */
     @Synchronized fun changePassword(current: String, next: String, confirm: String) {
         PasswordChange.validate(current, next, confirm)?.let { throw PasswordChangeFailure(it) }
         if (!environment.isReady) throw AuthFailure(AuthFailure.Kind.NOT_CONFIGURED)
-        val session = vault.readSession()?.takeIf { it.startsWith("sps_") }
+        val stamp = synchronized(vault.sessionLock) { sessionStamp() }
             ?: throw AuthFailure(AuthFailure.Kind.SESSION_EXPIRED)
         for (attempt in 0..1) {
+            val token = accessToken(attempt > 0)
+            withSession(stamp) {}
             val request = Request.Builder().url(environment.apiOrigin.trimEnd('/') + PasswordChange.PATH)
-                .header("Authorization", "Bearer ${accessToken(attempt > 0)}")
+                .header("Authorization", "Bearer $token")
                 .post(JSONObject().put("currentPassword", current).put("newPassword", next)
                     .toString().toRequestBody(JSON_MEDIA)).build()
             try {
                 http.newCall(request).execute().use { response ->
+                    val raw = response.body?.string().orEmpty()
+                    withSession(stamp) {}
                     if (response.code == 401) {
                         invalidateAccessToken()
                         if (attempt == 0) return@use
                         throw AuthFailure(AuthFailure.Kind.SESSION_EXPIRED)
                     }
-                    if (response.code == 429) throw AuthFailure(AuthFailure.Kind.RATE_LIMITED, AuthFailure.retryAfter(response.body?.string()))
-                    val body = runCatching { JSONObject(response.body?.string().orEmpty()) }.getOrNull()
+                    if (response.code == 429) throw AuthFailure(AuthFailure.Kind.RATE_LIMITED, AuthFailure.retryAfter(raw))
+                    val body = runCatching { JSONObject(raw) }.getOrNull()
                     if (response.code !in 200..299 || body?.optBoolean("ok") != true)
                         throw PasswordChangeFailure(PasswordChange.error(body?.optJSONObject("error")?.optString("code")))
                     // Replacing even the same token retires pending biometric callbacks and deletes the old
                     // biometric key/blob. Device binding, scope index and queued work stay unchanged.
-                    try { vault.saveSession(session) }
-                    catch (_: Exception) {
-                        invalidateAccessToken(); runCatching { vault.wipe() }
-                        throw PasswordChangeFailure(PasswordChangeFailure.Kind.LOCAL_SESSION)
+                    withSession(stamp) {
+                        try { vault.saveSession(stamp.token) }
+                        catch (_: Exception) {
+                            invalidateAccessToken(); runCatching { vault.wipe() }
+                            throw PasswordChangeFailure(PasswordChangeFailure.Kind.LOCAL_SESSION)
+                        }
+                        invalidateAccessToken()
                     }
                     PasswordChange.notifyRequired(false)
                     return
@@ -149,31 +178,39 @@ class AuthClient(private val environment: AppEnvironment, private val vault: Ses
         }
         return true
     }
-    @Synchronized fun invalidateAccessToken() { access = null; refreshAt = 0 }
-    fun signOut(): Boolean {
-        val session = vault.readSession()
-        // Local lockout precedes the fallible network request, including biometric callback retirement.
-        invalidateAccessToken(); vault.wipe()
+    @Synchronized fun invalidateAccessToken() { access = null; accessSession = null; refreshAt = 0 }
+    @Synchronized fun signOut(): Boolean {
+        val session = synchronized(vault.sessionLock) {
+            val stored = vault.readSession()
+            // Local lockout precedes the fallible network request, including biometric callback retirement.
+            invalidateAccessToken(); vault.wipe()
+            stored
+        }
         return try {
             if (session == null || !environment.isReady) false
             else { exchange(SIGN_OUT, JSONObject().put("version", 2), session); true }
         } catch (_: AuthFailure) { false }
     }
-    private fun exchange(path: String, body: JSONObject, session: String?, signingIn: Boolean = false): JSONObject {
+    private fun exchange(path: String, body: JSONObject, session: String?, signingIn: Boolean = false,
+        expectedSession: SessionStamp? = null): JSONObject {
         val request = Request.Builder().url(environment.apiOrigin.trimEnd('/') + path)
             .apply { phoneHeaders().forEach { (k, v) -> header(k, v) }; session?.let { header("Authorization", "Bearer $it") } }
             .post(body.toString().toRequestBody(JSON_MEDIA)).build()
         return try {
             http.newCall(request).execute().use { r ->
+                val raw = r.body?.string().orEmpty()
+                // A reply can arrive after another client signs out or signs in. Never retry it with
+                // the new person's credential, publish its token, or end that newer sign-in.
+                expectedSession?.let { withSession(it) {} }
                 when {
                     signingIn && r.code in setOf(400, 401) -> {
-                        if (PasswordChange.errorCode(r.body?.string()) == PasswordChange.EXPIRED_CODE)
+                        if (PasswordChange.errorCode(raw) == PasswordChange.EXPIRED_CODE)
                             throw AuthFailure(AuthFailure.Kind.TEMPORARY_PASSWORD_EXPIRED)
                         throw AuthFailure(AuthFailure.Kind.INVALID_CREDENTIALS)
                     }
                     // FLD-014/E2E-004: the office revoked this phone; sign-in is refused and says so plainly.
                     signingIn && r.code == 403 -> {
-                        val code = runCatching { JSONObject(r.body?.string().orEmpty()).optJSONObject("error")?.optString("code") }.getOrNull()
+                        val code = runCatching { JSONObject(raw).optJSONObject("error")?.optString("code") }.getOrNull()
                         if (code == PasswordChange.REQUIRED_CODE) throw AuthFailure(AuthFailure.Kind.PASSWORD_CHANGE_REQUIRED)
                         if (code in AuthFailure.REMOVED_CODES) {
                             notifyEnded(true)
@@ -182,22 +219,26 @@ class AuthClient(private val environment: AppEnvironment, private val vault: Ses
                         throw AuthFailure(AuthFailure.Kind.REFUSED)
                     }
                     !signingIn && r.code in setOf(401, 403) -> {
-                        // FLD-014/171: the session is over; only the credential goes. Local work is never touched here.
-                        val code = runCatching { JSONObject(r.body?.string().orEmpty()).optJSONObject("error")?.optString("code") }.getOrNull()
+                        // Sign-out already cleared its own credential before sending. A late refusal
+                        // must not clear whatever another client has since saved.
+                        if (path == SIGN_OUT) throw AuthFailure(AuthFailure.Kind.SESSION_EXPIRED)
+                        val stamp = checkNotNull(expectedSession)
+                        val code = runCatching { JSONObject(raw).optJSONObject("error")?.optString("code") }.getOrNull()
                         // SP-0186: a required new password is not an ended session; the session stays.
                         if (r.code == 403 && code == PasswordChange.REQUIRED_CODE) {
-                            PasswordChange.notifyRequired(true)
+                            withSession(stamp) { PasswordChange.notifyRequired(true) }
                             throw AuthFailure(AuthFailure.Kind.PASSWORD_CHANGE_REQUIRED)
                         }
                         val removed = code in AuthFailure.REMOVED_CODES
-                        vault.wipe(); notifyEnded(removed)
+                        withSession(stamp) { invalidateAccessToken(); vault.wipe() }
+                        notifyEnded(removed)
                         throw AuthFailure(AuthFailure.Kind.SESSION_EXPIRED, removed = removed)
                     }
                     r.code == 403 -> throw AuthFailure(AuthFailure.Kind.REFUSED)
-                    r.code == 429 -> throw AuthFailure(AuthFailure.Kind.RATE_LIMITED, AuthFailure.retryAfter(r.body?.string()))
+                    r.code == 429 -> throw AuthFailure(AuthFailure.Kind.RATE_LIMITED, AuthFailure.retryAfter(raw))
                     r.code !in 200..299 -> throw AuthFailure(AuthFailure.Kind.SERVER)
                 }
-                JSONObject(r.body?.string().orEmpty()).also {
+                JSONObject(raw).also {
                     if (it.optInt("version") != 2) throw AuthFailure(AuthFailure.Kind.SERVER)
                 }
             }

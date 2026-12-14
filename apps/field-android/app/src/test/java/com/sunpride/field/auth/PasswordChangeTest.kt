@@ -42,6 +42,8 @@ class PasswordChangeTest {
     @Test fun successUsesCurrentSessionDropsBiometricsAndKeepsDeviceAndSessionAcrossReopen() {
         prepareAccess()
         vault.seal(byteArrayOf(1, 2, 3), "sps_this-phone", vault.epoch)
+        // Sealing retires the earlier access epoch; serve and assert the new refresh too.
+        prepareAccess()
         val epoch = vault.epoch
         server.enqueue(MockResponse().setBody("""{"ok":true}"""))
         auth.changePassword("old-fake-password", "new-fake-password", "new-fake-password")
@@ -80,6 +82,7 @@ class PasswordChangeTest {
     @Test fun failedRequestLeavesBiometricSessionIntact() {
         prepareAccess()
         vault.seal(byteArrayOf(1), "sps_this-phone", vault.epoch)
+        prepareAccess()
         server.enqueue(MockResponse().setResponseCode(503).setBody("untrusted"))
         assertTrue(runCatching { auth.changePassword("old-fake-password", "new-fake-password", "new-fake-password") }.isFailure)
         assertTrue(vault.biometricOn)

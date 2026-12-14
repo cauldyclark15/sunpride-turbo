@@ -13,6 +13,10 @@ import javax.crypto.spec.GCMParameterSpec
 
 /** Persistent auth state. The server session token is the only secret; deviceId is not. */
 interface SessionVault {
+    /** Shared by wrappers over the same sign-in; never hold it during network calls. */
+    val sessionLock: Any get() = this
+    /** Retires in-flight requests even if the same token is stored again. */
+    val epoch: Long get() = 0L
     fun readSession(): String?
     fun saveSession(token: String)
     var deviceId: String?
@@ -33,6 +37,8 @@ class KeystoreSessionVault(
     private val prefsName: String = PREFS,
     private val alias: String = KEY_ALIAS
 ) : SessionVault {
+    @Volatile override var epoch: Long = 0L
+        private set
     private val prefs = context.applicationContext.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
     private val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
 
@@ -51,6 +57,7 @@ class KeystoreSessionVault(
 
     @Synchronized override fun saveSession(token: String) {
         require(token.isNotBlank())
+        epoch += 1
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, key()) // Keystore generates the random 12-byte IV
         cipher.updateAAD(AAD)
@@ -86,10 +93,12 @@ class KeystoreSessionVault(
         set(value) { prefs.edit(commit = true) { if (value == null) remove(DEVICE_ID) else putString(DEVICE_ID, value) } }
 
     @Synchronized override fun wipe() {
+        epoch += 1
         commitOrThrow { remove(SESSION); remove(DEVICE_ID) }
     }
 
     @Synchronized override fun clearSession() {
+        epoch += 1
         commitOrThrow { remove(SESSION) }
     }
 
@@ -108,9 +117,11 @@ class KeystoreSessionVault(
 /** Process-memory vault for JVM tests and previews. */
 class InMemorySessionVault : SessionVault {
     @Volatile private var session: String? = null
+    @Volatile override var epoch: Long = 0L
+        private set
     override fun readSession(): String? = session
-    override fun saveSession(token: String) { session = token }
+    @Synchronized override fun saveSession(token: String) { epoch += 1; session = token }
     @Volatile override var deviceId: String? = null
-    override fun wipe() { session = null; deviceId = null }
-    override fun clearSession() { session = null }
+    @Synchronized override fun wipe() { epoch += 1; session = null; deviceId = null }
+    @Synchronized override fun clearSession() { epoch += 1; session = null }
 }
