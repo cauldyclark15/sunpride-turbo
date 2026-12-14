@@ -5,7 +5,7 @@ import { isPlainObject } from "../../core/util.js";
 import { currentActor } from "../van/access.js";
 import { scopeFilterForActor } from "../org/scope.js";
 import { integer, rule, uuid } from "../org/model.js";
-import { readCustomer } from "./customers.js";
+import { readCustomers } from "./customers.js";
 
 /** Storage shape only: deliberately accepts blank and partly typed enrollment values. @param {any} p */
 function draftProfile(p) {
@@ -136,12 +136,25 @@ export async function listCustomerDrafts(ctx) {
   if (ctx.url.searchParams.get("countOnly") === "true") return { total };
   const rows = await ctx.db`select * from (${drafts}) drafts
     order by "updatedAt" desc,id,source limit 51 offset ${offset}`;
+  /** @type {any[]} */ const pageRows = rows.slice(0, 50);
+  // Resolve only the saved customers on this page. Their shared lists and child
+  // facts must be read once per page, not once for each draft (SP-0346).
+  const customers = new Map(
+    (
+      await readCustomers(
+        ctx.db,
+        pageRows.filter((r) => r.customerId).map((r) => r.customerId),
+      )
+    ).map((customer) => [customer.id, customer]),
+  );
   const page = [];
-  for (const r of rows.slice(0, 50)) {
+  for (const r of pageRows) {
     let profile = r.profile;
     let code;
     if (r.customerId) {
-      const customer = await readCustomer(ctx.db, r.customerId);
+      const customer = customers.get(r.customerId);
+      if (!customer)
+        throw new ApiError("not_found", 404, "Customer not found.");
       const ship = customer.shipTos[0] ?? {};
       const form = Object.fromEntries(
         Object.entries(customer).filter(([, v]) => typeof v === "string"),
