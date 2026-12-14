@@ -28,6 +28,7 @@ import {
 /** @type {any} */ let route;
 /** @type {any} */ let outlet;
 const taskId = crypto.randomUUID();
+const channelId = crypto.randomUUID();
 const now = Date.parse("2026-09-15T12:00:00+08:00");
 /** @param {string} name @param {string} role @param {string|null} boss */
 async function person(name, role, boss = null) {
@@ -56,6 +57,7 @@ const ctx = (p, clock = now) => ({
 /** @param {any} p @param {string} action @param {any} body @param {number} [clock] */
 const run = (p, action, body, clock = now) =>
   command(ctx(p, clock), platform, action, {
+  distributionChannelId: channelId,
     ...body,
     idempotencyKey: body.idempotencyKey ?? crypto.randomUUID(),
   });
@@ -95,7 +97,8 @@ beforeAll(async () => {
     ],
   });
   const db = h.db;
-  await db`insert into store_activity_definitions(id,name,active,updated_by) values(${taskId},'SAMPLE coverage task',true,'fixture')`;
+  await db`insert into customer_reference_values(id,list,sales_org_code,code,name,source) values(${channelId},'distribution_channel','SAMPLE','SP340','SAMPLE coverage channel','SP-0340 fixture')`;
+  await db`insert into store_activity_definitions(id,name,active,distribution_channel_ids,updated_by) values(${taskId},'SAMPLE coverage task',true,${db.array([channelId], "UUID")},'fixture')`;
   [unit] =
     await db`insert into org_units(organization_id,code,name,type_code,status,effective_from) values ('sunpride','CEB','Cebu','region','active',${new Date(now - 86400000)}) returning *`;
   [position] =

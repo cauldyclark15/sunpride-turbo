@@ -4,6 +4,7 @@ import { useState } from "react";
 import { api, type PlottingContext, type SlotInput } from "./coverage-model";
 import { useCoverageQuery } from "./coverage-data";
 import { MonthlyStorePicker, PlottingStoreCard } from "./monthly-store-picker";
+import { StoreActivityDialog } from "./store-activity-dialog";
 import { catalogForChannel, StopWorkChecklist, useStoreWorkCatalog } from "./store-work";
 import { coverageMonthDays } from "../lib/coverage-calendar";
 import {
@@ -42,10 +43,14 @@ export function MonthlyPlotting({
   const [notice, setNotice] = useState("");
   const [adopting, setAdopting] = useState(false);
   const [previousId, setPreviousId] = useState("");
+  const [openedSlotKey, setOpenedSlotKey] = useState("");
   const { data: catalog, error: workError } = useStoreWorkCatalog(!readOnly);
   const workCatalog = catalog && catalogForChannel(catalog, distributionChannelId);
   const month = context.dateFrom.slice(0, 7);
   const allSlots = [...(context.retainedSlots ?? []), ...slots];
+  const openedSlot = allSlots.find((s) => s.slotKey === openedSlotKey);
+  const updateSlot = (next: SlotInput) =>
+    onChange(slots.map((row) => (row.slotKey === next.slotKey ? next : row)));
   const editableDay = (date: string) =>
     !context.editableFrom || date >= context.editableFrom;
   const previous = useCoverageQuery(
@@ -119,7 +124,8 @@ export function MonthlyPlotting({
         onto a day. Each day also has a (+) button to find and add stores. Use
         the arrows to set the daily visit order. Frequency is maintained
         separately in the customer details. Choose at least one activity inside
-        every store card; each dated visit has its own checklist.
+        every store card; each dated visit has its own checklist. Select the
+        store name to open its full-size activity plan.
       </p>
       <p className="text-sm">
         Activities for Distribution Channel:{" "}
@@ -350,9 +356,11 @@ export function MonthlyPlotting({
                           className="block w-full py-1 text-left break-words"
                           aria-label={`Select ${o?.outletCode ?? "store"} on ${date}`}
                           aria-pressed={selectedSlot === s.slotKey}
+                          aria-haspopup="dialog"
                           onClick={() => {
                             setSelectedDate(date);
                             setSelectedSlot(s.slotKey);
+                            setOpenedSlotKey(s.slotKey);
                           }}
                         >
                           {s.sequence}. {o?.outletCode} ·{" "}
@@ -363,13 +371,7 @@ export function MonthlyPlotting({
                           catalog={workCatalog}
                           error={workError}
                           readOnly={readOnly || !editableDay(date)}
-                          onChange={(next) =>
-                            onChange(
-                              slots.map((row) =>
-                                row.slotKey === s.slotKey ? next : row,
-                              ),
-                            )
-                          }
+                          onChange={updateSlot}
                         />
                         {!readOnly && editableDay(date) && (
                           <div className="flex flex-wrap gap-1">
@@ -422,6 +424,21 @@ export function MonthlyPlotting({
           })}
         </div>
       </div>
+      {openedSlot && (
+        <StoreActivityDialog
+          key={openedSlot.slotKey}
+          slot={openedSlot}
+          store={context.outlets.find(
+            (o) => o.outletId === openedSlot.outletId,
+          )}
+          distributionChannel={distributionChannelName ?? ""}
+          catalog={workCatalog}
+          error={workError}
+          readOnly={readOnly || !editableDay(openedSlot.serviceDate)}
+          onChange={updateSlot}
+          onClose={() => setOpenedSlotKey("")}
+        />
+      )}
       {pickerDate && !readOnly && editableDay(pickerDate) && (
         <MonthlyStorePicker
           key={pickerDate}

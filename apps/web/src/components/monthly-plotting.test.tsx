@@ -56,7 +56,14 @@ vi.mock("../lib/api", () => ({
         { activityId: "route", name: "SAMPLE route task", active: true, distributionChannelIds: ["channel"] },
         { activityId: "foreign", name: "SAMPLE foreign task", active: true, distributionChannelIds: ["other"] },
       ],
-      routines: [],
+      routines: [
+        {
+          routineId: "routine",
+          name: "SAMPLE routine",
+          activityIds: ["route"],
+          active: true,
+        },
+      ],
     },
   }),
   useLive: vi.fn(),
@@ -196,6 +203,10 @@ it("collapses the panel and adds multiple searched stores through (+) without re
     ),
   ).toBe(false);
   click("Add stores on 2027-01-05");
+  render();
+  expect(state.controls.some((c) => c.type === "dialog")).toBe(true);
+  const picker = state.controls.find((c) => c.type === "dialog")!.props;
+  (picker.onClose as (e: unknown) => void)({ currentTarget: { open: true } });
   render();
   expect(state.controls.some((c) => c.type === "dialog")).toBe(true);
   search("bRaV");
@@ -437,6 +448,115 @@ it("shows independent checklists immediately for every store/date and preserves 
       (c) => c.type === "input" && c.props.type === "checkbox",
     ),
   ).toBe(false);
+});
+
+it("opens a full-size dated card and shares its live selection without changing other stops", () => {
+  render();
+  click("Choose S1 · SAMPLE Alpha");
+  render();
+  click("Plot selected store on 2027-01-02");
+  render();
+  click("Choose S2 · SAMPLE Bravo");
+  render();
+  click("Plot selected store on 2027-01-02");
+  render();
+  click("Choose S1 · SAMPLE Alpha");
+  render();
+  click("Plot selected store on 2027-01-09");
+  render();
+  click("Select S1 on 2027-01-02");
+  const html = render();
+  const dialog = control("Activity plan S1 on 2027-01-02");
+  expect(dialog.className).toContain("max-w-5xl");
+  (dialog.onClose as (e: unknown) => void)({ currentTarget: { open: true } });
+  render();
+  expect(control("Activity plan S1 on 2027-01-02")).toBeDefined();
+  expect(html).toContain("Distribution Channel: SAMPLE");
+  expect(html).toContain("Planned activities summary");
+  expect(html).toContain("Save dated slots on the plan");
+  const expanded = (label: string) =>
+    state.controls.filter((c) => c.props["aria-label"] === label).at(-1)!.props;
+  (
+    expanded("SAMPLE shared task visit:Alpha:2027-01-02").onChange as (
+      e: unknown,
+    ) => void
+  )({ target: { checked: true } });
+  render();
+  expect(
+    slots.map((s) => s.storeWork?.activities.map((a) => a.activityId) ?? []),
+  ).toEqual([["shared"], [], []]);
+  expect(control("SAMPLE shared task visit:Alpha:2027-01-02").checked).toBe(
+    true,
+  );
+  (expanded("Routine visit:Alpha:2027-01-02").onChange as (e: unknown) => void)(
+    { target: { value: "routine" } },
+  );
+  render();
+  expect(slots[0]?.storeWork?.activities.map((a) => a.activityId)).toEqual([
+    "route",
+    "shared",
+  ]);
+  click("Close activity plan");
+  render();
+  expect(state.controls.some((c) => c.type === "dialog")).toBe(false);
+  click("Select S2 on 2027-01-02");
+  render();
+  expect(control("Activity plan S2 on 2027-01-02")).toBeDefined();
+  expect(expanded("SAMPLE shared task visit:Bravo:2027-01-02").checked).toBe(
+    false,
+  );
+  (control("Activity plan S2 on 2027-01-02").onCancel as () => void)();
+  render();
+  expect(state.controls.some((c) => c.type === "dialog")).toBe(false);
+  click("Select S1 on 2027-01-02");
+  render();
+  expect(expanded("SAMPLE shared task visit:Alpha:2027-01-02").checked).toBe(
+    true,
+  );
+  textClick("Done");
+  render();
+  expect(state.controls.some((c) => c.type === "dialog")).toBe(false);
+  expect(slots).toHaveLength(3);
+});
+
+it("keeps full-size views of retained and approved visits read-only with their saved names", () => {
+  const retained: SlotInput = {
+    slotKey: "retained",
+    serviceDate: "2027-01-01",
+    kind: "outlet_visit",
+    outletId: "Alpha",
+    sequence: 1,
+    requiredObjectives: [],
+    intents: [],
+    expectedDurationMinutes: 30,
+    storeWork: {
+      activities: [{ activityId: "retired", name: "SAMPLE agreed old task" }],
+    },
+  };
+  current = {
+    ...context,
+    editableFrom: "2027-01-15",
+    retainedSlots: [retained],
+  };
+  render();
+  click("Select S1 on 2027-01-01");
+  const retainedHtml = render();
+  expect(retainedHtml).toContain("SAMPLE agreed old task");
+  expect(control("Activity plan S1 on 2027-01-01")).toBeDefined();
+  expect(retainedHtml.match(/<dialog[\s\S]*?<\/dialog>/)?.[0]).not.toContain(
+    "<input",
+  );
+  expect(retainedHtml).toContain("This visit is read-only.");
+  textClick("Back to Date Board");
+  render();
+  readOnly = true;
+  current = context;
+  slots = [retained];
+  render();
+  click("Select S1 on 2027-01-01");
+  expect(render()).toContain("SAMPLE agreed old task");
+  expect(state.controls.some((c) => c.type === "input")).toBe(false);
+  expect(slots).toEqual([retained]);
 });
 
 it("cannot edit an approved plan through either card actions, drops or (+)", () => {

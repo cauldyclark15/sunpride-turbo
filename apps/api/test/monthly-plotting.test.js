@@ -16,6 +16,7 @@ import { digest } from "../src/domains/coverage/workflow.js";
 /** @type {any} */ let territory;
 /** @type {any} */ let plan;
 const taskId = crypto.randomUUID();
+const channelId = crypto.randomUUID();
 /** @type {any} */ let approved;
 /** @type {any[]} */ let stores = [];
 const now = Date.parse("2026-12-09T12:00:00+08:00");
@@ -46,6 +47,7 @@ const ctx = (p, clock = now) => ({
 /** @param {any} p @param {string} path @param {any} b @param {number} [clock] */
 const run = (p, path, b, clock = now) =>
   command(ctx(p, clock), platform, path, {
+    distributionChannelId: channelId,
     ...b,
     idempotencyKey: b.idempotencyKey ?? crypto.randomUUID(),
   });
@@ -79,7 +81,8 @@ beforeAll(async () => {
       },
     ],
   });
-  await h.db`insert into store_activity_definitions(id,name,active,updated_by) values(${taskId},'SAMPLE plotting task',true,'fixture')`;
+  await h.db`insert into customer_reference_values(id,list,sales_org_code,code,name,source) values(${channelId},'distribution_channel','SAMPLE','SP340','SAMPLE plotting channel','SP-0340 fixture')`;
+  await h.db`insert into store_activity_definitions(id,name,active,distribution_channel_ids,updated_by) values(${taskId},'SAMPLE plotting task',true,${h.db.array([channelId], "UUID")},'fixture')`;
   h.setHooks({
     loadProfile: async (db, userId) => {
       const [p] = await db`select * from profiles where user_id=${userId}`;

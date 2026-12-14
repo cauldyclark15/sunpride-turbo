@@ -108,7 +108,10 @@ export function MonthlyStorePicker({
       aria-label={`Add stores on ${date}`}
       className="m-auto max-h-[85dvh] w-[calc(100%-2rem)] max-w-2xl overflow-y-auto rounded-2xl border border-border bg-surface p-5 text-foreground shadow-xl backdrop:bg-black/40"
       onCancel={onClose}
-      onClose={onClose}
+      onClose={(event) => {
+        // Ignore the queued Close from a development effect cleanup/reopen.
+        if (!event.currentTarget.open) onClose();
+      }}
     >
       <div className="mb-4 flex items-start justify-between gap-3">
         <div>

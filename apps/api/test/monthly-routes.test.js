@@ -30,6 +30,7 @@ import { weeklyWindow } from "../src/domains/coverage/monthly-routes.js";
 /** @type {any} */ let legacy;
 /** @type {any} */ let plan;
 const taskId = crypto.randomUUID();
+const channelId = crypto.randomUUID();
 /** @type {any[]} */ let stores = [];
 let now = 0,
   date = "",
@@ -53,6 +54,7 @@ const ctx = (p, at = now) => ({
 const run = (p, action, b, at = now) =>
   command(ctx(p, at), platform, action, {
     idempotencyKey: crypto.randomUUID(),
+    distributionChannelId: channelId,
     ...b,
   });
 /** @param {string} name @param {string} role @param {string|null} [boss] */
@@ -127,7 +129,8 @@ beforeAll(async () => {
       () => setHooks(identityHooks({})),
     ],
   });
-  await h.db`insert into store_activity_definitions(id,name,active,updated_by) values(${taskId},'SAMPLE route task',true,'fixture')`;
+  await h.db`insert into customer_reference_values(id,list,sales_org_code,code,name,source) values(${channelId},'distribution_channel','SAMPLE','SP340','SAMPLE route channel','SP-0340 fixture')`;
+  await h.db`insert into store_activity_definitions(id,name,active,distribution_channel_ids,updated_by) values(${taskId},'SAMPLE route task',true,${h.db.array([channelId], "UUID")},'fixture')`;
   [unit] =
     await h.db`insert into org_units(organization_id,code,name,type_code,status,effective_from) values ('sunpride','SUNPRIDE','Sample team','region','active','2020-01-01') returning *`;
   manager = await person("Manager224", "manager");
