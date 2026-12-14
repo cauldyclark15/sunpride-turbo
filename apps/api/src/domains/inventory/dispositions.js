@@ -402,8 +402,10 @@ export function installDispositionCommands() {
 }
 
 /** Bad-order queue: stock waiting for a decision, plus the requests in flight.
- * @param {any} ctx */
-export async function queue(ctx) {
+ * Decide only needs requests; do not build the unrelated, unbounded stock catalogue for it.
+ * Both views keep the same location scope and blind-count gate.
+ * @param {any} ctx @param {{includeWaiting?:boolean}} [options] */
+export async function queue(ctx, { includeWaiting = true } = {}) {
   return snapshot(ctx.db, async (db) => {
     const c = { ...ctx, db };
     const actor = await requireCapability(c, "inventory.read");
@@ -467,7 +469,7 @@ export async function queue(ctx) {
     }
     // stock sitting in a bad status that nobody has asked about yet
     const waiting = [];
-    if (ids.length) {
+    if (includeWaiting && ids.length) {
       const lotRows = await db`select lb.product_id,lb.location_id,lb.lot_id,lb.stock_status,lb.physical_base,l.lot_number,l.expires_at,p.code,p.name,b.weighted_average_cost_minor as wac
         from inventory_lot_balances lb join inventory_lots l on l.id=lb.lot_id join products p on p.id=lb.product_id
         left join inventory_balances b on b.organization_id=lb.organization_id and b.product_id=lb.product_id and b.location_id=lb.location_id
@@ -658,6 +660,9 @@ export function installDispositionRoutes(router) {
   installDispositionCommands();
   const prefix = "/api/v1/inventory";
   router.get(`${prefix}/dispositions`, queue);
+  router.get(`${prefix}/dispositions/requests`, (c) =>
+    queue(c, { includeWaiting: false }),
+  );
   router.get(`${prefix}/dispositions/photo`, photo);
   router.post(`${prefix}/dispositions/upload`, uploadPhoto, { raw: true });
   router.get(`${prefix}/expiry-board`, expiryBoard);

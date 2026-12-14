@@ -272,7 +272,7 @@ async function countReviews(router, c, actor) {
 
 /** Bad-order requests. @param {any} router @param {any} c @param {any} actor */
 async function dispositions(router, c, actor) {
-  const res = await call(router, c, "GET", "/api/v1/inventory/dispositions", { query: { status: "requested" } });
+  const res = await call(router, c, "GET", "/api/v1/inventory/dispositions/requests", { query: { status: "requested" } });
   const names = await namesByUser(c.db, res.requests.map((/** @type {any} */ d) => d.requestedBy));
   return /** @type {Item[]} */ (
     res.requests.map((/** @type {any} */ d) => {
@@ -503,26 +503,37 @@ async function capReviews(c, actor) {
 
 /** @param {any} router @param {any} c @param {any} actor */
 export async function gather(router, c, actor) {
-  /** @type {Item[]} */ const items = [];
-  /** @type {Array<{kind:string,message:string}>} */ const warnings = [];
-  /** @param {string} name @param {()=>Promise<Item[]>} fn */
-  const take = async (name, fn) => {
-    try {
-      items.push(...(await fn()));
-    } catch (e) {
-      warnings.push({
-        kind: name,
-        message: e instanceof ApiError && e.status < 500 ? e.message : "This list could not be read just now.",
-      });
-    }
-  };
-  await take("load_difference", () => loadDifferences(router, c, actor));
-  await take("transfer_variance", () => transferDifferences(router, c, actor));
-  await take("count_review", () => countReviews(router, c, actor));
-  await take("disposition", () => dispositions(router, c, actor));
-  await take("cash_variance", () => cashVariances(c, actor));
-  await take("override_review", () => overrides(c, actor));
-  await take("privilege_cap", () => capReviews(c, actor));
+  // Seven independent, scope-gated sources: wait for the slowest, not their sum.
+  // The fixed fan-out is bounded; keep source order for equal timestamps and warnings.
+  /** @type {Array<[string,()=>Promise<Item[]>]>} */
+  const sources = [
+    ["load_difference", () => loadDifferences(router, c, actor)],
+    ["transfer_variance", () => transferDifferences(router, c, actor)],
+    ["count_review", () => countReviews(router, c, actor)],
+    ["disposition", () => dispositions(router, c, actor)],
+    ["cash_variance", () => cashVariances(c, actor)],
+    ["override_review", () => overrides(c, actor)],
+    ["privilege_cap", () => capReviews(c, actor)],
+  ];
+  const lists = await Promise.all(
+    sources.map(async ([kind, read]) => {
+      try {
+        return { items: await read(), warnings: [] };
+      } catch (e) {
+        return {
+          items: [],
+          warnings: [{
+            kind,
+            message: e instanceof ApiError && e.status < 500
+              ? e.message
+              : "This list could not be read just now.",
+          }],
+        };
+      }
+    }),
+  );
+  const items = lists.flatMap((list) => list.items);
+  const warnings = lists.flatMap((list) => list.warnings);
   items.sort(
     (a, b) =>
       Number(Boolean(a.sentBack)) - Number(Boolean(b.sentBack)) ||
