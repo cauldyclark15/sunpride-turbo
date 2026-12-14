@@ -322,6 +322,72 @@ test("plans vehicle, trip and load through scoped audited commands", async () =>
     (await h.db`select count(*)::int as n from van_audit_events`)[0].n,
   ).toBe(3);
 });
+test("SP-0341 van download customer additions match the fixture both Android consumers decode", async () => {
+  // A new summary key must also be exercised by the Android snapshot tests, not silently
+  // break the strict frozen-v1 customer validator on every van download.
+  const summary = await Bun.file(
+    new URL("./fixtures/van-customer-summary.json", import.meta.url),
+  ).json();
+  const a = summary.addressParts;
+  await h.db`insert into customer_profiles(outlet_id,region_code,province_code,municipality_code,barangay_code,house_no,street1,street2,floor,room_stall_no,postal_code,updated_by)
+    values(${outlet},${a.regionCode},${a.provinceCode},${a.municipalityCode},${a.barangayCode},${a.houseNo},${a.street1},${a.street2},${a.floor},${a.roomStallNo},${a.postalCode},'SP-0341 sample')`;
+  const r = await signedPost(h, who, "/api/sync/pull", {
+    version: 2,
+    app: "van-android",
+    deviceId: who.deviceId,
+    since: null,
+    pageCursor: null,
+    limit: 100,
+    scopes: [
+      {
+        scopeId: unit,
+        projection: "van.bundle",
+        params: {
+          serviceDate: today(),
+          catalogue: true,
+          schemeEngine: 1,
+          posMode: true,
+          handheld: true,
+          vanDay: true,
+          categories: true,
+          refunds: true,
+          privilegeCap: true,
+          vanPrivilegeCap: true,
+          privilegeSwitch: true,
+          pickupDecisions: true,
+        },
+      },
+    ],
+  });
+  expect(r.res.status).toBe(200);
+  const data = r.body.bundles[0].data;
+  expect(data.trip.tripId).toBe(trip.tripId);
+  expect(data.load.loadId).toBe(load.loadId);
+  expect(data.load.lines[0].expectedBase).toBe("48");
+  expect(data.products.map((/** @type {any} */ p) => p.productId)).toContain(
+    product,
+  );
+  const customer = data.customers.find(
+    (/** @type {any} */ c) => c.outletId === outlet,
+  );
+  expect(customer).toBeDefined();
+  const schema = await Bun.file(
+    new URL(
+      "../../../packages/domain-contracts/schemas/van-v1.schema.json",
+      import.meta.url,
+    ),
+  ).json();
+  const baseKeys = new Set(
+    Object.keys(
+      schema.$defs.bootstrapResponse.properties.customers.items.properties,
+    ),
+  );
+  expect(
+    Object.fromEntries(
+      Object.entries(customer).filter(([key]) => !baseKeys.has(key)),
+    ),
+  ).toEqual(summary);
+});
 test("load confirmation posts actual depot → truck lines exactly once", async () => {
   const operation = op("load.confirm", {
     tripId: trip.tripId,

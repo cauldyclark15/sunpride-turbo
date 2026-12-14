@@ -50,6 +50,45 @@ class VanSyncClientTest {
         override fun upload(url: String,jpeg: ByteArray,capability: String): Pair<Int,String> { uploaded=jpeg; return uploadReply }
     }
     private fun client(t: Transport)=VanSyncClient(t,signer,"d",identity)
+    /** SP-0341: shared with the real van projection test; additions must be accepted by both Android consumers. */
+    private fun customerSummary() = JSONObject(java.io.File("../../api/test/fixtures/van-customer-summary.json").readText())
+    private fun currentCustomerSnapshot(): String = snapshot { data ->
+        val summary = customerSummary()
+        VanBootstrapCodec.objects(data.getJSONArray("customers")).forEach { customer ->
+            summary.keys().forEach { key -> customer.put(key, summary.get(key)) }
+        }
+    }
+    @Test fun currentCustomerDetailsKeepTheTripLoadStockAndCustomersAndSurviveCacheDecode()=runBlocking {
+        val local = client(Transport(ArrayDeque(listOf(200 to currentCustomerSnapshot())))).bootstrap()
+        // The DTO is unchanged; only its frozen-v1 validation copy omits the v2 display details.
+        assertEquals(VanBootstrapCodec.decode(fixture()), VanBootstrapCodec.decode(local))
+        val summary = customerSummary()
+        VanBootstrapCodec.objects(JSONObject(local).getJSONArray("customers")).forEach { customer ->
+            summary.keys().forEach { key -> assertEquals(summary.get(key).toString(), customer.get(key).toString()) }
+        }
+        Unit
+    }
+    @Test fun customerDetailsAreOptionalAndNullableWithoutRelaxingCoreCustomerValidation() {
+        for (fields in listOf(listOf("customerState"), listOf("addressParts"), listOf("customerState", "addressParts"))) {
+            val response = snapshot { data ->
+                VanBootstrapCodec.objects(data.getJSONArray("customers")).forEach { customer ->
+                    fields.forEach { customer.put(it, JSONObject.NULL) }
+                }
+            }
+            assertNotNull(V2VanCodec.snapshot(JSONObject(response), identity, 0))
+        }
+        val original = JSONObject(currentCustomerSnapshot())
+        val mutations: List<(JSONObject) -> Unit> = listOf(
+            { it.put("unexpectedCustomerKey", true) },
+            { it.remove("code") },
+            { it.put("sequence", "first") },
+            { it.put("source", "unknown") })
+        mutations.forEach { change ->
+            val response = JSONObject(original.toString())
+            change(response.getJSONArray("bundles").getJSONObject(0).getJSONObject("data").getJSONArray("customers").getJSONObject(0))
+            assertThrows(VanWireFailure::class.java) { V2VanCodec.snapshot(response, identity, 0) }
+        }
+    }
     @Test fun f616BootstrapExplicitlyNegotiatesCatalogueWhileKeepingV2Envelope()=runBlocking {
         val t=Transport(ArrayDeque(listOf(200 to snapshot())))
         client(t).bootstrap()
@@ -170,7 +209,7 @@ class VanSyncClientTest {
         r.put("status","future_status"); assertEquals("rejected",V2VanCodec.results(body,listOf(op)).single().status)
     }
     @Test fun wrongScopeEpochSellerPartialAndExpiredSnapshotCannotPromote() {
-        val original=JSONObject(snapshot())
+        val original=JSONObject(currentCustomerSnapshot())
         fun bad(change:(JSONObject,JSONObject)->Unit) { val o=JSONObject(original.toString()); change(o,o.getJSONArray("bundles").getJSONObject(0)); assertTrue(runCatching { V2VanCodec.snapshot(o,identity,0) }.isFailure) }
         bad { _,b -> b.put("scopeFingerprint","other") }; bad { _,b -> b.getJSONObject("authorization").put("epoch","other") }
         bad { _,b -> b.getJSONObject("data").getJSONObject("seller").put("profileId","other") }; bad { o,_ -> o.put("hasMore",true) }

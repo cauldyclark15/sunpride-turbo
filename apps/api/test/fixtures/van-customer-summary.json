@@ -1,0 +1,28 @@
+{
+  "customerState": "active",
+  "channel": null,
+  "customerMaster": {
+    "salesOrgCode": null,
+    "distributionChannelCode": null,
+    "distributionChannelName": null,
+    "customerGroup1Code": null,
+    "customerGroup1Name": null,
+    "customerGroup2Code": null,
+    "customerGroup2Name": null,
+    "customerGroupCode": null,
+    "customerGroupName": null,
+    "completeness": "draft"
+  },
+  "addressParts": {
+    "regionCode": "0700000000",
+    "provinceCode": "0722000000",
+    "municipalityCode": "0731100000",
+    "barangayCode": "0731100001",
+    "houseNo": "12",
+    "street1": "Sample Street",
+    "street2": null,
+    "floor": null,
+    "roomStallNo": null,
+    "postalCode": "6015"
+  }
+}
