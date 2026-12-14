@@ -55,9 +55,14 @@ export function StoreActivityDialog({
           <div className="min-w-0 break-words">
             <h3 className="text-lg font-semibold">Activity plan</h3>
             <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
-              <dt>Store Code:</dt><dd>{store?.outletCode ?? "Unavailable"}</dd>
-              <dt>Store Name:</dt><dd className="font-semibold">{store?.outletName ?? "Store unavailable"}</dd>
-              <dt>Date:</dt><dd>{formatDate(slot.serviceDate)}</dd>
+              <dt>Store Code:</dt>
+              <dd>{store?.outletCode ?? "Unavailable"}</dd>
+              <dt>Store Name:</dt>
+              <dd className="font-semibold">
+                {store?.outletName ?? "Store unavailable"}
+              </dd>
+              <dt>Date:</dt>
+              <dd>{formatDate(slot.serviceDate)}</dd>
             </dl>
             <p className="mt-1 text-sm text-muted">Stop {slot.sequence}</p>
           </div>
@@ -77,7 +82,9 @@ export function StoreActivityDialog({
               Distribution Channel:{" "}
               {distributionChannel || "Not selected on this saved plan"}
             </p>
-            <h4 className="mb-3 text-lg font-semibold">Select Activities to be conducted</h4>
+            <h4 className="mb-3 text-lg font-semibold">
+              Select Activities to be conducted
+            </h4>
             <StopWorkChecklist
               slot={slot}
               catalog={catalog}

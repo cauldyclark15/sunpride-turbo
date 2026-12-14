@@ -81,7 +81,7 @@ beforeAll(async () => {
       },
     ],
   });
-  await h.db`insert into customer_reference_values(id,list,sales_org_code,code,name,source) values(${channelId},'distribution_channel','SAMPLE','SP340','SAMPLE plotting channel','SP-0340 fixture')`;
+  await h.db`insert into customer_reference_values(id,list,sales_org_code,code,name,sort_order,source) values(${channelId},'distribution_channel','SAMPLE','SP340','SAMPLE plotting channel',0,'SP-0340 fixture')`;
   await h.db`insert into store_activity_definitions(id,name,active,distribution_channel_ids,updated_by) values(${taskId},'SAMPLE plotting task',true,${h.db.array([channelId], "UUID")},'fixture')`;
   h.setHooks({
     loadProfile: async (db, userId) => {

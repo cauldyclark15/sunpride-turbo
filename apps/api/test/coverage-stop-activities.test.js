@@ -12,6 +12,7 @@ import { setHooks } from "../src/core/hooks.js";
 /** @type {any} */ let routeTask;
 /** @type {any} */ let tradeTask;
 /** @type {any} */ let routine;
+/** @type {any[]} */ let channels = [];
 /** @type {any[]} */ let stores = [];
 const month = "2030-01";
 /** @param {any} who @param {string} path @param {any} [body] */
@@ -75,6 +76,9 @@ beforeAll(async () => {
   h = await startHarness({
     installers: [install, () => setHooks(identityHooks({}))],
   });
+  channels =
+    await h.db`select id,name from customer_reference_values where list='distribution_channel' and active order by code,id limit 2`;
+  expect(channels).toHaveLength(2);
   const [unit] =
     await h.db`insert into org_units(organization_id,code,name,type_code,status,effective_from) values('sunpride','SUNPRIDE','SAMPLE office','national','active','2020-01-01') returning id`;
   for (const role of ["super_admin", "sales"]) {
@@ -103,20 +107,21 @@ afterAll(async () => {
   await h?.close();
 });
 
-test("office channel applicability uses the maintained list and filters complete routines as well as individual tasks", async () => {
+test("office channel applicability uses main's stable master IDs for individual tasks and routines", async () => {
   shared = await post(admin, "store-work/activity", {
     name: "SAMPLE shared task",
     active: true,
+    distributionChannelIds: channels.map((c) => c.id),
   });
   routeTask = await post(admin, "store-work/activity", {
     name: "SAMPLE route task",
     active: true,
-    distributionChannels: ["Route Sales"],
+    distributionChannelIds: [channels[0].id],
   });
   tradeTask = await post(admin, "store-work/activity", {
     name: "SAMPLE trade task",
     active: true,
-    distributionChannels: ["General Trade"],
+    distributionChannelIds: [channels[1].id],
   });
   routine = await post(admin, "store-work/routine", {
     name: "SAMPLE route routine",
@@ -128,63 +133,50 @@ test("office channel applicability uses the maintained list and filters complete
     active: true,
     activityIds: [shared.id, tradeTask.id],
   });
-  expect(
-    (
-      await request(admin, "store-work/activity", {
-        name: "Invalid channels",
-        active: true,
-        distributionChannels: ["invented"],
-      })
-    ).status,
-  ).toBe(422);
-  expect(
-    (
-      await request(admin, "store-work/activity", {
-        name: "Duplicate channels",
-        active: true,
-        distributionChannels: ["Route Sales", "Route Sales"],
-      })
-    ).status,
-  ).toBe(422);
+  for (const ids of [
+    [],
+    [crypto.randomUUID()],
+    [channels[0].id, channels[0].id],
+  ])
+    expect(
+      (
+        await request(admin, "store-work/activity", {
+          name: "SAMPLE invalid membership",
+          active: true,
+          distributionChannelIds: ids,
+        })
+      ).status,
+    ).toBe(422);
   const all = (await request(seller, "store-work/catalog")).data;
   expect(all.activities).toHaveLength(3);
-  expect(all.distributionChannels).toContain("Route Sales");
-  const scoped = (
-    await request(
-      seller,
-      "store-work/catalog?distributionChannel=Route%20Sales",
-    )
-  ).data;
   expect(
-    scoped.activities.map((/** @type {any} */ a) => a.activityId).sort(),
-  ).toEqual([shared.id, routeTask.id].sort());
-  expect(scoped.routines.map((/** @type {any} */ r) => r.routineId)).toEqual([
-    routine.id,
-  ]);
-  const noChannel = (
-    await request(seller, "store-work/catalog?distributionChannel=")
-  ).data;
+    all.distributionChannels.map((/** @type {any} */ c) => c.id),
+  ).toContain(channels[0].id);
   expect(
-    noChannel.activities.map((/** @type {any} */ a) => a.activityId),
-  ).toEqual([shared.id]);
+    all.activities.find((/** @type {any} */ a) => a.activityId === routeTask.id)
+      .distributionChannelIds,
+  ).toEqual([channels[0].id]);
 });
 
-test("plan creation fixes the selected channel, not the person's later channel", async () => {
+test("the selected plan channel stays fixed when the salesperson's channel changes", async () => {
   const base = { assigneeProfileId: seller.id, localMonth: month };
   const before = await state();
-  expect((await attempt("create", base)).status).toBe(422);
   expect(
-    (await attempt("create", { ...base, distributionChannel: "not assigned" }))
-      .status,
+    (
+      await attempt("create", {
+        ...base,
+        distributionChannelId: crypto.randomUUID(),
+      })
+    ).status,
   ).toBe(422);
   expect(await state()).toEqual(before);
   plan = await command("create", {
     ...base,
-    distributionChannel: "Route Sales",
+    distributionChannelId: channels[0].id,
   });
-  expect(plan.distributionChannel).toBe("Route Sales");
+  expect(plan.distributionChannelId).toBe(channels[0].id);
   await h.db`update profiles set channel_scope='General Trade' where id=${seller.id}`;
-  expect((await detail()).plotting.distributionChannel).toBe("Route Sales");
+  expect((await detail()).plan.distributionChannelId).toBe(channels[0].id);
 });
 
 test("all store cards require work on Save; invalid activity and routine channels roll back the complete request", async () => {
@@ -195,9 +187,10 @@ test("all store cards require work on Save; invalid activity and routine channel
     stop(0, "2030-01-17", [routeTask.id]),
   ];
   const before = await state();
-  for (const action of ["saveSlots", "saveDraft"]) {
+  for (const action of ["saveSlots", "saveDraft", "setDistributionChannel"]) {
     const r = await attempt(action, {
       planId: plan._id,
+      distributionChannelId: channels[0].id,
       outlets: d.outlets,
       slots,
     });
@@ -253,7 +246,7 @@ test("all store cards require work on Save; invalid activity and routine channel
   expect(await state()).toEqual(saved);
 });
 
-test("legacy empty checklists cannot Submit or Approve; unchanged work cannot bypass a changed channel rule", async () => {
+test("legacy empty checklists cannot Submit or Approve; agreed work keeps its names after retirement", async () => {
   let d = await detail();
   const target = d.slots[0];
   await h.db`update coverage_plan_slots set store_work=${{ activities: [] }} where id=${target._id}`;
@@ -263,30 +256,20 @@ test("legacy empty checklists cannot Submit or Approve; unchanged work cannot by
   await h.db`update coverage_plan_slots set store_work=${target.storeWork} where id=${target._id}`;
   await post(admin, "store-work/activity", {
     id: routeTask.id,
-    name: "SAMPLE route task",
-    active: true,
-    distributionChannels: ["General Trade"],
+    name: "SAMPLE renamed task",
+    active: false,
   });
-  before = await state();
-  expect(
-    (
-      await attempt("saveDraft", {
-        planId: plan._id,
-        outlets: d.outlets,
-        slots: d.slots,
-      })
-    ).status,
-  ).toBe(422);
-  expect((await attempt("submit", { planId: plan._id })).status).toBe(422);
-  expect(await state()).toEqual(before);
-  await post(admin, "store-work/activity", {
-    id: routeTask.id,
-    name: "SAMPLE route task",
-    active: true,
-    distributionChannels: ["Route Sales"],
+  d = await detail();
+  // Preserve main's history policy: retiring masters does not rewrite agreed work.
+  await command("saveDraft", {
+    planId: plan._id,
+    outlets: d.outlets,
+    slots: d.slots,
   });
+  expect((await detail()).slots[0].storeWork).toEqual(target.storeWork);
+  const submittedTarget = (await detail()).slots[0];
   await command("submit", { planId: plan._id });
-  await h.db`update coverage_plan_slots set store_work=${{ activities: [] }} where id=${target._id}`;
+  await h.db`update coverage_plan_slots set store_work=${{ activities: [] }} where id=${submittedTarget._id}`;
   before = await state();
   expect(
     (
@@ -297,7 +280,7 @@ test("legacy empty checklists cannot Submit or Approve; unchanged work cannot by
     ).status,
   ).toBe(422);
   expect(await state()).toEqual(before);
-  await h.db`update coverage_plan_slots set store_work=${target.storeWork} where id=${target._id}`;
+  await h.db`update coverage_plan_slots set store_work=${target.storeWork} where id=${submittedTarget._id}`;
   await post(admin, "coverage/plans/approve", {
     planId: plan._id,
     idempotencyKey: crypto.randomUUID(),
@@ -312,25 +295,5 @@ test("legacy empty checklists cannot Submit or Approve; unchanged work cannot by
     effectiveFromDate: "2030-01-17",
     reason: "SAMPLE prospective revision",
   });
-  expect(revised.distributionChannel).toBe("Route Sales");
-});
-
-test("channel backfill retains the original signed channel rather than a later person assignment", async () => {
-  const [before] =
-    await h.db`select signed_content,content_hash from coverage_plans where id=${plan._id}`;
-  await h.db`update coverage_plans set distribution_channel=null where id=${plan._id}`;
-  const migration = await Bun.file(
-    new URL(
-      "../../../packages/db/migrations/0865_coverage_store_activities.sql",
-      import.meta.url,
-    ),
-  ).text();
-  await h.db.unsafe(
-    migration.slice(migration.indexOf("update coverage_plans")),
-  );
-  const [after] =
-    await h.db`select distribution_channel,signed_content,content_hash from coverage_plans where id=${plan._id}`;
-  expect(after.distribution_channel).toBe("Route Sales");
-  expect(after.signed_content).toEqual(before.signed_content);
-  expect(after.content_hash).toBe(before.content_hash);
+  expect(revised.distributionChannelId).toBe(channels[0].id);
 });

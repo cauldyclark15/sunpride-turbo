@@ -57,7 +57,7 @@ const ctx = (p, clock = now) => ({
 /** @param {any} p @param {string} action @param {any} body @param {number} [clock] */
 const run = (p, action, body, clock = now) =>
   command(ctx(p, clock), platform, action, {
-  distributionChannelId: channelId,
+    distributionChannelId: channelId,
     ...body,
     idempotencyKey: body.idempotencyKey ?? crypto.randomUUID(),
   });
@@ -97,7 +97,7 @@ beforeAll(async () => {
     ],
   });
   const db = h.db;
-  await db`insert into customer_reference_values(id,list,sales_org_code,code,name,source) values(${channelId},'distribution_channel','SAMPLE','SP340','SAMPLE coverage channel','SP-0340 fixture')`;
+  await db`insert into customer_reference_values(id,list,sales_org_code,code,name,sort_order,source) values(${channelId},'distribution_channel','SAMPLE','SP340','SAMPLE coverage channel',0,'SP-0340 fixture')`;
   await db`insert into store_activity_definitions(id,name,active,distribution_channel_ids,updated_by) values(${taskId},'SAMPLE coverage task',true,${db.array([channelId], "UUID")},'fixture')`;
   [unit] =
     await db`insert into org_units(organization_id,code,name,type_code,status,effective_from) values ('sunpride','CEB','Cebu','region','active',${new Date(now - 86400000)}) returning *`;
@@ -343,7 +343,11 @@ test("real HTTP cookie workflow, DTOs and every coverage reader", async () => {
     const res = await h.fetch(`/api/v1/coverage/${path}`, {
       method: "POST",
       headers: { cookie, "content-type": "application/json" },
-      body: JSON.stringify({ ...body, idempotencyKey: crypto.randomUUID() }),
+      body: JSON.stringify({
+        distributionChannelId: channelId,
+        ...body,
+        idempotencyKey: crypto.randomUUID(),
+      }),
     });
     const data = await res.json();
     expect(res.status).toBe(200);

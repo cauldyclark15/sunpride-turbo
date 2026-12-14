@@ -7,6 +7,8 @@ import { install as coverage } from "../src/domains/coverage/index.js";
 /** @type {import('./harness.js').Harness} */ let h;
 /** @type {Record<string, string>} */ const cookies = {};
 /** @type {any} */ let store;
+const taskId = crypto.randomUUID();
+const channelId = crypto.randomUUID();
 /** @type {any} */ let seller;
 /** @param {string} who @param {string} path @param {any} [body] @param {string} [method] */
 async function call(
@@ -25,11 +27,14 @@ async function call(
 /** @param {string} path @param {any} body */
 const planCommand = (path, body) =>
   call(path === "approve" ? "super_admin" : "admin", `coverage/plans/${path}`, {
+    distributionChannelId: channelId,
     ...body,
     idempotencyKey: crypto.randomUUID(),
   });
 beforeAll(async () => {
   h = await startHarness({ installers: [org, masters, coverage] });
+  await h.db`insert into customer_reference_values(id,list,sales_org_code,code,name,sort_order,source) values(${channelId},'distribution_channel','SAMPLE','SP340','SAMPLE period channel',0,'SP-0340 fixture')`;
+  await h.db`insert into store_activity_definitions(id,name,active,distribution_channel_ids,updated_by) values(${taskId},'SAMPLE period task',true,${h.db.array([channelId], "UUID")},'fixture')`;
   const [unit] =
     await h.db`insert into org_units(organization_id,code,name,type_code,status,effective_from) values('sunpride','SUNPRIDE','SAMPLE National','NATIONAL','active','2020-01-01') returning id`;
   h.setHooks({ rootUnitId: async () => unit.id });
@@ -132,6 +137,7 @@ test("SP-0327 authenticated Admin/Operations save all six examples, reopen them 
             outletId: store.id,
             sequence: 1,
             expectedDurationMinutes: 30,
+            storeWork: { activityIds: [taskId] },
             requiredObjectives: [],
             intents: [],
           };
@@ -261,6 +267,7 @@ test("SP-0327 approval freezes period/count requirements with the signed plan", 
     outletId: store.id,
     sequence: 1,
     expectedDurationMinutes: 30,
+    storeWork: { activityIds: [taskId] },
     requiredObjectives: [],
     intents: [],
   }));

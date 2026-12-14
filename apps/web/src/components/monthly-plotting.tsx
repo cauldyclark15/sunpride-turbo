@@ -5,7 +5,11 @@ import { api, type PlottingContext, type SlotInput } from "./coverage-model";
 import { useCoverageQuery } from "./coverage-data";
 import { MonthlyStorePicker, PlottingStoreCard } from "./monthly-store-picker";
 import { StoreActivityDialog } from "./store-activity-dialog";
-import { catalogForChannel, StopWorkChecklist, useStoreWorkCatalog } from "./store-work";
+import {
+  catalogForChannel,
+  StopWorkChecklist,
+  useStoreWorkCatalog,
+} from "./store-work";
 import { coverageMonthDays } from "../lib/coverage-calendar";
 import {
   addPlottedVisit,
@@ -45,7 +49,11 @@ export function MonthlyPlotting({
   const [previousId, setPreviousId] = useState("");
   const [openedSlotKey, setOpenedSlotKey] = useState("");
   const { data: catalog, error: workError } = useStoreWorkCatalog(!readOnly);
-  const workCatalog = catalog && catalogForChannel(catalog, distributionChannelId);
+  const workCatalog =
+    catalog && catalogForChannel(catalog, distributionChannelId);
+  const channelName =
+    catalog?.distributionChannels?.find((c) => c.id === distributionChannelId)
+      ?.name ?? distributionChannelName;
   const month = context.dateFrom.slice(0, 7);
   const allSlots = [...(context.retainedSlots ?? []), ...slots];
   const openedSlot = allSlots.find((s) => s.slotKey === openedSlotKey);
@@ -129,7 +137,7 @@ export function MonthlyPlotting({
       </p>
       <p className="text-sm">
         Activities for Distribution Channel:{" "}
-        {distributionChannelName || "Not selected on this saved plan"}
+        {channelName || "Not selected on this saved plan"}
       </p>
       <div className="flex flex-wrap gap-2">
         <button type="button" className={button} onClick={template}>
@@ -431,7 +439,7 @@ export function MonthlyPlotting({
           store={context.outlets.find(
             (o) => o.outletId === openedSlot.outletId,
           )}
-          distributionChannel={distributionChannelName ?? ""}
+          distributionChannel={channelName ?? ""}
           catalog={workCatalog}
           error={workError}
           readOnly={readOnly || !editableDay(openedSlot.serviceDate)}

@@ -51,10 +51,39 @@ vi.mock("../lib/api", () => ({
   useApi: () => ({
     data: {
       canManage: false,
+      distributionChannels: [
+        {
+          id: "channel",
+          name: "SAMPLE selected channel",
+          code: "01",
+          salesOrgCode: "1000",
+        },
+        {
+          id: "other",
+          name: "SAMPLE other channel",
+          code: "02",
+          salesOrgCode: "1000",
+        },
+      ],
       activities: [
-        { activityId: "shared", name: "SAMPLE shared task", active: true, distributionChannelIds: ["channel"] },
-        { activityId: "route", name: "SAMPLE route task", active: true, distributionChannelIds: ["channel"] },
-        { activityId: "foreign", name: "SAMPLE foreign task", active: true, distributionChannelIds: ["other"] },
+        {
+          activityId: "shared",
+          name: "SAMPLE shared task",
+          active: true,
+          distributionChannelIds: ["channel"],
+        },
+        {
+          activityId: "route",
+          name: "SAMPLE route task",
+          active: true,
+          distributionChannelIds: ["channel"],
+        },
+        {
+          activityId: "foreign",
+          name: "SAMPLE foreign task",
+          active: true,
+          distributionChannelIds: ["other"],
+        },
       ],
       routines: [
         {
@@ -93,13 +122,13 @@ const context: PlottingContext = {
 let slots: SlotInput[];
 let readOnly: boolean;
 let current: PlottingContext;
-const render = () => {
+const render = (distributionChannelId = "channel") => {
   state.index = 0;
   state.controls = [];
   return renderToStaticMarkup(
     createElement(MonthlyPlotting, {
       context: current,
-      distributionChannelId: "channel",
+      distributionChannelId,
       distributionChannelName: "SAMPLE selected channel",
       slots,
       readOnly,
@@ -450,6 +479,28 @@ it("shows independent checklists immediately for every store/date and preserves 
   ).toBe(false);
 });
 
+it("filters a newly selected channel before its first save without inheriting the person's channel", () => {
+  render();
+  click("Choose S1 · SAMPLE Alpha");
+  render();
+  click("Plot selected store on 2027-01-02");
+  const pending = render("other");
+  expect(pending).toContain(
+    "Activities for Distribution Channel: SAMPLE other channel",
+  );
+  expect(pending).toContain("SAMPLE foreign task");
+  expect(pending).not.toContain("SAMPLE shared task");
+  expect(pending).not.toContain("SAMPLE route task");
+  expect(pending).not.toContain("SAMPLE routine");
+  expect(slots[0]?.storeWork?.activities ?? []).toEqual([]);
+  render("");
+  expect(
+    state.controls.some(
+      (c) => c.type === "input" && c.props.type === "checkbox",
+    ),
+  ).toBe(false);
+});
+
 it("opens a full-size dated card and shares its live selection without changing other stops", () => {
   render();
   click("Choose S1 · SAMPLE Alpha");
@@ -473,6 +524,13 @@ it("opens a full-size dated card and shares its live selection without changing 
   expect(control("Activity plan S1 on 2027-01-02")).toBeDefined();
   expect(html).toContain("Distribution Channel: SAMPLE");
   expect(html).toContain("Planned activities summary");
+  for (const label of [
+    "Store Code:",
+    "Store Name:",
+    "Date:",
+    "Select Activities to be conducted",
+  ])
+    expect(html).toContain(label);
   expect(html).toContain("Save dated slots on the plan");
   const expanded = (label: string) =>
     state.controls.filter((c) => c.props["aria-label"] === label).at(-1)!.props;

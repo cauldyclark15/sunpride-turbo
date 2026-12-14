@@ -101,7 +101,11 @@ async function post(session, action, body) {
   const res = await h.fetch(`/api/v1/coverage/${action}`, {
     method: "POST",
     headers: { cookie: session, "content-type": "application/json" },
-    body: JSON.stringify({ idempotencyKey: crypto.randomUUID(), ...body }),
+    body: JSON.stringify({
+      distributionChannelId: channelId,
+      idempotencyKey: crypto.randomUUID(),
+      ...body,
+    }),
   });
   const data = await res.json();
   expect({
@@ -129,7 +133,7 @@ beforeAll(async () => {
       () => setHooks(identityHooks({})),
     ],
   });
-  await h.db`insert into customer_reference_values(id,list,sales_org_code,code,name,source) values(${channelId},'distribution_channel','SAMPLE','SP340','SAMPLE route channel','SP-0340 fixture')`;
+  await h.db`insert into customer_reference_values(id,list,sales_org_code,code,name,sort_order,source) values(${channelId},'distribution_channel','SAMPLE','SP340','SAMPLE route channel',0,'SP-0340 fixture')`;
   await h.db`insert into store_activity_definitions(id,name,active,distribution_channel_ids,updated_by) values(${taskId},'SAMPLE route task',true,${h.db.array([channelId], "UUID")},'fixture')`;
   [unit] =
     await h.db`insert into org_units(organization_id,code,name,type_code,status,effective_from) values ('sunpride','SUNPRIDE','Sample team','region','active','2020-01-01') returning *`;

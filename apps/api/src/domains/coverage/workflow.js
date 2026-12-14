@@ -30,7 +30,11 @@ import {
   validatePlotting,
 } from "./plotting.js";
 import { dateRoutes, weeklyWindow } from "./monthly-routes.js";
-import { resolveStoreWork, storeWorkChannel, validateStopActivities } from "./store-work.js";
+import {
+  resolveStoreWork,
+  storeWorkChannel,
+  validateStopActivities,
+} from "./store-work.js";
 import { resolveNonVisitActivity } from "./non-visit-activities.js";
 
 /** @param {any} v @returns {string} */
@@ -154,8 +158,14 @@ async function saveOutlets(ctx, p, outlets) {
   for (const id of new Set(outlets.map((o) => o.territoryId)))
     await db`insert into coverage_plan_territories(coverage_plan_id,ordinal,territory_id) values (${p.id},${ordinal++},${id})`;
 }
-/** @param {any} ctx @param {any} p @param {any[]} slots @param {any[]} [inherited] @param {boolean} [journeyGeneration] */
-async function saveSlots(ctx, p, slots, inherited = [], journeyGeneration = false) {
+/** @param {any} ctx @param {any} p @param {any[]} slots @param {any[]} [inherited] @param {boolean} [allowUnconfiguredActivities] */
+async function saveSlots(
+  ctx,
+  p,
+  slots,
+  inherited = [],
+  allowUnconfiguredActivities = false,
+) {
   draft(p);
   if (!Array.isArray(slots)) fail("Plan slots must be an array");
   bounded(slots, "Plan slots", PLAN_ROW_LIMIT);
@@ -213,7 +223,8 @@ async function saveSlots(ctx, p, slots, inherited = [], journeyGeneration = fals
     if (s.kind !== "outlet_visit" && s.storeWork.activities.length)
       fail("Store activities belong to a customer stop");
   }
-  if (!inherited.length && !journeyGeneration) validateStopActivities(p, slots);
+  // Only opening a legacy revision or internal journey generation may start unconfigured.
+  if (!allowUnconfiguredActivities) validateStopActivities(p, slots);
   // Draft rows have never been published; signed rows are never edited.
   await validatePlotting(ctx, p, (await planRows(db, p.id)).outlets, slots);
   await db`delete from coverage_plan_slots where plan_id=${p.id}`;
@@ -438,6 +449,7 @@ export async function workflow(ctx, action, b, journeyGeneration = false) {
           (s) => localDate(s.serviceDate) >= +new Date(next.effective_from),
         ),
       old.slots,
+      true,
     );
     return dto(next);
   }
@@ -492,7 +504,8 @@ export async function workflow(ctx, action, b, journeyGeneration = false) {
         b.slots,
       );
   } else if (action === "saveOutlets") await saveOutlets(ctx, p, b.outlets);
-  else if (action === "saveSlots") await saveSlots(ctx, p, b.slots, [], journeyGeneration);
+  else if (action === "saveSlots")
+    await saveSlots(ctx, p, b.slots, [], journeyGeneration);
   else if (action === "setAssignment") {
     draft(p);
     optionalReason(b.reason, "Assignment reason");

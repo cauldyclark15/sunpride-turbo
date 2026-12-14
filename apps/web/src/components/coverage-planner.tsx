@@ -731,11 +731,22 @@ export function PlanEditor({
   };
   const shownError = onMessage ? (message?.error ?? "") : error;
   const shownNotice = onMessage ? (message?.notice ?? "") : notice;
-  async function run(label: string, mutate: () => Promise<unknown>) {
+  async function run(
+    label: string,
+    mutate: () => Promise<unknown>,
+    changingChannel = false,
+  ) {
     if (!editable || busy) return;
     setBusy(true);
     report({});
     try {
+      if (
+        !changingChannel &&
+        planChannel !== (plan.distributionChannelId ?? "")
+      )
+        throw new Error(
+          "Complete the store checklists, then Save Distribution Channel to keep the channel and activities together.",
+        );
       await mutate();
       report({ notice: label });
     } catch (cause) {
@@ -881,7 +892,9 @@ export function PlanEditor({
       {detail.plotting && (
         <MonthlyPlotting
           context={detail.plotting}
-          distributionChannelId={plan.distributionChannelId}
+          distributionChannelId={
+            editable ? planChannel : plan.distributionChannelId
+          }
           distributionChannelName={plan.distributionChannelName}
           slots={slots}
           onChange={setSlots}
@@ -1182,13 +1195,16 @@ export function PlanEditor({
               busy || !planChannel || planChannel === plan.distributionChannelId
             }
             onClick={() =>
-              void run("Distribution Channel saved.", () =>
-                setDistributionChannel({
-                  planId: plan._id,
-                  distributionChannelId: planChannel,
-                  outlets,
-                  slots,
-                }),
+              void run(
+                "Distribution Channel saved.",
+                () =>
+                  setDistributionChannel({
+                    planId: plan._id,
+                    distributionChannelId: planChannel,
+                    outlets,
+                    slots,
+                  }),
+                true,
               )
             }
           >
@@ -1196,8 +1212,8 @@ export function PlanEditor({
           </button>
           {planChannel !== (plan.distributionChannelId ?? "") && (
             <p>
-              Save the Distribution Channel before choosing activities. Existing
-              work must apply to the new channel.
+              Complete the activities for this channel, then Save Distribution
+              Channel to save the channel and store checklists together.
             </p>
           )}
         </div>
@@ -1213,7 +1229,9 @@ export function PlanEditor({
           onChange={setSlots}
           readOnly={!editable}
           nameFor={named}
-          distributionChannelId={plan.distributionChannelId}
+          distributionChannelId={
+            editable ? planChannel : plan.distributionChannelId
+          }
         />
       )}
       <h3 className="font-semibold">

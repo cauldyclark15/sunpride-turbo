@@ -122,8 +122,13 @@ export async function storeWorkCatalog(ctx) {
 export function validateStopActivities(plan, slots) {
   if (plan.pjp_source) return; // Journey plans have their own publication authority.
   for (const slot of slots) {
-    if (slot.kind === "outlet_visit" && !(slot.storeWork ?? slot.store_work)?.activities?.length)
-      fail(`${slot.serviceDate ?? civil(slot).serviceDate}: choose at least one activity for every store card before saving or submitting`);
+    if (
+      slot.kind === "outlet_visit" &&
+      !(slot.storeWork ?? slot.store_work)?.activities?.length
+    )
+      fail(
+        `${slot.serviceDate ?? civil(slot).serviceDate}: choose at least one activity for every store card before saving or submitting`,
+      );
   }
 }
 
