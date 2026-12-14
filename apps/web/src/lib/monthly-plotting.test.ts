@@ -77,6 +77,63 @@ describe("monthly MCP plotting", () => {
       ),
     ).toThrow("original order");
   });
+  it("keeps each unchanged stop's activity snapshot and identity when importing a new sequence", () => {
+    const previous = importPlotting(
+      "Store Code,Visit Date,Sequence\n001,2027-01-01,1\n001,2027-01-16,1",
+      context,
+    );
+    previous[0] = {
+      ...previous[0]!,
+      slotKey: "saved-before-monthly-plotting",
+      storeWork: {
+        routineId: "retired-routine",
+        routineName: "Agreed follow-up",
+        routineActivityIds: ["collection"],
+        activityIds: ["stock"],
+        activities: [
+          { activityId: "collection", name: "Agreed collection name" },
+          { activityId: "stock", name: "Count stock" },
+        ],
+      },
+    };
+    const before = structuredClone(previous);
+    const imported = importPlotting(
+      "Store Code,Visit Date,Sequence\n001,2027-01-16,3\n001,2027-01-01,2",
+      context,
+      previous,
+    );
+    expect(imported[0]).toMatchObject({
+      slotKey: previous[0].slotKey,
+      sequence: 2,
+      storeWork: previous[0].storeWork,
+    });
+    expect(imported[1]?.sequence).toBe(3);
+    expect(imported[1]?.storeWork).toBeUndefined();
+    expect(previous).toEqual(before);
+  });
+  it("never transfers a checklist to a different date or store during import", () => {
+    const previous = addPlottedVisit(context, [], "one", "2027-01-01");
+    previous[0]!.storeWork = {
+      activities: [{ activityId: "collection", name: "Collection" }],
+    };
+    const imported = importPlotting(
+      "Store Code,Visit Date,Sequence\n001,2027-01-02,1\n001,2027-01-17,1",
+      context,
+      previous,
+    );
+    expect(imported.every((s) => s.storeWork === undefined)).toBe(true);
+    const other = {
+      ...context,
+      outlets: [{ ...context.outlets[0]!, outletId: "other" }],
+    };
+    expect(
+      importPlotting(
+        "Store Code,Visit Date,Sequence\n001,2027-01-01,1\n001,2027-01-16,1",
+        other,
+        previous,
+      ).every((s) => s.storeWork === undefined),
+    ).toBe(true);
+  });
   it("retains day order when importing and changing the arranged cards", () => {
     const two = {
       ...context,

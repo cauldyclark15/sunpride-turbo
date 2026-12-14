@@ -147,7 +147,11 @@ export function resequence(
     return n < 0 ? s : { ...s, sequence: n + 1 };
   });
 }
-export function importPlotting(text: string, context: PlottingContext) {
+export function importPlotting(
+  text: string,
+  context: PlottingContext,
+  previous: SlotInput[] = [],
+) {
   if (text.length > 2_000_000)
     throw new Error("Use a CSV file smaller than 2 MB.");
   const parsed = parseCsv(text, PLOTTING_HEADER);
@@ -156,6 +160,11 @@ export function importPlotting(text: string, context: PlottingContext) {
     errors.push("Use the template columns in their original order.");
   if (parsed.rows.length > 5000)
     errors.push("Use no more than 5,000 plotted visits.");
+  const existingVisits = new Map(
+    previous
+      .filter((s) => s.kind === "outlet_visit")
+      .map((s) => [`${s.outletId}:${s.serviceDate}`, s]),
+  );
   let slots: SlotInput[] = [];
   for (const row of parsed.rows.slice(0, 5000)) {
     const code = row.values["Store Code"],
@@ -179,9 +188,13 @@ export function importPlotting(text: string, context: PlottingContext) {
       );
       continue;
     }
+    // The CSV changes dates/order, not work. Keep the same stop's identity too,
+    // so saving an unchanged retired routine can retain its agreed snapshot.
+    const existing = existingVisits.get(`${o.outletId}:${date}`);
     // Collect first, validate once: the original sequence in the file is authoritative.
     slots.push({
-      slotKey: `visit:${o.outletId}:${date}`,
+      slotKey: existing?.slotKey ?? `visit:${o.outletId}:${date}`,
+      ...(existing?.storeWork ? { storeWork: existing.storeWork } : {}),
       serviceDate: date,
       kind: "outlet_visit",
       outletId: o.outletId,

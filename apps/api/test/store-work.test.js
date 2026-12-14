@@ -329,6 +329,23 @@ test("renaming and retiring a master never rewrites approved work; inactive sele
   expect(copiedSlots).toHaveLength(2);
   expect(copiedSlots[0].store_work.routineName).toBe("Sample follow-up");
   expect(copiedSlots[0].store_work.activities[0].name).toBe("Collection");
+  const copiedDetailPath = `coverage/plans/detail?input=${encodeURIComponent(JSON.stringify({ planId: copied._id }))}`;
+  const copiedDetail = (await request(seller, copiedDetailPath)).data;
+  await command(seller, "plans/saveSlots", {
+    planId: copied._id,
+    slots: copiedDetail.slots.map((/** @type {any} */ s) => ({
+      ...s,
+      sequence: s.sequence + 1,
+    })),
+  });
+  const saved = (await request(seller, copiedDetailPath)).data.slots;
+  expect(saved.map((/** @type {any} */ s) => s.storeWork)).toEqual(
+    copiedDetail.slots.map((/** @type {any} */ s) => s.storeWork),
+  );
+  expect(saved.map((/** @type {any} */ s) => s.slotKey)).toEqual(
+    copiedDetail.slots.map((/** @type {any} */ s) => s.slotKey),
+  );
+  expect(saved.every((/** @type {any} */ s) => s.sequence === 2)).toBe(true);
 });
 
 test("signed phone tick, untick, replay and scope refusal persist actual work without inventing cash or productive credit", async () => {

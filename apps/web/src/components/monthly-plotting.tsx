@@ -138,9 +138,9 @@ export function MonthlyPlotting({
                     change(
                       () => [
                         ...slots.filter((s) => s.kind !== "outlet_visit"),
-                        ...importPlotting(text, context),
+                        ...importPlotting(text, context, slots),
                       ],
-                      "Imported visits are ready to review. Save the completed plotting when finished.",
+                      "Imported visits are ready to review. Activities were kept for the same store and date; choose activities for new stops. Save the completed plotting when finished.",
                     );
                   } catch (cause) {
                     setError(

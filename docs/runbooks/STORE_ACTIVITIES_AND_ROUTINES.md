@@ -19,6 +19,8 @@ The national office maintains this shared list. Other people can read it and cho
 4. Press Save dated slots, then submit the plan for the manager's approval.
 5. The approved daily route keeps the agreed activity names. Changing the master list does not rewrite an approved stop. Changes to approved work require a plan revision and approval.
 
+Re-importing a plotting CSV keeps the routine and activities already assigned to the same store on the same date, even when its sequence changes. A new store or a changed visit date starts without a checklist; choose its activities before saving. Re-importing does not change the approved original plan.
+
 ## On the Field Android app
 
 1. Sync to download the approved stops. Today lists the activities at today's stops. Tomorrow lists the next day's stops and work as an advance to-do list; it does not start tomorrow's calls.
@@ -35,4 +37,4 @@ A tick for Collection does not record cash, a payment or a receipt. A tick for C
 
 ## Verification boundary
 
-Automated checks use a small, clearly labelled local sample: three example activities, one routine, one customer, today's stop and tomorrow's stop. They exercise office setup, plan approval, signed sample-device downloads, tick/untick, repeat delivery and access refusals. This is not a physical-phone acceptance check or proof of public availability. No phone is installed or operated by this work.
+Automated checks use a small, clearly labelled local sample: three example activities, one routine, two stores, today's stop and tomorrow's stop. They exercise office setup, plan approval, signed sample-device downloads, tick/untick, repeat delivery, retained checklists when re-importing visit order, and access refusals. This is not a physical-phone acceptance check or proof of public availability. No phone is installed or operated by this work.

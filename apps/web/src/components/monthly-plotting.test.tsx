@@ -327,6 +327,44 @@ it("shows period/count in the shared sidebar and searchable picker while enforci
   expect(slots[2]?.serviceDate).toBe("2027-01-08");
 });
 
+it("re-imports visit order without clearing activities already assigned to the same stop", async () => {
+  current = { ...context, outlets: [context.outlets[0]!] };
+  slots = ["2027-01-01", "2027-01-16"].map((date) => ({
+    slotKey: `saved:${date}`,
+    serviceDate: date,
+    kind: "outlet_visit",
+    outletId: "Alpha",
+    sequence: 1,
+    requiredObjectives: [],
+    intents: [],
+    expectedDurationMinutes: 30,
+    storeWork: {
+      routineName: "Agreed follow-up",
+      activities: [{ activityId: date, name: `Collection ${date}` }],
+    },
+  }));
+  const before = structuredClone(slots);
+  render();
+  const target = {
+    files: [
+      {
+        size: 100,
+        text: async () =>
+          "Store Code,Visit Date,Sequence\nS1,2027-01-01,2\nS1,2027-01-16,3",
+      },
+    ],
+    value: "plotting.csv",
+  };
+  await (
+    control("Import plotting CSV").onChange as (e: unknown) => Promise<void>
+  )({ target });
+  expect(slots.map((s) => s.sequence)).toEqual([2, 3]);
+  expect(slots.map((s) => s.slotKey)).toEqual(before.map((s) => s.slotKey));
+  expect(slots.map((s) => s.storeWork)).toEqual(before.map((s) => s.storeWork));
+  expect(target.value).toBe("");
+  expect(render()).toContain("Imported visits are ready to review");
+});
+
 it("cannot edit an approved plan through either card actions, drops or (+)", () => {
   readOnly = true;
   render();
