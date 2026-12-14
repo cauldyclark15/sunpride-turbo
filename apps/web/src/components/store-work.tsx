@@ -5,7 +5,18 @@ import { apiFetch, useApi, useLive, useMutate } from "../lib/api";
 import { countOf } from "../lib/format";
 import type { SlotInput, StoreWork } from "./coverage-model";
 
-type Activity = { activityId: string; name: string; active: boolean };
+type Activity = {
+  activityId: string;
+  name: string;
+  active: boolean;
+  distributionChannelIds: string[];
+};
+export type StoreWorkChannel = {
+  id: string;
+  name: string;
+  code: string;
+  salesOrgCode: string;
+};
 type Routine = {
   routineId: string;
   name: string;
@@ -14,6 +25,7 @@ type Routine = {
 };
 export type StoreWorkCatalog = {
   canManage: boolean;
+  distributionChannels: StoreWorkChannel[];
   activities: Activity[];
   routines: Routine[];
 };
@@ -23,8 +35,72 @@ export function useStoreWorkCatalog(enabled = true) {
     enabled ? ["store-work"] : null,
     ({ signal }) => apiFetch("/api/v1/store-work/catalog", { signal }),
   );
-  useLive(enabled ? ["coverage"] : null, [["store-work"]]);
+  useLive(enabled ? ["coverage", "masters"] : null, [["store-work"]]);
   return query;
+}
+
+export const channelLabel = (channel: StoreWorkChannel) =>
+  `${channel.name} · ${channel.code}${channel.salesOrgCode ? ` · ${channel.salesOrgCode}` : ""}`;
+
+export function catalogForChannel(
+  catalog: StoreWorkCatalog,
+  channelId?: string,
+): StoreWorkCatalog {
+  const activities = catalog.activities.filter(
+    (a) =>
+      a.active && !!channelId && a.distributionChannelIds?.includes(channelId),
+  );
+  const ids = new Set(activities.map((a) => a.activityId));
+  return {
+    ...catalog,
+    activities,
+    routines: catalog.routines.filter(
+      (r) =>
+        r.active &&
+        r.activityIds.length > 0 &&
+        r.activityIds.every((id) => ids.has(id)),
+    ),
+  };
+}
+
+export function StoreWorkChannelPicker({
+  value,
+  onChange,
+  disabled = false,
+  savedName,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  disabled?: boolean;
+  savedName?: string;
+}) {
+  const { data, error } = useStoreWorkCatalog();
+  const channels = data?.distributionChannels ?? [];
+  return (
+    <label className="grid gap-1">
+      Distribution Channel
+      <select
+        aria-label="Plan Distribution Channel"
+        value={value}
+        disabled={disabled || !data || !!error}
+        onChange={(e) => onChange(e.target.value)}
+      >
+        <option value="">Choose Distribution Channel</option>
+        {value && !channels.some((c) => c.id === value) && (
+          <option value={value}>{savedName ?? "Saved channel"} (saved)</option>
+        )}
+        {channels.map((channel) => (
+          <option key={channel.id} value={channel.id}>
+            {channelLabel(channel)}
+          </option>
+        ))}
+      </select>
+      {error && <span role="alert">{error.message}</span>}
+      {data && !channels.length && (
+        <span>No Distribution Channels are available in the master list.</span>
+      )}
+    </label>
+  );
 }
 
 export function StoreWorkAdmin() {
@@ -36,12 +112,21 @@ export function StoreWorkAdmin() {
     name: string;
     active: boolean;
     activityIds: string[];
+    distributionChannelIds: string[];
   } | null>(null);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!editing || busy) return;
+    if (
+      editing.kind === "activity" &&
+      (!editing.id || editing.active) &&
+      !editing.distributionChannelIds.length
+    ) {
+      setMessage("Select at least one Distribution Channel for the activity.");
+      return;
+    }
     const form = new FormData(event.currentTarget);
     setBusy(true);
     setMessage("");
@@ -70,10 +155,10 @@ export function StoreWorkAdmin() {
         the names and activities that were agreed at the time.
       </p>
       <p>
-        Start with the office&apos;s standard activity list. Collection, Countering and
-        Count stock are examples, not a supplied master list. A tick records
-        what the salesman says he did; it does not replace a collection receipt
-        or a stock count.
+        Start with the office&apos;s standard activity list. Collection,
+        Countering and Count stock are examples, not a supplied master list. A
+        tick records what the salesman says he did; it does not replace a
+        collection receipt or a stock count.
       </p>
       {error && <p role="alert">{error.message}</p>}
       {!data && !error && <p>Loading activities…</p>}
@@ -84,7 +169,13 @@ export function StoreWorkAdmin() {
               key={kind}
               className={button}
               onClick={() =>
-                setEditing({ kind, name: "", active: true, activityIds: [] })
+                setEditing({
+                  kind,
+                  name: "",
+                  active: true,
+                  activityIds: [],
+                  distributionChannelIds: [],
+                })
               }
             >
               Add {kind}
@@ -93,7 +184,8 @@ export function StoreWorkAdmin() {
         </div>
       )}
       {editing && data?.canManage && (
-        <form data-telemetry-id="store_work"
+        <form
+          data-telemetry-id="store_work"
           onSubmit={save}
           className="grid gap-3 rounded border border-border p-3"
         >
@@ -120,6 +212,41 @@ export function StoreWorkAdmin() {
             />
             Active
           </label>
+          {editing.kind === "activity" && (
+            <fieldset disabled={busy}>
+              <legend>Distribution Channels · select at least one</legend>
+              {(data.distributionChannels ?? []).map((channel) => (
+                <label
+                  key={channel.id}
+                  className="flex items-center gap-2 py-1"
+                >
+                  <input
+                    type="checkbox"
+                    aria-label={channelLabel(channel)}
+                    checked={editing.distributionChannelIds.includes(
+                      channel.id,
+                    )}
+                    onChange={(e) =>
+                      setEditing({
+                        ...editing,
+                        distributionChannelIds: e.target.checked
+                          ? [...editing.distributionChannelIds, channel.id]
+                          : editing.distributionChannelIds.filter(
+                              (id) => id !== channel.id,
+                            ),
+                      })
+                    }
+                  />
+                  {channelLabel(channel)}
+                </label>
+              ))}
+              {!(data.distributionChannels ?? []).length && (
+                <p>
+                  No Distribution Channels are available in the master list.
+                </p>
+              )}
+            </fieldset>
+          )}
           {editing.kind === "routine" && (
             <fieldset>
               <legend>Activities in this routine</legend>
@@ -186,6 +313,22 @@ export function StoreWorkAdmin() {
                   <span>
                     {a.name}
                     {!a.active && " · Inactive"}
+                    <small className="block">
+                      {a.distributionChannelIds?.length
+                        ? a.distributionChannelIds
+                            .map((id) =>
+                              data.distributionChannels?.find(
+                                (c) => c.id === id,
+                              ),
+                            )
+                            .map((c) =>
+                              c
+                                ? channelLabel(c)
+                                : "Unavailable channel (saved)",
+                            )
+                            .join(", ")
+                        : "Choose Distribution Channels before using in new plans"}
+                    </small>
                   </span>
                   {data.canManage && (
                     <button
@@ -197,6 +340,8 @@ export function StoreWorkAdmin() {
                           name: a.name,
                           active: a.active,
                           activityIds: [],
+                          distributionChannelIds:
+                            a.distributionChannelIds ?? [],
                         })
                       }
                     >
@@ -241,6 +386,7 @@ export function StoreWorkAdmin() {
                           name: r.name,
                           active: r.active,
                           activityIds: r.activityIds,
+                          distributionChannelIds: [],
                         })
                       }
                     >
@@ -291,13 +437,16 @@ export function StopWorkPlanner({
   onChange,
   readOnly,
   nameFor,
+  distributionChannelId,
 }: {
   slots: SlotInput[];
   onChange: (slots: SlotInput[]) => void;
   readOnly: boolean;
   nameFor: (id: string) => string;
+  distributionChannelId?: string;
 }) {
-  const { data, error } = useStoreWorkCatalog(!readOnly);
+  const { data: catalog, error } = useStoreWorkCatalog(!readOnly);
+  const data = catalog && catalogForChannel(catalog, distributionChannelId);
   return (
     <section aria-label="Activities at each stop" className="grid gap-3">
       <h3 className="font-semibold">Activities at each stop</h3>
@@ -307,12 +456,21 @@ export function StopWorkPlanner({
           : "Choose a routine or individual activities for each dated visit. Save dated slots below, then submit the plan for approval."}
       </p>
       {error && <p role="alert">{error.message}</p>}
-      {!readOnly && data && !data.activities.some((a) => a.active) && (
+      {!readOnly && !distributionChannelId && (
         <p>
-          Add activities in Setup &gt; Field work &gt; Activities and routines
-          first.
+          Choose and save this plan&apos;s Distribution Channel before selecting
+          activities. Existing saved activities stay unchanged.
         </p>
       )}
+      {!readOnly &&
+        distributionChannelId &&
+        data &&
+        !data.activities.length && (
+          <p>
+            No activities apply to this Distribution Channel. Assign channels in
+            Setup &gt; Field work &gt; Activities and routines first.
+          </p>
+        )}
       {slots
         .filter((s) => s.kind === "outlet_visit")
         .map((s) => {
@@ -320,7 +478,15 @@ export function StopWorkPlanner({
           const routine = data?.routines.find(
             (r) => r.routineId === work.routineId,
           );
-          const extras = work.activityIds ?? [];
+          const extras = (work.activityIds ?? []).filter((id) =>
+            data?.activities.some((a) => a.activityId === id),
+          );
+          const unavailable = work.activities.filter(
+            (a) =>
+              !data?.activities.some(
+                (choice) => choice.activityId === a.activityId,
+              ),
+          );
           const update = (
             routineId: string | undefined,
             activityIds: string[],
@@ -342,7 +508,7 @@ export function StopWorkPlanner({
                 {s.serviceDate} · {nameFor(s.outletId!)} ·{" "}
                 {countOf(work.activities.length, "activity", "activities")}
               </summary>
-              {!readOnly && data ? (
+              {!readOnly && distributionChannelId && data ? (
                 <div className="grid gap-2 py-2">
                   <label>
                     Routine
@@ -359,7 +525,8 @@ export function StopWorkPlanner({
                           (r) => r.active && r.routineId === work.routineId,
                         ) && (
                           <option value={work.routineId}>
-                            {work.routineName} (inactive)
+                            {work.routineName} (saved; not available for new
+                            selection)
                           </option>
                         )}
                       {data.routines
@@ -373,6 +540,14 @@ export function StopWorkPlanner({
                         ))}
                     </select>
                   </label>
+                  {!!unavailable.length && (
+                    <p>
+                      Previously saved:{" "}
+                      {unavailable.map((a) => a.name).join(", ")}. These are not
+                      offered for new selection in this channel. Choosing a new
+                      selection replaces them.
+                    </p>
+                  )}
                   <fieldset>
                     <legend>Activities for this visit</legend>
                     {data.activities

@@ -32,6 +32,7 @@ import { isProductive } from "../src/domains/visits/productive.js";
 /** @type {any} */ let routine;
 /** @type {any} */ let native;
 /** @type {any[]} */ let activities;
+/** @type {any[]} */ let channels;
 const now = Date.parse("2030-11-10T04:00:00Z"),
   day = "2030-11-10",
   tomorrow = "2030-11-11";
@@ -121,6 +122,9 @@ beforeAll(async () => {
   });
   [unit] =
     await h.db`insert into org_units(organization_id,code,name,type_code,status,effective_from) values ('sunpride','SUNPRIDE','Sample office','company','active','2020-01-01') returning *`;
+  channels =
+    await h.db`select id,name from customer_reference_values where list='distribution_channel' and active order by sales_org_code,sort_order,code limit 2`;
+  expect(channels).toHaveLength(2);
   admin = await person("Office225", "super_admin");
   manager = await person("Manager225", "manager");
   seller = await person("Seller225", "sales", manager.id);
@@ -154,6 +158,7 @@ test("office maintains activities and reusable routines; sellers can read but no
         name,
         active: true,
         reason: "Sample meeting examples",
+        distributionChannelIds: channels.map((c) => c.id),
       })),
       name,
     });
@@ -202,10 +207,175 @@ test("office maintains activities and reusable routines; sellers can read but no
   ).toHaveLength(4);
 });
 
+test("Distribution Channel membership is required, dynamic and enforced for individual activities and entire routines", async () => {
+  const before = await h.db`select id from store_activity_definitions`;
+  for (const value of [
+    undefined,
+    null,
+    [],
+    [channels[0].id, channels[0].id],
+    [crypto.randomUUID()],
+    ["not-an-id"],
+  ]) {
+    const invalid = await request(admin, "store-work/activity", {
+      name: "SAMPLE invalid membership",
+      active: true,
+      distributionChannelIds: value,
+    });
+    expect(invalid.status).toBe(422);
+  }
+  expect(await h.db`select id from store_activity_definitions`).toEqual(before);
+  const catalog = (await request(seller, "store-work/catalog")).data;
+  expect(
+    catalog.activities.find(
+      (/** @type {any} */ a) => a.activityId === activities[0].id,
+    ).distributionChannelIds,
+  ).toEqual(channels.map((c) => c.id));
+  const [added] =
+    await h.db`insert into customer_reference_values(list,sales_org_code,code,name,sort_order,source) values ('distribution_channel','1000','SAMPLE225','SAMPLE new channel',999,'SP-0225 sample') returning id`;
+  expect(
+    (
+      await request(seller, "store-work/catalog")
+    ).data.distributionChannels.some(
+      (/** @type {any} */ c) => c.id === added.id,
+    ),
+  ).toBe(true);
+  await h.db`update customer_reference_values set name='SAMPLE renamed channel' where id=${added.id}`;
+  expect(
+    (
+      await request(seller, "store-work/catalog")
+    ).data.distributionChannels.find(
+      (/** @type {any} */ c) => c.id === added.id,
+    ).name,
+  ).toBe("SAMPLE renamed channel");
+  await h.db`update customer_reference_values set active=false where id=${added.id}`;
+  expect(
+    (
+      await request(admin, "store-work/activity", {
+        name: "SAMPLE retired channel",
+        active: true,
+        distributionChannelIds: [added.id],
+      })
+    ).status,
+  ).toBe(422);
+  expect(
+    (
+      await request(seller, "store-work/catalog")
+    ).data.distributionChannels.some(
+      (/** @type {any} */ c) => c.id === added.id,
+    ),
+  ).toBe(false);
+
+  const restricted = await post(admin, "store-work/activity", {
+    name: "SAMPLE channel-one work",
+    active: true,
+    distributionChannelIds: [channels[0].id],
+  });
+  const mixed = await post(admin, "store-work/routine", {
+    name: "SAMPLE mixed routine",
+    active: true,
+    activityIds: [activities[1].id, restricted.id],
+  });
+  const draft = await command(seller, "plans/create", {
+    assigneeProfileId: seller.id,
+    localMonth: "2030-12",
+    distributionChannelId: channels[1].id,
+  });
+  expect(draft.distributionChannelId).toBe(channels[1].id);
+  expect(draft.distributionChannelName).toBe(channels[1].name);
+  for (const storeWork of [
+    { activityIds: [restricted.id] },
+    { routineId: mixed.id },
+  ]) {
+    const r = await request(seller, "coverage/plans/saveSlots", {
+      idempotencyKey: crypto.randomUUID(),
+      planId: draft._id,
+      slots: [slot("2030-12-01", storeWork)],
+    });
+    expect(r.status).toBe(422);
+    expect(
+      await h.db`select id from coverage_plan_slots where plan_id=${draft._id}`,
+    ).toHaveLength(0);
+  }
+  await command(seller, "plans/setDistributionChannel", {
+    planId: draft._id,
+    distributionChannelId: channels[0].id,
+    slots: [slot("2030-12-01", { routineId: mixed.id })],
+  });
+  expect(
+    (
+      await h.db`select store_work from coverage_plan_slots where plan_id=${draft._id}`
+    )[0].store_work.activities,
+  ).toHaveLength(2);
+  const deniedChange = await request(
+    seller,
+    "coverage/plans/setDistributionChannel",
+    {
+      idempotencyKey: crypto.randomUUID(),
+      planId: draft._id,
+      distributionChannelId: channels[1].id,
+    },
+  );
+  expect(deniedChange.status).toBe(422);
+  expect(
+    (
+      await h.db`select distribution_channel_id from coverage_plans where id=${draft._id}`
+    )[0].distribution_channel_id,
+  ).toBe(channels[0].id);
+  const legacy = await command(seller, "plans/create", {
+    assigneeProfileId: seller.id,
+    localMonth: "2030-12",
+  });
+  expect(
+    (
+      await request(seller, "coverage/plans/saveSlots", {
+        idempotencyKey: crypto.randomUUID(),
+        planId: legacy._id,
+        slots: [slot("2030-12-02", { activityIds: [activities[0].id] })],
+      })
+    ).status,
+  ).toBe(422);
+  await command(seller, "plans/setDistributionChannel", {
+    planId: legacy._id,
+    distributionChannelId: channels[1].id,
+  });
+  await command(seller, "plans/saveSlots", {
+    planId: legacy._id,
+    slots: [slot("2030-12-02", { activityIds: [activities[0].id] })],
+  });
+  const badHeaderSave = await request(
+    seller,
+    "coverage/plans/setDistributionChannel",
+    {
+      idempotencyKey: crypto.randomUUID(),
+      planId: legacy._id,
+      distributionChannelId: channels[0].id,
+      slots: [
+        {
+          ...slot("2030-12-02", { activityIds: [activities[0].id] }),
+          sequence: 0,
+        },
+      ],
+    },
+  );
+  expect(badHeaderSave.status).toBe(422);
+  expect(
+    (
+      await h.db`select distribution_channel_id from coverage_plans where id=${legacy._id}`
+    )[0].distribution_channel_id,
+  ).toBe(channels[1].id);
+  expect(
+    (
+      await h.db`select sequence from coverage_plan_slots where plan_id=${legacy._id}`
+    )[0].sequence,
+  ).toBe(1);
+});
+
 test("routine plus individual selection and tomorrow's different task are signed into dated stops", async () => {
   plan = await command(seller, "plans/create", {
     assigneeProfileId: seller.id,
     localMonth: "2030-11",
+    distributionChannelId: channels[0].id,
   });
   await command(seller, "plans/saveOutlets", {
     planId: plan._id,
@@ -238,6 +408,20 @@ test("routine plus individual selection and tomorrow's different task are signed
   ).toEqual(["Collection", "Countering", "Count stock"]);
   await command(seller, "plans/submit", { planId: plan._id });
   await command(manager, "plans/approve", { planId: plan._id });
+  const [approved] =
+    await h.db`select signed_content from coverage_plans where id=${plan._id}`;
+  expect(approved.signed_content.plan.distributionChannelId).toBe(
+    channels[0].id,
+  );
+  expect(
+    (
+      await request(seller, "coverage/plans/setDistributionChannel", {
+        idempotencyKey: crypto.randomUUID(),
+        planId: plan._id,
+        distributionChannelId: channels[1].id,
+      })
+    ).status,
+  ).toBe(422);
   setSystemTime(new Date(now));
   await activateDue(
     { db: h.db, recordChange: async () => {}, publish: async () => {} },
@@ -324,6 +508,8 @@ test("renaming and retiring a master never rewrites approved work; inactive sele
     effectiveFromDate: day,
     reason: "Reuse agreed activities after master retirement",
   });
+  expect(copied.distributionChannelId).toBe(channels[0].id);
+  expect(copied.distributionChannelName).toBe(channels[0].name);
   const copiedSlots =
     await h.db`select store_work from coverage_plan_slots where plan_id=${copied._id} order by service_date`;
   expect(copiedSlots).toHaveLength(2);

@@ -9,6 +9,8 @@ export type Plan = {
   organizationId: string;
   assigneeProfileId: string;
   localMonth: string;
+  distributionChannelId?: string;
+  distributionChannelName?: string;
   version: number;
   cycleType: "monthly";
   orgUnitId: string;
@@ -510,9 +512,22 @@ export const api = {
         "weekly",
       ),
       reviewWeek: cp<PlanArgs & { weekStart: string }, Plan>("reviewWeek"),
-      create: cp<{ assigneeProfileId: string; localMonth: string }, Plan>(
-        "create",
-      ),
+      create: cp<
+        {
+          assigneeProfileId: string;
+          localMonth: string;
+          distributionChannelId?: string;
+        },
+        Plan
+      >("create"),
+      setDistributionChannel: cp<
+        PlanArgs & {
+          distributionChannelId: string;
+          outlets?: OutletInput[];
+          slots?: SlotInput[];
+        },
+        Plan
+      >("setDistributionChannel"),
       createRevision: cp<
         PlanArgs & { effectiveFromDate: string; reason: string },
         Plan

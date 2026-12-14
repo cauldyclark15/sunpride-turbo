@@ -1,6 +1,6 @@
 "use client";
 
-import { StopWorkPlanner } from "./store-work";
+import { StopWorkPlanner, StoreWorkChannelPicker } from "./store-work";
 import {
   NonVisitActivityPicker,
   useNonVisitActivities,
@@ -214,6 +214,7 @@ export function CoveragePlanner({
   const [editorMessage, setEditorMessage] = useState<PlanEditorMessage | null>(
     null,
   );
+  const [distributionChannelId, setDistributionChannelId] = useState("");
   const self = profile?._id;
   const people = useCoverageQuery(
     api.people.queries.list,
@@ -356,12 +357,20 @@ export function CoveragePlanner({
                 </select>
               </FormField>
               {canPlan && (
+                <StoreWorkChannelPicker
+                  value={distributionChannelId}
+                  onChange={setDistributionChannelId}
+                  disabled={busy}
+                />
+              )}
+              {canPlan && (
                 <Button
                   variant="primary"
                   className="self-end"
                   isDisabled={
                     !canPlan ||
                     !assignee ||
+                    !distributionChannelId ||
                     busy ||
                     !/^\d{4}-\d{2}$/.test(month)
                   }
@@ -371,6 +380,7 @@ export function CoveragePlanner({
                       create({
                         assigneeProfileId: assignee,
                         localMonth: month,
+                        distributionChannelId,
                       }),
                     )
                   }
@@ -385,7 +395,7 @@ export function CoveragePlanner({
                 aria-label="MCP header details"
               >
                 <div>
-                  <dt>Distribution Channel</dt>
+                  <dt>Salesperson&apos;s channel assignment</dt>
                   <dd>{header.distributionChannel || "Not assigned"}</dd>
                 </div>
                 <div>
@@ -605,6 +615,12 @@ export function PlanEditor({
     manilaInstantDate(plan.effectiveTo),
   );
   const [assignmentReason, setAssignmentReason] = useState("");
+  const [planChannel, setPlanChannel] = useState(
+    plan.distributionChannelId ?? "",
+  );
+  const setDistributionChannel = useCoverageMutation(
+    api.coverage.plans.setDistributionChannel,
+  );
   // Roster as of the plan's first live instant: midnight can precede a same-day assignment.
   const [rosterAsOf] = useState(() => Math.max(plan.effectiveFrom, Date.now()));
   const readPermissions = useCoverageQuery(
@@ -1145,11 +1161,52 @@ export function PlanEditor({
           />
         </>
       )}
+      {editable ? (
+        <div className="grid gap-2 sm:grid-cols-2">
+          <StoreWorkChannelPicker
+            value={planChannel}
+            onChange={setPlanChannel}
+            disabled={busy}
+            savedName={plan.distributionChannelName}
+          />
+          <button
+            type="button"
+            className={secondaryAction}
+            disabled={
+              busy || !planChannel || planChannel === plan.distributionChannelId
+            }
+            onClick={() =>
+              void run("Distribution Channel saved.", () =>
+                setDistributionChannel({
+                  planId: plan._id,
+                  distributionChannelId: planChannel,
+                  outlets,
+                  slots,
+                }),
+              )
+            }
+          >
+            Save Distribution Channel
+          </button>
+          {planChannel !== (plan.distributionChannelId ?? "") && (
+            <p>
+              Save the Distribution Channel before choosing activities. Existing
+              work must apply to the new channel.
+            </p>
+          )}
+        </div>
+      ) : (
+        <p>
+          Distribution Channel:{" "}
+          {plan.distributionChannelName ?? "Not selected on this saved plan"}
+        </p>
+      )}
       <StopWorkPlanner
         slots={slots}
         onChange={setSlots}
         readOnly={!editable}
         nameFor={named}
+        distributionChannelId={plan.distributionChannelId}
       />
       <h3 className="font-semibold">
         Non-visit activities (including DS Work-With)

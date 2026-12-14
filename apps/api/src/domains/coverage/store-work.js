@@ -15,9 +15,18 @@ import {
   uuid,
 } from "./model.js";
 
+/** @param {any} db @param {any} id */
+export async function storeWorkChannel(db, id) {
+  const [channel] =
+    await db`select id,name,code,sales_org_code from customer_reference_values where id=${uuid(id)} and list='distribution_channel' and active for share`;
+  if (!channel)
+    fail("Choose an active Distribution Channel from the master list");
+  return channel;
+}
+
 /** No title-to-form inference: these are self-reported tasks, not money or productive-call evidence.
- * @param {any} db @param {any} selection */
-export async function resolveStoreWork(db, selection) {
+ * @param {any} db @param {any} selection @param {string|null} [channelId] */
+export async function resolveStoreWork(db, selection, channelId) {
   if (selection == null) return { activities: [] };
   if (typeof selection !== "object" || Array.isArray(selection))
     fail("Invalid store activities");
@@ -46,10 +55,24 @@ export async function resolveStoreWork(db, selection) {
   const ids = [...new Set([...(routine?.activity_ids ?? []), ...extras])];
   if (ids.length > 50) fail("Choose up to 50 different activities");
   const rows = ids.length
-    ? await db`select id,name from store_activity_definitions where id in ${db(ids)} and active for share`
+    ? await db`select id,name,array_to_json(distribution_channel_ids) as distribution_channel_ids from store_activity_definitions where id in ${db(ids)} and active for share`
     : [];
   if (rows.length !== ids.length)
     fail("An activity is no longer active; update the stop or routine");
+  if (ids.length && channelId !== undefined) {
+    if (!channelId)
+      fail(
+        "Choose the plan's Distribution Channel before assigning activities",
+      );
+    await storeWorkChannel(db, channelId);
+    if (
+      rows.some(
+        (/** @type {any} */ row) =>
+          !row.distribution_channel_ids.includes(channelId),
+      )
+    )
+      fail("An activity does not apply to the plan's Distribution Channel");
+  }
   return {
     ...(routine
       ? {
@@ -77,8 +100,13 @@ export async function storeWorkCatalog(ctx) {
   }
   return {
     canManage,
+    distributionChannels: bounded(
+      await ctx.db`select id,name,code,sales_org_code as "salesOrgCode" from customer_reference_values where list='distribution_channel' and active order by sales_org_code,sort_order,code limit 1001`,
+      "Distribution Channels",
+      1000,
+    ),
     activities: bounded(
-      await ctx.db`select id as "activityId",name,active from store_activity_definitions order by name,id limit 501`,
+      await ctx.db`select id as "activityId",name,active,array_to_json(distribution_channel_ids) as "distributionChannelIds" from store_activity_definitions order by name,id limit 501`,
       "Activities",
     ),
     routines: bounded(
@@ -105,8 +133,10 @@ export async function saveStoreMaster(ctx, kind) {
         ? "store_activity_definitions"
         : "store_work_routines";
     const id = b.id ? uuid(b.id) : crypto.randomUUID();
+    const membership =
+      kind === "activity" ? "distribution_channel_ids" : "activity_ids";
     const [before] = await db.unsafe(
-      `select * from ${table} where id=$1 for update`,
+      `select *,array_to_json(${membership}) as ${membership} from ${table} where id=$1 for update`,
       [id],
     );
     if (b.id && !before) fail("Activity or routine not found");
@@ -121,8 +151,25 @@ export async function saveStoreMaster(ctx, kind) {
       );
       if (n >= 500) fail("This list supports up to 500 entries");
     }
+    let channelIds;
     if (kind === "activity") {
-      await db`insert into store_activity_definitions(id,name,active,updated_by) values (${id},${name},${b.active},${ctx.actor.subject}) on conflict(id) do update set name=excluded.name,active=excluded.active,updated_by=excluded.updated_by,updated_at=now()`;
+      channelIds =
+        b.distributionChannelIds === undefined
+          ? before?.distribution_channel_ids
+          : b.distributionChannelIds;
+      if (
+        !Array.isArray(channelIds) ||
+        ((!before || b.active) && !channelIds.length) ||
+        channelIds.length > 1000 ||
+        new Set(channelIds).size !== channelIds.length
+      )
+        fail("Select at least one Distribution Channel for the activity");
+      for (const channelId of channelIds) {
+        uuid(channelId);
+        if (!before?.distribution_channel_ids?.includes(channelId))
+          await storeWorkChannel(db, channelId);
+      }
+      await db`insert into store_activity_definitions(id,name,active,distribution_channel_ids,updated_by) values (${id},${name},${b.active},${db.array(channelIds, "UUID")},${ctx.actor.subject}) on conflict(id) do update set name=excluded.name,active=excluded.active,distribution_channel_ids=excluded.distribution_channel_ids,updated_by=excluded.updated_by,updated_at=now()`;
     } else {
       if (!Array.isArray(b.activityIds) || !b.activityIds.length)
         fail("Choose at least one activity");
@@ -153,12 +200,15 @@ export async function saveStoreMaster(ctx, kind) {
               name: before.name,
               active: before.active,
               activityIds: before.activity_ids,
+              distributionChannelIds: before.distribution_channel_ids,
             }
           : null,
         after: {
           name,
           active: b.active,
-          ...(kind === "routine" ? { activityIds: b.activityIds } : {}),
+          ...(kind === "routine"
+            ? { activityIds: b.activityIds }
+            : { distributionChannelIds: channelIds }),
         },
       },
     });

@@ -30,7 +30,7 @@ import {
   validatePlotting,
 } from "./plotting.js";
 import { dateRoutes, weeklyWindow } from "./monthly-routes.js";
-import { resolveStoreWork } from "./store-work.js";
+import { resolveStoreWork, storeWorkChannel } from "./store-work.js";
 import { resolveNonVisitActivity } from "./non-visit-activities.js";
 
 /** @param {any} v @returns {string} */
@@ -205,7 +205,11 @@ async function saveSlots(ctx, p, slots, inherited = []) {
     s.storeWork =
       existingWork && canonical(existingWork) === canonical(s.storeWork)
         ? existingWork
-        : await resolveStoreWork(db, s.storeWork);
+        : await resolveStoreWork(
+            db,
+            s.storeWork,
+            p.distribution_channel_id ?? null,
+          );
     if (s.kind !== "outlet_visit" && s.storeWork.activities.length)
       fail("Store activities belong to a customer stop");
   }
@@ -335,11 +339,21 @@ async function create(ctx, body) {
   await db`select pg_advisory_xact_lock(hashtextextended(${`coverage:person:${body.assigneeProfileId}:${body.localMonth}`},0))`;
   const [v] =
     await db`select coalesce(max(version),0)+1 as version from coverage_plans where assignee_profile_id=${body.assigneeProfileId} and local_month=${body.localMonth}`;
+  const channel =
+    body.distributionChannelId === undefined
+      ? null
+      : await storeWorkChannel(db, body.distributionChannelId);
   const [p] =
-    await db`insert into coverage_plans(organization_id,assignee_profile_id,local_month,version,cycle_type,org_unit_id,requested_from,requested_to,effective_from,effective_to,status,based_on_plan_id,revision_reason,prepared_by,prepared_at,content_revision,created_by,updated_by)
-  values (${ORG},${body.assigneeProfileId},${body.localMonth},${v.version},'monthly',${a.org_unit_id},${new Date(from)},${new Date(to)},${new Date(from)},${new Date(to)},'draft',${body.basedOnPlanId ?? null},${body.reason ?? null},${actor.subject},${new Date(ctx.now)},1,${actor.subject},${actor.subject}) returning *`;
+    await db`insert into coverage_plans(organization_id,assignee_profile_id,local_month,version,cycle_type,org_unit_id,requested_from,requested_to,effective_from,effective_to,status,based_on_plan_id,revision_reason,prepared_by,prepared_at,content_revision,created_by,updated_by,distribution_channel_id,distribution_channel_name)
+  values (${ORG},${body.assigneeProfileId},${body.localMonth},${v.version},'monthly',${a.org_unit_id},${new Date(from)},${new Date(to)},${new Date(from)},${new Date(to)},'draft',${body.basedOnPlanId ?? null},${body.reason ?? null},${actor.subject},${new Date(ctx.now)},1,${actor.subject},${actor.subject},${channel?.id ?? null},${channel?.name ?? null}) returning *`;
   await db`insert into coverage_assignments(plan_id,assignee_profile_id,org_unit_id,is_primary,effective_from,effective_to,actor_subject,reason) values (${p.id},${p.assignee_profile_id},${p.org_unit_id},true,${p.effective_from},${p.effective_to},${actor.subject},'Plan created')`;
-  await audit(ctx, p, "plan.created", {}, { status: "draft" });
+  await audit(
+    ctx,
+    p,
+    "plan.created",
+    {},
+    { status: "draft", distributionChannelId: p.distribution_channel_id },
+  );
   const context = await plottingContext(
     ctx,
     p.assignee_profile_id,
@@ -389,10 +403,15 @@ export async function workflow(ctx, action, b) {
     optionalReason(b.reason, "Revision reason");
     const next = await create(ctx, {
       ...b,
+      distributionChannelId: undefined,
       localMonth: p.local_month,
       assigneeProfileId: p.assignee_profile_id,
       basedOnPlanId: p.id,
     });
+    // A revision inherits its agreed channel even if that master entry was retired.
+    await db`update coverage_plans set distribution_channel_id=${p.distribution_channel_id},distribution_channel_name=${p.distribution_channel_name} where id=${next.id}`;
+    next.distribution_channel_id = p.distribution_channel_id;
+    next.distribution_channel_name = p.distribution_channel_name;
     const old = await planRows(db, p.id);
     await saveOutlets(
       ctx,
@@ -427,6 +446,7 @@ export async function workflow(ctx, action, b) {
       "saveSlots",
       "saveDraft",
       "setAssignment",
+      "setDistributionChannel",
       "applyToDraft",
     ].includes(action)
   )
@@ -447,6 +467,28 @@ export async function workflow(ctx, action, b) {
       if (!rows.slots.length) fail("Plan needs dated slots before submitting");
       await db`update coverage_plans set status='submitted',submitted_by=${ctx.actor.subject},submitted_at=${new Date(ctx.now)} where id=${p.id}`;
     }
+  } else if (action === "setDistributionChannel") {
+    draft(p);
+    const channel = await storeWorkChannel(db, b.distributionChannelId);
+    if (b.slots !== undefined && !Array.isArray(b.slots))
+      fail("Plan slots must be an array");
+    const selectedSlots =
+      b.slots === undefined
+        ? (await planRows(db, p.id)).slots
+        : bounded(b.slots, "Plan slots", PLAN_ROW_LIMIT);
+    if (p.distribution_channel_id !== channel.id) {
+      for (const s of selectedSlots)
+        await resolveStoreWork(db, s?.storeWork ?? s?.store_work, channel.id);
+      await db`update coverage_plans set distribution_channel_id=${channel.id},distribution_channel_name=${channel.name} where id=${p.id}`;
+    }
+    // The editor sends its current work too, so a header save cannot discard unsaved stops.
+    if (b.outlets !== undefined) await saveOutlets(ctx, p, b.outlets);
+    if (b.slots !== undefined)
+      await saveSlots(
+        ctx,
+        { ...p, distribution_channel_id: channel.id },
+        b.slots,
+      );
   } else if (action === "saveOutlets") await saveOutlets(ctx, p, b.outlets);
   else if (action === "saveSlots") await saveSlots(ctx, p, b.slots);
   else if (action === "setAssignment") {
@@ -649,6 +691,8 @@ export async function workflow(ctx, action, b) {
         version: p.version,
         assignee: p.assignee_profile_id,
         month: p.local_month,
+        distributionChannelId: p.distribution_channel_id ?? null,
+        distributionChannelName: p.distribution_channel_name ?? null,
         organization: p.organization_id,
         unit: p.org_unit_id,
         effectiveFrom: +new Date(p.effective_from),
@@ -680,8 +724,20 @@ export async function workflow(ctx, action, b) {
     ctx,
     p,
     `plan.${action}`,
-    { status: p.status, revision: p.content_revision },
-    { status: updated.status, revision: updated.content_revision },
+    {
+      status: p.status,
+      revision: p.content_revision,
+      ...(action === "setDistributionChannel"
+        ? { distributionChannelId: p.distribution_channel_id }
+        : {}),
+    },
+    {
+      status: updated.status,
+      revision: updated.content_revision,
+      ...(action === "setDistributionChannel"
+        ? { distributionChannelId: updated.distribution_channel_id }
+        : {}),
+    },
     b.reason ?? null,
     // WEB-118: the approve event carries the signature so History can show "Signed version".
     action === "approve" ? updated.approval_signature : null,

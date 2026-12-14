@@ -19,6 +19,10 @@ export function verifySignature(p) {
     p.signed_content.plan.assignee !== p.assignee_profile_id ||
     p.signed_content.plan.unit !== p.org_unit_id ||
     p.signed_content.plan.month !== p.local_month ||
+    (p.signed_content.plan.distributionChannelId ?? null) !==
+      (p.distribution_channel_id ?? null) ||
+    (p.signed_content.plan.distributionChannelName ?? null) !==
+      (p.distribution_channel_name ?? null) ||
     p.signed_content.plan.effectiveFrom !== +new Date(p.effective_from) ||
     p.signed_content.plan.effectiveTo !== +new Date(p.effective_to) ||
     p.approval_signature !==

@@ -77,6 +77,7 @@ const commands = [
   "plans/saveSlots",
   "plans/saveDraft",
   "plans/setAssignment",
+  "plans/setDistributionChannel",
   "plans/submit",
   "plans/returnPlan",
   "plans/approve",

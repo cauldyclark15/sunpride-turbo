@@ -5,6 +5,7 @@ import {
   StoreWorkAdmin,
   StopWorkPlanner,
   changeStopWork,
+  catalogForChannel,
   type StoreWorkCatalog,
 } from "./store-work";
 import { DailyPlanRoutes } from "./monthly-plan-routes";
@@ -21,10 +22,28 @@ vi.mock("../lib/api", () => ({
 }));
 const catalog: StoreWorkCatalog = {
   canManage: true,
+  distributionChannels: [
+    { id: "general", name: "SAMPLE channel", code: "01", salesOrgCode: "1000" },
+  ],
   activities: [
-    { activityId: "collection", name: "Collection", active: true },
-    { activityId: "countering", name: "Countering", active: true },
-    { activityId: "count", name: "Count stock", active: true },
+    {
+      activityId: "collection",
+      name: "Collection",
+      active: true,
+      distributionChannelIds: ["general"],
+    },
+    {
+      activityId: "countering",
+      name: "Countering",
+      active: true,
+      distributionChannelIds: ["general"],
+    },
+    {
+      activityId: "count",
+      name: "Count stock",
+      active: true,
+      distributionChannelIds: ["general"],
+    },
   ],
   routines: [
     {
@@ -83,6 +102,7 @@ it("a stop can combine a routine and individual activities without duplicating s
       slots={[changed]}
       onChange={() => {}}
       readOnly={false}
+      distributionChannelId="general"
       nameFor={() => "Sample store"}
     />,
   );
@@ -95,6 +115,29 @@ it("a stop can combine a routine and individual activities without duplicating s
       "countering",
     ]).storeWork?.activities.map((a) => a.name),
   ).toEqual(["Countering"]);
+});
+it("filters new activity and routine choices by the selected channel without rewriting approved work", () => {
+  const data: StoreWorkCatalog = structuredClone(catalog);
+  data.activities[0]!.distributionChannelIds = ["another"];
+  data.activities[2]!.active = false;
+  const available = catalogForChannel(data, "general");
+  expect(available.activities.map((a) => a.activityId)).toEqual(["countering"]);
+  expect(available.routines).toEqual([]);
+  expect(catalogForChannel(data).activities).toEqual([]);
+  state.data = data;
+  const html = renderToStaticMarkup(
+    <StopWorkPlanner
+      slots={[slot]}
+      onChange={() => {}}
+      readOnly={false}
+      distributionChannelId="general"
+      nameFor={() => "Sample store"}
+    />,
+  );
+  expect(html).toContain("Countering");
+  expect(html).not.toContain("Collection");
+  expect(html).not.toContain("Count stock");
+  expect(html).not.toContain("Weekly follow-up");
 });
 it("approved stops use frozen names and cannot edit activities", () => {
   const work = changeStopWork(slot, catalog, "routine", []);

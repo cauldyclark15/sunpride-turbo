@@ -5,19 +5,21 @@ Software workflow for SP-0225, based on the 20 November client review (27:20–2
 ## Office setup
 
 1. Open Setup > Field work > Activities and routines.
-2. Add the activities supplied by the office. Collection, Countering and Count stock are meeting examples; they are not automatically installed as approved master data.
-3. Add a routine, give it a name, select its activities and save a reason for the change.
+2. Add the activities supplied by the office. Tick at least one applicable Distribution Channel for each new activity; more than one is allowed. The checkboxes come from the existing Distribution Channel master, including later additions and renamed entries. Collection, Countering and Count stock are meeting examples, not automatically installed approved activities.
+3. Add a routine, give it a name, select its activities and optionally note the reason for the change.
 4. Edit an activity or routine to rename it or make it inactive. Inactive entries cannot be newly selected. Already saved work keeps its names, including when copied into a plan revision.
 
 The national office maintains this shared list. Other people can read it and choose active entries when planning their own stops.
 
 ## Plan a stop
 
-1. Open Coverage plans and the salesperson's month, then the Plan tab.
+1. Open Coverage plans, choose the salesperson, month and Distribution Channel, then add a plan and open its Plan tab. An older draft can select its channel with Save Distribution Channel; this saves its current stops at the same time. Channel choices show the master description, code and sales organization so repeated descriptions are distinguishable.
 2. Schedule the customer visits in the dated grid.
-3. Expand each visit under Activities at each stop. Select a routine, individual activities, or both. To use only part of a routine, choose Individual activities only and select the activities you need.
+3. Expand each visit under Activities at each stop. Only active activities assigned to the plan's Distribution Channel are offered; a routine is offered only when all its activities apply. Select a routine, individual activities, or both. To use only part of a routine, choose Individual activities only and select the activities you need.
 4. Press Save dated slots, then submit the plan for the manager's approval.
 5. The approved daily route keeps the agreed activity names. Changing the master list does not rewrite an approved stop. Changes to approved work require a plan revision and approval.
+
+Existing activities are not assigned guessed channels. Edit them to choose their applicable channels before new selection. Existing approved checklists remain intact, including their agreed names; removing a channel from a master does not rewrite history. Changing a draft's channel is refused if its retained activities do not apply; remove or replace those activities explicitly first.
 
 Re-importing a plotting CSV keeps the routine and activities already assigned to the same store on the same date, even when its sequence changes. A new store or a changed visit date starts without a checklist; choose its activities before saving. Re-importing does not change the approved original plan.
 
@@ -37,4 +39,4 @@ A tick for Collection does not record cash, a payment or a receipt. A tick for C
 
 ## Verification boundary
 
-Automated checks use a small, clearly labelled local sample: three example activities, one routine, two stores, today's stop and tomorrow's stop. They exercise office setup, plan approval, signed sample-device downloads, tick/untick, repeat delivery, retained checklists when re-importing visit order, and access refusals. This is not a physical-phone acceptance check or proof of public availability. No phone is installed or operated by this work.
+Automated checks use clearly labelled local examples: store activities and routines, two stores with today's and tomorrow's stops, and channel-selection examples. They exercise required multi-channel selection, master additions/renames, incompatible activity/routine refusal, atomic channel/stop saves, office setup, plan approval, signed sample-device downloads, tick/untick, repeat delivery, retained checklists when re-importing visit order, and access refusals. This is not a physical-phone acceptance check or proof of public availability. No phone is installed or operated by this work.
