@@ -121,6 +121,92 @@ describe("Guides page (SP-0201)", () => {
       ).toBe(true);
   });
 
+  it.each([
+    {
+      group: "salesmen",
+      id: "monthly-coverage-plan",
+      title: "Prepare the monthly coverage plan",
+      terms: [
+        "Work > Coverage plans > My plan",
+        "Covered month",
+        "Distribution Channel",
+        "Add plan",
+        "Plot assigned stores",
+        "Add selected store",
+        "each dated store card",
+        "Required",
+        "Scheduled",
+        "Remaining",
+        "Adopt previous month",
+        "Apply weekly routine",
+        "Download plotting template",
+        "Store Code",
+        "Visit Date",
+        "Sequence",
+        "Import plotting CSV",
+        "Save dated slots",
+        "Submit for approval",
+        "Assignment period",
+        "Save assignment",
+        "before the month begins",
+      ],
+      images: 2,
+    },
+    {
+      group: "managers",
+      id: "approve-coverage-plan",
+      title: "Review and approve a coverage plan",
+      terms: [
+        "Work > Coverage plans > Plans",
+        "Submitted",
+        "Review",
+        "Visit frequency check",
+        "Required",
+        "Planned",
+        "Short by",
+        "Return reason",
+        "Return plan",
+        "Approve",
+        "Daily routes from this approved plan",
+        "start date",
+        "sync",
+        "Field visits",
+        "Truck selling",
+        "Today's route",
+      ],
+      images: 5,
+    },
+  ])(
+    "publishes the illustrated $id guide for $group (SP-0358)",
+    ({ group, id, title, terms, images }) => {
+      const guides = GUIDE_GROUPS.find((g) => g.id === group)?.guides;
+      expect(guides?.filter((g) => g.id === id)).toEqual([
+        expect.objectContaining({ title, href: `/docs/sunpride-${id}.pdf` }),
+      ]);
+      expect(
+        GUIDE_GROUPS.filter((g) => g.id !== group).flatMap((g) =>
+          g.guides.filter((guide) => guide.id === id),
+        ),
+      ).toEqual([]);
+      const srcUrl = new URL(
+        `../../../../../docs/guides/site/md/${id}.md`,
+        import.meta.url,
+      );
+      const src = readFileSync(srcUrl, "utf8");
+      expect(src).toContain("16 December 2026");
+      expect(src).toContain("made-up SAMPLE data");
+      expect(src).toContain("Business Processes walkthrough");
+      expect(src).toContain("14–31 December");
+      for (const term of terms) expect(src, term).toContain(term);
+      const shots = [...src.matchAll(/!\[[^\]]+\]\(([^\s)]+)/g)];
+      expect(shots).toHaveLength(images);
+      for (const [, path] of shots) {
+        const png = readFileSync(new URL(path!, srcUrl));
+        expect(png.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+      }
+    },
+  );
+
   it("every file exists in public/ as a real PDF with a stable, URL-friendly name", () => {
     expect(GUIDE_FILES.length).toBeGreaterThan(5);
     for (const href of GUIDE_FILES) {
