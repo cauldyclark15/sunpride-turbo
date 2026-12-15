@@ -596,6 +596,7 @@ async function nativeMe(ctx) {
       id: actor.profileId,
       subject: actor.subject,
       name: actor.name,
+      email: ctx.user?.email ?? null,
       role: actor.role,
       orgUnitId: actor.orgUnitId,
       active: true,

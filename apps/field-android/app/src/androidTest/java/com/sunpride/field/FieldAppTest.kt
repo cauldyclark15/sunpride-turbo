@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -56,6 +57,7 @@ class FieldAppTest {
         override fun signIn(email: String, password: String) { signInError?.let { throw it }; signedIn = true }
         override fun signOut() { signedIn = false }
         override fun refreshEnrollment(signer: DeviceSigner) = enrollment
+        override fun accountProfile() = com.sunpride.field.ui.AccountProfile("Sample Ana Cruz", "ana@example.test", "super_admin")
         var supervisor = false
         var teamCalls = 0
         override fun team(directOnly: Boolean): com.sunpride.field.ui.team.TeamView {
@@ -96,7 +98,14 @@ class FieldAppTest {
         rule.onNodeWithTag("account-open").performClick()
         rule.onNodeWithTag("device-info").assertExists()
         rule.onNodeWithTag("account-title").assertIsDisplayed()
-        rule.onNodeWithTag("support-info").performClick()
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("Sample Ana Cruz").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Full name").assertIsDisplayed()
+        rule.onNodeWithText("Sample Ana Cruz").assertIsDisplayed()
+        rule.onNodeWithText("Email").assertIsDisplayed()
+        rule.onNodeWithText("ana@example.test").assertIsDisplayed()
+        rule.onNodeWithText("Role").assertIsDisplayed()
+        rule.onNodeWithText("Super Admin").assertIsDisplayed()
+        rule.onNodeWithTag("support-info").performScrollTo().performClick()
         rule.onNodeWithTag("support-back").assertIsDisplayed()
         rule.onNodeWithText("Done").assertDoesNotExist()
         rule.onNodeWithTag("support-back").performClick()

@@ -136,6 +136,9 @@ fun FieldApp(
     var pagesEpoch by rememberSaveable { mutableStateOf(0) }
     // FLD-075: the Sync screen always re-reads the durable outbox, whatever queued work since Today last loaded.
     LaunchedEffect(page) { if (page == "sync") controller.refreshCache() }
+    LaunchedEffect(page, controller.state, controller.mustChangePassword) {
+        if (page == "account") controller.loadAccount()
+    }
     fun go(next: String) {
         if (page !in FieldNav.overlayPages) origin = page
         page = next
@@ -513,6 +516,8 @@ fun FieldApp(
                 ready&&controller.today.partnerMode&&page !in setOf("account","support","change-password","sync") -> TrackForm("dsr_visit", "new") { DsrScreen(controller,location,modifier) }
                 page == "account" -> AccountScreen(controller.key, signOut,
                     onBack = goBack, onSupport = { page = "support" }, modifier = modifier,
+                    profile = controller.accountProfile, profileLoading = controller.accountLoading,
+                    profileMessage = controller.accountMessage, onReloadProfile = { controller.loadAccount() },
                     showKeyDetails = FieldFeature.PHONE_KEY_DETAILS in features,
                     onReportIssue = features.reportIssueUrl?.let { url -> { openLink(context, url) } },
                     biometrics = biometrics,
@@ -911,10 +916,26 @@ fun EnrollmentScreen(state: EnrollmentState, key: DeviceKeyInfo?, busy: Boolean,
 fun AccountScreen(key: DeviceKeyInfo?, onSignOut: () -> Unit, onBack: () -> Unit,
     onSupport: () -> Unit = {}, modifier: Modifier = Modifier, showKeyDetails: Boolean = true,
     onReportIssue: (() -> Unit)? = null, biometrics: BiometricGate? = null, onChangePassword: (() -> Unit)? = null, onBatteryGuide: (() -> Unit)? = null,
-    sapContent: (@Composable ()->Unit)? = null) {
+    sapContent: (@Composable ()->Unit)? = null, profile: AccountProfile? = null, profileLoading: Boolean = false,
+    profileMessage: String? = null, onReloadProfile: () -> Unit = {}) {
     Column(modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp)) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            SectionCard("User account") {
+                SelectionContainer {
+                    Column {
+                        ValueRow("Full name", profile?.fullName ?: "Not available", Modifier.testTag("account-full-name"))
+                        ValueRow("Email", profile?.email ?: "Not available", Modifier.testTag("account-email"))
+                        ValueRow("Role", profile?.roleLabel ?: "Not available", Modifier.testTag("account-role"))
+                    }
+                }
+                if (profileLoading) Text("Loading account details…", style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(16.dp).testTag("account-loading"))
+                if (profileMessage != null) {
+                    Text(profileMessage, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp))
+                    TextButton(onClick = onReloadProfile, enabled = !profileLoading, modifier = Modifier.testTag("account-retry")) { Text("Try again") }
+                }
+            }
             if (biometrics != null) BiometricSetting(biometrics)
             if (sapContent != null) SectionCard("Credit and updates") {
                 Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

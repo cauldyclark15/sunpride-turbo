@@ -66,6 +66,7 @@ interface FieldBackend {
     fun domainForms(kind:String,refresh:Boolean):JSONObject? = null
     fun queueMockRefusal(outletId: String) { error("Integrity attempt storage unavailable") }
     fun signOut()
+    fun accountProfile(): AccountProfile? = null
     fun phoneControls(): Boolean = false
     fun officeUpdateRequested(): Boolean = false
     /** FLD-014/171: the plain reason the server last ended this phone's session, until the next sign-in. */
@@ -319,6 +320,9 @@ class LiveFieldBackend(
     private val functions = ServerFunctions(environment, auth).also { it.signer = signerLoader }
     private val syncTransport = LiveBootstrapTransport(environment, auth, functions)
     private val visitTransport = com.sunpride.field.sync.LiveVisitTransport(environment, auth, functions)
+    private val accountCopy = com.sunpride.field.auth.KeystoreSessionVault(context, "field_account_profile", "sunpride-field-account-profile-aes-v1")
+    private val accountRepository = AccountProfileRepository(vault, accountCopy) { functions.api.me() }
+    override fun accountProfile(): AccountProfile? = accountRepository.load()
     private val prefs = context.getSharedPreferences("field_v2_cache_index", Context.MODE_PRIVATE)
     /** FLD-014/171: why the last session ended; survives sign-out's index clear and the worker's process. */
     private val sessionEnd = context.getSharedPreferences("field_session_end", Context.MODE_PRIVATE)
@@ -1552,7 +1556,7 @@ class LiveFieldBackend(
             val cleared = context.getSharedPreferences("field_v2_projection_grants", Context.MODE_PRIVATE).edit().clear().commit()
             if (!prefs.edit().clear().commit() || !cleared) throw SessionStorageFailure()
         },
-        authSignOut = { auth.signOut() },
+        authSignOut = { try { auth.signOut() } finally { accountCopy.wipe() } },
     )
         sessionEnd.edit().clear().commit() // a chosen sign-out is not an ended session
         passwordFlag.edit().clear().commit()
@@ -1628,6 +1632,7 @@ class FieldController(
     private fun requirePasswordChange() {
         if (!mustChangePassword) ++sessionGeneration // retire in-flight Today/sync reads
         mustChangePassword = true
+        clearAccount()
         busy = false; syncMessage = null
         today = TodayData(); selling = false; sellsNow = false; appModes = AppModes(AppMode.VISITS); modeChoice = null; modeChoiceConfirmed = false; mappingSaves = emptyList(); retireSuggestedOrder()
         resetPasswordForm()
@@ -1638,6 +1643,35 @@ class FieldController(
     var unsentOnPhone by mutableStateOf(0); private set
     private fun countUnsent() = scope.launch(ui) {
         unsentOnPhone = runCatching { withContext(io) { backend.unsentOnPhone() } }.getOrDefault(0)
+    }
+    var accountProfile by mutableStateOf<AccountProfile?>(null); private set
+    var accountLoading by mutableStateOf(false); private set
+    var accountMessage by mutableStateOf<String?>(null); private set
+    private var accountRequest = 0L
+    private fun clearAccount() {
+        ++accountRequest
+        accountProfile = null; accountLoading = false; accountMessage = null
+    }
+    fun loadAccount() = scope.launch(ui) {
+        if (state == EnrollmentState.SignedOut || mustChangePassword) return@launch
+        val request = ++accountRequest
+        val generation = sessionGeneration
+        accountLoading = true; accountMessage = null
+        try {
+            val value = withContext(io) { backend.accountProfile() }
+            if (request == accountRequest && generation == sessionGeneration) {
+                accountProfile = value
+                if (value == null) accountMessage = "Connect to load your account details."
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (e: Exception) {
+            if (request == accountRequest && generation == sessionGeneration) {
+                accountProfile = null
+                if (e is AuthFailure && e.kind == AuthFailure.Kind.SESSION_EXPIRED) sessionEnded(e)
+                else if (e is AuthFailure && e.kind == AuthFailure.Kind.PASSWORD_CHANGE_REQUIRED) requirePasswordChange()
+                else accountMessage = "Couldn't load your account details. Try again."
+            }
+        } finally { if (request == accountRequest) accountLoading = false }
     }
     var key by mutableStateOf<DeviceKeyInfo?>(null); private set
     var today by mutableStateOf(TodayData()); private set
@@ -2305,6 +2339,7 @@ class FieldController(
     /** [onSignedIn] runs on the UI context once the password sign-in succeeded (SP-0128 biometric offer). */
     fun signIn(email: String, password: String, onSignedIn: () -> Unit = {}) = scope.launch(ui) {
         val generation = ++sessionGeneration
+        clearAccount()
         busy = true; error = null; syncMessage = null
         Telemetry.process("sign_in", "password", "started")
         try {
@@ -2343,7 +2378,7 @@ class FieldController(
     internal fun formDraftBackend(): FieldBackend = backend
     fun sapMasterLifetime(): String? = backend.sapMasterLifetime()
     fun companySignIn(tokens: JSONObject) = scope.launch(ui) {
-        ++sessionGeneration; busy=true; error=null; syncMessage=null
+        ++sessionGeneration; clearAccount(); busy=true; error=null; syncMessage=null
         try { withContext(io) { backend.companySignIn(tokens) }; state=EnrollmentState.Unregistered; Telemetry.process("sign_in", "company", "completed") }
         catch(e: Exception) { Telemetry.process("sign_in", "company", "failed", errorCode = failureCode(e)); error=userMessage(e); return@launch }
         finally { busy=false; companySignInPending=false }
@@ -2469,6 +2504,7 @@ class FieldController(
     }
     /** FLD-014/171: Sign in with the reason; [today] is reset only in memory (the encrypted store is untouched). */
     private fun sessionEnded(e: AuthFailure) {
+        clearAccount()
         ++sessionGeneration; state = EnrollmentState.SignedOut; today = TodayData(); selling = false; sellsNow = false; appModes = AppModes(AppMode.VISITS); modeChoice = null; modeChoiceConfirmed = false; mappingSaves = emptyList(); error = userMessage(e)
         busy = false; syncMessage = null
         mustChangePassword = false; temporaryPassword = null
@@ -2553,6 +2589,7 @@ class FieldController(
 
     fun signOut() = scope.launch(ui) {
         sessionGeneration++ // retire pending cache/enrollment reads before fallible teardown
+        clearAccount()
         busy = true; syncMessage = null
         runCatching { withContext(io) { backend.signOut() } }
         state = EnrollmentState.SignedOut; today = TodayData(); selling = false; sellsNow = false; appModes = AppModes(AppMode.VISITS); modeChoice = null; modeChoiceConfirmed = false; mappingSaves = emptyList(); error = null; busy = false

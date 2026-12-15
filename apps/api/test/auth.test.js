@@ -234,6 +234,7 @@ describe("native D3 flow", () => {
       id: profile.id,
       subject: userId,
       name: "Rep One",
+      email: "rep@example.com",
       role: "sales",
       orgUnitId: profile.orgUnitId,
       active: true,
