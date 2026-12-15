@@ -29,12 +29,12 @@ For managers and supervisors · 16 December 2026 · Website: **sunpride.cauldncl
 9. Open **Work > Coverage plans** and choose the month. Use the person search and **Submitted** filter to find a team plan needing review.
 10. Open **Review** and select that person's submitted plan for the chosen month.
 
-![Team plans: choose the month, person and submitted plan.](../img/process-30-coverage-plan-plan-team-list.png "wide")
+![Team plan list: these sample rows are already Active or Approved. Select Submitted to find plans still waiting for review.](../img/process-30-coverage-plan-plan-team-list.png "wide")
 
 11. Check **Exceptions**, **Visit frequency check**, the dated store visits, activities and non-visit time. Required, planned and short visits should make sense for the dates covered.
 12. Check the approval route shown on the plan. The direct supervisor normally approves; a manager taking over must follow the backup/absence rules on screen. Being able to view the plan does not by itself give approval permission.
 
-![Review the selected submitted plan and visit frequency check before deciding.](../img/process-31-coverage-plan-plan-review.png "web")
+![Review example: visit shortfalls still need correction. Read the current frequency check for the plan's actual dates; this is not an approved plan.](../img/process-31-coverage-plan-plan-review.png "web")
 
 <!-- pagebreak -->
 

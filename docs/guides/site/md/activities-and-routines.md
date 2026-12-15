@@ -31,7 +31,7 @@ An **activity** is one job at a store. A **routine** groups activities often pla
 ![Add routine: choose the activities to plan together, then Save routine.](../img/process-10-setup-activities-routine-add.png "wide")
 
 13. Check that the activity and routine appear in the lists.
-14. To change one later, use its **Edit** button and save with a reason. To stop new selections, untick **Active** instead of renaming an old job to mean something else.
+14. To change one later, use **Edit** for an activity or **Edit routine** for a routine, then save with a reason. To stop new selections, untick **Active** instead of renaming an old job to mean something else.
 
 ![The saved store activities and reusable routines.](../img/process-11-setup-activities-activities-list.png "web")
 
