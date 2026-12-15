@@ -190,6 +190,37 @@ class CensusStoreTest {
         Unit
     }
 
+    @Test fun refreshHoldKeepsPartialTypingAndLocalDraftWithoutGrantingRecordingAccess() = runBlocking {
+        val target = store()
+        val snapshot = ScopedSnapshot("{}", null, emptyList(), emptyList(), emptyList(), emptyList())
+        target.swap(target.stage(snapshot), "before-refresh", Long.MAX_VALUE, Long.MAX_VALUE)
+        target.holdForReview()
+        val typed = CustomerCapture.Draft(CustomerCapture.Form(registeredName = "SP0350 retained store",
+            firstName = "Ana", email = "unfinished@", details = mapOf("salesOfficeCode" to "123"),
+            customFields = mapOf("answer" to "unfinished")), null, byteArrayOf(1, 2, 3))
+        val active = CustomerDrafts(active = typed)
+        target.saveCustomerDraftBook(active.json(), 1000, retainWhileHeld = true)
+        assertTrue(target.isHeld()); assertNull(target.cursor()); assertFalse(target.isLeaseValid(1000))
+        assertTrue(target.pending().isEmpty()) // automatic typing is local only
+        db.close(); db = EncryptedFieldDatabase.open(context)
+        val restored = CustomerDrafts.parse(store().localCache("local.customerdraft", "draft")!!.json).active!!
+        assertEquals(typed.form, restored.form); assertArrayEquals(typed.photo, restored.photo)
+        val saved = active.save(typed)
+        store().saveCustomerDraftBook(saved.json(), 1001, retainWhileHeld = true)
+        assertTrue(store().isHeld()); assertNull(store().cursor())
+        assertTrue(store().pending().isEmpty()) // held retention never queues sharing
+        assertThrows(IllegalStateException::class.java) { runBlocking {
+            store().enqueue(CensusRules.intent(scope, payload(), 1002), 1002)
+        } }
+        assertNull(RoomFieldStore(db, scope.copy(account = "someone-else")).localCache("local.customerdraft", "draft"))
+        val updated = saved.keep(typed.copy(form = typed.form.copy(firstName = "Changed")))
+        assertThrows(IllegalStateException::class.java) { runBlocking {
+            store().saveCustomerDraftBook(updated.json(), 1003, retainWhileHeld = true) { false }
+        } }
+        assertEquals(saved.json(), store().localCache("local.customerdraft", "draft")!!.json)
+        Unit
+    }
+
     @Test fun f011CaptureAndOutboxRollbackTogetherAtTheExistingStoreTransactionBoundary() = runBlocking {
         val store = store()
         val snapshot = ScopedSnapshot("{}", null, emptyList(), emptyList(), emptyList(), emptyList())

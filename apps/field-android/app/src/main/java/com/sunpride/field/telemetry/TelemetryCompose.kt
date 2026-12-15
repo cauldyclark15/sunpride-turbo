@@ -32,9 +32,10 @@ object FieldScreens {
         val orderReview: Boolean = false, val callSheet: Boolean = false)
 
     fun of(locked: Boolean, mustChangePassword: Boolean, signedOut: Boolean, ready: Boolean, removed: Boolean,
-        partnerMode: Boolean, page: String, visit: Visit?): String = when {
+        partnerMode: Boolean, page: String, visit: Visit?, restoring: Boolean = false): String = when {
         locked -> "unlock"
         mustChangePassword -> "change-password/required"
+        restoring && signedOut -> "opening-saved-work"
         signedOut -> "sign-in"
         !ready && page !in setOf("account", "support", "change-password", "sync") -> if (removed) "phone-removed" else "register-phone"
         ready && partnerMode && page !in setOf("account", "support", "change-password", "sync") -> "dsr"

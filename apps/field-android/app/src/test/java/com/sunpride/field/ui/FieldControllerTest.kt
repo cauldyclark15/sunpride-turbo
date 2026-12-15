@@ -95,6 +95,26 @@ class FieldControllerTest {
         assertTrue("a pre-load read must be invalidated by the load", reads.any { it in writes })
     }
 
+    @Test fun offlineSavedDataReadFailureStillSettlesIntoAVisibleRecoverableScreen() = run { c, b, _ ->
+        b.signedIn = true; b.cached = "dev1"
+        b.todayAction = { throw AuthFailure(AuthFailure.Kind.OFFLINE) }
+        c.start().join()
+        assertTrue(c.launchSettled)
+        assertEquals(EnrollmentState.Ready("dev1"), c.state)
+        assertTrue(c.today.stale)
+        assertEquals("Could not open saved work. Try Sync when you have signal.", c.today.warning)
+        assertFalse(c.busy)
+    }
+
+    @Test fun aLocalReadFailureDoesNotTurnAStoredSessionIntoSignIn() = run { c, b, _ ->
+        b.signedIn = true; b.cached = "dev1"
+        b.todayAction = { error("Injected saved-data failure") }
+        c.start().join()
+        assertTrue(c.launchSettled)
+        assertEquals(EnrollmentState.Ready("dev1"), c.state)
+        assertTrue(c.today.stale)
+    }
+
     @Test fun pendingPlanRefreshKeepsHomeOpenAndGivesNonSuccessFeedback() = run { c, b, _ ->
         b.results += { EnrollmentState.Ready("dev1") }
         c.signIn("a@example.test", "fake").join()

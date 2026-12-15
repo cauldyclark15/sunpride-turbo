@@ -41,6 +41,14 @@ class CustomerDraftHolder {
 
     fun keep(d: CustomerCapture.Draft) { customers = customers.keep(d); loaded = true }
 
+    /** A slow initial disk read must not replace a form already retained by another
+     * screen in the same session. Call on the UI thread after the read finishes. */
+    fun restoreIfUnloaded(json: String?): Boolean {
+        if (loaded) return false
+        restore(json)
+        return true
+    }
+
     /** Capture on the UI thread before dispatching IO. Background/leave checkpoints use
      * this immediately, not the typing debounce. The writer still checks authorization;
      * numbered writes prevent a late checkpoint from undoing Save, Discard or sign-out. */

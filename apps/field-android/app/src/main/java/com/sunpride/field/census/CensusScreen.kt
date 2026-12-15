@@ -104,7 +104,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
     // first frame (it otherwise kept the empty first values: name, owner and phone had to be retyped).
     val editKey = editing?.outletId
     val keep = draftHolder
-    val draftEpoch = remember(backend) { backend?.authorizationEpoch }
+    val draftOwner = remember(backend) { backend?.customerDraftOwner }
     val draftSession = remember(keep) { keep.session }
     // SP-0196: a rebuilt screen starts from the form kept above it, never from an older phone copy.
     val held = if (edit) null else keep.draft
@@ -184,8 +184,8 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
             // The phone copy only matters when nothing is kept above the screen (the app was closed since).
             if (!edit && backend != null && !draftLoaded && !keep.loaded) {
                 val json = withContext(Dispatchers.IO) { backend.customerDraft() }
-                check(keep.session == draftSession && backend.authorizationEpoch == draftEpoch)
-                keep.restore(json)
+                check(keep.session == draftSession && backend.customerDraftOwner == draftOwner)
+                keep.restoreIfUnloaded(json)
                 savedDrafts = keep.customers.saved
                 showDrafts = requestedDrafts || (keep.customers.active == null && initialName.isBlank() && savedDrafts.isNotEmpty())
                 val kept = keep.draft
@@ -213,9 +213,9 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
     SideEffect { if (draftAllowed) keep.keep(CustomerCapture.Draft(form, fix, jpeg)) }
     fun persistDraft(json: String?, ticket: Long) {
         val b = backend ?: error("Customer draft storage unavailable")
-        check(b.authorizationEpoch == draftEpoch) { "Session changed" }
+        check(b.customerDraftOwner == draftOwner) { "Session changed" }
         check(keep.persist(ticket) {
-            check(keep.session == draftSession && b.authorizationEpoch == draftEpoch) { "Session changed" }
+            check(keep.session == draftSession && b.customerDraftOwner == draftOwner) { "Session changed" }
             b.saveCustomerDraft(json)
         }) { "A newer customer draft was already saved." }
     }
@@ -224,7 +224,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
         if (!draftAllowed || busy || savingDraft || showDrafts || savedNotice != null || keep.session != draftSession) return null
         // Read the current input states even if the last keystroke has not recomposed yet.
         return keep.checkpoint(CustomerCapture.Draft(form, fix, jpeg)) { json ->
-            check(keep.session == draftSession && b.authorizationEpoch == draftEpoch) { "Session changed" }
+            check(keep.session == draftSession && b.customerDraftOwner == draftOwner) { "Session changed" }
             b.checkpointCustomerDraft(json)
         }
     }
@@ -322,7 +322,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
         locationJob = scope.launch {
             try {
                 val result = CustomerLocation.capture(location, fix)
-                if (request != locationRequest || keep.session != draftSession || backend?.authorizationEpoch != draftEpoch) return@launch
+                if (request != locationRequest || keep.session != draftSession || backend?.customerDraftOwner != draftOwner) return@launch
                 fix = result.fix
                 result.record()
                 fix?.let { lastFix = it.getDouble("latitude") to it.getDouble("longitude") }
@@ -367,7 +367,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
                 // Finish a requested phone write even if Back closes the screen during IO.
                 withContext(kotlinx.coroutines.NonCancellable) {
                     withContext(Dispatchers.IO) { persistDraft(json, ticket) }
-                    check(keep.session == draftSession && backend.authorizationEpoch == draftEpoch)
+                    check(keep.session == draftSession && backend.customerDraftOwner == draftOwner)
                     keep.replace(next); savedDrafts = next.saved
                     progress?.record()
                     runCatching { CustomerDraftReminders.update(context, next.saved.size, announce = notice == DRAFT_SAVED) }
@@ -417,6 +417,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
         val completed = if (CensusRules.isChange(p)) keep.customers else
             keep.customers.queued(p, CustomerCapture.Draft(form, fix, jpeg), complete)
         val ticket = keep.ticket()
+        val operationEpoch = backendNow.authorizationEpoch
         busy = true // synchronously: a second tap can never reach the cleared form
         scope.launch {
             try {
@@ -424,13 +425,13 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
                 withContext(kotlinx.coroutines.NonCancellable) {
                     withContext(Dispatchers.IO) {
                         check(keep.persist(ticket) {
-                            check(keep.session == draftSession && backendNow.authorizationEpoch == draftEpoch)
+                            check(keep.session == draftSession && backendNow.authorizationEpoch == operationEpoch && backendNow.customerDraftOwner == draftOwner)
                             if (CensusRules.isChange(p)) backendNow.queueCensus(p)
                             else backendNow.queueCustomer(p, completed.json())
                         })
                     }
                     if (!CensusRules.isChange(p)) {
-                        check(keep.session == draftSession && backendNow.authorizationEpoch == draftEpoch)
+                        check(keep.session == draftSession && backendNow.customerDraftOwner == draftOwner)
                         keep.replace(completed); savedDrafts = completed.saved
                         runCatching { CustomerDraftReminders.update(context, completed.saved.size, announce = completed.saved.isNotEmpty()) }
                         if (completed.saved.isNotEmpty() && android.os.Build.VERSION.SDK_INT >= 33 &&
@@ -554,6 +555,13 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
             }
             finally { busy = false }
         }
+    }
+    if (!edit && !draftLoaded) {
+        Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            NoticeCard(message, tone = Look.Tone.NEUTRAL, glyph = GlyphKind.LOCK, textTag = "customer-draft-loading")
+            SecondaryButton("Go back", onBack, Modifier.fillMaxWidth())
+        }
+        return // Do not accept typing that a delayed local read could overwrite.
     }
     Column(modifier.fillMaxSize().imePadding()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),

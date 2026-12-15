@@ -519,7 +519,8 @@ class RoomFieldStore(private val db: StoreDatabase, private val identity: StoreS
     override suspend fun enqueue(intent: IntentRow, now: Long) = enqueueWithCheckpoint(intent, now) {}
 
     /** SP-0244: keep the phone book and its office-sharing outbox rows in one transaction.
-     * Drafts do not need a recording lease or any enrollment checks. Held accounts stay isolated.
+     * SP-0350: a refresh hold must not reject unfinished typing. These rows stay in this
+     * account/device/scope; the hold still prevents sending and customer submission.
      */
     suspend fun saveCustomerDraftBook(json: String?, now: Long, retainWhileHeld: Boolean = false, isCurrent: () -> Boolean = { true }) {
         db.withTransaction {

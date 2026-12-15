@@ -157,6 +157,8 @@ interface FieldBackend {
     fun saveFormDraft(key: String, json: String?) { error("Draft storage unavailable") }
     fun customerDraftStates(): JSONArray = JSONArray()
     fun customerDraft(): String? = null
+    /** Local draft ownership is independent of refresh/authorization epochs. Never an upload grant. */
+    val customerDraftOwner: String? get() = "preview"
     /** Persist the draft book without queueing an enrollment for approval. */
     fun saveCustomerDraft(json: String?) { error("Customer draft storage unavailable") }
     /** Automatic retention may keep phone-only answers during a refresh hold; it never submits a customer. */
@@ -645,15 +647,20 @@ class LiveFieldBackend(
     override fun customerDraft(): String? = if (storedScope() == null) null else withStore { store ->
         store.localCache(CUSTOMER_DRAFT, "draft")?.takeUnless { it.tombstone }?.json
     }
+    override val customerDraftOwner: String? get() = sessionKey()?.let { key ->
+        storedScope()?.let { partition -> "$key|$partition" }
+    }
     override fun saveCustomerDraft(json: String?) = storeCustomerDraft(json, retainWhileHeld = false)
     override fun checkpointCustomerDraft(json: String?) = storeCustomerDraft(json, retainWhileHeld = true)
     private fun storeCustomerDraft(json: String?, retainWhileHeld: Boolean) {
         val partition = storedScope() ?: error("No verified local partition")
-        val epoch = authorizationEpoch
+        val owner = customerDraftOwner ?: error("Sign in to keep customer drafts")
         withStore { store -> store.retailTransaction {
-            check(isSignedIn && epoch == authorizationEpoch && storedScope() == partition) { "Session changed" }
+            // Local unfinished work is not a recording/upload grant. A refresh may hold
+            // this partition, but only a real session or partition change retires its writer.
+            check(owner == customerDraftOwner && storedScope() == partition) { "Session changed" }
             store.saveCustomerDraftBook(json, System.currentTimeMillis(), retainWhileHeld) {
-                isSignedIn && epoch == authorizationEpoch && storedScope() == partition
+                owner == customerDraftOwner && storedScope() == partition
             }
         } }
         runCatching { com.sunpride.field.sync.work.SyncWork.enqueue(context) }
@@ -2324,6 +2331,18 @@ class FieldController(
             } else {
                 // FLD-171: after a relaunch the Sign in screen still says why the session ended.
                 runCatching { withContext(io) { backend.endedSessionReason() } }.getOrNull()?.let { error = it; countUnsent() }
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (e: Exception) {
+            if (generation == sessionGeneration) {
+                if (e is AuthFailure && e.kind == AuthFailure.Kind.SESSION_EXPIRED) sessionEnded(e)
+                else if (e is AuthFailure && e.kind == AuthFailure.Kind.PASSWORD_CHANGE_REQUIRED) requirePasswordChange()
+                else {
+                    // A failed saved-data read must render a recoverable screen, not kill
+                    // the Activity coroutine (a blank window on a weak/offline restart).
+                    error = userMessage(e)
+                    today = today.copy(stale = true, warning = "Could not open saved work. Try Sync when you have signal.")
+                }
             }
         } finally { launchSettled = true }
     }

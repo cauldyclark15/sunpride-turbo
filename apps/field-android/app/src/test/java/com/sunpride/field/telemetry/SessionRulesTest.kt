@@ -169,6 +169,8 @@ class ScreenTrackerTest {
         assertEquals("visit", of("route", FieldScreens.Visit()))
         assertEquals("register-phone", of("home", ready = false))
         assertEquals("account", of("account", ready = false))
+        assertEquals("opening-saved-work", FieldScreens.of(false, false, true, false, false, false, "census", null, restoring = true))
+        assertEquals("unlock", FieldScreens.of(true, true, true, false, false, false, "home", null, restoring = true))
         assertEquals("sign-in", FieldScreens.of(false, false, true, false, false, false, "home", null))
         assertEquals("unlock", FieldScreens.of(true, true, true, false, false, false, "home", null))
     }

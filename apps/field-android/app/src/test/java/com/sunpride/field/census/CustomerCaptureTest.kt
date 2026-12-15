@@ -155,7 +155,7 @@ class CustomerCaptureTest {
             assertEquals("registeredName", missing.key)
             assertEquals(CustomerCapture.REGISTERED_NAME_REQUIRED, missing.message)
             assertTrue(missing.message.contains("Save as draft"))
-            assertEquals("", reopened.registeredName)
+            assertEquals(blank, reopened.registeredName) // unfinished input is kept verbatim
             val premature = CustomerCapture.payload(UUID.randomUUID().toString(), reopened, geography, 5000L, null, null)
             assertThrows(IllegalArgumentException::class.java) { CensusRules.validate(premature) }
             val corrected = CustomerCapture.useSearchedRegisteredName(reopened, "Sample Store Inc.")
@@ -430,7 +430,7 @@ class CustomerCaptureTest {
         for (blank in listOf("", " ", "\t\n")) {
             val f = complete().copy(provinceCode = blank)
             val restored = CustomerCapture.parseDraft(CustomerCapture.draftJson(CustomerCapture.Draft(f, null, null)))!!.form
-            assertEquals("", restored.provinceCode)
+            assertEquals(blank, restored.provinceCode)
             assertTrue(CustomerCapture.missing(restored, setup, geography, true, false).any { it.key == "provinceCode" })
             assertThrows(IllegalArgumentException::class.java) {
                 CensusRules.validate(CustomerCapture.payload(UUID.randomUUID().toString(), restored, geography, 5000L, fix, null))
@@ -563,7 +563,7 @@ class CustomerCaptureTest {
                     shipToAddress = "Sample address", shipToMobileNo = mobile)
                 val book = CustomerDrafts.parse(CustomerDrafts().save(CustomerCapture.Draft(f, fix, null)).json())
                 val reopened = book.open(book.saved.single().id).active!!.form
-                assertEquals(mobile.trim(), reopened.mobileNo) // existing draft serialization trims outer whitespace only
+                assertEquals(mobile, reopened.mobileNo) // drafts retain typing; the outbox still normalizes below
                 assertTrue(CustomerCapture.missing(reopened, setup, geography, true, false).isEmpty())
                 assertTrue(CustomerCapture.draftErrors(reopened, setup, geography, 10.3312, 123.9056).isEmpty())
                 assertTrue(CustomerCapture.isComplete(reopened, setup, geography, fix))
@@ -589,7 +589,7 @@ class CustomerCaptureTest {
                 assertTrue(CustomerCapture.saveErrors(f, setup, geography).isEmpty())
                 val book = CustomerDrafts.parse(CustomerDrafts().save(CustomerCapture.Draft(f, fix, null)).json())
                 val reopened = book.open(book.saved.single().id).active!!.form
-                assertEquals(f.copy(mobileNo = f.mobileNo.trim()), reopened)
+                assertEquals(f, reopened)
                 if (mobile.isBlank()) assertTrue(CustomerCapture.missing(reopened, setup, geography, true, false).any { it.key == key })
                 else assertTrue(CustomerCapture.draftErrors(reopened, setup, geography, 10.3312, 123.9056).any { it.field == key })
                 assertFalse(CustomerCapture.isComplete(reopened, setup, geography, fix))
@@ -894,7 +894,7 @@ class CustomerCaptureTest {
         for (street in listOf("", " \t ")) {
             val form = complete().copy(street1 = street)
             val reopened = CustomerCapture.parseDraft(CustomerCapture.draftJson(CustomerCapture.Draft(form, fix, null)))!!.form
-            assertEquals("", reopened.street1)
+            assertEquals(street, reopened.street1)
             assertTrue(CustomerCapture.missing(reopened, setup, geography, true, true).isEmpty())
             assertTrue(CustomerCapture.draftErrors(reopened, setup, geography, 10.33, 123.9).isEmpty())
             val payload = CustomerCapture.payload(UUID.randomUUID().toString(), reopened, geography, 5000L, fix, jpeg)

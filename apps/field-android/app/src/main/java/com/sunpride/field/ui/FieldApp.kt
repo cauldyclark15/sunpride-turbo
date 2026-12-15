@@ -107,6 +107,7 @@ fun FieldApp(
     // SP-0140: the one-time battery/autostart guide for location sharing; null in tests that don't cover it.
     batteryGuide: com.sunpride.field.location.BatteryGuideHost? = null,
     initialDrafts: Boolean = false,
+    customerDraftSession: com.sunpride.field.census.CustomerDraftSession = remember { com.sunpride.field.census.CustomerDraftSession() },
     // SP-0192: builds the Sell area for a person whose Selling is on (tests pass practice data; never called for anyone else).
     sellHostFactory: (android.content.Context, com.sunpride.field.sell.auth.SellAccess) -> com.sunpride.field.sell.SellHost =
         { ctx, access -> com.sunpride.field.sell.SellHost.create(ctx, access) },
@@ -198,9 +199,14 @@ fun FieldApp(
     }
     val signOut = { Telemetry.formAbandonAll("session_end"); controller.signOut(); biometrics?.signedOut(); page = "home"; Unit }
     // Whatever ends the session (sign-out, expiry, removal), the next person starts on a clean sign-in screen.
-    // SP-0196: the open Add customer form lives above its screen for the whole session (see CustomerDraftHolder).
-    val censusDraft = remember(backend, backend?.authorizationEpoch) { com.sunpride.field.census.CustomerDraftHolder() }
-    LaunchedEffect(controller.state) { if (controller.state == EnrollmentState.SignedOut) { page = "home"; pagesEpoch++; censusDraft.reset() } }
+    // Draft ownership follows the signed-in account/device/scope, not transient refresh epochs.
+    val draftOwner = backend?.customerDraftOwner
+    val censusDraft = customerDraftSession.forOwner(draftOwner)
+    LaunchedEffect(controller.state, controller.launchSettled) {
+        if (controller.launchSettled && controller.state == EnrollmentState.SignedOut) {
+            page = "home"; pagesEpoch++; censusDraft.reset()
+        }
+    }
     // AND-020: each visit to the Team page asks the server again (saved copy when offline).
     LaunchedEffect(controller, page, controller.state) {
         if (page == "team" && controller.state is EnrollmentState.Ready) controller.loadTeam()
@@ -228,12 +234,13 @@ fun FieldApp(
     val minuteNow by remember { androidx.compose.runtime.derivedStateOf { now / 60_000 * 60_000 } }
     val ready = controller.state is EnrollmentState.Ready
     val openDrafts = { censusDraft.openList = true; censusName = ""; censusEdit = null; go("census") }
-    LaunchedEffect(ready, censusDraft, backend) {
+    LaunchedEffect(ready, censusDraft, backend, draftOwner) {
         if (ready && backend != null && !censusDraft.loaded) {
-            val epoch = backend.authorizationEpoch
+            val owner = backend.customerDraftOwner
+            val session = censusDraft.session
             val saved = runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { backend.customerDraft() } }
-            if (saved.isSuccess && backend.authorizationEpoch == epoch && !censusDraft.loaded)
-                runCatching { censusDraft.restore(saved.getOrNull()) }
+            if (saved.isSuccess && backend.customerDraftOwner == owner && censusDraft.session == session)
+                runCatching { censusDraft.restoreIfUnloaded(saved.getOrNull()) }
         }
     }
     LaunchedEffect(ready, censusDraft.savedCount) {
@@ -367,7 +374,10 @@ fun FieldApp(
     val chatTap = com.sunpride.chat.ui.rememberChatLaunch()
     // E2E-001: becoming ready (registration finished, sign-in) opens on Today, not a leftover tab.
     var wasReady by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(ready) {
+    LaunchedEffect(ready, controller.launchSettled) {
+        // The initial SignedOut value is not an ended session. Activity recreation
+        // must not reset the restored page before the saved account has been opened.
+        if (!ready && !controller.launchSettled) return@LaunchedEffect
         page = FieldNav.pageOnReady(wasReady, ready, page, targeted = chatTap != null)
         wasReady = ready
     }
@@ -435,10 +445,11 @@ fun FieldApp(
     val visitOpen = controller.diagnostic != null && visits && ready && page !in FieldNav.pagesAheadOfVisit
     val barVisible = FieldNav.barVisible(ready, locked, controller.today.partnerMode, visitOpen, page) && !imeVisible && !sellFlow
     // SP-0277: the screen shown, as a route template (the stopping point when the session ends).
+    val restoring = !controller.launchSettled && controller.state == EnrollmentState.SignedOut
     val screen = com.sunpride.field.telemetry.FieldScreens.of(locked, controller.mustChangePassword,
         controller.state == EnrollmentState.SignedOut, ready, controller.state == EnrollmentState.Removed, controller.today.partnerMode,
         page, if (!visitOpen) null else com.sunpride.field.telemetry.FieldScreens.Visit(controller.photoCaptureOpen,
-            controller.activityForm != null, controller.orderOpen, controller.orderReview, controller.callSheetOpen))
+            controller.activityForm != null, controller.orderOpen, controller.orderReview, controller.callSheetOpen), restoring = restoring)
     LaunchedEffect(screen) { Telemetry.screen(screen) }
     fun editCustomer() {
         val root=com.sunpride.field.census.LocalCustomers.requestId(customerId.orEmpty())
@@ -506,6 +517,11 @@ fun FieldApp(
                         controller.changePassword(current, next, confirm) { biometrics?.passwordChanged() }
                     }, onDone = { controller.finishForcedPasswordChange() }, modifier = modifier,
                     forced = true, initialCurrent = controller.temporaryPassword) }
+                restoring -> Column(modifier.fillMaxSize().padding(20.dp),
+                    verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                    androidx.compose.material3.CircularProgressIndicator()
+                    Text("Opening saved work…", Modifier.padding(top = 16.dp).testTag("session-restoring"))
+                }
                 controller.state == EnrollmentState.SignedOut -> TrackForm("sign_in", "new") { SignInScreen(environment, controller.busy || controller.companySignInPending,
                     controller.error ?: biometrics?.message,
                     { email, password -> controller.signIn(email, password) { biometrics?.passwordSignedIn(email) } }, modifier,
@@ -559,7 +575,7 @@ fun FieldApp(
                     TrackForm("customer_profile_edit", "edit") {
                         com.sunpride.field.ui.customers.SubmittedCustomersScreen(backend, { page = origin }, modifier, censusEdit, openDrafts) }
                 }
-                ready && page == "census" -> androidx.compose.runtime.key(backend?.authorizationEpoch) {
+                ready && page == "census" -> androidx.compose.runtime.key(draftOwner) {
                     // SP-0277: Add customer (customer_enrollment, new or from a draft) and Edit customer (customer_edit).
                     TrackForm(if (censusEdit != null) "customer_edit" else "customer_enrollment",
                         if (censusEdit != null) "edit" else if (censusDraft.customers.activeId != null) "draft" else "new") {

@@ -144,7 +144,7 @@ object CustomerCapture {
         fun withChannel(code: String) = if (code == distributionChannelCode) this else copy(distributionChannelCode = code, customerGroup1Code = "", customerGroup2Code = "", details = withoutAdp())
         fun withGroup1(code: String) = if (code == customerGroup1Code) this else copy(customerGroup1Code = code, customerGroup2Code = "")
         /** The customer-object values (contract §1 keys), blank ones left out. */
-        fun values(): LinkedHashMap<String, String> = linkedMapOf(
+        fun values(trim: Boolean = true): LinkedHashMap<String, String> = linkedMapOf(
             "registeredName" to registeredName, "tradeName" to tradeName, "customerName" to customerName, "email" to email,
             "firstName" to firstName, "middleName" to middleName, "lastName" to lastName,
             "mobileNo" to mobileNo, "telNo" to telNo, "tin" to tin, "regionCode" to regionCode, "provinceCode" to provinceCode,
@@ -161,7 +161,8 @@ object CustomerCapture {
                 if (field.key !in out && field.key in details && (!field.adp || distributionChannelCode == CustomerMaster.ADP_CHANNEL))
                     out[field.key] = details.getValue(field.key)
             }
-        }.mapValuesTo(linkedMapOf()) { it.value.trim() }.filterValues { it.isNotEmpty() }.toMap(linkedMapOf())
+        }.mapValuesTo(linkedMapOf()) { if (trim) it.value.trim() else it.value }
+            .filterValues { !trim || it.isNotEmpty() }.toMap(linkedMapOf())
     }
 
     /** SP-0176: the unsaved Add customer form kept on the phone (survives Back and an app restart) until it is
@@ -173,8 +174,9 @@ object CustomerCapture {
             form.values().all { (key, value) -> key == "salesOrgCode" || (key == "countryCode" && value == "PH") }
     }
     fun draftJson(d: Draft): String {
-        val values = JSONObject(); d.form.values().forEach { (k, v) -> values.put(k, v) }
-        if (d.form.contactPerson.isNotBlank()) values.put("contactPerson", d.form.contactPerson)
+        // Drafts retain unfinished input verbatim; submission still uses normalized values().
+        val values = JSONObject(); d.form.values(trim = false).forEach { (k, v) -> values.put(k, v) }
+        values.put("contactPerson", d.form.contactPerson)
         val o = JSONObject().put("version", 1).put("form", values)
             .put("details", JSONObject(d.form.details)).put("sameAsCustomer", d.form.sameAsCustomer)
             .put("shipToParty", d.form.shipToParty).put("shipToAddress", d.form.shipToAddress)

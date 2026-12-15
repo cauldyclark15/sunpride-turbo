@@ -140,8 +140,8 @@ class CustomerDraftsTest {
         assertEquals("María José Reyes", CustomerCapture.customerName(restarted.open(id).active!!.form))
         val unfinished = edited.copy(form = edited.form.copy(firstName = " \t "))
         val restored = CustomerDrafts.parse(CustomerDrafts().save(unfinished).json()).saved.single().draft
-        // Draft serialization trims surrounding whitespace, including a whitespace-only name.
-        assertEquals(unfinished.form.copy(firstName = ""), restored.form)
+        // Keeping unfinished typing must not normalize or drop whitespace before submission.
+        assertEquals(unfinished.form, restored.form)
         assertTrue(CustomerCapture.missing(restored.form, null, null, false, false).any { it.key == "firstName" })
     }
 

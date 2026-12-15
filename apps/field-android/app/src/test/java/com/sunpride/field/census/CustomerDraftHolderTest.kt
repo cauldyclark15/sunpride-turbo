@@ -50,6 +50,14 @@ class CustomerDraftHolderTest {
         assertNull(holder.draft); assertFalse(holder.loaded); assertNull(holder.savedNotice)
     }
 
+    @Test fun slowRestoreCannotReplaceTypingAlreadyHeldInMemory() {
+        val holder = CustomerDraftHolder()
+        holder.keep(full)
+        assertFalse(holder.restoreIfUnloaded(CustomerDrafts().json()))
+        assertEquals(full.form, holder.draft!!.form)
+        assertArrayEquals(full.photo, holder.draft!!.photo)
+    }
+
     @Test fun savedWordingSaysCustomer() {
         assertEquals("Customer saved. Sent to the office for approval.", SAVED_ONLINE)
         assertEquals("Saved. It will send when you have signal.", SAVED_OFFLINE)

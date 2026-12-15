@@ -37,7 +37,8 @@ class MainActivity : FragmentActivity() {
         setContent {
             FieldApp(environment, dark = dark, backend = backend, features = features,
                 onKeyLoaded = { exportPublicKeyForDev(it) }, biometrics = biometrics,
-                batteryGuide = batteryGuide, initialDrafts = intent.getBooleanExtra(com.sunpride.field.census.CustomerDraftReminders.OPEN, false))
+                batteryGuide = batteryGuide, initialDrafts = intent.getBooleanExtra(com.sunpride.field.census.CustomerDraftReminders.OPEN, false),
+                customerDraftSession = androidx.lifecycle.ViewModelProvider(this)[com.sunpride.field.census.CustomerDraftSession::class.java])
         }
     }
 
