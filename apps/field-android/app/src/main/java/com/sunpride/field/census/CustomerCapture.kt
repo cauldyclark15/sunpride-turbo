@@ -250,6 +250,31 @@ object CustomerCapture {
     const val CONTACT_PERSON_HELP = "Enter the delivery contact even when ship-to is the same as the customer. Tap Use customer name only if they are the same person, or type a different name. If unsure, use Save as draft."
     const val CONTACT_PERSON_REQUIRED = "Contact Person is required. Enter the delivery contact or tap Use customer name if they are the same person. You can also use Save as draft to finish later."
     const val CONTACT_PERSON_MAX = 150 // Also sent as ownerName in the capture envelope.
+    const val CUSTOMER_MOBILE_REQUIRED = "Mobile No. is required in Customer General Information. Enter the customer's number, or use Save as draft to finish later."
+    const val DELIVERY_MOBILE_REQUIRED = "Mobile No. is required in Delivery Arrangement. Enter the delivery contact's number, or use Save as draft to finish later."
+
+    /** The sheet repeats Mobile No.; explain which answer is missing without changing its label. */
+    fun mobileHelp(key: String, f: Form): String = when (key) {
+        "mobileNo" -> "Customer's mobile number. A separate delivery number does not fill this field. " + CustomerMaster.MOBILE_HELP
+        "shipToMobileNo" -> if (f.sameAsCustomer)
+            "Copied from Mobile No. in Customer General Information. Enter or correct the customer's number there, or uncheck Ship-to is the same as the customer to enter a separate delivery number."
+            else "Delivery contact's mobile number. Use the customer's number only if it also reaches the delivery contact. " + CustomerMaster.MOBILE_HELP
+        else -> error("Unknown mobile field")
+    }
+    /** Offer a valid existing number only for an empty, independently editable answer.
+     * Never infer that two contacts share a phone, overwrite typing, or revive a hidden ship-to value. */
+    fun mobileCopySource(f: Form, key: String): String? {
+        if (f.sameAsCustomer) return null
+        val (target, source) = when (key) {
+            "mobileNo" -> f.mobileNo to f.shipToMobileNo
+            "shipToMobileNo" -> f.shipToMobileNo to f.mobileNo
+            else -> return null
+        }
+        return source.takeIf { target.isBlank() && CustomerMaster.normalizePhMobile(it) != null }
+    }
+    fun useMobileCopy(f: Form, key: String): Form = mobileCopySource(f, key)?.let { source ->
+        if (key == "mobileNo") f.copy(mobileNo = source) else f.copy(shipToMobileNo = source)
+    } ?: f
 
     /** SP-0328: offer an explicit copy, never infer a contact from the ship-to checkbox or store name.
      * Preserve an existing contact and never truncate a longer customer name into a different identity. */
@@ -407,7 +432,11 @@ object CustomerCapture {
             if (values[key].isNullOrBlank()) {
                 val download = if (key == "barangayCode" && g?.barangaysOf(f.municipalityCode) == null)
                     " Connect once to download this province's barangays." else ""
-                add(Missing(key, if (key == "registeredName") REGISTERED_NAME_REQUIRED else "${label(key)} is required.$download"))
+                add(Missing(key, when (key) {
+                    "registeredName" -> REGISTERED_NAME_REQUIRED
+                    "mobileNo" -> CUSTOMER_MOBILE_REQUIRED
+                    else -> "${label(key)} is required.$download"
+                }))
             }
         }
         val ship = shipTo(f, g)
@@ -415,7 +444,11 @@ object CustomerCapture {
             if (f.sameAsCustomer && field.key != "contactPerson") continue
             val key = if (field.key == "mobileNo") "shipToMobileNo" else field.key
             if ((ship[field.key] as? String).isNullOrBlank()) add(Missing(key,
-                if (key == "contactPerson") CONTACT_PERSON_REQUIRED else "${label(key)} is required."))
+                when (key) {
+                    "contactPerson" -> CONTACT_PERSON_REQUIRED
+                    "shipToMobileNo" -> DELIVERY_MOBILE_REQUIRED
+                    else -> "${label(key)} is required."
+                }))
         }
         // SP-0241: a storefront photo is always optional, including approval submission.
         EnrollmentFields.errors(s?.enrollmentFields.orEmpty(), f).forEach { (key,message) -> add(Missing(key,message)) }

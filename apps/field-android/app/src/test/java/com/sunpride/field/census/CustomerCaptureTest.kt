@@ -672,6 +672,76 @@ class CustomerCaptureTest {
         }
     }
 
+    @Test fun missingMobileGuidanceIdentifiesTheCustomerOrDeliverySection() {
+        val customerMissing = complete().copy(mobileNo = "", sameAsCustomer = false, shipToParty = "Sample delivery",
+            shipToAddress = "Sample address", shipToMobileNo = "09175550202")
+        assertEquals(listOf(CustomerCapture.Missing("mobileNo", CustomerCapture.CUSTOMER_MOBILE_REQUIRED)),
+            CustomerCapture.missing(customerMissing, setup, geography, true, false))
+        val deliveryMissing = customerMissing.copy(mobileNo = "09175550101", shipToMobileNo = "")
+        assertEquals(listOf(CustomerCapture.Missing("shipToMobileNo", CustomerCapture.DELIVERY_MOBILE_REQUIRED)),
+            CustomerCapture.missing(deliveryMissing, setup, geography, true, false))
+        assertTrue(CustomerCapture.mobileHelp("mobileNo", customerMissing).contains("Customer's mobile number"))
+        assertTrue(CustomerCapture.mobileHelp("shipToMobileNo", customerMissing).contains("Delivery contact's mobile number"))
+        assertTrue(CustomerCapture.mobileHelp("shipToMobileNo", customerMissing.copy(sameAsCustomer = true))
+            .contains("Copied from Mobile No. in Customer General Information"))
+    }
+
+    @Test fun confirmedMobileCopiesSurviveDraftReopenAndImmutableOutboxInBothDirections() {
+        for (key in listOf("mobileNo", "shipToMobileNo")) {
+            for (number in listOf("09175550101", "  +63 (917) 555 - 0101  ", "+63\u00a0917\u202f555\u20070101")) {
+                val base = complete().copy(sameAsCustomer = false, shipToParty = "Sample delivery", shipToAddress = "Sample address")
+                val original = if (key == "mobileNo") base.copy(mobileNo = "", shipToMobileNo = number)
+                    else base.copy(mobileNo = number, shipToMobileNo = " \t ")
+                val saved = CustomerDrafts.parse(CustomerDrafts().save(CustomerCapture.Draft(original, fix, null)).json())
+                val opened = saved.open(saved.saved.single().id).active!!.form
+                assertEquals(original, opened) // no implicit copy during restoration or validation
+                assertEquals(listOf(key), CustomerCapture.missing(opened, setup, geography, true, false).map { it.key })
+                assertEquals(number, CustomerCapture.mobileCopySource(opened, key))
+                val corrected = CustomerCapture.useMobileCopy(opened, key)
+                assertEquals(number, corrected.mobileNo); assertEquals(number, corrected.shipToMobileNo)
+                assertEquals(original.copy(mobileNo = number, shipToMobileNo = number), corrected)
+                assertTrue(CustomerCapture.missing(corrected, setup, geography, true, false).isEmpty())
+                assertTrue(CustomerCapture.isComplete(corrected, setup, geography, fix))
+                val reopened = CustomerCapture.parseDraft(CustomerCapture.draftJson(CustomerCapture.Draft(corrected, fix, null)))!!.form
+                assertEquals(corrected, reopened)
+                val payload = CustomerCapture.payload(UUID.randomUUID().toString(), reopened, geography, 5000L, fix, null)
+                val intent = CensusRules.intent(StoreScope("account", "device", "scope"), payload, 5000L)
+                val queued = JSONObject(intent.serializedOperation).getJSONObject("payload")
+                CensusRules.validate(queued)
+                assertEquals(number.trim(), queued.getString("ownerPhone"))
+                assertEquals(number.trim(), queued.getJSONObject("customer").getString("mobileNo"))
+                assertEquals(number.trim(), queued.getJSONObject("customer").getJSONArray("shipTos").getJSONObject(0).getString("mobileNo"))
+                assertEquals(number, opened.let { if (key == "mobileNo") it.shipToMobileNo else it.mobileNo })
+            }
+        }
+    }
+
+    @Test fun mobileCopyNeverOverwritesTypingGuessesInvalidNumbersOrUsesHiddenShipToAnswers() {
+        val base = complete().copy(sameAsCustomer = false, shipToParty = "Sample delivery", shipToAddress = "Sample address")
+        for (key in listOf("mobileNo", "shipToMobileNo")) {
+            for (bad in listOf("", " \t ", "0917", "091755501011", "0917abc5550101", "+65 9175 5501", "09175550101 ext 2")) {
+                val f = if (key == "mobileNo") base.copy(mobileNo = "", shipToMobileNo = bad)
+                    else base.copy(mobileNo = bad, shipToMobileNo = "")
+                assertNull(CustomerCapture.mobileCopySource(f, key))
+                assertSame(f, CustomerCapture.useMobileCopy(f, key))
+            }
+            for (entered in listOf("09175550202", "0917")) {
+                val f = if (key == "mobileNo") base.copy(mobileNo = entered, shipToMobileNo = "09175550101")
+                    else base.copy(mobileNo = "09175550101", shipToMobileNo = entered)
+                assertNull(CustomerCapture.mobileCopySource(f, key))
+                assertSame(f, CustomerCapture.useMobileCopy(f, key))
+            }
+            val hidden = base.copy(sameAsCustomer = true, mobileNo = "", shipToMobileNo = "09175550202")
+            assertNull(CustomerCapture.mobileCopySource(hidden, key))
+            assertSame(hidden, CustomerCapture.useMobileCopy(hidden, key))
+        }
+        val distinct = base.copy(mobileNo = "09175550101", shipToMobileNo = "09175550202")
+        val reopened = CustomerCapture.parseDraft(CustomerCapture.draftJson(CustomerCapture.Draft(distinct, fix, null)))!!.form
+        assertEquals(distinct, reopened)
+        assertEquals("09175550101", CustomerCapture.shipTo(reopened.copy(sameAsCustomer = true), geography)["mobileNo"])
+        assertEquals("09175550202", CustomerCapture.shipTo(reopened, geography)["mobileNo"])
+    }
+
     @Test fun missingOrInvalidMobileStaysEditableButCannotBeSubmitted() {
         for (mobile in listOf("", " \t ", "0917", "091755501011", "0917abc5550101", "+65 9175 5501", "09175550101 ext 2")) {
             for (same in listOf(true, false)) {

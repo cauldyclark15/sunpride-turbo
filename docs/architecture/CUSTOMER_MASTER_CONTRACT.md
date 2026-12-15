@@ -131,7 +131,11 @@ sameAsCustomer }]`, one or more. `sameAsCustomer: true` copies Customer Name, Cu
   `639XXXXXXXXX` and `+639XXXXXXXXX`, with spaces (including pasted nonbreaking spaces),
   dashes or parentheses. Only display separators are ignored: letters, extra/missing digits,
   landlines and other country codes are still invalid. Both customer and ship-to use this rule;
-  mobile remains required for completion, not for saving unfinished work. TIN is stored dashed
+  mobile remains required for completion, not for saving unfinished work. SP-0354 distinguishes
+  the customer and delivery mobile controls with section-specific guidance and missing messages.
+  When ship-to is separate, the agent can explicitly copy a valid number into the other blank
+  mobile control if both contacts share it. This never happens automatically, overwrites an
+  entered answer, or changes the sheet labels or validation rules. TIN is stored dashed
   (`###-###-###` with an optional 3 to 5-digit branch code, e.g. `###-###-###-#####`; digits only accepted). Branch digits and leading zeroes are preserved. Email is stored lower-case.
 - `typeOfBusiness` codes are the descriptions themselves ("Sole Proprietor", "Corporation", …).
 

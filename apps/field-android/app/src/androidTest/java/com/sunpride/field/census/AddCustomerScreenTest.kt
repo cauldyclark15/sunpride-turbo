@@ -277,6 +277,69 @@ class AddCustomerScreenTest {
         assertTrue(backend.queued.isEmpty())
     }
 
+    @Test fun customerMobileCanBeExplicitlyCopiedWhenOnlyDeliveryMobileWasEntered() =
+        mobileCopyCorrectsTheMissingField("mobileNo")
+
+    @Test fun separateDeliveryMobileCanBeExplicitlyCopiedWhenOnlyCustomerMobileWasEntered() =
+        mobileCopyCorrectsTheMissingField("shipToMobileNo")
+
+    private fun mobileCopyCorrectsTheMissingField(key: String) {
+        val number = "  +63 (917) 555 - 0101  "
+        val complete = CustomerCapture.start(CustomerCapture.setup(config)).copy(
+            registeredName = "Sample Store", firstName = "Sample", lastName = "Person",
+            regionCode = "0700000000", provinceCode = "0702200000", municipalityCode = "0730600000", barangayCode = "0730600003",
+            street1 = "Sample Street", postalCode = "6000", distributionChannelCode = "41", customerGroup1Code = "RSF",
+            customerGroup2Code = "RSS", customerGroupCode = "74", typeOfBusiness = "Sole Proprietor", contactPerson = "Sample Person",
+            sameAsCustomer = false, shipToParty = "Sample delivery", shipToAddress = "Sample address",
+            details = mapOf("taxClassificationCode" to "1", "salesOfficeCode" to "100", "paymentTermsCode" to "0003",
+                "pricingProcedureCode" to "2", "deliveringPlantCode" to "1000"))
+        val form = if (key == "mobileNo") complete.copy(shipToMobileNo = number) else complete.copy(mobileNo = number)
+        val fix = JSONObject().put("latitude", 10.3312).put("longitude", 123.9056).put("accuracyMeters", 8.0)
+            .put("fixTime", System.currentTimeMillis()).put("provider", "gps").put("mockSignal", false)
+        val restored = CustomerCapture.parseDraft(CustomerCapture.draftJson(CustomerCapture.Draft(form, fix, null)))!!
+        val holder = CustomerDraftHolder().apply { keep(restored) }
+        val backend = Backend(config, geography); show(backend, holder); waitTag("customer-firstName")
+        rule.runOnIdle { assertEquals(form, holder.draft!!.form) }
+        rule.onNodeWithTag("census-save").performClick()
+        waitTag("customer-missing-$key")
+        rule.onNodeWithTag("customer-missing-$key").performScrollTo().assertTextContains(
+            if (key == "mobileNo") CustomerCapture.CUSTOMER_MOBILE_REQUIRED else CustomerCapture.DELIVERY_MOBILE_REQUIRED)
+        assertTrue(backend.queued.isEmpty())
+        rule.onNodeWithTag("customer-$key-copy-source").performScrollTo()
+            .assertTextContains("Copy only if both contacts use this number.", substring = true)
+        rule.onNodeWithTag("customer-$key-copy").performScrollTo().performClick()
+        rule.onNodeWithTag("customer-$key").assertTextContains(number, substring = true)
+        rule.onNodeWithTag("customer-missing-$key").assertDoesNotExist()
+        rule.onNodeWithTag("customer-$key-copy").assertDoesNotExist()
+        rule.runOnIdle {
+            assertEquals(number, holder.draft!!.form.mobileNo)
+            assertEquals(number, holder.draft!!.form.shipToMobileNo)
+        }
+        rule.onNodeWithTag("census-save").performClick()
+        rule.waitUntil(10_000) { backend.queued.isNotEmpty() }
+        val payload = backend.queued.single(); val customer = payload.getJSONObject("customer")
+        assertEquals(number.trim(), payload.getString("ownerPhone"))
+        assertEquals(number.trim(), customer.getString("mobileNo"))
+        assertEquals(number.trim(), customer.getJSONArray("shipTos").getJSONObject(0).getString("mobileNo"))
+    }
+
+    @Test fun copiedShipToMobileExplainsWhereToEnterTheMissingCustomerNumber() {
+        val holder = CustomerDraftHolder().apply { keep(CustomerCapture.Draft(
+            CustomerCapture.Form(mobileNo = "", shipToMobileNo = "09175550202"), null, null)) }
+        val backend = Backend(config, geography); show(backend, holder); waitTag("customer-firstName")
+        rule.onNodeWithTag("customer-shipToMobileNo").performScrollTo().assertIsNotEnabled()
+        rule.onNodeWithTag("customer-shipToMobileNo-help").assertTextContains(
+            "Copied from Mobile No. in Customer General Information.", substring = true)
+        rule.onNodeWithTag("customer-mobileNo-copy").assertDoesNotExist()
+        rule.onNodeWithTag("customer-shipToMobileNo-copy").assertDoesNotExist()
+        rule.onNodeWithTag("census-save").performClick()
+        waitTag("customer-missing-mobileNo")
+        rule.onNodeWithTag("customer-missing-mobileNo").assertTextContains(CustomerCapture.CUSTOMER_MOBILE_REQUIRED)
+        rule.onNodeWithTag("customer-missing-shipToMobileNo").assertDoesNotExist()
+        assertTrue(backend.queued.isEmpty())
+        rule.runOnIdle { assertEquals("", holder.draft!!.form.mobileNo) }
+    }
+
     @Test fun missingPricingProcedureIsCorrectedByOneTapAndQueuesTheChosenCode() {
         val form = CustomerCapture.start(CustomerCapture.setup(config)).copy(
             registeredName = "Sample Store", firstName = "Sample", lastName = "Person", mobileNo = "09175550101",
@@ -516,7 +579,7 @@ class AddCustomerScreenTest {
         rule.onNodeWithTag("customer-missing-firstName").assertTextContains("First Name is required.")
         rule.onNodeWithTag("customer-missing-lastName").assertTextContains("Last Name is required.")
         rule.onAllNodesWithTag("customer-missing-middleName").assertCountEquals(0)
-        rule.onNodeWithTag("customer-missing-mobileNo").assertTextContains("Mobile No. is required.")
+        rule.onNodeWithTag("customer-missing-mobileNo").assertTextContains(CustomerCapture.CUSTOMER_MOBILE_REQUIRED)
         shot("06-missing-fields")
         choose("customer-distributionChannelCode", "Services (50)")
         waitTag("customer-na-customerGroup1Code"); waitTag("customer-na-customerGroup2Code")
