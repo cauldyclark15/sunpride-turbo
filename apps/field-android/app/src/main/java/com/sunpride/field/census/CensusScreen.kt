@@ -287,7 +287,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
     }
     LaunchedEffect(geography, form.regionCode, form.provinceCode, form.municipalityCode, form.barangayCode) {
         if (!edit) {
-            val resolved = CustomerCapture.resolveBarangay(form, geography)
+            val resolved = CustomerCapture.resolveBarangay(CustomerCapture.resolveMunicipality(form, geography), geography)
             formErrors = formErrors - changedKeys(form, resolved)
             form = resolved
         }
@@ -421,7 +421,8 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
         val next = keep.customers.open(id)
         val d = checkNotNull(next.active)
         reset(keepLocation = false); keep.replace(next)
-        form = CustomerCapture.resolveAssignment(d.form, setup); fix = d.fix; jpeg = d.photo; mode = if (d.fix == null) "" else "gps"
+        form = CustomerCapture.resolveBarangay(CustomerCapture.resolveMunicipality(CustomerCapture.resolveAssignment(d.form, setup), geography), geography)
+        fix = d.fix; jpeg = d.photo; mode = if (d.fix == null) "" else "gps"
         camera = false; showDrafts = false
         draftRestored = true; message = DRAFT_KEPT
     }
@@ -513,7 +514,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
             if (setup == null) { saveNote = "Connect once to download the customer lists, or use Save as draft to finish later."
                 Telemetry.formSubmit(telemetryForm, "error"); return }
             // Resolve recognizable typed answers before both validation and payload creation.
-            form = CustomerCapture.resolveBarangay(CustomerCapture.resolveAssignment(form, setup), geography)
+            form = CustomerCapture.resolveBarangay(CustomerCapture.resolveMunicipality(CustomerCapture.resolveAssignment(form, setup), geography), geography)
             val miss = customerMissing()
             val errors = CustomerCapture.draftErrors(form, setup, geography, fix?.optDouble("latitude"), fix?.optDouble("longitude"))
                 .associate { it.field to it.message }
@@ -1004,6 +1005,8 @@ private fun AddressFields(geography: CustomerCapture.Geography?, form: CustomerC
             form.municipalityCode, { onChange(form.withMunicipality(it, g)) }, marks, requester,
             if (form.provinceCode.isEmpty()) "Choose Province first" else "Choose…", label("municipalityCode"),
             enabled = !completionIndicators || validProvince, selectionOnly = completionIndicators, requiredForSubmission = completionIndicators)
+        if (completionIndicators) Text(CustomerCapture.municipalityHelp(form, g), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("customer-municipalityCode-help"))
         val barangays = g?.barangaysOf(form.municipalityCode)
         CmPicker("barangayCode", geoOptions(barangays.orEmpty().map { it.code to it.name }), form.barangayCode,
             { onChange(form.withBarangay(it, g)) }, marks, requester,

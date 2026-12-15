@@ -391,6 +391,116 @@ class CustomerCaptureTest {
         assertEquals("Apas", g.resolve(f).barangay?.name)
     }
 
+    @Test fun typedMunicipalityDraftAnswersRecoverOnlyAnExactOfficialMatchAndQueueTheCode() {
+        for (answer in listOf("0730600000", " city of cebu ", "City of Cebu (0730600000)")) {
+            val typed = complete().copy(municipalityCode = answer)
+            if (answer != "0730600000") assertTrue(CustomerCapture.draftErrors(typed, setup, geography, 10.3312, 123.9056).any {
+                it.field == "municipalityCode" && it.code == "invalid_option"
+            }) // Reproduces the old typed-answer refusal, not a live user's draft.
+            val stored = CustomerDrafts.parse(CustomerDrafts().save(CustomerCapture.Draft(typed, fix, null)).json())
+            val reopened = stored.open(stored.saved.single().id)
+            assertEquals(answer, reopened.active!!.form.municipalityCode)
+            val corrected = CustomerCapture.resolveMunicipality(reopened.active.form, geography)
+            assertEquals(complete(), corrected) // Keep the chosen parents, barangay, ZIP and every other answer.
+            assertTrue(CustomerCapture.missing(corrected, setup, geography, true, false).isEmpty())
+            assertTrue(CustomerCapture.draftErrors(corrected, setup, geography, 10.3312, 123.9056).isEmpty())
+            val updated = reopened.keep(reopened.active.copy(form = corrected))
+            assertEquals(reopened.activeId, updated.activeId)
+            val kept = CustomerDrafts.parse(updated.json()).active!!.form
+            val payload = CustomerCapture.payload(UUID.randomUUID().toString(), kept, geography, 5000L, fix, null)
+                .put("submitForApproval", true)
+            val intent = CensusRules.intent(StoreScope("account", "device", "scope"), payload, 5000L)
+            val sent = JSONObject(intent.serializedOperation).getJSONObject("payload")
+            assertEquals("0730600000", sent.getJSONObject("customer").getString("municipalityCode"))
+            assertEquals("0730600003", sent.getJSONObject("customer").getString("barangayCode"))
+            assertEquals("0702200000", sent.getJSONObject("customer").getString("provinceCode"))
+            assertEquals(plain(payload), plain(sent))
+            assertEquals(answer, reopened.active.form.municipalityCode) // Original immutable draft is not rewritten.
+        }
+    }
+
+    @Test fun municipalityRecoveryNeverGuessesUnknownAmbiguousOrWrongParentAnswers() {
+        val ambiguous = CustomerCapture.Geography(geography.regions, geography.provinces,
+            geography.municipalities + CustomerMaster.GeoMunicipality("0730699000", "City of Cebu", "0702200000"), emptyMap())
+        val cases = listOf(
+            complete().copy(municipalityCode = "Not listed") to geography,
+            complete().copy(municipalityCode = "City of") to geography,
+            complete().copy(municipalityCode = "730600000") to geography, // Do not restore missing leading zeroes.
+            complete().copy(municipalityCode = "Wrong place (0730600000)") to geography,
+            complete().copy(municipalityCode = "City of Cebu") to ambiguous,
+            complete().copy(municipalityCode = "City of Cebu", provinceCode = "") to geography,
+            complete().copy(municipalityCode = "City of Cebu", provinceCode = "0704600000") to geography,
+            complete().copy(municipalityCode = "City of Cebu", regionCode = "1300000000") to geography,
+            complete().copy(municipalityCode = "0701200000") to geography,
+        )
+        for ((form, geo) in cases) {
+            assertSame(form, CustomerCapture.resolveMunicipality(form, geo))
+            assertTrue(form.toString(), CustomerCapture.draftErrors(form, setup, geo, 10.3312, 123.9056).any {
+                it.field == "municipalityCode"
+            })
+            assertEquals(form, CustomerCapture.parseDraft(CustomerCapture.draftJson(CustomerCapture.Draft(form, null, null)))!!.form)
+        }
+        val typed = complete().copy(municipalityCode = "City of Cebu")
+        assertSame(typed, CustomerCapture.resolveMunicipality(typed, null))
+        val noMunicipalities = CustomerCapture.Geography(geography.regions, geography.provinces, emptyList(), emptyMap())
+        assertSame(typed, CustomerCapture.resolveMunicipality(typed, noMunicipalities))
+        assertSame(typed, CustomerCapture.resolveMunicipality(typed, CustomerCapture.Geography(emptyList(), geography.provinces, geography.municipalities, emptyMap())))
+    }
+
+    @Test fun municipalityGuidanceDistinguishesParentsMissingListsAndUnrecognizedSavedAnswers() {
+        val empty = CustomerCapture.Form()
+        assertTrue(CustomerCapture.municipalityHelp(empty, null).contains("reopen Add customer"))
+        assertTrue(CustomerCapture.municipalityHelp(empty, geography).contains("Choose Region and Province first"))
+        assertTrue(CustomerCapture.municipalityHelp(empty.copy(regionCode = "0700000000"), geography).contains("Choose a Province"))
+        assertTrue(CustomerCapture.municipalityHelp(complete().copy(regionCode = "1300000000"), geography).contains("Choose a Province"))
+        val noMunicipalities = CustomerCapture.Geography(geography.regions, geography.provinces, emptyList(), emptyMap())
+        assertTrue(CustomerCapture.municipalityHelp(complete(), noMunicipalities).contains("municipality list for this Province"))
+        assertTrue(CustomerCapture.municipalityHelp(complete().copy(municipalityCode = "Unknown town"), geography).contains("saved Municipality is not in"))
+        assertTrue(CustomerCapture.municipalityHelp(complete(), geography).contains("Search text alone does not select a place"))
+        assertTrue(CustomerCapture.municipalityHelp(complete(), geography).contains("Changing Province clears Municipality"))
+    }
+
+    @Test fun municipalitySearchAndReplacementPreserveParentsAndClearOnlyItsChildren() {
+        val before = complete().withMunicipality("", geography)
+        val choices = geography.municipalitiesOf(before.provinceCode).map { it.code to it.name }
+        for (search in listOf("city cebu", "0730600000", "0730600000 Cebu")) {
+            val choice = requireNotNull(pickerConfirmation(choices, search))
+            assertEquals("", before.municipalityCode) // Filtering never selects a municipality.
+            val selected = before.withMunicipality(choice.first, geography)
+            assertEquals(complete().copy(barangayCode = ""), selected)
+        }
+        assertNull(pickerConfirmation(choices, "City"))
+        assertNull(pickerConfirmation(choices, "Tagbilaran")) // Municipality of another province.
+        val changed = complete().withMunicipality("0731100000", geography)
+        assertEquals("0731100000", changed.municipalityCode)
+        assertEquals("", changed.barangayCode)
+        assertEquals("", changed.postalCode)
+        assertEquals("0702200000", changed.provinceCode)
+        assertEquals("0700000000", changed.regionCode)
+        assertEquals("Aling Nena Store Inc.", changed.registeredName)
+        assertEquals("", complete().withProvince("0704600000").municipalityCode)
+        assertEquals("", complete().withRegion("1300000000").municipalityCode)
+    }
+
+    @Test fun blankMunicipalityCanBeDraftedButCannotBeSubmittedOrGuessedFromOneOption() {
+        val oneOption = CustomerCapture.Geography(geography.regions, geography.provinces, listOf(geography.municipalities.first()), emptyMap())
+        for (blank in listOf("", " ", "\t\n")) {
+            val form = complete().copy(municipalityCode = blank)
+            val restored = CustomerCapture.parseDraft(CustomerCapture.draftJson(CustomerCapture.Draft(form, null, null)))!!.form
+            assertEquals(blank, restored.municipalityCode)
+            assertSame(restored, CustomerCapture.resolveMunicipality(restored, oneOption))
+            assertTrue(CustomerCapture.missing(restored, setup, geography, true, false).any { it.key == "municipalityCode" })
+            assertThrows(IllegalArgumentException::class.java) {
+                CensusRules.validate(CustomerCapture.payload(UUID.randomUUID().toString(), restored, geography, 5000L, fix, null))
+            }
+        }
+        for (blank in listOf(null, JSONObject.NULL, "", " ")) {
+            val payload = CustomerCapture.payload(UUID.randomUUID().toString(), complete(), geography, 5000L, fix, null)
+            if (blank == null) payload.getJSONObject("customer").remove("municipalityCode") else payload.getJSONObject("customer").put("municipalityCode", blank)
+            assertThrows(IllegalArgumentException::class.java) { CensusRules.validate(payload) }
+        }
+    }
+
     @Test fun provinceSelectionSurvivesDraftReopenAndTheImmutableOutboxWithLeadingZeroes() {
         val choices = geography.provincesOf(complete().regionCode).map { it.code to it.name }
         for (search in listOf("cebu", "0702200000")) {

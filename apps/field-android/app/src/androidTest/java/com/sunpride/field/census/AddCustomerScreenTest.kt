@@ -260,6 +260,84 @@ class AddCustomerScreenTest {
         assertTrue(backend.queued.isEmpty())
     }
 
+    @Test fun municipalitySearchNeedsAListedSelectionAndQueuesTheChosenCode() {
+        val form = municipalityForm().copy(municipalityCode = "", barangayCode = "", postalCode = "")
+        val holder = CustomerDraftHolder().apply { keep(CustomerCapture.Draft(form, null, null)) }
+        val backend = Backend(config, geography); show(backend, holder); waitTag("customer-firstName")
+        val tag = "customer-municipalityCode"
+        rule.onNodeWithTag("census-save").performClick()
+        waitTag("customer-missing-municipalityCode")
+        assertTrue(backend.queued.isEmpty())
+        rule.onNodeWithTag("$tag-help").performScrollTo().assertTextContains("Search text alone does not select a place", substring = true)
+        rule.onNodeWithTag(tag).performScrollTo().performClick()
+        waitTag("$tag-search") // A single option is searchable but never chosen automatically.
+        rule.onNodeWithTag("$tag-required-help").assertTextContains("Submit for approval", substring = true)
+        rule.onNodeWithTag("$tag-blank").assertTextContains("Leave blank for draft")
+        rule.onNodeWithTag("$tag-search").performTextInput("not a municipality")
+        rule.onNodeWithTag("$tag-no-match").assertExists()
+        rule.onNodeWithTag("$tag-use-typed").assertDoesNotExist()
+        rule.onNodeWithTag("$tag-search").performTextReplacement("0730600000")
+        rule.onNodeWithTag("$tag-confirm").assertTextContains("Use City of Cebu")
+        rule.runOnIdle { assertEquals("", holder.draft!!.form.municipalityCode) }
+        rule.onNodeWithText("Cancel").performClick()
+        rule.runOnIdle { assertEquals("", holder.draft!!.form.municipalityCode) }
+        rule.onNodeWithTag(tag).performClick()
+        rule.onNodeWithTag("$tag-search").performTextInput("0730600000")
+        rule.onNodeWithTag("$tag-confirm").performClick()
+        rule.runOnIdle { assertEquals("0730600000", holder.draft!!.form.municipalityCode) }
+        rule.onNodeWithTag("customer-missing-municipalityCode").assertDoesNotExist()
+        choose("customer-barangayCode", "Apas")
+        rule.onNodeWithTag("census-save").performClick()
+        rule.waitUntil(10_000) { backend.queued.isNotEmpty() }
+        assertEquals("0730600000", backend.queued.single().getJSONObject("customer").getString("municipalityCode"))
+    }
+
+    @Test fun reopeningAnOlderTypedMunicipalityDraftRecoversTheCodeBeforeSubmission() {
+        val form = municipalityForm().copy(municipalityCode = "City of Cebu")
+        val saved = CustomerDrafts.parse(CustomerDrafts().save(CustomerCapture.Draft(form, null, null)).json())
+        val holder = CustomerDraftHolder().apply { replace(saved) }
+        val backend = Backend(config, geography); show(backend, holder)
+        val id = saved.saved.single().id
+        waitTag("customer-draft-$id")
+        rule.onNodeWithTag("customer-draft-$id").performClick()
+        waitTag("customer-firstName")
+        rule.waitUntil(10_000) { holder.draft?.form?.municipalityCode == "0730600000" }
+        rule.runOnIdle {
+            assertEquals(id, holder.customers.activeId)
+            assertEquals("0730600003", holder.draft!!.form.barangayCode)
+            assertEquals("Sample Store", holder.draft!!.form.registeredName)
+        }
+        rule.onNodeWithTag("census-save").performClick()
+        rule.waitUntil(10_000) { backend.queued.isNotEmpty() }
+        val customer = backend.queued.single().getJSONObject("customer")
+        assertEquals("0730600000", customer.getString("municipalityCode"))
+        assertEquals("0730600003", customer.getString("barangayCode"))
+    }
+
+    @Test fun missingMunicipalityListExplainsRecoveryAndKeepsTheSavedAnswer() {
+        val geo = CustomerCapture.Geography(geography.regions, geography.provinces, emptyList(), emptyMap())
+        val form = municipalityForm().copy(municipalityCode = "Sample saved town")
+        val holder = CustomerDraftHolder().apply { keep(CustomerCapture.Draft(form, null, null)) }
+        val backend = Backend(config, geo); show(backend, holder); waitTag("customer-firstName")
+        rule.onNodeWithTag("customer-municipalityCode-help").performScrollTo()
+            .assertTextContains("municipality list for this Province is not saved", substring = true)
+        rule.onNodeWithTag("customer-municipalityCode").performScrollTo().performClick()
+        rule.onNodeWithText("This list is not saved on this phone yet. Connect to the internet and reopen Add customer to download it. You can use Save as draft to keep your entries for later.").assertExists()
+        rule.onNodeWithTag("customer-municipalityCode-manual").assertDoesNotExist()
+        rule.onNodeWithText("Close").performClick()
+        rule.runOnIdle { assertEquals("Sample saved town", holder.draft!!.form.municipalityCode) }
+        rule.onNodeWithTag("customer-save-draft").assertExists()
+        assertTrue(backend.queued.isEmpty())
+    }
+
+    private fun municipalityForm() = CustomerCapture.start(CustomerCapture.setup(config)).copy(
+        registeredName = "Sample Store", firstName = "Sample", lastName = "Person", mobileNo = "09175550101",
+        regionCode = "0700000000", provinceCode = "0702200000", municipalityCode = "0730600000", barangayCode = "0730600003",
+        distributionChannelCode = "41", customerGroup1Code = "RSF", customerGroup2Code = "RSS", customerGroupCode = "74",
+        typeOfBusiness = "Sole Proprietor", contactPerson = "Sample Person",
+        details = mapOf("taxClassificationCode" to "1", "salesOfficeCode" to "100", "paymentTermsCode" to "0003",
+            "pricingProcedureCode" to "2", "deliveringPlantCode" to "1000"))
+
     @Test fun mobileFieldsKeepLongPastesAndExplainDraftRecovery() {
         val backend = Backend(config, geography); show(backend); waitTag("customer-firstName")
         val pasted = "  +63 (917) 555 - 0101  "

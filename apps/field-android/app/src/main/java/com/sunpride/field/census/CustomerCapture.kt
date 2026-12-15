@@ -421,6 +421,31 @@ object CustomerCapture {
         else -> "Search by barangay name or code, then tap a result or Use to select it. Search text alone does not select a Barangay. Changing Municipality clears Barangay; use Save as draft if you need to check the address."
     }
 
+    /** Older drafts could store a typed municipality name instead of its official code.
+     * Recover only a unique full answer inside the explicitly selected Region and Province.
+     * Never guess parents, partial names or missing code digits, or change dependent answers. */
+    fun resolveMunicipality(f: Form, g: Geography?): Form {
+        if (g == null || g.region(f.regionCode) == null ||
+            g.province(f.provinceCode)?.regionCode != f.regionCode || f.municipalityCode.isBlank()) return f
+        val answer = f.municipalityCode.trim()
+        val matches = g.municipalitiesOf(f.provinceCode).filter {
+            answer == it.code || answer.equals(it.name, ignoreCase = true) ||
+                answer.equals(CustomerMaster.optionLabel(it.code, it.name), ignoreCase = true)
+        }.map { it.code }.distinct()
+        val code = matches.singleOrNull() ?: return f
+        return if (code == f.municipalityCode) f else f.copy(municipalityCode = code)
+    }
+
+    fun municipalityHelp(f: Form, g: Geography?): String = when {
+        g == null -> "The location list is not saved on this phone yet. Connect to the internet and reopen Add customer, or use Save as draft to keep your entries."
+        g.region(f.regionCode) == null -> "Choose Region and Province first, then choose the customer's Municipality."
+        g.province(f.provinceCode)?.regionCode != f.regionCode -> "Choose a Province in the selected Region first, then choose the customer's Municipality."
+        g.municipalitiesOf(f.provinceCode).isEmpty() -> "The municipality list for this Province is not saved on this phone yet. Connect to the internet and reopen Add customer, or use Save as draft to finish later."
+        f.municipalityCode.isNotBlank() && g.municipalitiesOf(f.provinceCode).none { it.code == f.municipalityCode } ->
+            "The saved Municipality is not in the chosen Province's list. Tap Municipality and choose a listed place, or use Save as draft to check the address later."
+        else -> "Search by municipality name or code, then tap a result or Use to select it. Search text alone does not select a place. Changing Province clears Municipality; use Save as draft if you need to check the address."
+    }
+
     /** A required field Save found missing, in form order; [key] matches the contract key. */
     data class Missing(val key: String, val message: String)
     /** SP-0184: all required sheet fields before submission, including conditional ADP and ship-to.
