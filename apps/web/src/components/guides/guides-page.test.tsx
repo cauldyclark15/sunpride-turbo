@@ -14,6 +14,19 @@ import { getWebNavigation, primaryIdFor } from "../../config/navigation";
 import { GuidesLink, GuidesPage, copyGuideLink } from "./guides-page";
 
 const publicDir = fileURLToPath(new URL("../../../public", import.meta.url));
+const sourceDir = new URL(
+  "../../../../../docs/guides/site/md/",
+  import.meta.url,
+);
+const guideSource = (name: string) =>
+  readFileSync(new URL(`${name}.md`, sourceDir), "utf8");
+const escapedText = (text: string) =>
+  text
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll("'", "&#x27;")
+    .replaceAll('"', "&quot;");
 
 describe("Guides page (SP-0201)", () => {
   const html = renderToStaticMarkup(createElement(GuidesPage));
@@ -36,8 +49,8 @@ describe("Guides page (SP-0201)", () => {
     for (const group of GUIDE_GROUPS) {
       expect(group.guides.length).toBeGreaterThan(0);
       for (const guide of group.guides) {
-        expect(html).toContain(guide.title.replace("'", "&#x27;"));
-        expect(html).toContain(guide.line.replace("'", "&#x27;"));
+        expect(html).toContain(escapedText(guide.title));
+        expect(html).toContain(escapedText(guide.line));
         expect(html).toContain(
           `href="${guide.href}" target="_blank" rel="noopener"`,
         );
@@ -358,6 +371,163 @@ describe("Guides page (SP-0201)", () => {
       "closing on the phone is not the same as those checks being finished",
     );
     expect(route).toContain("A preview does not print paper");
+  });
+
+  it("publishes the new walkthrough guides in the correct audience (SP-0360)", () => {
+    for (const [audience, id, title] of [
+      [
+        "office",
+        "activities-and-routines",
+        "Activities, routines and non-visit activities",
+      ],
+      ["office", "approve-orders", "Approve orders in Work > Orders"],
+      [
+        "office",
+        "van-day-and-settlement",
+        "Van day, reloads and trip settlement",
+      ],
+      ["managers", "manager-dashboards", "Dashboards and reports for managers"],
+    ]) {
+      const groups = GUIDE_GROUPS.filter((group) =>
+        group.guides.some((guide) => guide.id === id),
+      );
+      expect(groups.map((group) => group.id)).toEqual([audience]);
+      expect(groups[0]?.guides.find((guide) => guide.id === id)).toMatchObject({
+        title,
+        href: `/docs/sunpride-${id}.pdf`,
+      });
+    }
+  });
+
+  it("covers the office and manager workflow steps, not just their names (SP-0360)", () => {
+    const topics: Record<string, string[]> = {
+      "activities-and-routines": [
+        "Setup > Activities and routines",
+        "Add activity",
+        "Save activity",
+        "Add routine",
+        "Save routine",
+        "distribution channels",
+        "Setup > Non-visit activities",
+        "Add non-visit activity",
+        "Existing plans keep",
+      ],
+      "approve-orders": [
+        "Work > Orders",
+        "Waiting for my approval",
+        "Apply filters",
+        "History",
+        "Retry after setup",
+        "Request financial review",
+        "Decision",
+        "Reason",
+        "Save decision",
+        "cannot approve it themselves",
+        "not invoiced sales",
+      ],
+      "van-day-and-settlement": [
+        "Operations > Van day > Board",
+        "Van day > Roster",
+        "Add roster line",
+        "Van day > Suggested loads",
+        "Save changes",
+        "Approve load",
+        "Approve reload request",
+        "Dispatch governed FEFO batches",
+        "Confirm exact dispatched quantities received",
+        "Decision note",
+        "Confirm physical receipt",
+        "Confirm cash received",
+        "Hand-in reference",
+        "Print settlement",
+        "Sign off this version",
+        "Return for correction",
+        "Prepare correction for a second reviewer",
+        "Weekly truck stock",
+        "POS trips included in this week",
+        "Actually loaded",
+        "Saturday count",
+      ],
+      "manager-dashboards": [
+        "Today",
+        "Sales & targets",
+        "Coverage & people",
+        "Vans & cash",
+        "Live map",
+        "Reports",
+        "Work > DAR / ROAR",
+        "Team submissions",
+        "Print / Save PDF",
+        "Show report",
+        "Export CSV",
+        "Decide",
+        "Stale",
+        "not zero",
+      ],
+      "field-app-guide": [
+        "Save as draft",
+        "signal drops",
+        "address choices",
+        "Submit for approval",
+        "More > Account",
+        "name, email and role",
+        "More > Switch mode",
+        "Truck selling",
+        "Send my count",
+        "Close trip",
+        "check Sync",
+      ],
+      "manager-guide": [
+        "Customers > Prospects",
+        "Drafts",
+        "Work > Coverage plans",
+        "Review",
+        "Visit frequency check",
+        "Return reason",
+        "Return plan",
+        "mid-month",
+        "Decide",
+        "Dashboards and reports for managers",
+      ],
+    };
+    for (const [name, required] of Object.entries(topics)) {
+      const source = guideSource(name);
+      expect(source).toContain("16 December 2026");
+      expect(source).toContain("sample data");
+      for (const topic of required)
+        expect(source, `${name}: ${topic}`).toContain(topic);
+      const images = [...source.matchAll(/!\[[^\]]+\]\(([^\s)]+)/g)];
+      expect(images.length, name).toBeGreaterThan(0);
+      for (const [, path] of images) {
+        const image = readFileSync(new URL(path!, sourceDir));
+        expect(image.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+        expect(image.readUInt32BE(16)).toBeGreaterThan(100);
+        expect(image.readUInt32BE(20)).toBeGreaterThan(100);
+        expect(path).not.toMatch(/process-(48|49|76)-/);
+      }
+    }
+  });
+
+  it("replaces tester-only installation and keeps Play updates on Play (SP-0360)", () => {
+    for (const name of ["install-field-app", "update-field-app"]) {
+      const source = guideSource(name);
+      expect(source).toContain("16 December 2026");
+      expect(source).toContain(
+        "https://play.google.com/store/apps/details?id=com.sunpride.field.beta",
+      );
+      expect(source).not.toMatch(
+        /apps\/internaltest|Accept invite|unreviewed|only works with a Gmail|drive\.google\.com/,
+      );
+      expect(source).toMatch(
+        /not replace it with a (download from Drive|Drive download)/,
+      );
+    }
+    const install = GUIDE_GROUPS[0]?.guides.find(
+      (guide) => guide.id === "install-field-app",
+    );
+    expect(install?.line).toContain("public Play Store");
+    expect(guideSource("field-app-guide")).not.toContain("**Save customer**");
+    expect(guideSource("manager-guide")).not.toContain("**New customers**");
   });
 
   it("every file exists in public/ as a real PDF with a stable, URL-friendly name", () => {

@@ -1,40 +1,61 @@
 # Sunpride website: guide for managers
 
-**For managers.** Website: **sunpride.cauldnclark.com**. You approve or reject the new customers that salesmen add, and you watch your field team.
+For managers and supervisors · 16 December 2026 · Website: **sunpride.cauldnclark.com**. Review new customers, approve coverage plans and follow your team's work and waiting decisions. Pictures from the Business Processes walkthrough use made-up sample data in a separate test copy, not Sunpride's live records.
 
 ## A. Sign in
 
-1. First time: open the link in the email from the office (**sunpride.cauldnclark.com/register**). Type your **Full name**, your **Email** and a password. Click **Create account**.
-2. Next times: open **sunpride.cauldnclark.com**. Type your email and password. Click **Sign in**.
+1. First time, follow the invitation from the office to set up your account. Use the work email they invited.
+2. Next times, open **sunpride.cauldnclark.com**, enter your email and password and click **Sign in**.
+3. Check that the people and area shown are the team you manage. Ask the office administrator about missing access rather than sharing another person's account.
 
 ## B. Approve or reject a new customer
 
-Salesmen fill in every field on the phone. You check the customer and approve or reject it. Office admins can approve too.
+4. Open **Customers > Prospects**. Search or filter for the customer waiting for approval.
+5. Open the customer. Check required details, the map point and the store photo. An unfinished item under **Drafts** is not submitted for approval.
+6. Check or set **Visit frequency** and click **Save**.
+7. If correct, click **Approve** and confirm. Check that the customer is Active and has a Customer Code. The salesman sees it after his next sync.
+8. If it should not be approved, click **Reject**, enter a clear reason and **Confirm reject**. The salesman can read your reason; rejected customers appear under **Not Approved**.
 
-3. Click **Customers**, then the **New customers** tab. The number on the tab shows how many are waiting.
-4. Under **Pin to confirm**, click **See the pin on a map**. Click **Pin is right** or **Pin is wrong**.
-5. Under **Prospects to complete and approve**, click **Complete** on a customer to open it.
-6. Look at the top. **All required fields filled** means it is ready. **Incomplete — from field app** means some fields are missing: ask your office admin to fill them.
-7. Check the name, address, mobile number and the other fields.
-8. Good customer? Scroll to the bottom. Click **Approve**, then **Yes, approve**.
-9. The top says **Approved. Customer Code …**. After the salesman's next sync, the customer is in his **Customers** list.
-10. Wrong customer (for example a duplicate)? Click **Reject**. Type the reason. Click **Confirm reject**. The salesman sees your reason on his phone.
+![Customers > Prospects: find the submitted customer.](../img/process-22-customers-approve-prospects-list.png "web")
 
-![Prospects to complete and approve: click Complete](../img/w-new-prospects.png "wide")
-![Top of the customer](../img/w-customer-top.png "web")
-![Approve: Yes, approve](../img/w-approve-confirm.png "strip") ![Reject: reason, then Confirm reject](../img/w-reject-reason.png "strip")
+![Check Visit frequency before approval.](../img/process-24-customers-approve-visit-frequency.png "web") ![Approve and confirm after checking the details.](../img/process-25-customers-approve-confirm.png "web")
 
-*You can approve a customer you added yourself.*
+**Check:** ask for missing details or a duplicate to be corrected, not guessed. Check the map point as well as approval.
 
-## C. Watch the field team
+<!-- pagebreak -->
 
-11. Click **Today**. **Field right now** lists every field person with **Status** and **Last seen**: **No plan**, **Not started**, **In a call**, **Working**, **Idle** or **Done**.
-12. Click a name to see that person's day: visits, **Trail** and **New stores added**.
-13. Click **Live map** to see where people are now.
-14. Click **Field team** for each person's planned, visited and productive calls today and this week.
+## C. Review and approve a coverage plan
 
-![Today, Field right now (sample data)](../img/w-today-field.png "web") ![Field team (sample data)](../img/w-field-team.png "web")
+9. Open **Work > Coverage plans** and choose the month. Use the person search and **Submitted** filter to find a team plan needing review.
+10. Open **Review** and select that person's submitted plan for the chosen month.
 
-> **If something goes wrong**
-> A customer is incomplete, a pin looks wrong, or a salesman's phone is not working: contact your **office admin**.
-> The website shows an error: message a **Developer** (Mark Aven, Dominic Solomon or Aries Go) in **Messages**. Say what you clicked and send a screenshot.
+![Team plans: choose the month, person and submitted plan.](../img/process-30-coverage-plan-plan-team-list.png "wide")
+
+11. Check **Exceptions**, **Visit frequency check**, the dated store visits, activities and non-visit time. Required, planned and short visits should make sense for the dates covered.
+12. Check the approval route shown on the plan. The direct supervisor normally approves; a manager taking over must follow the backup/absence rules on screen. Being able to view the plan does not by itself give approval permission.
+
+![Review the selected submitted plan and visit frequency check before deciding.](../img/process-31-coverage-plan-plan-review.png "web")
+
+<!-- pagebreak -->
+
+## D. Record the plan decision
+
+13. At the bottom of the selected review, click **Approve** if it is correct. If changes are needed, enter **Return reason** and click **Return plan**.
+14. Read any refusal and correct its cause. After success, check the plan's status and approval details. The approved plan becomes active on its start date and supplies the salesman's route on the phone after sync.
+
+![The bottom of the same plan review: Return reason, Return plan and Approve. This picture locates the buttons, not a completed approval.](../img/process-32-coverage-plan-plan-approve-button.png "wide")
+
+**Plans starting during the month.** A plan beginning later in the month can be submitted and approved during that month. Required visits count the days it covers, not days before its start. Do not return a valid mid-month plan just because it is not a full month; read the frequency check for its actual dates.
+
+<!-- pagebreak -->
+
+## E. Follow decisions and the team
+
+15. Open **Decide** to find waiting items. Filter by type and open the underlying record to check its facts. Follow the action offered; some decisions must be made by a different authorized person, not the sender, receiver or requester.
+
+![Decide: sample waiting work, including an independent-review restriction.](../img/process-94-monitoring-decide.png "full")
+
+16. Start daily follow-up in **Today**. Click a person's name for the day and trail; use **Live map** for the last known location and its update time, and **Field team** for more supervision detail.
+17. For targets, adherence, vans and cash, exports and **Work > DAR / ROAR**, open **Guides > For managers > Dashboards and reports for managers**. It covers **Today**, **Sales & targets**, **Coverage & people**, **Vans & cash**, **Live map**, **Reports**, **DAR / ROAR** and **Decide**, with pictures.
+
+> **Need help?** Ask your office administrator about access, customer details, a wrong pin or missing plans. Report a program problem through **Messages** or **Issues**, with the page and what you clicked. Never include passwords. A last known map point, empty report or printable settlement is not proof that work is finished.

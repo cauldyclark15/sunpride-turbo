@@ -80,3 +80,23 @@ SP-0217 refresh: `img/w-people-selected.png` and `img/w-set-app-mode.png` were r
 
 Take website shots from a lane or sample database, never live customer data. Phone shots come from the
 Xiaomi test phone with the DEV app on a lane server (see `add-customers/shots/CAPTURE-NOTES.md`).
+
+## SP-0360 office / manager walkthrough guides and refresh
+
+New published guides: `activities-and-routines`, `approve-orders`, `van-day-and-settlement` (office), and
+`manager-dashboards` (managers). Existing `install-field-app`, `field-app-guide`, `manager-guide` and
+`update-field-app` PDFs keep their stable URLs and are refreshed together. The installation instructions
+now use the public Google Play listing; no tester invitation is required. Play installs stay on Play.
+
+The unchanged `img/process-NN-*.png` illustrations are copied from
+`/home/jc/cnc/_handoffs/sunpride-process-walkthrough/screenshots/`, whose companion `process-map.md`
+is the Business Processes and App Walkthrough (updated 16 December 2026). All are sample-copy images;
+no phone was accessed for this work. Do not reuse screenshots 48, 49 or 76. Captions distinguish
+list/form/empty states from completed actions: screenshot 75 has no reload recorded, 84 has cash still
+uncounted, 86 awaits Saturday stock count, and 93 shows an empty personal DAR. None proves a live
+approval, reload, settlement or report submission. The Account identity is described from current
+Android source; screenshot 45 pictures the entry in More, not the Account details screen.
+
+Use the existing `make-pdf.py` and its style. The guide-page tests cover audience placement, all requested
+topics, PNG references, public Play instructions and stable PDF files. Check the rendered PDF pages and
+extracted text too: a PDF header alone cannot detect missing content or poor page breaks.

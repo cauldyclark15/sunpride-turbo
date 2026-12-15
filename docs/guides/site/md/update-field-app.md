@@ -1,6 +1,6 @@
 # Update the Sunpride Field app
 
-**For everyone with the phone app.** Updates come from Google Play. Most phones update by themselves.
+For everyone with the Android phone app · 16 December 2026 · Updates come from the public Google Play listing. No test invitation is needed. Most phones update by themselves when automatic updates are enabled.
 
 ## A. Let updates install by themselves (do this once)
 
@@ -28,5 +28,5 @@
 **Do NOT uninstall the app.** Uninstalling deletes customers and other work that are not sent yet. An update keeps everything.
 
 > **If something goes wrong**
-> No **Update** button and the office says there is a new version: wait a few minutes, close the Play Store, open it again.
-> Google Play does not work: use the backup folder https://drive.google.com/drive/folders/181uAAjyMxw08WoDKSGaumrTPPZvQA282 . Download the newest file, open it, tap **Update**. Do not uninstall first.
+> No **Update** button and the office says there is a new version: wait a few minutes, close the Play Store, then open **https://play.google.com/store/apps/details?id=com.sunpride.field.beta** again.
+> Google Play does not work: ask the office to check the Play Store account and phone compatibility. If your app came from Google Play, keep updating through Google Play; do not replace it with a Drive download.

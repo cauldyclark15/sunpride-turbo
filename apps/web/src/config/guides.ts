@@ -22,7 +22,7 @@ const doc = (name: string) => `/docs/sunpride-${name}.pdf`;
 const INSTALL: Guide = {
   id: "install-field-app",
   title: "Install the Field app (Google Play)",
-  line: "Join the Google Play test, install Sunpride Field and register your phone.",
+  line: "Install Sunpride Field from the public Play Store, sign in and register your phone.",
   href: doc("install-field-app"),
 };
 const UPDATE: Guide = {
@@ -78,7 +78,7 @@ export const GUIDE_GROUPS: GuideGroup[] = [
       {
         id: "field-app-guide",
         title: "Field app guide for salesmen",
-        line: "First sign-in, your app mode, your day, and how to check that everything is sent.",
+        line: "Save customer drafts, check your account, make visits and sell from the truck.",
         href: doc("field-app-guide"),
       },
       {
@@ -99,7 +99,7 @@ export const GUIDE_GROUPS: GuideGroup[] = [
       {
         id: "manager-guide",
         title: "Website guide for managers",
-        line: "Approve or reject new customers and watch your field team.",
+        line: "Review customers, approve coverage plans and follow waiting decisions.",
         href: doc("manager-guide"),
       },
       {
@@ -107,6 +107,12 @@ export const GUIDE_GROUPS: GuideGroup[] = [
         title: "Review and approve a coverage plan",
         line: "Check required visits, approve or return the plan, and follow its daily routes to the phone.",
         href: doc("approve-coverage-plan"),
+      },
+      {
+        id: "manager-dashboards",
+        title: "Dashboards and reports for managers",
+        line: "Use Today, targets, coverage, vans, the map, Reports, DAR / ROAR and Decide.",
+        href: doc("manager-dashboards"),
       },
       PASSWORD,
       MESSAGES,
@@ -134,6 +140,24 @@ export const GUIDE_GROUPS: GuideGroup[] = [
         title: "Territories and routes",
         line: "Set up territories, routes and salespeople, with visit days, date rules and common messages.",
         href: doc("territories-and-routes"),
+      },
+      {
+        id: "activities-and-routines",
+        title: "Activities, routines and non-visit activities",
+        line: "Set store activities and reusable routines by channel, and plan work away from stores.",
+        href: doc("activities-and-routines"),
+      },
+      {
+        id: "approve-orders",
+        title: "Approve orders in Work > Orders",
+        line: "Find held orders, check prices and credit, and save an approval or rejection.",
+        href: doc("approve-orders"),
+      },
+      {
+        id: "van-day-and-settlement",
+        title: "Van day, reloads and trip settlement",
+        line: "Prepare rosters and loads, dispatch reloads, receive stock and cash, and check the week.",
+        href: doc("van-day-and-settlement"),
       },
       {
         id: "set-app-mode",
