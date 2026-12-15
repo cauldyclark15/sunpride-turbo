@@ -45,7 +45,7 @@ class CustomerRefreshUiTest {
         val session = CustomerDraftSession()
         val restoration = androidx.compose.ui.test.junit4.StateRestorationTester(rule)
         restoration.setContent {
-            FieldApp(AppEnvironment("http://127.0.0.1:5010"), dark = true, backend = backend,
+            FieldApp(AppEnvironment("http://127.0.0.1:5000"), dark = true, backend = backend,
                 features = FieldFeatures.ALL, customerDraftSession = session)
         }
         rule.waitUntil(10_000) { rule.onAllNodesWithTag("today-add-store").fetchSemanticsNodes().isNotEmpty() }

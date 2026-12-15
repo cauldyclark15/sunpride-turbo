@@ -5,6 +5,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CustomerDraftRetentionTest {
+    @Test fun whitespaceOnlyUnfinishedInputIsNotMistakenForAnUntouchedForm() {
+        val forms = listOf(CustomerCapture.Form(firstName = " "), CustomerCapture.Form(contactPerson = " "),
+            CustomerCapture.Form(shipToEmail = " "), CustomerCapture.Form(customFields = mapOf("answer" to " ")))
+        for (form in forms) {
+            val draft = CustomerCapture.Draft(form, null, null)
+            assertFalse(draft.isEmpty())
+            val restored = CustomerDrafts.parse(CustomerDrafts().keep(draft).json()).active!!
+            assertEquals(form, restored.form)
+        }
+        assertTrue(CustomerCapture.Draft(CustomerCapture.start(null), null, null).isEmpty())
+    }
+
     @Test fun everyFieldAndUnfinishedAnswerSurvivesCheckpointAndFreshHolder() {
         val form = CustomerCapture.Form(registeredName = "  Registered store ", tradeName = "Trade ", customerName = "Legacy ",
             firstName = "Ana ", middleName = "M ", lastName = "Cruz ", email = " unfinished@ ",

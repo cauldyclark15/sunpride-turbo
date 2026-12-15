@@ -102,6 +102,11 @@ class CustomerDraftScreenTest {
         rule.onNodeWithTag("customer-firstName").performScrollTo().assertTextContains("Kept sample")
         assertTrue(backend.queued.isEmpty())
         assertTrue(backend.refreshHeld)
+        rule.onNodeWithTag("customer-save-draft").performClick()
+        waitTag("customer-drafts-new")
+        assertEquals("Kept sample", CustomerDrafts.parse(backend.disk).saved.single().draft.form.firstName)
+        assertTrue(backend.refreshHeld)
+        assertTrue(backend.queued.isEmpty())
     }
 
     @Test fun parallelPreloadBetweenCompositionAndOpeningNeverReplacesTheSavedFormWithEmptyInputs() {

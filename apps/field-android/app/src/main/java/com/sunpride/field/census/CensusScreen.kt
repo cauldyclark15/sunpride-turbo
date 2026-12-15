@@ -221,7 +221,9 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
         check(b.customerDraftOwner == draftOwner) { "Session changed" }
         check(keep.persist(ticket) {
             check(keep.session == draftSession && b.customerDraftOwner == draftOwner) { "Session changed" }
-            b.saveCustomerDraft(json)
+            // Explicit draft actions retain phone-only work through a refresh hold too.
+            // The checkpoint writer never shares held work or grants submission access.
+            b.checkpointCustomerDraft(json)
         }) { "A newer customer draft was already saved." }
     }
     fun draftCheckpoint(): (() -> Boolean)? {

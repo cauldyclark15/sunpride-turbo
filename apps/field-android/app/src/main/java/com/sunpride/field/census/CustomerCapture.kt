@@ -169,9 +169,9 @@ object CustomerCapture {
      * saved or discarded: every typed/picked value, the GPS fix and the storefront photo. */
     data class Draft(val form: Form, val fix: JSONObject?, val photo: ByteArray?) {
         /** A name alone is useful draft work too; only untouched default values do not count. */
-        fun isEmpty() = form.customFields.values.all { it.isBlank() } && fix == null && photo == null && form.contactPerson.isBlank() && form.sameAsCustomer &&
-            listOf(form.shipToParty, form.shipToAddress, form.shipToMobileNo, form.shipToEmail).all { it.isBlank() } &&
-            form.values().all { (key, value) -> key == "salesOrgCode" || (key == "countryCode" && value == "PH") }
+        fun isEmpty() = form.customFields.values.all { it.isEmpty() } && fix == null && photo == null && form.contactPerson.isEmpty() && form.sameAsCustomer &&
+            listOf(form.shipToParty, form.shipToAddress, form.shipToMobileNo, form.shipToEmail).all { it.isEmpty() } &&
+            form.values(trim = false).all { (key, value) -> key == "salesOrgCode" || (key == "countryCode" && value == "PH") }
     }
     fun draftJson(d: Draft): String {
         // Drafts retain unfinished input verbatim; submission still uses normalized values().
