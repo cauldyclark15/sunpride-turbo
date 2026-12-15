@@ -368,6 +368,34 @@ object CustomerCapture {
         else -> "Search by province name or code, then tap a result or Use to select it. Changing Region clears Province; use Save as draft if you need to check the address."
     }
 
+    /** Re-evaluated when geography arrives, including a draft restored before its lists load. */
+    fun barangayProvinceToDownload(f: Form, g: Geography?): String? =
+        f.provinceCode.takeIf { g?.province(it) != null && !g.hasBarangays(it) }
+
+    /** Older pickers allowed typed answers. Recover only a unique, exact official answer under
+     * valid parents; never guess from partial searches, change a parent or overwrite a manual ZIP. */
+    fun resolveBarangay(f: Form, g: Geography?): Form {
+        if (g == null || g.region(f.regionCode) == null || g.province(f.provinceCode)?.regionCode != f.regionCode ||
+            g.municipality(f.municipalityCode)?.provinceCode != f.provinceCode) return f
+        val options = g.barangaysOf(f.municipalityCode) ?: return f
+        if (options.any { it.code == f.barangayCode }) return f
+        val answer = f.barangayCode.trim().takeIf { it.isNotEmpty() } ?: return f
+        val code = options.filter { answer == it.code || answer.equals(it.name, ignoreCase = true) ||
+            answer.equals("${it.name} (${it.code})", ignoreCase = true) }.map { it.code }.distinct().singleOrNull() ?: return f
+        return f.copy(barangayCode = code)
+    }
+    fun barangayHelp(f: Form, g: Geography?): String = when {
+        g == null -> "The location list is not saved on this phone yet. Connect to the internet and reopen Add customer, or use Save as draft to keep your entries."
+        g.region(f.regionCode) == null -> "Choose Region, Province and Municipality first, then choose the customer's Barangay."
+        g.province(f.provinceCode)?.regionCode != f.regionCode -> "Choose Province in the selected Region first, then choose Municipality and Barangay."
+        g.municipality(f.municipalityCode)?.provinceCode != f.provinceCode -> "Choose Municipality in the selected Province first, then choose Barangay."
+        g.barangaysOf(f.municipalityCode).isNullOrEmpty() ->
+            "The Barangay list for this Municipality is not saved on this phone yet. Connect to the internet and reopen Add customer to download it, or use Save as draft to finish later."
+        f.barangayCode.isNotBlank() && g.barangay(f.municipalityCode, f.barangayCode) == null ->
+            "The saved Barangay is not in the chosen Municipality's list. Tap Barangay and choose a listed place, or use Save as draft to check the address later."
+        else -> "Search by barangay name or code, then tap a result or Use to select it. Search text alone does not select a Barangay. Changing Municipality clears Barangay; use Save as draft if you need to check the address."
+    }
+
     /** A required field Save found missing, in form order; [key] matches the contract key. */
     data class Missing(val key: String, val message: String)
     /** SP-0184: all required sheet fields before submission, including conditional ADP and ship-to.

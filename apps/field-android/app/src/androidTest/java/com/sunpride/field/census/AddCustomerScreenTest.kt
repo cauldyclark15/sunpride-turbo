@@ -58,7 +58,8 @@ class AddCustomerScreenTest {
         .put("postalCodes", JSONArray().put(JSONObject().put("municipalityCode", "0730600000").put("code", "6000"))))
         .withBarangays("0702200000", listOf(CustomerMaster.GeoBarangay("0730600003", "Apas", "0730600000")))
 
-    private class Backend(val cfg: JSONObject, val geo: CustomerCapture.Geography) : FieldBackend {
+    private class Backend(val cfg: JSONObject, val geo: CustomerCapture.Geography,
+        val loadGeography: ((List<String>) -> CustomerCapture.Geography)? = null) : FieldBackend {
         val queued = mutableListOf<JSONObject>()
         override val isSignedIn = true
         override fun loadSigner(): DeviceSigner = error("unused")
@@ -66,7 +67,7 @@ class AddCustomerScreenTest {
         override fun signOut() = Unit
         override fun refreshEnrollment(signer: DeviceSigner) = EnrollmentState.SignedOut
         override fun censusConfig() = cfg
-        override fun customerGeography(provinces: List<String>) = geo
+        override fun customerGeography(provinces: List<String>) = loadGeography?.invoke(provinces) ?: geo
         override fun queueCensus(payload: JSONObject) { CensusRules.validate(payload); queued += payload }
     }
     private val gps = object : VisitLocation {
@@ -213,6 +214,48 @@ class AddCustomerScreenTest {
         rule.onNodeWithTag("customer-provinceCode-manual").assertDoesNotExist()
         rule.onNodeWithText("Use value").assertDoesNotExist()
         rule.onNodeWithText("Close").performClick()
+        rule.onNodeWithTag("customer-save-draft").assertExists()
+        assertTrue(backend.queued.isEmpty())
+    }
+
+    @Test fun restoredProvinceDownloadsItsBarangaysAfterBaseGeographyLoads() {
+        val cfg = JSONObject(config.toString()).apply { getJSONObject("customerMaster").put("provinceCodes", JSONArray()) }
+        val base = CustomerCapture.Geography(geography.regions, geography.provinces, geography.municipalities, emptyMap())
+        val requests = java.util.concurrent.CopyOnWriteArrayList<List<String>>()
+        val backend = Backend(cfg, base) { provinces ->
+            requests += provinces
+            if ("0702200000" in provinces) geography else base
+        }
+        val holder = CustomerDraftHolder().apply { keep(CustomerCapture.Draft(CustomerCapture.Form(
+            regionCode = "0700000000", provinceCode = "0702200000", municipalityCode = "0730600000"), null, null)) }
+        show(backend, holder); waitTag("customer-firstName")
+        rule.waitUntil(10_000) { requests.any { "0702200000" in it } }
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("Search text alone does not select", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("customer-barangayCode-help").performScrollTo().assertTextContains("Search text alone does not select", substring = true)
+        rule.onNodeWithTag("customer-barangayCode").performScrollTo().performClick()
+        waitTag("customer-barangayCode-search")
+        rule.onNodeWithTag("customer-barangayCode-search").performTextInput("0730600003")
+        rule.runOnIdle { assertEquals("", holder.draft!!.form.barangayCode) }
+        rule.onNodeWithTag("customer-barangayCode-use-typed").assertDoesNotExist()
+        rule.onNodeWithTag("customer-barangayCode-confirm").performClick()
+        rule.runOnIdle { assertEquals("0730600003", holder.draft!!.form.barangayCode) }
+        assertTrue(backend.queued.isEmpty())
+    }
+
+    @Test fun restoredTypedBarangayRecoversOnlyAnExactOfficialAnswer() {
+        val holder = CustomerDraftHolder().apply { keep(CustomerCapture.Draft(CustomerCapture.Form(
+            registeredName = "Sample Store", regionCode = "0700000000", provinceCode = "0702200000",
+            municipalityCode = "0730600000", barangayCode = " apas ", postalCode = "0123"), null, null)) }
+        val backend = Backend(config, geography); show(backend, holder); waitTag("customer-firstName")
+        rule.waitUntil(10_000) { holder.draft?.form?.barangayCode == "0730600003" }
+        rule.onNodeWithTag("customer-barangayCode").performScrollTo().assertTextContains("Apas")
+        rule.runOnIdle { assertEquals("0123", holder.draft!!.form.postalCode) }
+        rule.onNodeWithTag("customer-barangayCode").performClick()
+        rule.onNodeWithTag("customer-barangayCode-search").performTextInput("unknown barangay")
+        rule.onNodeWithTag("customer-barangayCode-no-match").assertExists()
+        rule.onNodeWithTag("customer-barangayCode-use-typed").assertDoesNotExist()
+        rule.onNodeWithText("Cancel").performClick()
+        rule.runOnIdle { assertEquals("0730600003", holder.draft!!.form.barangayCode) }
         rule.onNodeWithTag("customer-save-draft").assertExists()
         assertTrue(backend.queued.isEmpty())
     }

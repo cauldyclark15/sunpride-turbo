@@ -449,6 +449,99 @@ class CustomerCaptureTest {
         assertEquals("Aling Nena Store Inc.", changedRegion.registeredName)
     }
 
+    @Test fun restoredProvinceRequestsBarangaysWhenGeographyArrivesWithoutAnotherProvinceEdit() {
+        val restored = CustomerCapture.parseDraft(CustomerCapture.draftJson(CustomerCapture.Draft(complete(), null, null)))!!.form
+        assertNull(CustomerCapture.barangayProvinceToDownload(restored, null))
+        val base = CustomerCapture.Geography.parse(pack)
+        assertEquals("0702200000", CustomerCapture.barangayProvinceToDownload(restored, base))
+        assertNull(CustomerCapture.barangayProvinceToDownload(restored, geography))
+        val other = restored.withProvince("0704600000").withMunicipality("0701200000", base)
+        assertEquals("0704600000", CustomerCapture.barangayProvinceToDownload(other, geography))
+        assertNull(CustomerCapture.barangayProvinceToDownload(restored.copy(provinceCode = "unknown"), base))
+        assertNull(CustomerCapture.barangayProvinceToDownload(restored.copy(provinceCode = ""), base))
+    }
+
+    @Test fun exactOlderBarangayAnswersRecoverAfterDraftReopenAndKeepOfficialOutboxCodes() {
+        for (answer in listOf("Apas", " apas ", "Apas (0730600003)", " 0730600003 ", "0730600003")) {
+            val original = complete().copy(barangayCode = answer, postalCode = "0123")
+            val saved = CustomerCapture.parseDraft(CustomerCapture.draftJson(CustomerCapture.Draft(original, fix, null)))!!
+            if (answer.trim() != "0730600003") assertTrue(CustomerCapture.draftErrors(saved.form, setup, geography, 10.33, 123.9)
+                .any { it.field == "barangayCode" && it.code == "invalid_option" })
+            val resolved = CustomerCapture.resolveBarangay(saved.form, geography)
+            assertEquals(original.copy(barangayCode = "0730600003"), resolved)
+            assertTrue(CustomerCapture.missing(resolved, setup, geography, true, false).isEmpty())
+            assertTrue(CustomerCapture.draftErrors(resolved, setup, geography, 10.33, 123.9).isEmpty())
+            val book = CustomerDrafts.parse(CustomerDrafts().save(saved.copy(form = resolved)).json())
+            val reopened = book.open(book.saved.single().id).active!!.form
+            val payload = CustomerCapture.payload(UUID.randomUUID().toString(), reopened, geography, 5000L, fix, null)
+                .put("submitForApproval", true)
+            val operation = CensusRules.intent(StoreScope("account", "device", "scope"), payload, 5000L)
+            val queued = JSONObject(operation.serializedOperation).getJSONObject("payload")
+            assertEquals("0730600003", queued.getJSONObject("customer").get("barangayCode"))
+            assertEquals("0123", queued.getJSONObject("customer").get("postalCode"))
+            assertEquals(plain(payload), plain(queued))
+        }
+    }
+
+    @Test fun barangayRecoveryNeverGuessesMissingPartialAmbiguousOrForeignAnswers() {
+        for (answer in listOf("", " ", "Apa", "unknown", "Alang-alang", "0731100001", "730600003")) {
+            val input = complete().copy(barangayCode = answer)
+            assertSame(answer, input, CustomerCapture.resolveBarangay(input, geography))
+            if (answer.isNotBlank()) assertTrue(CustomerCapture.draftErrors(input, setup, geography, 10.33, 123.9).any { it.field == "barangayCode" })
+        }
+        val typed = complete().copy(barangayCode = "Apas")
+        for (input in listOf(typed.copy(regionCode = "1300000000"), typed.copy(provinceCode = "0704600000"),
+            typed.copy(municipalityCode = "0731100000"), typed.copy(municipalityCode = "")))
+            assertSame(input, CustomerCapture.resolveBarangay(input, geography))
+        assertSame(typed, CustomerCapture.resolveBarangay(typed, null))
+        assertSame(typed, CustomerCapture.resolveBarangay(typed, CustomerCapture.Geography.parse(pack)))
+        val ambiguous = geography.withBarangays("0702200000", listOf(
+            CustomerMaster.GeoBarangay("0730600003", "Apas", "0730600000"),
+            CustomerMaster.GeoBarangay("0730600099", "Apas", "0730600000")))
+        assertSame(typed, CustomerCapture.resolveBarangay(typed, ambiguous))
+        // Even a one-item list must not fill a blank answer without a choice.
+        assertEquals("", CustomerCapture.resolveBarangay(complete().copy(barangayCode = ""), geography).barangayCode)
+    }
+
+    @Test fun barangayNameOrCodeSelectionKeepsLeadingZeroesAndChangingTownClearsIt() {
+        val choices = geography.barangaysOf(complete().municipalityCode)!!.map { it.code to it.name }
+        val blank = complete().copy(barangayCode = "")
+        for (query in listOf("apas", "0730600003")) {
+            val picked = requireNotNull(pickerConfirmation(choices, query))
+            assertEquals("", blank.barangayCode)
+            val chosen = blank.withBarangay(picked.first, geography)
+            assertEquals("0730600003", chosen.barangayCode)
+            assertTrue(CustomerCapture.missing(chosen, setup, geography, true, false).isEmpty())
+            assertEquals("", chosen.withMunicipality("0731100000", geography).barangayCode)
+        }
+        for (answer in listOf("", " ", "\t\n")) {
+            val input = complete().copy(barangayCode = answer)
+            val reopened = CustomerCapture.parseDraft(CustomerCapture.draftJson(CustomerCapture.Draft(input, null, null)))!!.form
+            assertEquals(answer, reopened.barangayCode)
+            assertTrue(CustomerCapture.missing(reopened, setup, geography, true, false).any { it.key == "barangayCode" })
+            assertThrows(IllegalArgumentException::class.java) {
+                CensusRules.validate(CustomerCapture.payload(UUID.randomUUID().toString(), reopened, geography, 5000L, fix, null))
+            }
+        }
+        for (answer in listOf(null, JSONObject.NULL)) {
+            val payload = CustomerCapture.payload(UUID.randomUUID().toString(), complete(), geography, 5000L, fix, null)
+            if (answer == null) payload.getJSONObject("customer").remove("barangayCode") else payload.getJSONObject("customer").put("barangayCode", answer)
+            assertThrows(IllegalArgumentException::class.java) { CensusRules.validate(payload) }
+        }
+    }
+
+    @Test fun barangayGuidanceExplainsParentsDownloadsPreviousAnswersAndExplicitSelection() {
+        assertTrue(CustomerCapture.barangayHelp(complete(), null).contains("reopen Add customer"))
+        assertTrue(CustomerCapture.barangayHelp(CustomerCapture.Form(), geography).contains("Choose Region"))
+        assertTrue(CustomerCapture.barangayHelp(complete().copy(provinceCode = ""), geography).contains("Choose Province"))
+        assertTrue(CustomerCapture.barangayHelp(complete().copy(municipalityCode = ""), geography).contains("Choose Municipality"))
+        assertTrue(CustomerCapture.barangayHelp(complete(), CustomerCapture.Geography.parse(pack)).contains("download it"))
+        assertTrue(CustomerCapture.barangayHelp(complete(), geography.withBarangays("0702200000", emptyList())).contains("Save as draft"))
+        assertTrue(CustomerCapture.barangayHelp(complete().copy(barangayCode = "unlisted"), geography).contains("saved Barangay is not in"))
+        assertTrue(CustomerCapture.barangayHelp(complete(), geography).contains("Search text alone does not select"))
+        assertFalse(CustomerCapture.barangayHelp(complete(), geography).contains("for the office"))
+    }
+
     @Test fun barangayAutofillUsesAreaMetadataAndNeverGuessesAmongUnknownAreas() {
         val packWithAreas = JSONObject(pack.toString())
         packWithAreas.getJSONArray("postalCodes").getJSONObject(1).put("area", "Alang-alang")

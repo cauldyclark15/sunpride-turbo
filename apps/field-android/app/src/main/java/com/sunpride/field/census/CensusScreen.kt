@@ -276,13 +276,21 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
         geography = runCatching { withContext(Dispatchers.IO) { backend.customerGeography(provinces) } }.getOrNull()
         if (geography == null) geoNote = "Connect once to download the Region, Province and Municipality lists."
     }
-    // A province whose barangays are not on the phone yet: fetch them now (kept for offline use).
-    LaunchedEffect(form.provinceCode) {
-        val g = geography ?: return@LaunchedEffect
-        val province = form.provinceCode.takeIf { it.isNotEmpty() && !g.hasBarangays(it) } ?: return@LaunchedEffect
+    // Key on list readiness too: restored province codes can precede the geography download.
+    val barangayDownloadProvince = CustomerCapture.barangayProvinceToDownload(form, geography)
+    LaunchedEffect(backend, barangayDownloadProvince) {
+        val province = barangayDownloadProvince ?: return@LaunchedEffect
         val got = runCatching { withContext(Dispatchers.IO) { backend?.customerGeography(listOf(province)) } }.getOrNull()
         if (got != null && got.hasBarangays(province)) { geography = got; geoNote = null }
-        else geoNote = "The Barangay list for this province is not on the phone yet. Connect to download it, or leave Barangay for the office."
+        else geoNote = if (edit) "The Barangay list for this province is not on the phone yet. Connect to download it, or type the place for the office to check."
+            else "The Barangay list for this province is not on the phone yet. Connect and reopen Add customer to download it, or use Save as draft to finish later."
+    }
+    LaunchedEffect(geography, form.regionCode, form.provinceCode, form.municipalityCode, form.barangayCode) {
+        if (!edit) {
+            val resolved = CustomerCapture.resolveBarangay(form, geography)
+            formErrors = formErrors - changedKeys(form, resolved)
+            form = resolved
+        }
     }
     val searchOffered = CensusRules.addressSearch(config) && places != null
     val showBatch = CensusRules.showBatchPicker(config)
@@ -505,7 +513,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
             if (setup == null) { saveNote = "Connect once to download the customer lists, or use Save as draft to finish later."
                 Telemetry.formSubmit(telemetryForm, "error"); return }
             // Resolve recognizable typed answers before both validation and payload creation.
-            form = CustomerCapture.resolveAssignment(form, setup)
+            form = CustomerCapture.resolveBarangay(CustomerCapture.resolveAssignment(form, setup), geography)
             val miss = customerMissing()
             val errors = CustomerCapture.draftErrors(form, setup, geography, fix?.optDouble("latitude"), fix?.optDouble("longitude"))
                 .associate { it.field to it.message }
@@ -988,6 +996,8 @@ private fun AddressFields(geography: CustomerCapture.Geography?, form: CustomerC
             { onChange(form.withBarangay(it, g)) }, marks, requester,
             when { form.municipalityCode.isEmpty() -> "Choose Municipality first"; barangays == null -> "Not on this phone yet"; else -> "Choose…" }, label("barangayCode"),
             enabled = !completionIndicators || validMunicipality, selectionOnly = completionIndicators, requiredForSubmission = completionIndicators)
+        if (completionIndicators) Text(CustomerCapture.barangayHelp(form, g), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("customer-barangayCode-help"))
         CmText("houseNo", form.houseNo, { onChange(form.copy(houseNo = it)) }, marks, requester, 60)
         CmText("street1", form.street1, { onChange(form.copy(street1 = it)) }, marks, requester, 200)
         CmText("street2", form.street2, { onChange(form.copy(street2 = it)) }, marks, requester, 200)
