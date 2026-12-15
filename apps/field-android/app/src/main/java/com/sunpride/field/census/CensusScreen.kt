@@ -86,6 +86,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val places = remember(backend) { runCatching { backend?.censusPlaces() }.getOrNull() }
     var config by remember { mutableStateOf<JSONObject?>(null) }
     var history by remember { mutableStateOf<List<CensusRules.Saved>>(emptyList()) }
@@ -513,6 +514,8 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
         if (busy || (!edit && !draftLoaded)) return // never overwrite drafts before they have loaded
         saveNote = null
         if (!edit) {
+            // Leave room for the missing-field guidance and choices, not the last text field's keyboard.
+            focus.clearFocus(); keyboard?.hide()
             if (setup == null) { saveNote = "Connect once to download the customer lists, or use Save as draft to finish later."
                 Telemetry.formSubmit(telemetryForm, "error"); return }
             // Resolve recognizable typed answers before both validation and payload creation.
@@ -732,6 +735,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
                 TextButton({ discardDraft() },
                     Modifier.fillMaxWidth().testTag("census-discard"), enabled = !busy) { Text("Discard and start again") }
             val note = saveNote ?: if (marked.isNotEmpty()) CensusRules.missingSummary(marked.size)
+                else if (customerMarks.size == 1) customerMarks.values.single()
                 else if (customerMarks.isNotEmpty()) CensusRules.missingSummary(customerMarks.size) else null
             note?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("census-save-note")) }
             if (editDraft != null) com.sunpride.field.ui.FormDraftControls(editDraft, JSONObject().put("name",name).put("address",address)

@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
@@ -67,6 +68,9 @@ class AddCustomerScreenTest {
         override fun signOut() = Unit
         override fun refreshEnrollment(signer: DeviceSigner) = EnrollmentState.SignedOut
         override fun censusConfig() = cfg
+        @Volatile private var draft: String? = null
+        override fun customerDraft() = draft
+        override fun saveCustomerDraft(json: String?) { draft = json }
         override fun customerGeography(provinces: List<String>) = loadGeography?.invoke(provinces) ?: geo
         override fun queueCensus(payload: JSONObject) { CensusRules.validate(payload); queued += payload }
     }
@@ -476,6 +480,55 @@ class AddCustomerScreenTest {
         rule.onNodeWithTag("customer-missing-shipToMobileNo").assertDoesNotExist()
         assertTrue(backend.queued.isEmpty())
         rule.runOnIdle { assertEquals("", holder.draft!!.form.mobileNo) }
+    }
+
+    @Test fun missingTaxClassificationIsNamedAtSubmitAndCorrectedInTheSameSavedDraft() {
+        val cfg = JSONObject(config.toString())
+        cfg.getJSONObject("customerMaster").getJSONArray("lists")
+            .put(ref("tax_classification", "0", "Tax Exempt"))
+            .put(ref("tax_classification", "2", "Zero Rated"))
+            .put(ref("tax_classification", "3", "Government Taxes"))
+            .put(ref("tax_classification", "4", "Services"))
+        val form = CustomerCapture.start(CustomerCapture.setup(cfg)).copy(
+            registeredName = "Sample Store", firstName = "Sample", lastName = "Person", mobileNo = "09175550101",
+            regionCode = "0700000000", provinceCode = "0702200000", municipalityCode = "0730600000", barangayCode = "0730600003",
+            street1 = "Sample Street", postalCode = "6000", distributionChannelCode = "41", customerGroup1Code = "RSF",
+            customerGroup2Code = "RSS", customerGroupCode = "74", typeOfBusiness = "Sole Proprietor", contactPerson = "Sample Person",
+            details = mapOf("salesOfficeCode" to "100", "paymentTermsCode" to "0003", "pricingProcedureCode" to "2", "deliveringPlantCode" to "1000"))
+        val fix = JSONObject().put("latitude", 10.3312).put("longitude", 123.9056).put("accuracyMeters", 8.0)
+            .put("fixTime", System.currentTimeMillis()).put("provider", "gps").put("mockSignal", false)
+        val holder = CustomerDraftHolder().apply { keep(CustomerCapture.Draft(form, fix, null)) }
+        val backend = Backend(cfg, geography); show(backend, holder); waitTag("customer-firstName")
+        // Submit from a focused text field, with the five-row tax list above the current viewport.
+        rule.onNodeWithTag("customer-contactPerson").performScrollTo().performTextReplacement("Sample Person")
+        rule.onNodeWithTag("census-save").performClick()
+        waitTag("customer-missing-taxClassificationCode")
+        rule.waitForIdle()
+        rule.onNodeWithTag("census-save-note").assertTextContains(CustomerCapture.TAX_CLASSIFICATION_REQUIRED)
+        rule.onNodeWithTag("customer-taxClassificationCode").assertIsDisplayed()
+        rule.onNodeWithTag("customer-missing-taxClassificationCode").assertIsDisplayed()
+        rule.onNodeWithTag("customer-taxClassificationCode-selected").assertTextContains("No tax classification selected.")
+        assertTrue(backend.queued.isEmpty())
+        rule.onNodeWithTag("customer-taxClassificationCode-option-0").performScrollTo().assertIsNotSelected().performClick().assertIsSelected()
+        rule.onNodeWithTag("customer-taxClassificationCode-selected").assertTextContains("Selected: Tax Exempt (0)")
+        rule.onNodeWithTag("customer-missing-taxClassificationCode").assertDoesNotExist()
+        rule.onNodeWithTag("census-save-note").assertDoesNotExist()
+        rule.onNodeWithTag("customer-save-draft").performClick()
+        waitTag("customer-drafts-new")
+        val id = holder.customers.saved.single().id
+        rule.onNodeWithTag("customer-draft-$id").performScrollTo().performClick()
+        rule.onNodeWithTag("customer-taxClassificationCode-option-0").performScrollTo().assertIsSelected()
+        rule.runOnIdle {
+            assertEquals(id, holder.customers.activeId)
+            assertEquals("0", holder.draft!!.form.detail("taxClassificationCode"))
+            assertEquals("Sample Store", holder.draft!!.form.registeredName)
+        }
+        rule.onNodeWithTag("census-save").performClick()
+        rule.waitUntil(10_000) { backend.queued.isNotEmpty() }
+        val payload = backend.queued.single()
+        assertEquals(id, payload.getString("customerDraftId"))
+        assertEquals("0", payload.getJSONObject("customer").getString("taxClassificationCode"))
+        assertTrue(payload.getBoolean("submitForApproval"))
     }
 
     @Test fun missingPricingProcedureIsCorrectedByOneTapAndQueuesTheChosenCode() {

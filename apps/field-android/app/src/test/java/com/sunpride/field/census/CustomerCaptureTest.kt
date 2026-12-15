@@ -1103,6 +1103,50 @@ class CustomerCaptureTest {
         }
     }
 
+    @Test fun missingTaxClassificationExplainsSelectionAndKeepsTheSameDraftUntilAnExplicitChoice() {
+        val key = "taxClassificationCode"
+        for (blank in listOf("", " \t ")) {
+            val form = complete().withDetail(key, blank)
+            val stored = CustomerDrafts.parse(CustomerDrafts().save(CustomerCapture.Draft(form, fix, null)).json())
+            val id = stored.saved.single().id
+            val opened = stored.open(id)
+            val reopened = opened.active!!.form
+            assertEquals(blank, reopened.detail(key))
+            val missing = CustomerCapture.missing(reopened, setup, geography, true, false).single()
+            assertEquals(key, missing.key)
+            assertEquals(CustomerCapture.TAX_CLASSIFICATION_REQUIRED, missing.message)
+            assertTrue(CustomerCapture.taxClassificationHelp(setup).contains("even if TIN is blank"))
+            assertTrue(CustomerCapture.saveErrors(reopened, setup, geography).isEmpty())
+            val premature = CustomerCapture.payload(UUID.randomUUID().toString(), reopened, geography, 5000L, fix, null)
+            assertThrows(IllegalArgumentException::class.java) { CensusRules.validate(premature) }
+            // Repeated checks must not guess a value or change the saved work.
+            assertEquals(listOf(missing), CustomerCapture.missing(reopened, setup, geography, true, false))
+            assertEquals(blank, reopened.detail(key))
+            val corrected = reopened.withDetail(key, "0")
+            val saved = CustomerDrafts.parse(opened.save(CustomerCapture.Draft(corrected, fix, null)).json())
+            assertEquals(id, saved.saved.single().id)
+            val ready = saved.open(id).active!!.form
+            assertEquals(form.withDetail(key, "0"), ready)
+            assertTrue(CustomerCapture.missing(ready, setup, geography, true, false).isEmpty())
+            val payload = CustomerCapture.payload(UUID.randomUUID().toString(), ready, geography, 5000L, fix, null)
+            val intent = CensusRules.intent(StoreScope("account", "device", "scope"), payload, 5000L)
+            assertEquals("0", JSONObject(intent.serializedOperation).getJSONObject("payload").getJSONObject("customer").getString(key))
+        }
+    }
+
+    @Test fun missingTaxListGuidanceNeverAsksForAnUnavailableChoiceOrInventsTaxTreatment() {
+        val noTax = setup.copy(index = CustomerMaster.ReferenceIndex(setup.index.all("sales_organization")))
+        for (s in listOf(null, noTax)) {
+            val missing = CustomerCapture.missing(complete().withDetail("taxClassificationCode", ""), s, geography, true, false)
+                .single { it.key == "taxClassificationCode" }
+            assertTrue(missing.message.contains("not saved on this phone"))
+            assertTrue(missing.message.contains("Connect to the internet, reopen Add customer"))
+            assertTrue(missing.message.contains("Save as draft"))
+            assertFalse(missing.message.contains("Tap the circle"))
+            assertEquals("", CustomerCapture.start(s).detail("taxClassificationCode"))
+        }
+    }
+
     @Test fun unknownOrMissingTaxClassificationStaysInTheDraftWithoutGuessingOrWaivingCompletion() {
         val noTaxLists = setup.copy(index = CustomerMaster.ReferenceIndex(setup.index.all("sales_organization")))
         for (value in listOf("", " \t ", "Not sure yet", "Tax Exempt (0)")) {

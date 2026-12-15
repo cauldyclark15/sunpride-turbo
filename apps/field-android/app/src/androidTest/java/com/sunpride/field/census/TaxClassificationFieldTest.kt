@@ -41,8 +41,14 @@ class TaxClassificationFieldTest {
         rule.onNodeWithTag(tag).assertTextContains("Tax Classification *")
         rule.onNodeWithTag("$tag-option-0").performScrollTo().assertIsNotSelected().assertTextContains("Tax Exempt (0)")
         rule.onNodeWithTag("$tag-option-1").performScrollTo().assertIsNotSelected().assertTextContains("Liable for Taxes (1)")
+        rule.onNodeWithTag("$tag-selected").assertTextContains("No tax classification selected.")
+        rule.onNodeWithTag("$tag-help").assertTextContains("even if TIN is blank", substring = true)
         rule.onNodeWithTag("customer-missing-taxClassificationCode").assertExists()
+        val errorBounds = rule.onNodeWithTag("customer-missing-taxClassificationCode").fetchSemanticsNode().boundsInRoot
+        val optionsBounds = rule.onNodeWithTag("$tag-option-0").fetchSemanticsNode().boundsInRoot
+        org.junit.Assert.assertTrue(errorBounds.bottom <= optionsBounds.top)
         rule.onNodeWithTag("$tag-option-0").performScrollTo().performClick().assertIsSelected()
+        rule.onNodeWithTag("$tag-selected").assertTextContains("Selected: Tax Exempt (0)")
         rule.runOnIdle { assertEquals("0", value.value) }
         rule.onNodeWithTag("customer-missing-taxClassificationCode").assertDoesNotExist()
         rule.onNodeWithTag("$tag-option-0").performClick().assertIsSelected()
@@ -58,6 +64,7 @@ class TaxClassificationFieldTest {
         val restored = CustomerCapture.parseDraft(CustomerCapture.draftJson(draft))!!.form
         rule.setContent { MaterialTheme { TaxClassificationField(setup, restored.detail("taxClassificationCode"), {}, null) } }
         rule.onNodeWithTag("$tag-option-0").assertIsSelected()
+        rule.onNodeWithTag("$tag-selected").assertTextContains("Selected: Tax Exempt (0)")
         rule.onNodeWithTag("$tag-option-1").assertIsNotSelected()
         rule.onNodeWithTag("$tag-previous").assertDoesNotExist()
     }

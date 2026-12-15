@@ -276,6 +276,12 @@ object CustomerCapture {
         if (key == "mobileNo") f.copy(mobileNo = source) else f.copy(shipToMobileNo = source)
     } ?: f
 
+    const val TAX_CLASSIFICATION_REQUIRED = "Tax Classification is required. Tap the circle or description for the customer's tax classification. If unsure, use Save as draft."
+
+    fun taxClassificationHelp(s: Setup?): String = if (s?.options("tax_classification").isNullOrEmpty())
+        "Tax classifications are not saved on this phone. Connect to the internet, reopen Add customer, then open your draft. You can Save as draft now."
+        else "Tap the circle or description for the customer's tax classification. A selection is needed even if TIN is blank. If unsure, use Save as draft and confirm the classification before submitting."
+
     /** SP-0328: offer an explicit copy, never infer a contact from the ship-to checkbox or store name.
      * Preserve an existing contact and never truncate a longer customer name into a different identity. */
     fun contactPersonSuggestion(f: Form): String? = if (f.contactPerson.isNotBlank()) null else
@@ -479,11 +485,14 @@ object CustomerCapture {
             if (values[key].isNullOrBlank()) {
                 val download = if (key == "barangayCode" && g?.barangaysOf(f.municipalityCode) == null)
                     " Connect once to download this province's barangays." else ""
-                add(Missing(key, when (key) {
+                val message = when (key) {
                     "registeredName" -> REGISTERED_NAME_REQUIRED
                     "mobileNo" -> CUSTOMER_MOBILE_REQUIRED
+                    "taxClassificationCode" -> if (s?.options("tax_classification").isNullOrEmpty())
+                        "Tax Classification is required. ${taxClassificationHelp(s)}" else TAX_CLASSIFICATION_REQUIRED
                     else -> "${label(key)} is required.$download"
-                }))
+                }
+                add(Missing(key, message))
             }
         }
         val ship = shipTo(f, g)

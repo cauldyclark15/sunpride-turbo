@@ -28,17 +28,28 @@ internal fun TaxClassificationField(setup: CustomerCapture.Setup?, value: String
     val options = CustomerCapture.refOptions(setup?.options(CustomerMaster.field(key).list!!).orEmpty())
     val selected = value.trim()
     val tracked = LocalTrackedForm.current
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(CustomerCapture.formLabel(key), style = MaterialTheme.typography.labelMedium,
-            modifier = Modifier.testTag("customer-$key"))
-        Text(if (options.isEmpty()) "Tax classifications are not saved on this phone. Connect to the internet, reopen Add customer, then open your draft. You can Save as draft now."
-            else "Choose the customer's tax classification. If you are unsure, Save as draft and confirm it before submitting.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.testTag("customer-$key-help"))
-        if (selected.isNotEmpty() && options.none { it.code == selected })
-            Text("Saved answer: $value. Choose a classification from the list before submitting. Save as draft keeps this answer for later.",
+    val choice = options.firstOrNull { it.code == selected }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        // SP-0357: return to a compact heading, not a five-row group taller than the viewport.
+        // Keep the missing answer and its correction above the options, including with the keyboard open.
+        Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(CustomerCapture.formLabel(key), style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.testTag("customer-$key"))
+            Text(when {
+                choice != null -> "Selected: ${choice.label}"
+                selected.isEmpty() -> "No tax classification selected."
+                else -> "No listed tax classification selected."
+            }, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("customer-$key-selected"))
+            error?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.testTag("customer-missing-$key")) }
+            Text(CustomerCapture.taxClassificationHelp(setup),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.testTag("customer-$key-previous"))
+                modifier = Modifier.testTag("customer-$key-help"))
+            if (selected.isNotEmpty() && choice == null)
+                Text("Saved answer: $value. Choose a classification from the list before submitting. Save as draft keeps this answer for later.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("customer-$key-previous"))
+        }
         Column(Modifier.fillMaxWidth().selectableGroup()) {
             for (option in options) {
                 val chosen = selected == option.code
@@ -50,7 +61,5 @@ internal fun TaxClassificationField(setup: CustomerCapture.Setup?, value: String
                 }
             }
         }
-        error?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error,
-            modifier = Modifier.testTag("customer-missing-$key")) }
     }
 }
