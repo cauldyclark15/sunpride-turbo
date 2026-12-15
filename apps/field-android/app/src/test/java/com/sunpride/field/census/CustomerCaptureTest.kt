@@ -644,12 +644,37 @@ class CustomerCaptureTest {
         assertNull(CustomerCapture.barangayProvinceToDownload(restored.copy(provinceCode = ""), base))
     }
 
+    @Test fun legacyProvinceRecoveryRequestsMissingBarangaysAndResolvesThemAfterDownload() {
+        val original = complete().copy(provinceCode = "Cebu", barangayCode = " apas ", postalCode = "0123")
+        val reopened = CustomerCapture.parseDraft(CustomerCapture.draftJson(CustomerCapture.Draft(original, fix, null)))!!.form
+        assertEquals(reopened, CustomerCapture.resolveGeography(reopened, null))
+        assertNull(CustomerCapture.barangayProvinceToDownload(reopened, null))
+        val base = CustomerCapture.Geography.parse(pack)
+        val provinceResolved = CustomerCapture.resolveGeography(reopened, base)
+        assertEquals(original.copy(provinceCode = "0702200000"), provinceResolved)
+        assertEquals("0702200000", CustomerCapture.barangayProvinceToDownload(provinceResolved, base))
+        val resolved = CustomerCapture.resolveBarangay(CustomerCapture.resolveGeography(provinceResolved, geography), geography)
+        assertEquals(complete().copy(postalCode = "0123"), resolved)
+        assertNull(CustomerCapture.barangayProvinceToDownload(resolved, geography))
+        val persisted = CustomerCapture.parseDraft(CustomerCapture.draftJson(CustomerCapture.Draft(resolved, fix, null)))!!.form
+        assertTrue(CustomerCapture.draftErrors(persisted, setup, geography, 10.3312, 123.9056).isEmpty())
+        val operation = CensusRules.intent(StoreScope("account", "device", "scope"),
+            CustomerCapture.payload(UUID.randomUUID().toString(), persisted, geography, 5000L, fix, null), 5000L)
+        val customer = JSONObject(operation.serializedOperation).getJSONObject("payload").getJSONObject("customer")
+        assertEquals("0702200000", customer.getString("provinceCode"))
+        assertEquals("0730600003", customer.getString("barangayCode"))
+        assertEquals("0123", customer.getString("postalCode"))
+    }
+
     @Test fun exactOlderBarangayAnswersRecoverAfterDraftReopenAndKeepOfficialOutboxCodes() {
         for (answer in listOf("Apas", " apas ", "Apas (0730600003)", " 0730600003 ", "0730600003")) {
             val original = complete().copy(barangayCode = answer, postalCode = "0123")
             val saved = CustomerCapture.parseDraft(CustomerCapture.draftJson(CustomerCapture.Draft(original, fix, null)))!!
-            if (answer.trim() != "0730600003") assertTrue(CustomerCapture.draftErrors(saved.form, setup, geography, 10.33, 123.9)
-                .any { it.field == "barangayCode" && it.code == "invalid_option" })
+            // Submission now recovers the same exact answer as the restored form, without
+            // depending on the screen effect having run before validation or serialization.
+            assertTrue(answer, CustomerCapture.draftErrors(saved.form, setup, geography, 10.33, 123.9).isEmpty())
+            assertTrue(CustomerCapture.isComplete(saved.form, setup, geography, fix))
+            assertEquals("0730600003", CustomerCapture.customer(saved.form, geography).getString("barangayCode"))
             val resolved = CustomerCapture.resolveBarangay(saved.form, geography)
             assertEquals(original.copy(barangayCode = "0730600003"), resolved)
             assertTrue(CustomerCapture.missing(resolved, setup, geography, true, false).isEmpty())

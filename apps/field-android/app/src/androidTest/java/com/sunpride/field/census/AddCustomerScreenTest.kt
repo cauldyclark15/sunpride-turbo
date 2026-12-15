@@ -369,20 +369,32 @@ class AddCustomerScreenTest {
     }
 
     @Test fun aReopenedLegacyProvinceNameBecomesTheOfficialSelectionWhenGeographyLoads() {
-        val form = completedProvinceForm().copy(provinceCode = "Cebu")
+        val cfg = JSONObject(config.toString()).apply { getJSONObject("customerMaster").put("provinceCodes", JSONArray()) }
+        val base = CustomerCapture.Geography(geography.regions, geography.provinces, geography.municipalities, emptyMap())
+        val requests = java.util.concurrent.CopyOnWriteArrayList<List<String>>()
+        val form = completedProvinceForm().copy(provinceCode = "Cebu", barangayCode = " apas ", postalCode = "0123")
         val restored = CustomerCapture.parseDraft(CustomerCapture.draftJson(CustomerCapture.Draft(form, null, null)))!!
         val holder = CustomerDraftHolder().apply { keep(restored) }
-        val backend = Backend(config, geography); show(backend, holder); waitTag("customer-firstName")
-        rule.waitUntil(10_000) { holder.draft?.form?.provinceCode == "0702200000" }
+        val backend = Backend(cfg, base) { provinces ->
+            requests += provinces
+            if ("0702200000" in provinces) geography else base
+        }
+        show(backend, holder); waitTag("customer-firstName")
+        rule.waitUntil(10_000) { holder.draft?.form?.provinceCode == "0702200000" && holder.draft?.form?.barangayCode == "0730600003" }
+        assertTrue(requests.any { it == listOf("0702200000") })
         rule.onNodeWithTag("customer-provinceCode-option-0702200000").performScrollTo().assertIsSelected()
         rule.onNodeWithTag("customer-provinceCode-previous").assertDoesNotExist()
         rule.runOnIdle {
             assertEquals("0730600000", holder.draft!!.form.municipalityCode)
             assertEquals("0730600003", holder.draft!!.form.barangayCode)
+            assertEquals("0123", holder.draft!!.form.postalCode)
         }
         rule.onNodeWithTag("census-save").performClick()
         rule.waitUntil(10_000) { backend.queued.isNotEmpty() }
-        assertEquals("0702200000", backend.queued.single().getJSONObject("customer").getString("provinceCode"))
+        val customer = backend.queued.single().getJSONObject("customer")
+        assertEquals("0702200000", customer.getString("provinceCode"))
+        assertEquals("0730600003", customer.getString("barangayCode"))
+        assertEquals("0123", customer.getString("postalCode"))
     }
 
     @Test fun mobileFieldsKeepLongPastesAndExplainDraftRecovery() {
