@@ -394,9 +394,11 @@ class CustomerCaptureTest {
     @Test fun typedMunicipalityDraftAnswersRecoverOnlyAnExactOfficialMatchAndQueueTheCode() {
         for (answer in listOf("0730600000", " city of cebu ", "City of Cebu (0730600000)")) {
             val typed = complete().copy(municipalityCode = answer)
-            if (answer != "0730600000") assertTrue(CustomerCapture.draftErrors(typed, setup, geography, 10.3312, 123.9056).any {
-                it.field == "municipalityCode" && it.code == "invalid_option"
-            }) // Reproduces the old typed-answer refusal, not a live user's draft.
+            // Validation and serialization must recover the same exact saved answer as the screen,
+            // even when submission happens before the screen's recovery effect.
+            assertTrue(answer, CustomerCapture.draftErrors(typed, setup, geography, 10.3312, 123.9056).isEmpty())
+            assertTrue(CustomerCapture.isComplete(typed, setup, geography, fix))
+            assertEquals("0730600000", CustomerCapture.customer(typed, geography).getString("municipalityCode"))
             val stored = CustomerDrafts.parse(CustomerDrafts().save(CustomerCapture.Draft(typed, fix, null)).json())
             val reopened = stored.open(stored.saved.single().id)
             assertEquals(answer, reopened.active!!.form.municipalityCode)
@@ -664,6 +666,41 @@ class CustomerCaptureTest {
         assertEquals("0702200000", customer.getString("provinceCode"))
         assertEquals("0730600003", customer.getString("barangayCode"))
         assertEquals("0123", customer.getString("postalCode"))
+    }
+
+    @Test fun legacyProvinceMunicipalityAndBarangayRecoverTogetherAcrossListArrival() {
+        val original = complete().copy(provinceCode = " cEbU ", municipalityCode = " city of cebu ",
+            barangayCode = " apas ", postalCode = "0123")
+        val saved = CustomerDrafts.parse(CustomerDrafts().save(CustomerCapture.Draft(original, fix, null)).json())
+        val reopened = saved.open(saved.saved.single().id)
+        fun recover(form: CustomerCapture.Form, geo: CustomerCapture.Geography?) =
+            CustomerCapture.resolveBarangay(CustomerCapture.resolveMunicipality(
+                CustomerCapture.resolveGeography(form, geo), geo), geo)
+        assertEquals(original, recover(reopened.active!!.form, null))
+        val base = CustomerCapture.Geography.parse(pack)
+        val parents = recover(reopened.active.form, base)
+        assertEquals(original.copy(provinceCode = "0702200000", municipalityCode = "0730600000"), parents)
+        assertEquals("0702200000", CustomerCapture.barangayProvinceToDownload(parents, base))
+        val resolved = recover(parents, geography)
+        assertEquals(complete().copy(postalCode = "0123"), resolved)
+        assertNull(CustomerCapture.barangayProvinceToDownload(resolved, geography))
+        assertTrue(CustomerCapture.missing(resolved, setup, geography, true, false).isEmpty())
+        assertTrue(CustomerCapture.draftErrors(resolved, setup, geography, 10.3312, 123.9056).isEmpty())
+        assertTrue(CustomerCapture.isComplete(resolved, setup, geography, fix))
+        val updated = reopened.keep(reopened.active.copy(form = resolved))
+        assertEquals(reopened.activeId, updated.activeId)
+        val persisted = CustomerDrafts.parse(updated.json()).active!!.form
+        val payload = CustomerCapture.payload(UUID.randomUUID().toString(), persisted, geography, 5000L, fix, null)
+            .put("submitForApproval", true)
+        val operation = CensusRules.intent(StoreScope("account", "device", "scope"), payload, 5000L)
+        val sent = JSONObject(operation.serializedOperation).getJSONObject("payload")
+        val customer = sent.getJSONObject("customer")
+        assertEquals("0702200000", customer.getString("provinceCode"))
+        assertEquals("0730600000", customer.getString("municipalityCode"))
+        assertEquals("0730600003", customer.getString("barangayCode"))
+        assertEquals("0123", customer.getString("postalCode"))
+        assertEquals(plain(payload), plain(sent))
+        assertEquals(original, reopened.active.form)
     }
 
     @Test fun exactOlderBarangayAnswersRecoverAfterDraftReopenAndKeepOfficialOutboxCodes() {

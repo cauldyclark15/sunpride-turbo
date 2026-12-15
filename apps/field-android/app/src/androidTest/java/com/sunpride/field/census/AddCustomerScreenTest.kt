@@ -372,7 +372,8 @@ class AddCustomerScreenTest {
         val cfg = JSONObject(config.toString()).apply { getJSONObject("customerMaster").put("provinceCodes", JSONArray()) }
         val base = CustomerCapture.Geography(geography.regions, geography.provinces, geography.municipalities, emptyMap())
         val requests = java.util.concurrent.CopyOnWriteArrayList<List<String>>()
-        val form = completedProvinceForm().copy(provinceCode = "Cebu", barangayCode = " apas ", postalCode = "0123")
+        val form = completedProvinceForm().copy(provinceCode = "Cebu", municipalityCode = " city of cebu ",
+            barangayCode = " apas ", postalCode = "0123")
         val restored = CustomerCapture.parseDraft(CustomerCapture.draftJson(CustomerCapture.Draft(form, null, null)))!!
         val holder = CustomerDraftHolder().apply { keep(restored) }
         val backend = Backend(cfg, base) { provinces ->
