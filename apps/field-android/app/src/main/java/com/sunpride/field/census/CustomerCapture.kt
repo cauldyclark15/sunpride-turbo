@@ -162,7 +162,7 @@ object CustomerCapture {
                     out[field.key] = details.getValue(field.key)
             }
         }.mapValuesTo(linkedMapOf()) { if (trim) it.value.trim() else it.value }
-            .filterValues { !trim || it.isNotEmpty() }.toMap(linkedMapOf())
+            .filterValues { it.isNotEmpty() }.toMap(linkedMapOf())
     }
 
     /** SP-0176: the unsaved Add customer form kept on the phone (survives Back and an app restart) until it is
@@ -176,7 +176,7 @@ object CustomerCapture {
     fun draftJson(d: Draft): String {
         // Drafts retain unfinished input verbatim; submission still uses normalized values().
         val values = JSONObject(); d.form.values(trim = false).forEach { (k, v) -> values.put(k, v) }
-        values.put("contactPerson", d.form.contactPerson)
+        if (d.form.contactPerson.isNotEmpty()) values.put("contactPerson", d.form.contactPerson)
         val o = JSONObject().put("version", 1).put("form", values)
             .put("details", JSONObject(d.form.details)).put("sameAsCustomer", d.form.sameAsCustomer)
             .put("shipToParty", d.form.shipToParty).put("shipToAddress", d.form.shipToAddress)

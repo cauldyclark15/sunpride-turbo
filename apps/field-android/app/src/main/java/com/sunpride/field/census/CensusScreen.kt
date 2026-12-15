@@ -182,10 +182,15 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
         try {
             // Load phone drafts independently of setup downloads: saving a draft never needs a connection.
             // The phone copy only matters when nothing is kept above the screen (the app was closed since).
-            if (!edit && backend != null && !draftLoaded && !keep.loaded) {
-                val json = withContext(Dispatchers.IO) { backend.customerDraft() }
+            if (!edit && backend != null && !draftLoaded) {
+                if (!keep.loaded) {
+                    val json = withContext(Dispatchers.IO) { backend.customerDraft() }
+                    check(keep.session == draftSession && backend.customerDraftOwner == draftOwner)
+                    keep.restoreIfUnloaded(json)
+                }
+                // The app's parallel preload may have filled the holder after this
+                // screen's first composition. Hydrate from it even without a disk read.
                 check(keep.session == draftSession && backend.customerDraftOwner == draftOwner)
-                keep.restoreIfUnloaded(json)
                 savedDrafts = keep.customers.saved
                 showDrafts = requestedDrafts || (keep.customers.active == null && initialName.isBlank() && savedDrafts.isNotEmpty())
                 val kept = keep.draft

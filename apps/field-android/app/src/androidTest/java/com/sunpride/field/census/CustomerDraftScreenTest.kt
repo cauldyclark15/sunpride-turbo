@@ -104,6 +104,22 @@ class CustomerDraftScreenTest {
         assertTrue(backend.refreshHeld)
     }
 
+    @Test fun parallelPreloadBetweenCompositionAndOpeningNeverReplacesTheSavedFormWithEmptyInputs() {
+        val backend = Backend()
+        val holder = CustomerDraftHolder()
+        val draft = CustomerCapture.Draft(CustomerCapture.Form(firstName = "Preloaded customer", email = "unfinished@"), null, null)
+        var preloaded = false
+        rule.setContent { MaterialTheme {
+            CensusScreen(backend, noLocation, {}, draftHolder = holder)
+            androidx.compose.runtime.SideEffect {
+                if (!preloaded) { preloaded = true; holder.keep(draft) }
+            }
+        } }
+        waitTag("customer-firstName")
+        rule.onNodeWithTag("customer-firstName").performScrollTo().assertTextContains("Preloaded customer")
+        rule.runOnIdle { assertEquals(draft.form, holder.draft!!.form) }
+    }
+
     @Test fun failedDraftWriteKeepsTheFormVisibleForRetry() {
         val backend = Backend()
         rule.setContent { MaterialTheme { CensusScreen(backend, noLocation, {}) } }

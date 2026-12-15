@@ -27,6 +27,20 @@ class CustomerDraftSharingTest {
         }
     }
 
+    @Test fun unchangedImportedDraftsKeepTheirLegacyMarkerAndAreNotMistakenForNewEdits() {
+        val draft = empty().copy(form = CustomerCapture.Form(registeredName = "Imported store", firstName = "Ana"))
+        // The previous serializer omitted blank controls and used the normalized form map.
+        val legacyValues = JSONObject().also { values -> draft.form.values().forEach { (key, value) -> values.put(key, value) } }
+        val legacy = JSONObject(CustomerCapture.draftJson(draft)).put("form", legacyValues).toString()
+        val id = java.util.UUID.randomUUID().toString()
+        val imported = CustomerDrafts(saved = listOf(CustomerDrafts.Entry(id, draft,
+            existingCustomerId = id, expectedUpdatedAt = 1000L, downloaded = legacy)))
+        assertEquals(legacy, CustomerCapture.draftJson(draft))
+        assertTrue(imported.mergeImported(emptyList()).saved.isEmpty())
+        val typed = imported.copy(saved = imported.saved.map { it.copy(draft = draft.copy(form = draft.form.copy(firstName = "Ana "))) })
+        assertEquals("Ana ", typed.mergeImported(emptyList()).saved.single().draft.form.firstName)
+    }
+
     @Test fun workingFormIsNotSharedBeforeSaveAsDraft() {
         val book = CustomerDrafts().keep(empty().copy(form = CustomerCapture.Form(registeredName = "Typing")))
         assertTrue(CustomerDraftSharing.changes(scope, null, book.json(), 1000).isEmpty())
