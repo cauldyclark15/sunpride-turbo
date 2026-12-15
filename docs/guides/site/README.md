@@ -66,6 +66,14 @@ The following crops use native pixels (left, top, right, bottom); no screenshot 
 
 Rebuild only these guides with `python3 make-pdf.py md/monthly-coverage-plan.md md/approve-coverage-plan.md`. The web Guides test checks audience placement, shared Open/Download/copy links, requested subjects, PNG assets and PDF headers. PDF page/text/image inspection is a separate document check, not a live planning or phone workflow proof.
 
+## SP-0359 salesman process guides
+
+`md/store-visits-and-orders.md` and `md/route-sales.md` build the two process PDFs listed under **For salesmen**. Both use the existing A4 converter and unchanged PNGs from `/home/jc/cnc/_handoffs/sunpride-process-walkthrough/screenshots/`: 35, 37–44, 46–47 for store visits/orders; 54–57, 59, 61, 63, 65–66, 68–69, 71–72, 74, 77–81 for Route Sales. Their originals are from the Business Processes walkthrough's private sample copy, not new phone captures or live client proof.
+
+The guides identify the pictures as separate sample states, not one reconciled trip/day. Screens 48–49 (zero-total order examples) and 76 (sale left out) are deliberately excluded. Review/send-order, reload-receipt and other steps not fully visible in those images are explained in text using current Android labels. Saving an order, remittance, receipt preview or local trip close is explicitly distinguished from sending, printing, Finance confirmation and office settlement. No phone, app, business-policy or production-data changes are part of this guide update.
+
+Rebuild only these files with `python3 make-pdf.py md/store-visits-and-orders.md md/route-sales.md`. Check the PDF pages and run `bunx vitest run src/components/guides` in `apps/web`.
+
 ## Screenshots
 
 SP-0217 refresh: `img/w-people-selected.png` and `img/w-set-app-mode.png` were recaptured from the actual local web application using only explicitly named example people in `sunpride_lane_sp217` (API 5000, web 5001, Chrome 1440 × 1000). The People list now says **Branch** and **No branch**. No app mode was saved. The office, app-mode, and territories-and-routes PDFs were rebuilt at their existing published paths. These are sample screenshots, not live customer or production proof.

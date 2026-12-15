@@ -64,6 +64,18 @@ export const GUIDE_GROUPS: GuideGroup[] = [
         href: doc("add-customers"),
       },
       {
+        id: "store-visits-and-orders",
+        title: "Store visits and orders",
+        line: "Start your day, visit stores, check must-stock items, send orders, end your day and remit cash.",
+        href: doc("store-visits-and-orders"),
+      },
+      {
+        id: "route-sales",
+        title: "Route Sales (Truck selling)",
+        line: "Accept the load, sell and print receipts, take returns and reloads, count cash and stock, and close the trip.",
+        href: doc("route-sales"),
+      },
+      {
         id: "field-app-guide",
         title: "Field app guide for salesmen",
         line: "First sign-in, your app mode, your day, and how to check that everything is sent.",

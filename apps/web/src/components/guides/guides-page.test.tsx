@@ -207,6 +207,159 @@ describe("Guides page (SP-0201)", () => {
     },
   );
 
+  it.each([
+    {
+      id: "store-visits-and-orders",
+      title: "Store visits and orders",
+      steps: [
+        "Start day",
+        "Location sharing on",
+        "Start visit",
+        "checklist",
+        "Must-stock availability",
+        "Present",
+        "Absent",
+        "Suggested order",
+        "Add order",
+        "Save draft",
+        "Review order",
+        "Send order",
+        "End call",
+        "Confirm end",
+        "End day",
+        "More > Remit cash",
+        "Reference number",
+        "Take receipt photo",
+        "Save remittance",
+      ],
+      pictures: 11,
+    },
+    {
+      id: "route-sales",
+      title: "Route Sales (Truck selling)",
+      steps: [
+        "Accept load",
+        "Same as sent",
+        "Send my count",
+        "Start trip",
+        "Opening float",
+        "Cold chain",
+        "Save temperature",
+        "Stock",
+        "Check in",
+        "Start sale",
+        "Checkout",
+        "Complete",
+        "Print receipt",
+        "Did it print?",
+        "REPRINT",
+        "Check out",
+        "Add return",
+        "Save return",
+        "Save reload request",
+        "Reload dispatched · still in transit",
+        "Confirm exact dispatched quantities received",
+        "Reload received",
+        "Save cash count",
+        "Save stock count",
+        "Save unload manifest",
+        "Close trip",
+        "Closing odometer km",
+        "Closed on this phone and at the office",
+        "End day",
+      ],
+      pictures: 19,
+    },
+  ])(
+    "publishes the illustrated $title walkthrough for salesmen (SP-0359)",
+    ({ id, title, steps, pictures }) => {
+      const salesmen = GUIDE_GROUPS.find((group) => group.id === "salesmen");
+      expect(salesmen?.guides.filter((guide) => guide.id === id)).toEqual([
+        expect.objectContaining({
+          id,
+          title,
+          href: `/docs/sunpride-${id}.pdf`,
+        }),
+      ]);
+      expect(
+        GUIDE_GROUPS.filter((group) => group.id !== "salesmen").flatMap(
+          (group) => group.guides.filter((guide) => guide.id === id),
+        ),
+      ).toEqual([]);
+      const salesmenHtml = html.slice(
+        html.indexOf('id="salesmen"'),
+        html.indexOf('id="managers"'),
+      );
+      expect(salesmenHtml).toContain(
+        `href="/docs/sunpride-${id}.pdf" target="_blank" rel="noopener"`,
+      );
+      expect(salesmenHtml).toContain(`download="sunpride-${id}.pdf"`);
+      expect(salesmenHtml).toContain(`data-testid="copy-${id}"`);
+
+      const sourceUrl = new URL(
+        `../../../../../docs/guides/site/md/${id}.md`,
+        import.meta.url,
+      );
+      const source = readFileSync(sourceUrl, "utf8");
+      expect(source).toContain("16 December 2026");
+      expect(source).toContain("SAMPLE data in a separate test copy");
+      expect(source).toContain("Business Processes walkthrough");
+      expect(source.toLowerCase()).toContain("never uninstall or clear data");
+      for (const step of steps) expect(source, step).toContain(step);
+      const numbers = [...source.matchAll(/^(\d+)\. /gm)].map((match) =>
+        Number(match[1]),
+      );
+      expect(numbers).toEqual(
+        Array.from({ length: numbers.length }, (_, index) => index + 1),
+      );
+      const images = [
+        ...source.matchAll(/!\[[^\]]+\]\((\.\.\/img\/[^\s)]+\.png) "tall"\)/g),
+      ];
+      expect(images).toHaveLength(pictures);
+      for (const [, image] of images) {
+        // Only the supplied walkthrough pictures; exclude its misleading zero-total/review examples.
+        expect(image).toMatch(/\/\d{2}-(salesman-day|preselling|route-sales)-/);
+        expect(image).not.toMatch(/\/(48|49|76)-/);
+        expect(readFileSync(new URL(image!, sourceUrl)).subarray(0, 8)).toEqual(
+          Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+        );
+      }
+    },
+  );
+
+  it("keeps order sending before ending the call and distinguishes saving from office receipt (SP-0359)", () => {
+    const source = readFileSync(
+      new URL(
+        "../../../../../docs/guides/site/md/store-visits-and-orders.md",
+        import.meta.url,
+      ),
+      "utf8",
+    );
+    const action = (label: string) => source.indexOf(`Tap **${label}**`);
+    expect(action("Save draft")).toBeGreaterThan(0);
+    expect(action("Review order")).toBeGreaterThan(action("Save draft"));
+    expect(action("Send order")).toBeGreaterThan(action("Review order"));
+    expect(action("End call")).toBeGreaterThan(action("Send order"));
+    expect(source).toContain("A sent order cannot be edited");
+    expect(source).toContain(
+      "saving is not Finance confirmation or a money transfer",
+    );
+    const route = readFileSync(
+      new URL(
+        "../../../../../docs/guides/site/md/route-sales.md",
+        import.meta.url,
+      ),
+      "utf8",
+    );
+    expect(route).toContain(
+      "If anything differs, tell the office; do not confirm an exact match",
+    );
+    expect(route).toContain(
+      "closing on the phone is not the same as those checks being finished",
+    );
+    expect(route).toContain("A preview does not print paper");
+  });
+
   it("every file exists in public/ as a real PDF with a stable, URL-friendly name", () => {
     expect(GUIDE_FILES.length).toBeGreaterThan(5);
     for (const href of GUIDE_FILES) {
