@@ -549,6 +549,52 @@ class CustomerCaptureTest {
         }
     }
 
+    @Test fun exactLegacyGeographyAnswersReopenValidateAndQueueAsOfficialCodes() {
+        for (province in listOf("Cebu", " cEbU ", "Cebu (0702200000)", "0702200000")) {
+            val original = complete().copy(provinceCode = province)
+            val book = CustomerDrafts.parse(CustomerDrafts().save(CustomerCapture.Draft(original, fix, null)).json())
+            val reopened = book.open(book.saved.single().id).active!!.form
+            assertEquals(province, reopened.provinceCode) // keep the original draft until it is used
+            assertTrue(province, CustomerCapture.draftErrors(reopened, setup, geography, 10.3312, 123.9056).isEmpty())
+            assertTrue(CustomerCapture.isComplete(reopened, setup, geography, fix))
+            val payload = CustomerCapture.payload(UUID.randomUUID().toString(), reopened, geography, 5000L, fix, null)
+            val intent = CensusRules.intent(StoreScope("account", "device", "scope"), payload, 5000L)
+            val queued = JSONObject(intent.serializedOperation).getJSONObject("payload")
+            assertEquals("0702200000", queued.getJSONObject("customer").getString("provinceCode"))
+            assertEquals("0730600000", queued.getJSONObject("customer").getString("municipalityCode"))
+            assertEquals("0730600003", queued.getJSONObject("customer").getString("barangayCode"))
+            assertEquals("12 Gorordo Ave, Apas, City of Cebu, Cebu 6000", queued.getString("address"))
+        }
+        // The other geography controls used to allow the same typed-answer path.
+        val typed = complete().copy(regionCode = "Region VII (Central Visayas)", provinceCode = "Cebu",
+            municipalityCode = "City of Cebu", barangayCode = "Apas")
+        assertTrue(CustomerCapture.draftErrors(typed, setup, geography, 10.3312, 123.9056).isEmpty())
+        val customer = CustomerCapture.customer(typed, geography)
+        for (key in listOf("regionCode", "provinceCode", "municipalityCode", "barangayCode"))
+            assertEquals(complete().values()[key], customer.getString(key))
+    }
+
+    @Test fun legacyProvinceRecoveryNeverGuessesFromSearchOrChangesAConflictingParent() {
+        for (value in listOf("Ceb", "07022", "702200000", "unknown province", "", " \t ")) {
+            val old = complete().copy(provinceCode = value)
+            assertFalse(value, CustomerCapture.isComplete(old, setup, geography, fix))
+            val customer = CustomerCapture.customer(old, geography)
+            assertEquals(value.trim(), customer.optString("provinceCode"))
+        }
+        val wrongParent = complete().copy(regionCode = "1300000000", provinceCode = "Cebu")
+        assertTrue(CustomerCapture.draftErrors(wrongParent, setup, geography, 10.3312, 123.9056).any { it.field == "provinceCode" })
+        assertEquals("Cebu", CustomerCapture.customer(wrongParent, geography).getString("provinceCode"))
+        val ambiguous = CustomerCapture.Geography(geography.regions,
+            geography.provinces + CustomerMaster.GeoProvince("sample-duplicate", "Cebu", "0700000000"),
+            geography.municipalities, emptyMap(), geography.barangaysByProvince)
+        assertFalse(CustomerCapture.isComplete(complete().copy(provinceCode = "Cebu"), setup, ambiguous, fix))
+        assertEquals("Cebu", CustomerCapture.customer(complete().copy(provinceCode = "Cebu"), ambiguous).getString("provinceCode"))
+        assertEquals("Cebu", CustomerCapture.customer(complete().copy(provinceCode = "Cebu"), null).getString("provinceCode"))
+        val noParent = complete().copy(regionCode = "", provinceCode = "Cebu")
+        assertTrue(CustomerCapture.missing(noParent, setup, geography, true, false).any { it.key == "regionCode" })
+        assertEquals("Cebu", CustomerCapture.customer(noParent, geography).getString("provinceCode"))
+    }
+
     @Test fun provinceGuidanceExplainsParentsMissingListsAndUnknownSavedAnswersWithoutChangingThem() {
         val empty = CustomerCapture.Form()
         assertTrue(CustomerCapture.provinceHelp(empty, geography).contains("Choose Region first"))
@@ -556,7 +602,7 @@ class CustomerCaptureTest {
         assertTrue(CustomerCapture.provinceHelp(complete(), null).contains("reopen Add customer"))
         val noProvinces = CustomerCapture.Geography(geography.regions, emptyList(), emptyList(), emptyMap())
         assertTrue(CustomerCapture.provinceHelp(complete(), noProvinces).contains("province list for this Region"))
-        assertTrue(CustomerCapture.provinceHelp(complete(), geography).contains("tap a result or Use"))
+        assertTrue(CustomerCapture.provinceHelp(complete(), geography).contains("Search only filters the list"))
         val old = complete().copy(provinceCode = "unlisted province")
         assertTrue(CustomerCapture.provinceHelp(old, geography).contains("saved Province is not in"))
         assertEquals("unlisted province", CustomerCapture.parseDraft(CustomerCapture.draftJson(CustomerCapture.Draft(old, null, null)))!!.form.provinceCode)

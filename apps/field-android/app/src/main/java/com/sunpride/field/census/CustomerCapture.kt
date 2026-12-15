@@ -366,6 +366,27 @@ object CustomerCapture {
         if (group1s(s, out).none { it.code == out.customerGroup1Code }) return out
         return out.copy(customerGroup2Code = resolve(out.customerGroup2Code, group2s(s, out)))
     }
+    /** Older drafts may hold a place name instead of its code. Recover only exact, unique
+     * official answers under their existing parents; never infer parents or use partial searches. */
+    fun resolveGeography(f: Form, g: Geography?): Form {
+        if (g == null) return f
+        fun resolve(value: String, options: List<Pair<String, String>>): String {
+            if (value.isBlank()) return value
+            val text = value.trim()
+            options.firstOrNull { it.first == text }?.let { return it.first }
+            return options.filter { (code, name) -> text.equals(name, ignoreCase = true) ||
+                text.equals("$name ($code)", ignoreCase = true) }
+                .map { it.first }.distinct().singleOrNull() ?: value
+        }
+        var out = f.copy(regionCode = resolve(f.regionCode, g.regions.map { it.code to it.name }))
+        if (g.region(out.regionCode) == null) return out
+        out = out.copy(provinceCode = resolve(out.provinceCode, g.provincesOf(out.regionCode).map { it.code to it.name }))
+        if (g.province(out.provinceCode)?.regionCode != out.regionCode) return out
+        out = out.copy(municipalityCode = resolve(out.municipalityCode, g.municipalitiesOf(out.provinceCode).map { it.code to it.name }))
+        if (g.municipality(out.municipalityCode)?.provinceCode != out.provinceCode) return out
+        return out.copy(barangayCode = resolve(out.barangayCode, g.barangaysOf(out.municipalityCode).orEmpty().map { it.code to it.name }))
+    }
+
     /** Sales Office and Delivering Plant share the Sales Organization parent, never the channel. */
     fun detailOptions(key: String, s: Setup?, f: Form): List<Option> {
         val field = CustomerMaster.field(key)
@@ -390,7 +411,7 @@ object CustomerCapture {
         g.provincesOf(f.regionCode).isEmpty() -> "The province list for this Region is not saved on this phone yet. Connect to the internet and reopen Add customer, or use Save as draft to finish later."
         f.provinceCode.isNotBlank() && g.provincesOf(f.regionCode).none { it.code == f.provinceCode } ->
             "The saved Province is not in the chosen Region's list. Tap Province and choose a listed place, or use Save as draft to check the address later."
-        else -> "Search by province name or code, then tap a result or Use to select it. Changing Region clears Province; use Save as draft if you need to check the address."
+        else -> "Tap the province's circle or name to select it. Search only filters the list; it does not select a province. Changing Region clears Province; use Save as draft if you need to check the address."
     }
 
     /** Re-evaluated when geography arrives, including a draft restored before its lists load. */
@@ -451,6 +472,7 @@ object CustomerCapture {
     /** SP-0184: all required sheet fields before submission, including conditional ADP and ship-to.
      * Missing offline geography must be downloaded, not deferred to an Admin to complete. */
     fun missing(f: Form, s: Setup?, g: Geography?, hasFix: Boolean, hasPhoto: Boolean): List<Missing> = buildList {
+        val f = resolveGeography(f, g)
         val values = f.values()
         for (key in CustomerMaster.FIELD_CAPTURE.flatMap { if (it == "customerName") listOf("firstName", "middleName", "lastName") else listOf(it) }) {
             if (!requiredForCompletion(key, s, f)) continue
@@ -486,6 +508,7 @@ object CustomerCapture {
     }
 
     fun isComplete(f: Form, s: Setup?, g: Geography?, fix: JSONObject?): Boolean {
+        val f = resolveGeography(f, g)
         if (s == null) return false
         val input = HashMap<String, Any?>(f.values()); input["customerName"] = customerName(f)
         input["latitude"] = fix?.optDouble("latitude"); input["longitude"] = fix?.optDouble("longitude")
@@ -537,6 +560,7 @@ object CustomerCapture {
 
     /** The shared draft rules (formats, lists, dependencies), as the server checks them. */
     fun draftErrors(f: Form, s: Setup, g: Geography?, latitude: Double?, longitude: Double?): List<CustomerMaster.Error> {
+        val f = resolveGeography(f, g)
         val input = HashMap<String, Any?>(f.values()); input["latitude"] = latitude; input["longitude"] = longitude
         input["customerName"] = customerName(f)
         input["shipTos"] = listOf(shipTo(f, g))
@@ -552,6 +576,7 @@ object CustomerCapture {
 
     /** The contract's `customer` object: the agent's fields with the Customer Address built from Street 1 and the location. */
     fun customer(f: Form, g: Geography?): JSONObject {
+        val f = resolveGeography(f, g)
         val o = JSONObject()
         // Normalize at submission as well as blur: restored drafts and Save from a focused field are covered.
         // SP-0220: Customer Address is no longer a separate field; the server builds it from Street 1 and the location.
@@ -567,6 +592,7 @@ object CustomerCapture {
     /** census.capture payload for a new customer (server: field enrolment + draft customer profile). */
     fun payload(captureId: String, f: Form, g: Geography?, deviceTime: Long, gpsFix: JSONObject?, photo: String?,
         acknowledged: List<String> = emptyList()): JSONObject {
+        val f = resolveGeography(f, g)
         val customer = customer(f, g)
         // SP-0196: `name` is the store (Registered Name); the customer object keeps both names as entered.
         val name = customer.optString("registeredName").trim().ifEmpty { customer.optString("customerName").trim() }

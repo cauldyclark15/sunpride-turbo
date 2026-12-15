@@ -285,9 +285,11 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
         else geoNote = if (edit) "The Barangay list for this province is not on the phone yet. Connect to download it, or type the place for the office to check."
             else "The Barangay list for this province is not on the phone yet. Connect and reopen Add customer to download it, or use Save as draft to finish later."
     }
+    // Recover recognizable saved geography without erasing child answers or a manually entered ZIP.
     LaunchedEffect(geography, form.regionCode, form.provinceCode, form.municipalityCode, form.barangayCode) {
         if (!edit) {
-            val resolved = CustomerCapture.resolveBarangay(CustomerCapture.resolveMunicipality(form, geography), geography)
+            val resolved = CustomerCapture.resolveBarangay(CustomerCapture.resolveMunicipality(
+                CustomerCapture.resolveGeography(form, geography), geography), geography)
             formErrors = formErrors - changedKeys(form, resolved)
             form = resolved
         }
@@ -996,11 +998,12 @@ private fun AddressFields(geography: CustomerCapture.Geography?, form: CustomerC
         CmPicker("regionCode", geoOptions(g?.regions.orEmpty().map { it.code to it.name }), form.regionCode,
             { onChange(form.withRegion(it)) }, marks, requester, label = label("regionCode"),
             selectionOnly = completionIndicators, requiredForSubmission = completionIndicators)
-        CmPicker("provinceCode", geoOptions(g?.provincesOf(form.regionCode).orEmpty().map { it.code to it.name }), form.provinceCode,
+        if (completionIndicators) {
+            ProvinceField(g, form) { onChange(form.withProvince(it)) }
+            KeyMark("provinceCode", marks, requester)
+        } else CmPicker("provinceCode", geoOptions(g?.provincesOf(form.regionCode).orEmpty().map { it.code to it.name }), form.provinceCode,
             { onChange(form.withProvince(it)) }, marks, requester, if (form.regionCode.isEmpty()) "Choose Region first" else "Choose…", label("provinceCode"),
-            enabled = !completionIndicators || validRegion, selectionOnly = completionIndicators, requiredForSubmission = completionIndicators)
-        if (completionIndicators) Text(CustomerCapture.provinceHelp(form, g), style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("customer-provinceCode-help"))
+            requiredForSubmission = false)
         CmPicker("municipalityCode", geoOptions(g?.municipalitiesOf(form.provinceCode).orEmpty().map { it.code to it.name }),
             form.municipalityCode, { onChange(form.withMunicipality(it, g)) }, marks, requester,
             if (form.provinceCode.isEmpty()) "Choose Province first" else "Choose…", label("municipalityCode"),
