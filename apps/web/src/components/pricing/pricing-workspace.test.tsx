@@ -10,6 +10,7 @@ import {
 import { shortDate } from "./page-tabs";
 
 const state = vi.hoisted(() => ({
+  role: "super_admin",
   canEdit: true,
   search: "",
   values: {} as Record<string, unknown>,
@@ -50,6 +51,7 @@ vi.mock("../../lib/api", () => ({
 }));
 vi.mock("../../lib/auth", () => ({
   usePermissions: () => ({
+    role: state.role,
     can: (c: string) => c !== "masterdata.manage" || state.canEdit,
   }),
 }));
@@ -72,6 +74,7 @@ const render = (search = "") => {
 };
 
 beforeEach(() => {
+  state.role = "super_admin";
   state.canEdit = true;
   state.search = "";
   state.values = {
@@ -122,6 +125,44 @@ beforeEach(() => {
 });
 
 describe("prices · price lists", () => {
+  it.each([
+    ["super_admin", true],
+    ["admin", true],
+    ["operations", true],
+    ["manager", true],
+    ["approver", false],
+    ["sales", false],
+    ["analyst", false],
+    ["viewer", false],
+    ["distributor", false],
+    ["unknown", false],
+    ["", false],
+  ])(
+    "SP-0352: Imports shortcut for %s follows existing access",
+    (role, allowed) => {
+      state.role = role;
+      state.canEdit = ["super_admin", "admin", "operations"].includes(role);
+      for (const search of ["", "tab=lists", "list=raw-list"]) {
+        const h = render(search);
+        expect(h.includes('href="/imports"')).toBe(allowed);
+        expect(h.includes("Open Imports")).toBe(allowed);
+      }
+    },
+  );
+
+  it("SP-0352: keeps the Imports shortcut above empty lists and available when SAP owns prices", () => {
+    state.values.lists = { rows: [] };
+    state.values["org/permissions"] = { sapOwnsPrices: true };
+    const h = render();
+    expect(h).toContain('href="/imports"');
+    expect(h).toContain('data-testid="list-empty"');
+    expect(h.indexOf("Open Imports")).toBeLessThan(
+      h.indexOf('data-testid="list-empty"'),
+    );
+    for (const tab of ["products", "promotions"])
+      expect(render(`tab=${tab}`)).not.toContain('href="/imports"');
+  });
+
   it("is a plain list: Add price list before the rows, Edit on every row, no readiness cards", () => {
     const h = render();
     expect(h).toContain("Add price list");

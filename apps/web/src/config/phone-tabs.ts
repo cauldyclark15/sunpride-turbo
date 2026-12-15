@@ -65,6 +65,7 @@ const OTHER_TITLES: Record<string, string> = {
   issues: "Issues",
   messages: "Messages",
   pricing: "Prices",
+  imports: "Imports",
   "live-map": "Live map",
   help: "Help",
 };

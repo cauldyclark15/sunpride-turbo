@@ -251,7 +251,6 @@ const moduleTabs: Record<string, WorkspaceModuleTab[]> = {
     { id: "daily-sales", label: "DSR", href: "/daily-sales" },
     { id: "activity-reports", label: "DAR / ROAR", href: "/activity-reports" },
     { id: "training", label: "Training", href: "/training" },
-    { id: "imports", label: "Imports", href: "/imports" },
     { id: "outside-calls", label: "Outside-call POs", href: "/outside-calls" },
     {
       id: "retail-execution",
@@ -293,6 +292,7 @@ const tailItems: WorkspaceNavGroup["items"] = [
   { id: "work", label: "Work", href: "/orders", icon: "board" },
   // SP-0216: price-list work must be reachable directly, not hidden under Setup.
   { id: "pricing", label: "Prices", href: "/pricing", icon: "commercial" },
+  { id: "imports", label: "Imports", href: "/imports", icon: "document" },
   { id: "messages", label: "Messages", href: "/messages", icon: "comment" },
   { id: "issues", label: "Issues", href: "/issues", icon: "issues" },
   // SP-0201: every how-to and PDF guide, for every signed-in role.
@@ -323,6 +323,7 @@ export function primaryIdFor(pathname: string): string {
   if (segment === "live-map") return "live-map";
   if (segment === "supervision") return "field-team";
   if (segment === "pricing") return "pricing";
+  if (segment === "imports") return "imports";
   if (OPERATIONS_SEGMENTS.has(segment)) return "operations";
   if (segment === "issues") return "issues";
   if (segment === "messages") return "messages";

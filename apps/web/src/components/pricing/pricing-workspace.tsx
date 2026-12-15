@@ -7,6 +7,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { apiFetch, mutate, useApi, useLive } from "../../lib/api";
 import { channelLabel } from "../../lib/channel-label";
 import { usePermissions } from "../../lib/auth";
+import { canAccessWebModule } from "../../lib/module-access";
 import { manilaToday } from "../../lib/outside-calls";
 import { Drawer } from "../cockpit/kit/drawer";
 import { useUrlState } from "../cockpit/use-url-state";
@@ -143,7 +144,7 @@ const STATUS_FILTERS = [
 
 /** Price lists, prices by product and promotions: plain lists with Add and Edit. */
 export function PricingWorkspace() {
-  const { can } = usePermissions();
+  const { can, role } = usePermissions();
   const { params, set, hrefWith } = useUrlState();
   const tab = readPricingTab(params);
   const q = params.get("q") ?? "";
@@ -442,6 +443,11 @@ export function PricingWorkspace() {
   return (
     <div className="grid gap-4">
       <PageTabs label="Prices" tabs={TABS} current={tab} href={tabHref} />
+      {tab === "lists" && canAccessWebModule("imports", role) ? (
+        <Link href="/imports" className={`${rowButton} justify-self-start`}>
+          Open Imports
+        </Link>
+      ) : null}
       {(error ||
         lists.error ||
         matrix.error ||

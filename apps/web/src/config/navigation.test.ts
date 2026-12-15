@@ -143,6 +143,47 @@ describe("v2 navigation", () => {
     expect(phone.tabs.some((item) => item.href === "/pricing")).toBe(false);
   });
 
+  it.each([...APP_ROLES, "distributor", "unknown", ""])(
+    "SP-0352: %s sees Imports in the main menu only with existing access",
+    (role) => {
+      const allowed = [
+        "super_admin",
+        "admin",
+        "operations",
+        "manager",
+      ].includes(role);
+      expect(canAccessWebModule("imports", role)).toBe(allowed);
+      for (const path of ["/today", "/orders", "/pricing", "/imports"]) {
+        const nav = navFor(role, path);
+        const imports = nav.navGroups
+          .flatMap((group) => group.items)
+          .filter((item) => item.href === "/imports");
+        expect(imports, `${role} on ${path}`).toHaveLength(allowed ? 1 : 0);
+        if (allowed) {
+          expect(imports[0]).toMatchObject({ id: "imports", label: "Imports" });
+          expect(
+            phoneTabsFor(role, nav.navGroups).more.filter(
+              (item) => item.href === "/imports",
+            ),
+          ).toEqual([expect.objectContaining({ label: "Imports" })]);
+        }
+      }
+    },
+  );
+
+  it("SP-0352: Imports is its own active page, no longer a Work tab", () => {
+    expect(isWebModuleSlug("imports")).toBe(true);
+    for (const path of ["/imports", "/imports/history"]) {
+      const nav = navFor("operations", path);
+      expect(nav.activePrimaryId).toBe("imports");
+      expect(nav.moduleTabs).toEqual([]);
+    }
+    expect(
+      navFor("operations", "/orders").moduleTabs.map((tab) => tab.href),
+    ).not.toContain("/imports");
+    expect(phoneTitleFor("/imports")).toBe("Imports");
+  });
+
   it("keeps the old Home and Reports as redirects", () => {
     expect(LEGACY_REDIRECTS).toEqual({
       dashboard: "/today",
