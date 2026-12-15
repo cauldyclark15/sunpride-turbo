@@ -293,7 +293,7 @@ class AddCustomerScreenTest {
     }
 
     @Test fun reopeningAnOlderTypedMunicipalityDraftRecoversTheCodeBeforeSubmission() {
-        val form = municipalityForm().copy(municipalityCode = "City of Cebu")
+        val form = municipalityForm().copy(municipalityCode = "City of Cebu", barangayCode = " apas ")
         val saved = CustomerDrafts.parse(CustomerDrafts().save(CustomerCapture.Draft(form, null, null)).json())
         val holder = CustomerDraftHolder().apply { replace(saved) }
         val backend = Backend(config, geography); show(backend, holder)

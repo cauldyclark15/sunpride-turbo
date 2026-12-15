@@ -419,6 +419,33 @@ class CustomerCaptureTest {
         }
     }
 
+    @Test fun municipalityRecoveryKeepsBarangayRecoveryWhenItsPackArrivesLater() {
+        val typed = complete().copy(municipalityCode = " city of cebu ", barangayCode = " apas ", postalCode = "0123")
+        val saved = CustomerDrafts.parse(CustomerDrafts().save(CustomerCapture.Draft(typed, fix, null)).json())
+        val reopened = saved.open(saved.saved.single().id)
+        val base = CustomerCapture.Geography.parse(pack)
+        val municipality = CustomerCapture.resolveMunicipality(reopened.active!!.form, base)
+        assertEquals("0730600000", municipality.municipalityCode)
+        assertEquals(" apas ", municipality.barangayCode)
+        assertSame(municipality, CustomerCapture.resolveBarangay(municipality, base))
+        assertEquals("0702200000", CustomerCapture.barangayProvinceToDownload(municipality, base))
+        val corrected = CustomerCapture.resolveBarangay(CustomerCapture.resolveMunicipality(municipality, geography), geography)
+        assertEquals(complete().copy(postalCode = "0123"), corrected)
+        assertNull(CustomerCapture.barangayProvinceToDownload(corrected, geography))
+        assertTrue(CustomerCapture.missing(corrected, setup, geography, true, false).isEmpty())
+        assertTrue(CustomerCapture.draftErrors(corrected, setup, geography, 10.3312, 123.9056).isEmpty())
+        val kept = CustomerDrafts.parse(reopened.keep(reopened.active.copy(form = corrected)).json()).active!!.form
+        val payload = CustomerCapture.payload(UUID.randomUUID().toString(), kept, geography, 5000L, fix, null)
+            .put("submitForApproval", true)
+        val intent = CensusRules.intent(StoreScope("account", "device", "scope"), payload, 5000L)
+        val sent = JSONObject(intent.serializedOperation).getJSONObject("payload")
+        assertEquals("0730600000", sent.getJSONObject("customer").getString("municipalityCode"))
+        assertEquals("0730600003", sent.getJSONObject("customer").getString("barangayCode"))
+        assertEquals("0123", sent.getJSONObject("customer").getString("postalCode"))
+        assertEquals(plain(payload), plain(sent))
+        assertEquals(typed, reopened.active.form)
+    }
+
     @Test fun municipalityRecoveryNeverGuessesUnknownAmbiguousOrWrongParentAnswers() {
         val ambiguous = CustomerCapture.Geography(geography.regions, geography.provinces,
             geography.municipalities + CustomerMaster.GeoMunicipality("0730699000", "City of Cebu", "0702200000"), emptyMap())
