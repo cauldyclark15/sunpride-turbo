@@ -159,6 +159,8 @@ interface FieldBackend {
     fun customerDraft(): String? = null
     /** Persist the draft book without queueing an enrollment for approval. */
     fun saveCustomerDraft(json: String?) { error("Customer draft storage unavailable") }
+    /** Automatic retention may keep phone-only answers during a refresh hold; it never submits a customer. */
+    fun checkpointCustomerDraft(json: String?) { saveCustomerDraft(json) }
     /** SP-0176: download the Add customer lists and geography while online so the form works offline later. */
     fun warmCustomerSetup() {}
     fun censusHistory(): List<Pair<String, String>> = emptyList()
@@ -629,10 +631,12 @@ class LiveFieldBackend(
         val epoch = authorizationEpoch
         json?.let { FieldFormDrafts.encode(JSONObject(it)) }
         withStore { store -> store.retailTransaction {
-            check(epoch == authorizationEpoch && storedScope() == partition && !store.isHeld()) { "Session changed" }
-            FieldFormDrafts.save(store, key, json, System.currentTimeMillis())
+            check(isSignedIn && epoch == authorizationEpoch && storedScope() == partition) { "Session changed" }
+            FieldFormDrafts.save(store, key, json, System.currentTimeMillis()) {
+                isSignedIn && epoch == authorizationEpoch && storedScope() == partition
+            }
             check(store.localCache(FieldFormDrafts.ENTITY, key)?.takeUnless { it.tombstone }?.json == json)
-            check(epoch == authorizationEpoch && storedScope() == partition) { "Session changed" }
+            check(isSignedIn && epoch == authorizationEpoch && storedScope() == partition) { "Session changed" }
         } }
     }
     override fun customerDraftStates(): JSONArray = if (storedScope() == null) JSONArray() else withStore { store ->
@@ -641,13 +645,15 @@ class LiveFieldBackend(
     override fun customerDraft(): String? = if (storedScope() == null) null else withStore { store ->
         store.localCache(CUSTOMER_DRAFT, "draft")?.takeUnless { it.tombstone }?.json
     }
-    override fun saveCustomerDraft(json: String?) {
+    override fun saveCustomerDraft(json: String?) = storeCustomerDraft(json, retainWhileHeld = false)
+    override fun checkpointCustomerDraft(json: String?) = storeCustomerDraft(json, retainWhileHeld = true)
+    private fun storeCustomerDraft(json: String?, retainWhileHeld: Boolean) {
         val partition = storedScope() ?: error("No verified local partition")
         val epoch = authorizationEpoch
         withStore { store -> store.retailTransaction {
-            check(epoch == authorizationEpoch && storedScope() == partition && !store.isHeld()) { "Session changed" }
-            store.saveCustomerDraftBook(json, System.currentTimeMillis()) {
-                epoch == authorizationEpoch && storedScope() == partition
+            check(isSignedIn && epoch == authorizationEpoch && storedScope() == partition) { "Session changed" }
+            store.saveCustomerDraftBook(json, System.currentTimeMillis(), retainWhileHeld) {
+                isSignedIn && epoch == authorizationEpoch && storedScope() == partition
             }
         } }
         runCatching { com.sunpride.field.sync.work.SyncWork.enqueue(context) }

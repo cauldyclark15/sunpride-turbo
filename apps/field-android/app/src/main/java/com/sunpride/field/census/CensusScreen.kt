@@ -225,7 +225,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
         // Read the current input states even if the last keystroke has not recomposed yet.
         return keep.checkpoint(CustomerCapture.Draft(form, fix, jpeg)) { json ->
             check(keep.session == draftSession && b.authorizationEpoch == draftEpoch) { "Session changed" }
-            b.saveCustomerDraft(json)
+            b.checkpointCustomerDraft(json)
         }
     }
     fun draftWriteFailed(e: Exception) {

@@ -17,9 +17,9 @@ object FieldFormDrafts {
     const val ENTITY = "local.formdraft"
     const val MAX_BYTES = 900 * 1024
     /** Keep every unfinished form; their keys are profile IDs or menu-specific names, not "draft". */
-    suspend fun save(store: com.sunpride.field.storage.FieldStore, key: String, json: String?, at: Long) {
-        if (json == null) store.blockLocalCache(ENTITY, key, "completed", at)
-        else store.putLocalCache(ENTITY, key, json, at, "")
+    suspend fun save(store: com.sunpride.field.storage.FieldStore, key: String, json: String?, at: Long,
+        isCurrent: () -> Boolean = { true }) {
+        store.checkpointForm(ENTITY, key, json, at, isCurrent)
     }
     fun encode(value: JSONObject): String = value.toString().also {
         require(it.toByteArray(Charsets.UTF_8).size <= MAX_BYTES) { "This draft is too large. Remove a photo and retry." }
@@ -35,10 +35,11 @@ class FormDraftState(private val read: () -> String?, private val write: (String
         catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (_: Exception) { message = "Could not open the saved draft. Reopen this form to try again." }
     }
-    suspend fun save(value: JSONObject) {
+    suspend fun save(value: JSONObject) = save { value }
+    suspend fun save(value: () -> JSONObject) {
         if (!loaded || busy) return
         busy = true
-        try { withContext(Dispatchers.IO) { write(FieldFormDrafts.encode(value)) }; message = "Draft saved on this phone. Reopen this form to continue." }
+        try { withContext(Dispatchers.IO) { write(FieldFormDrafts.encode(value())) }; message = "Draft saved on this phone. Reopen this form to continue." }
         catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (_: Exception) { message = "Could not save the draft. Your entries are still here; try again." }
         finally { busy = false }
@@ -73,7 +74,7 @@ fun FormDraftControls(state: FormDraftState, value: () -> JSONObject, enabled: B
     val scope = rememberCoroutineScope()
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         SecondaryButton(if (state.busy) "Saving draft…" else "Save as draft", { scope.launch {
-            state.save(withContext(Dispatchers.IO) { value() })
+            state.save(value)
         } },
             Modifier.fillMaxWidth().testTag("form-save-draft"), enabled && state.loaded && !state.busy)
         state.message?.let { Text(it, Modifier.testTag("form-draft-message")) }

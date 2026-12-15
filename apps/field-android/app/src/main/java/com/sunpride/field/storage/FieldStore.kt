@@ -135,6 +135,10 @@ interface FieldStore {
      * partition is held.
      */
     suspend fun blockLocalCache(entity: String, key: String, reason: String, at: Long) {}
+    /** Phone-owned answers only, not cached authority. The transaction checks the same
+     * signed-in account/device/scope before and after writing, including while held. */
+    suspend fun checkpointForm(entity: String, key: String, json: String?, at: Long,
+        isCurrent: () -> Boolean = { true }): Unit = error("Form checkpoint storage unavailable")
     /** SP-0136: buffer one live-map ping (wire JSON); false when the partition is held or never synced. */
     suspend fun addPing(clientPingId: String, recordedAt: Long, json: String, now: Long): Boolean = false
     /** Oldest buffered pings first, at most [limit]. */
@@ -517,9 +521,14 @@ class RoomFieldStore(private val db: StoreDatabase, private val identity: StoreS
     /** SP-0244: keep the phone book and its office-sharing outbox rows in one transaction.
      * Drafts do not need a recording lease or any enrollment checks. Held accounts stay isolated.
      */
-    suspend fun saveCustomerDraftBook(json: String?, now: Long, isCurrent: () -> Boolean = { true }) {
+    suspend fun saveCustomerDraftBook(json: String?, now: Long, retainWhileHeld: Boolean = false, isCurrent: () -> Boolean = { true }) {
         db.withTransaction {
-            check(isCurrent() && !isHeld()) { "Session changed" }
+            check(isCurrent()) { "Session changed" }
+            if (retainWhileHeld && isHeld()) {
+                checkpointForm("local.customerdraft", "draft", json, now, isCurrent)
+                return@withTransaction // retain only: no sharing, submission or permission changes
+            }
+            check(!isHeld()) { "Session changed" }
             val previous = localCache("local.customerdraft", "draft")?.takeUnless { it.tombstone }?.json
             val at = maxOf(now, (dao.latestCreatedAt(a, d, s) ?: Long.MIN_VALUE) + 1)
             val known = history().filter { it.first.kind == com.sunpride.field.census.CustomerDraftSharing.KIND }
@@ -757,6 +766,16 @@ class RoomFieldStore(private val db: StoreDatabase, private val identity: StoreS
         ?.let { runCatching { JSONObject(it).optString("id") }.getOrNull() }?.takeIf { it.isNotBlank() }
     suspend fun masterScopeId(): String = JSONObject(checkNotNull(metadata().employeeJson)).getString("orgUnitId")
     suspend fun masterReadUntil(): Long = metadata().let {minOf(it.leaseExpiresAt?:0L,it.cacheExpiresAt?:0L)}
+    override suspend fun checkpointForm(entity: String, key: String, json: String?, at: Long, isCurrent: () -> Boolean) {
+        val row = FormCheckpoint.row(StoreScope(a, d, s), entity, key, json, at)
+        db.withTransaction {
+            check(isCurrent() && metadata().activeGeneration != null) { "Session changed" }
+            // Do not use the summary cache writer: it deliberately refuses held partitions.
+            // Only this row changes; other drafts, immutable commands, keys and holds stay intact.
+            dao.putDelta(row)
+            check(isCurrent()) { "Session changed" }
+        }
+    }
     override suspend fun localCache(entity: String, key: String): DeltaRow? {
         require(entity.startsWith("local."))
         return dao.delta(a, d, s, entity, key)

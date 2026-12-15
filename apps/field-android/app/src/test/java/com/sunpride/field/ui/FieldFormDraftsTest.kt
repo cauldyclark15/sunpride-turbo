@@ -7,6 +7,23 @@ import org.junit.Test
 import java.io.File
 
 class FieldFormDraftsTest {
+    @Test fun refreshHoldDoesNotDiscardUnfinishedFieldsOrAuthorizeATransaction() = runBlocking {
+        val scope = com.sunpride.field.storage.StoreScope("sample-account", "sample-device", "sample-scope")
+        val store = com.sunpride.field.support.FakeFieldStore(scope)
+        val snapshot = com.sunpride.field.storage.ScopedSnapshot("{}", null, emptyList(), emptyList(), emptyList(), emptyList())
+        store.swap(store.stage(snapshot), "verified-cursor", Long.MAX_VALUE, Long.MAX_VALUE)
+        store.holdForReview() // the actual sync recovery holds before downloading; signal may disappear here
+        val value = JSONObject().put("amount", "12.").put("note", "unfinished sample")
+        FieldFormDrafts.save(store, "remittance", value.toString(), 1000)
+        assertEquals(value.toString(), store.localCache(FieldFormDrafts.ENTITY, "remittance")!!.json)
+        assertTrue(store.isHeld())
+        assertFalse(store.isLeaseValid(1001))
+        assertNull(store.cursor())
+        assertTrue(store.pending().isEmpty())
+        assertTrue(store.history().isEmpty())
+        Unit
+    }
+
     @Test fun unfinishedFormsRoundTripThroughDiskWithoutPostingAnyDomainOperation() = runBlocking {
         val folder=File(System.getenv("TMPDIR") ?: System.getProperty("java.io.tmpdir"))
         for (kind in listOf("visit","order","activity","photo","remittance","customer-edit","collector")) {
@@ -42,6 +59,33 @@ class FieldFormDraftsTest {
         assertEquals("second",JSONObject(disk!!).getString("text"))
         Unit
     }
+    @Test fun snapshotFailureDoesNotEscapeTheSaveButtonOrOverwriteAnEarlierDraft() = runBlocking {
+        var disk: String? = "{\"note\":\"previous sample\"}"
+        val previous = disk
+        val state = FormDraftState({ disk }, { disk = it })
+        state.load {}
+        state.save { throw java.io.IOException("Sample photo is temporarily unreadable") }
+        assertEquals(previous, disk)
+        assertFalse(state.busy)
+        assertTrue(state.message!!.startsWith("Could not save"))
+        state.save { JSONObject().put("note", "retry sample") }
+        assertEquals("retry sample", JSONObject(disk!!).getString("note"))
+        Unit
+    }
+
+    @Test fun snapshotCancellationStillCancelsWithoutClaimingASave() = runBlocking {
+        var writes = 0
+        val state = FormDraftState({ null }, { writes++ })
+        state.load {}
+        assertThrows(kotlinx.coroutines.CancellationException::class.java) { runBlocking {
+            state.save { throw kotlinx.coroutines.CancellationException("Sample screen closed") }
+        } }
+        assertFalse(state.busy)
+        assertNull(state.message)
+        assertEquals(0, writes)
+        Unit
+    }
+
     @Test fun unreadableOrCorruptStorageCannotBeOverwrittenAsAnEmptyForm() = runBlocking {
         var writes=0
         val state=FormDraftState({"broken"},{writes++})

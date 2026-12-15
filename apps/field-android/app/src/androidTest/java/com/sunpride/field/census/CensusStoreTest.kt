@@ -155,6 +155,41 @@ class CensusStoreTest {
         Unit
     }
 
+    @Test fun automaticCheckpointDuringRefreshHoldSurvivesEncryptedReopenWithoutSendingOrReleasing() = runBlocking {
+        val target = store()
+        val snapshot = ScopedSnapshot("{}", null, emptyList(), emptyList(), emptyList(), emptyList())
+        target.swap(target.stage(snapshot), "checkpoint-cursor", Long.MAX_VALUE, Long.MAX_VALUE)
+        val earlier = CustomerDrafts().save(CustomerCapture.Draft(CustomerCapture.Form(registeredName = "Earlier sample"), null, null))
+        target.saveCustomerDraftBook(earlier.json(), 1000)
+        val originalOutbox = target.history()
+        target.holdForReview()
+        val photo = byteArrayOf(1, 2, 3)
+        val latest = earlier.keep(CustomerCapture.Draft(CustomerCapture.Form(registeredName = "SP241 held sample", email = "unfinished@"), null, photo))
+        target.saveCustomerDraftBook(latest.json(), 1001, retainWhileHeld = true)
+        com.sunpride.field.ui.FieldFormDrafts.save(target, "remittance", "{\"amount\":\"12.\"}", 1002)
+        db.close(); db = EncryptedFieldDatabase.open(context)
+        val reopened = store()
+        val retained = CustomerDrafts.parse(reopened.localCache("local.customerdraft", "draft")!!.json)
+        assertEquals(latest.active!!.form, retained.active!!.form)
+        assertArrayEquals(photo, retained.active!!.photo)
+        assertEquals(earlier.saved, retained.saved)
+        assertEquals("{\"amount\":\"12.\"}", reopened.localCache("local.formdraft", "remittance")!!.json)
+        assertEquals(originalOutbox, reopened.history())
+        assertTrue(reopened.isHeld()); assertFalse(reopened.isLeaseValid(1003)); assertNull(reopened.cursor())
+        assertThrows(IllegalStateException::class.java) { runBlocking { reopened.saveCustomerDraftBook(earlier.json(), 1003) } }
+        var checks = 0
+        assertThrows(IllegalStateException::class.java) { runBlocking {
+            reopened.saveCustomerDraftBook(earlier.json(), 1004, retainWhileHeld = true) { ++checks < 3 }
+        } }
+        assertEquals(latest.json(), reopened.localCache("local.customerdraft", "draft")!!.json)
+        assertNull(RoomFieldStore(db, scope.copy(account = "another-sample")).localCache("local.customerdraft", "draft"))
+        reopened.swap(reopened.stage(snapshot), "renewed-cursor", Long.MAX_VALUE, Long.MAX_VALUE, releaseHeld = true)
+        assertEquals(latest.json(), reopened.localCache("local.customerdraft", "draft")!!.json)
+        assertEquals(originalOutbox, reopened.history())
+        assertFalse(context.getDatabasePath(PassphraseVault.DB_NAME).readBytes().toString(Charsets.ISO_8859_1).contains("SP241 held sample"))
+        Unit
+    }
+
     @Test fun f011CaptureAndOutboxRollbackTogetherAtTheExistingStoreTransactionBoundary() = runBlocking {
         val store = store()
         val snapshot = ScopedSnapshot("{}", null, emptyList(), emptyList(), emptyList(), emptyList())

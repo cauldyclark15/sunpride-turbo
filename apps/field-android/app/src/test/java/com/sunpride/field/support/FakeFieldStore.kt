@@ -97,6 +97,16 @@ class FakeFieldStore(val identity: StoreScope) : FieldStore {
         deltas.clear(); deltas.putAll(nextDeltas)
         token = nextCursor
     }
+    override suspend fun checkpointForm(entity: String, key: String, json: String?, at: Long, isCurrent: () -> Boolean) {
+        val row = FormCheckpoint.row(identity, entity, key, json, at)
+        check(isCurrent() && activeGeneration != null) { "Session changed" }
+        val old = deltas[entity to key]
+        deltas[entity to key] = row
+        if (!isCurrent()) {
+            if (old == null) deltas.remove(entity to key) else deltas[entity to key] = old
+            error("Session changed")
+        }
+    }
     override suspend fun localCache(entity: String, key: String) = deltas[entity to key]
     override suspend fun putLocalCache(entity: String, key: String, json: String, at: Long, keepPrefix: String) {
         require(entity.startsWith("local.") && !held)

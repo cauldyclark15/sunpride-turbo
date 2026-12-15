@@ -30,6 +30,7 @@ class CustomerDraftScreenTest {
     private class Backend : FieldBackend {
         @Volatile var disk: String? = null
         @Volatile var failWrites = false
+        @Volatile var refreshHeld = false
         val queued = mutableListOf<JSONObject>()
         override val isSignedIn = true
         override fun loadSigner(): DeviceSigner = error("unused")
@@ -39,7 +40,8 @@ class CustomerDraftScreenTest {
         override fun censusConfig() = JSONObject().put("customerMaster", JSONObject().put("salesOrgCode", "1000")
             .put("lists", JSONArray().put(JSONObject().put("list", "sales_organization").put("code", "1000").put("name", "SFI"))))
         override fun customerDraft() = disk
-        override fun saveCustomerDraft(json: String?) { check(!failWrites); disk = json }
+        override fun saveCustomerDraft(json: String?) { check(!failWrites && !refreshHeld); disk = json }
+        override fun checkpointCustomerDraft(json: String?) { check(!failWrites); disk = json }
         override fun queueCensus(payload: JSONObject) { queued += payload }
     }
     private val noLocation = object : VisitLocation {
@@ -84,6 +86,22 @@ class CustomerDraftScreenTest {
         rule.onNodeWithTag("customer-save-draft").performClick()
         waitTag("customer-drafts-new")
         assertEquals(2, CustomerDrafts.parse(backend.disk).saved.size)
+    }
+
+    @Test fun automaticRetentionUsesTheCheckpointDuringARefreshHoldAndReopensWithoutSubmitting() {
+        val backend = Backend().apply { refreshHeld = true }
+        val generation = mutableStateOf(0)
+        rule.setContent {
+            androidx.compose.runtime.key(generation.value) { MaterialTheme { CensusScreen(backend, noLocation, {}) } }
+        }
+        waitTag("customer-save-draft")
+        rule.onNodeWithTag("customer-firstName").performScrollTo().performTextInput("Kept sample")
+        rule.waitUntil(10_000) { CustomerDrafts.parse(backend.disk).active?.form?.firstName == "Kept sample" }
+        rule.runOnIdle { generation.value++ }
+        waitTag("customer-save-draft")
+        rule.onNodeWithTag("customer-firstName").performScrollTo().assertTextContains("Kept sample")
+        assertTrue(backend.queued.isEmpty())
+        assertTrue(backend.refreshHeld)
     }
 
     @Test fun failedDraftWriteKeepsTheFormVisibleForRetry() {

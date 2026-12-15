@@ -133,6 +133,11 @@ class SubmittedCustomerProfilesTest {
         var held = false
         var lastPrefix: String? = null
         override suspend fun isHeld() = held
+        override suspend fun checkpointForm(entity: String, key: String, json: String?, at: Long, isCurrent: () -> Boolean) {
+            check(isCurrent())
+            rows[entity to key] = com.sunpride.field.storage.FormCheckpoint.row(StoreScope("sample", "phone", "scope"), entity, key, json, at)
+            check(isCurrent())
+        }
         override suspend fun localCache(entity: String, key: String) = rows[entity to key]
         override suspend fun putLocalCache(entity: String, key: String, json: String, at: Long, keepPrefix: String) {
             require(entity.startsWith("local.") && key.startsWith(keepPrefix) && json.isNotBlank() && at > 0)
