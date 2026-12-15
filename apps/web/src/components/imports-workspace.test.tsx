@@ -8,6 +8,7 @@ import {
   TARGET_HEADERS,
   PRODUCT_MASTER_HEADERS,
   businessPayload,
+  businessImportKey,
   countSessionChunks,
 } from "../lib/import-templates";
 import { parseImportFile } from "../lib/csv";
@@ -469,12 +470,39 @@ describe("task-based API import workspace", () => {
     expect(state.mutation.mock.calls[0]?.[0]).toBe(
       "/api/v1/pricing/price-lists/import",
     );
+    expect(state.mutation.mock.calls[0]?.[2]?.idempotencyKey).toMatch(
+      /^prices:[a-f0-9]{64}$/,
+    );
     expect(state.mutation.mock.calls[0]?.[1]).toEqual({
       priceListCode: "EXAMPLE",
       channelKey: "GT",
       effectiveFrom: Date.parse("2026-10-20T00:00:00+08:00"),
       rows: [{ productCode: "001", uom: "PC", unitPriceCentavos: 12345 }],
     });
+  });
+  it("keeps price/target upload request keys bounded and stable without losing file or settings identity (SP-0351)", async () => {
+    const fields = {
+      month: "",
+      priceListCode: "SAMPLE-".repeat(10),
+      channelKey: "SAMPLE",
+      effectiveFrom: "2026-12-01",
+    };
+    const key = await businessImportKey("prices", "a".repeat(64), fields);
+    expect(key).toMatch(/^prices:[a-f0-9]{64}$/);
+    expect(key.length).toBeLessThanOrEqual(160);
+    expect(await businessImportKey("prices", "a".repeat(64), fields)).toBe(key);
+    expect(await businessImportKey("prices", "b".repeat(64), fields)).not.toBe(
+      key,
+    );
+    expect(
+      await businessImportKey("prices", "a".repeat(64), {
+        ...fields,
+        effectiveFrom: "2026-12-02",
+      }),
+    ).not.toBe(key);
+    expect(await businessImportKey("targets", "a".repeat(64), fields)).not.toBe(
+      key,
+    );
   });
   it("sends targets to analytics and renders owner row errors", async () => {
     choose("Sales targets");

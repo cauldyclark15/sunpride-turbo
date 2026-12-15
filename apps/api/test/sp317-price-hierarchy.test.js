@@ -34,6 +34,7 @@ import {
   saveCustomer,
 } from "../src/domains/masters/customers.js";
 import { tx } from "@sunpride/db/client";
+import { CONDITION_HEADERS } from "@sunpride/import-templates/price-conditions";
 
 /** Real persisted roles, HTTP and PostgreSQL. Every material/customer is clearly sample-only. */
 /** @type {import('./harness.js').Harness} */ let h;
@@ -192,6 +193,177 @@ beforeEach(async () => {
   await h.db`update products set vat_exempt=false where id=${product}`;
   await h.db`update outlets set status='active',enrolment_status=null where id=${outlet}`;
   await h.db`update customer_profiles set sales_org_code='1000',distribution_channel_code='10',pricing_procedure_code='2',delivering_plant_code='1000',price_list_code='SAMPLE-SP317-LIST' where outlet_id=${outlet}`;
+});
+
+/** SP-0351 CSV examples use existing, explicitly sample-only authorities. */
+/** @param {Record<string,string>[]} [overrides] */
+function uploadCsv(overrides = []) {
+  /** @type {Record<string,string>[]} */
+  const rows = overrides.length
+    ? overrides
+    : ["inclusive", "exclusive"].flatMap((vat) =>
+        ["customer", "price_list", "material", "plant"].map((level) => ({
+          level,
+          vat_basis: vat,
+        })),
+      );
+  return (
+    CONDITION_HEADERS.join(",") +
+    "\n" +
+    rows
+      .map((extra) => {
+        const level = extra.level ?? "material";
+        /** @type {Record<string,string>} */
+        const values = {
+          level,
+          vat_basis: "inclusive",
+          sales_org_code: "1000",
+          distribution_channel_code: "10",
+          customer_code: level === "customer" ? "SAMPLE-SP317-CUSTOMER" : "",
+          price_list_code: level === "price_list" ? "SAMPLE-SP317-LIST" : "",
+          material_code: "SAMPLE-SP317-MATERIAL",
+          plant_code: level === "plant" ? "1000" : "",
+          unit: "PC",
+          price_pesos: "12.50",
+          effective_from: "2026-12-01",
+          effective_to: "2027-01-01",
+          source: "sample",
+          ...extra,
+        };
+        return CONDITION_HEADERS.map((k) => values[k]).join(",");
+      })
+      .join("\n")
+  );
+}
+async function uploadCounts() {
+  return {
+    prices: (await h.db`select count(*)::int as n from price_conditions`)[0].n,
+    audits: (await h.db`select count(*)::int as n from audit_logs`)[0].n,
+    changes: (await h.db`select count(*)::int as n from change_log`)[0].n,
+    commands: (await h.db`select count(*)::int as n from orders_commands`)[0].n,
+  };
+}
+test("SP-0351 checks every CSV row without writes, uploads all four levels and VAT bases, and safely replays exact files", async () => {
+  const csv = uploadCsv();
+  const before = await uploadCounts();
+  const preview = await api("pricing/conditions/upload-preview", { csv });
+  expect(preview.status, JSON.stringify(preview.body)).toBe(200);
+  expect(preview.body).toMatchObject({
+    ok: true,
+    total: 8,
+    imported: 0,
+    fileErrors: [],
+  });
+  expect(preview.body.rows.map((/** @type {any} */ r) => r.rowNumber)).toEqual([
+    2, 3, 4, 5, 6, 7, 8, 9,
+  ]);
+  expect(await uploadCounts()).toEqual(before);
+  const result = await api("pricing/conditions/upload", { csv });
+  expect(result.status, JSON.stringify(result.body)).toBe(200);
+  expect(result.body).toMatchObject({ ok: true, total: 8, imported: 8 });
+  const saved = await uploadCounts();
+  expect(saved.prices).toBe(8);
+  expect(saved.audits - before.audits).toBe(8);
+  expect((await api("pricing/conditions/upload", { csv })).body).toEqual(
+    result.body,
+  );
+  expect(await uploadCounts()).toEqual(saved);
+  /** @type {any[]} */
+  const rows = await h.db`select * from price_conditions`;
+  expect(new Set(rows.map((r) => `${r.combination}:${r.vat_basis}`)).size).toBe(
+    8,
+  );
+  expect(
+    rows.every(
+      (r) =>
+        Number(r.unit_price_minor) === 1250 &&
+        +new Date(r.effective_from) === Date.parse("2026-12-01T00:00:00+08:00"),
+    ),
+  ).toBe(true);
+  const check = await api(
+    `pricing/conditions/check?outletId=${outlet}&productId=${product}&uom=PC&at=${Date.parse("2026-12-15T00:00:00+08:00")}`,
+  );
+  expect(check.status).toBe(200);
+  expect(check.body.applied).toMatchObject({
+    combination: "customer",
+    unitPriceCentavos: 1250,
+  });
+});
+test("SP-0351 reports multiple bad rows, within-file overlaps and stale previews without partial price/audit writes", async () => {
+  const csv = uploadCsv([
+    { level: "material" },
+    { level: "plant", plant_code: "MISSING" },
+    { level: "customer", customer_code: "MISSING" },
+    { level: "material" },
+    { level: "material", price_pesos: "12.501" },
+    { level: "material", effective_from: "2026-02-30" },
+    { level: "material", unit: "MISSING" },
+  ]);
+  const before = await uploadCounts();
+  const preview = await api("pricing/conditions/upload-preview", { csv });
+  expect(preview.body.rows.map((/** @type {any} */ r) => r.status)).toEqual([
+    "ready",
+    "fix",
+    "fix",
+    "fix",
+    "fix",
+    "fix",
+    "fix",
+  ]);
+  expect(preview.body.rows[3].message).toContain("already covers");
+  expect(preview.body.rows[4].message).toContain("pesos");
+  expect(preview.body.rows[5].message).toContain("date");
+  const refused = await api("pricing/conditions/upload", { csv });
+  expect(refused.status).toBe(422);
+  expect(refused.body.error.details.report).toMatchObject({
+    ok: false,
+    imported: 0,
+    total: 7,
+  });
+  expect(await uploadCounts()).toEqual(before);
+  const good = uploadCsv([{ level: "material" }]);
+  expect(
+    (await api("pricing/conditions/upload-preview", { csv: good })).body.ok,
+  ).toBe(true);
+  await create("general", {
+    effectiveFrom: Date.parse("2026-12-01T00:00:00+08:00"),
+    effectiveTo: null,
+  });
+  const stale = await api("pricing/conditions/upload", { csv: good });
+  expect(stale.status).toBe(422);
+  expect(stale.body.error.details.report.rows[0].message).toContain(
+    "already covers",
+  );
+  expect((await uploadCounts()).prices).toBe(1);
+});
+test("SP-0351 rejects bad headers, extra or missing cells, empty/oversized files and reauthorizes previews and replay", async () => {
+  for (const csv of [
+    "level,material_code\nmaterial,SAMPLE",
+    CONDITION_HEADERS.join(","),
+    uploadCsv().replace("source\n", "source,other\n"),
+  ]) {
+    const response = await api("pricing/conditions/upload-preview", { csv });
+    expect(response.body.ok).toBe(false);
+    expect(response.body.fileErrors.length).toBeGreaterThan(0);
+  }
+  const csv = uploadCsv([{ level: "material" }]);
+  expect((await api("pricing/conditions/upload", { csv })).status).toBe(200);
+  await role("analyst");
+  expect((await api("pricing/conditions/upload-preview", { csv })).status).toBe(
+    403,
+  );
+  expect((await api("pricing/conditions/upload", { csv })).status).toBe(403);
+  await role("admin", area);
+  expect((await api("pricing/conditions/upload", { csv })).status).toBe(403);
+  await role("admin");
+  h.env.SAP_MODE = "live";
+  try {
+    expect(
+      (await api("pricing/conditions/upload-preview", { csv })).status,
+    ).not.toBe(200);
+  } finally {
+    h.env.SAP_MODE = "mock";
+  }
 });
 
 test("four levels win in the confirmed order, with general before Plant, for both VAT bases, exempt and not", async () => {

@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     "./customers": "./src/customers.js",
-    "./customers-xlsx": "./src/customers-xlsx.js"
+    "./customers-xlsx": "./src/customers-xlsx.js",
+    "./price-conditions": "./src/price-conditions.js"
   },
   "scripts": {
     "test": "bun test",

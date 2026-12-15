@@ -15,6 +15,7 @@ import {
 } from "../lib/import-csv-export";
 import {
   businessPayload,
+  businessImportKey,
   chunkRows,
   countSessionChunks,
   PRODUCT_MASTER_HEADERS,
@@ -337,7 +338,11 @@ function Loader({ kind }: { kind: Kind }) {
             : "/api/v1/pricing/price-lists/import",
           payload.body,
           {
-            idempotencyKey: `${kind}:${file.fileHash}:${JSON.stringify(fields)}`,
+            idempotencyKey: await businessImportKey(
+              kind,
+              file.fileHash,
+              fields,
+            ),
             invalidate: [["analytics"], ["pricing"]],
           },
         );

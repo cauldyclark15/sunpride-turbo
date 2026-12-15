@@ -1,4 +1,5 @@
 import { requireCapability } from "../../core/capabilities.js";
+import { installConditionUploadRoutes } from "./condition-upload.js";
 import { recordChange } from "../../core/sync.js";
 import { canonicalJson } from "../../core/util.js";
 import { access } from "../org/readers.js";
@@ -201,6 +202,7 @@ async function save(c, b) {
 }
 /** @param {any} router */
 export function installConditionRoutes(router) {
+  installConditionUploadRoutes(router, save);
   router.get("/api/v1/pricing/conditions", async (/** @type {any} */ c) => {
     await read(c);
     const p = c.url.searchParams;

@@ -86,6 +86,19 @@ export function chunkRows<T>(rows: T[], size = IMPORT_CHUNK_ROWS): T[][] {
 export const PRICE_HEADERS = ["product_code", "uom", "unit_price_centavos"];
 export const TARGET_HEADERS = ["level", "key", "amount_centavos"];
 export type BusinessImport = "prices" | "targets";
+
+/** Keep complete file + settings identity within the command's 160-character limit. */
+export async function businessImportKey(
+  kind: BusinessImport,
+  fileHash: string,
+  fields: Record<string, string>,
+): Promise<string> {
+  const bytes = new TextEncoder().encode(
+    JSON.stringify([kind, fileHash, fields]),
+  );
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return `${kind}:${Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("")}`;
+}
 type Row = { rowNumber: number; values: Record<string, string> };
 
 /** One complete session per chunk, including nonadjacent lines in the file. */

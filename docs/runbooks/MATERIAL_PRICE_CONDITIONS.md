@@ -48,6 +48,16 @@ Field sync keeps the strict legacy `orderTerms.lines` shape (now carrying the gr
 
 The price-condition change sequence, manifest triggers (customer profile edits, VAT-exempt marker) and the active-date manifest fence invalidate stale price snapshots. Existing saved drafts, immutable quantity-only intents, receipts and queues are not rewritten.
 
+## Price-condition file upload (SP-0351)
+
+Prices > Price conditions now has a blank CSV template, a separate eight-row example download and a real file chooser. The shared contract is `packages/import-templates/src/price-conditions.js`. It accepts 1–100 rows / 256 KB, exact headings, text codes, `customer|price_list|material|plant`, `inclusive|exclusive`, peso prices with at most two decimal places, explicit `office|sample`, and YYYY-MM-DD Philippine-midnight dates (exclusive end; blank end is open). This is distinct from Imports > Prices, whose amount column remains whole centavos.
+
+`POST /api/v1/pricing/conditions/upload-preview` uses the existing condition writer in nested savepoints, collects a result for every physical data row and rolls back prices, audit and sync rows. It checks maintained codes, customer keys, active materials, selling units, dates and overlaps, including earlier rows in the same file. `POST …/upload` rechecks everything under the pricing lock and saves all rows together or none. Invalid uploads return structured row results without recording a successful receipt. Successful-file identity is derived server-side from the exact CSV bytes and reauthorized before replay. Existing create/replace/end/import behavior is retained.
+
+The office guide is Guides > For the office > Load products and prices (`/docs/sunpride-products-and-prices.pdf`); its markdown and real sample-screen captures are under `docs/guides/site/`. No production products or prices are seeded by this feature.
+
+The real guide walkthrough also found Imports > Prices exceeding the command's 160-character request-key bound. Business imports now hash the complete file/settings identity with SHA-256 to a bounded key; the same correction applies to the sibling Sales targets path, without changing either payload or server replay validation.
+
 ## Data
 
 No migration inserts prices, assigns customers or marks materials exempt. Verification data is labelled SAMPLE SP-0317 (`source='sample'`) in isolated test databases only.

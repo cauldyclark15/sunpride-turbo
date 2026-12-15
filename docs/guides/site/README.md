@@ -25,14 +25,15 @@ python3 make-pdf.py md/office-guide.md    # one guide
 python3 add-customers/build.py            # the add-customers guide
 ```
 
-Needs Google Chrome at `/Applications/Google Chrome.app`. Then run the web tests
+Needs Google Chrome (macOS or Linux), or set `CHROME_BIN` to its executable. `CHROME_ARGS` accepts optional flags (for an isolated Linux build, `--no-sandbox --user-data-dir=<scratch directory>`). Then run the web tests
 (`cd apps/web && bunx vitest run src/components/guides`): they check every listed file exists and is a PDF.
 
 ## Markdown rules (make-pdf.py)
 
 - `# Title`, `## Section`, numbered steps (`1. `), bullets indented with three spaces (`   - `).
 - A line made only of images becomes a row of figures: `![caption](../img/x.png "phone")`.
-  Kinds: `phone`, `web`, `wide` (full width), `strip` (short), `right` (one phone shot floated beside the steps).
+- Kinds: `phone`, `web`, `wide` (150 mm), `full` (fills the figure row), `strip` (short), `right` (one phone shot floated beside the steps).
+- Use `<!-- pagebreak -->` between self-contained pages; keep each screenshot and its caption together.
 - Lines starting with `>` make the boxed "If something goes wrong" note.
 
 ## Adding a guide
@@ -40,6 +41,12 @@ Needs Google Chrome at `/Applications/Google Chrome.app`. Then run the web tests
 1. Write `md/<name>.md` (plain short English, numbered steps, one action per step, exact on-screen labels).
 2. `python3 make-pdf.py md/<name>.md` and check the pages (no near-empty page, readable screenshots).
 3. Add it to `GUIDE_GROUPS` in `apps/web/src/config/guides.ts` under the right audience.
+
+## SP-0351 products and prices guide
+
+`md/products-and-prices.md` builds `sunpride-products-and-prices.pdf` (four A4 pages). The four `img/w-products-prices-*.png` panels were captured from the actual local web application, not mockups: API 5000, web 5001, Chrome 1440 × 1100, disposable `sunpride_lane_sp351_t…` data only. The fixture contains one clearly named SAMPLE material (PC), one SAMPLE price list, one SAMPLE customer (code 0000351), and eight sample-source conditions (four levels × two VAT bases). Existing approved references 1000 / 10 / 1000 supplied the sales organization / distribution channel / delivering plant.
+
+The walkthrough downloaded the real product and price templates, previewed and loaded one material and list, assigned the list to the sample customer, refused both bad-price rows before saving, uploaded eight corrected conditions, read them back and used Check a price (15 December 2026, PC, inclusive customer price ₱12.50). It exposed and fixed an overlong request key in Imports > Prices; the screenshots show the working post-fix flow. These are SAMPLE-only proof and guide images, not a claim that client prices were loaded or that the live site changed.
 
 ## Screenshots
 

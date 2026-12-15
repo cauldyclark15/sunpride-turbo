@@ -100,6 +100,12 @@ export const GUIDE_GROUPS: GuideGroup[] = [
         href: doc("office-guide"),
       },
       {
+        id: "products-and-prices",
+        title: "Load products and prices",
+        line: "Upload products, dated price lists and price conditions, then check a customer's price.",
+        href: doc("products-and-prices"),
+      },
+      {
         id: "territories-and-routes",
         title: "Territories and routes",
         line: "Set up territories, routes and salespeople, with visit days, date rules and common messages.",

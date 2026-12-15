@@ -6,10 +6,10 @@ Images: a line of only ![caption](img/x.png "phone"|"web"|"small") makes a row o
 Usage: python3 make-pdf.py            (every md/*.md)
        python3 make-pdf.py md/x.md     (one guide)
 Each md/<name>.md becomes apps/web/public/docs/sunpride-<name>.pdf (a stable link: never rename a published file)."""
-import html, re, struct, subprocess, sys
+import html, os, re, shlex, shutil, struct, subprocess, sys
 from pathlib import Path
 
-CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+CHROME = os.environ.get("CHROME_BIN") or shutil.which("google-chrome") or shutil.which("chromium") or "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 CSS = """
 @page { size: A4; margin: 13mm 14mm; }
 body { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: 10.5pt; line-height: 1.38; color: #111; }
@@ -53,8 +53,9 @@ def figures(line: str, base: Path) -> str | None:
     sizes = []
     for cap, src, kind in imgs:
         w, h = png_size(base / src)
-        if kind == "wide":
-            sizes.append((150.0, 150.0 * h / w))
+        if kind in ("wide", "full"):
+            width = 180.0 if kind == "full" else 150.0
+            sizes.append((width, width * h / w))
         else:
             hh = HEIGHT_MM.get(kind or "web", 46)
             sizes.append((hh * w / h, float(hh)))
@@ -98,6 +99,10 @@ def convert(md: str, base: Path) -> str:
         if box:
             out.append(f'<div class="box">{"".join(box)}</div>')
             box = []
+        if line.strip() == "<!-- pagebreak -->":
+            close_ol()
+            out.append('<div style="break-before:page"></div>')
+            continue
         if (fig := figures(line.strip(), base)) is not None:
             out.append(fig)  # inside an open step it stays with that step
             continue
@@ -142,7 +147,7 @@ for name in names:
         f"<style>{CSS}</style></head><body>{convert(src.read_text(), src.parent)}</body></html>"
     )
     subprocess.run(
-        [CHROME, "--headless=new", "--disable-gpu", "--no-pdf-header-footer",
+        [CHROME, *shlex.split(os.environ.get("CHROME_ARGS", "")), "--headless=new", "--disable-gpu", "--no-pdf-header-footer",
          "--allow-file-access-from-files", f"--print-to-pdf={pdf}", page.as_uri()],
         check=True, capture_output=True,
     )

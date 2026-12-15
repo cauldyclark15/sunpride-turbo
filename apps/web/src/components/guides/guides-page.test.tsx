@@ -89,6 +89,38 @@ describe("Guides page (SP-0201)", () => {
     expect(officeHtml).toContain('data-testid="copy-territories-and-routes"');
   });
 
+  it("lists the screenshot products and prices guide for the office (SP-0351)", () => {
+    const guide = GUIDE_GROUPS.find((g) => g.id === "office")?.guides.find(
+      (g) => g.id === "products-and-prices",
+    );
+    expect(guide?.href).toBe("/docs/sunpride-products-and-prices.pdf");
+    expect(guide?.title).toBe("Load products and prices");
+    const src = readFileSync(
+      new URL(
+        "../../../../../docs/guides/site/md/products-and-prices.md",
+        import.meta.url,
+      ),
+      "utf8",
+    );
+    for (const path of [
+      "Imports > Products",
+      "Imports > Prices",
+      "Prices > Price conditions",
+      "Check a price",
+    ])
+      expect(src).toContain(path);
+    expect(src.match(/!\[/g)).toHaveLength(4);
+    for (const name of ["products", "lists", "conditions", "check"])
+      expect(
+        existsSync(
+          new URL(
+            `../../../../../docs/guides/site/img/w-products-prices-${name}.png`,
+            import.meta.url,
+          ),
+        ),
+      ).toBe(true);
+  });
+
   it("every file exists in public/ as a real PDF with a stable, URL-friendly name", () => {
     expect(GUIDE_FILES.length).toBeGreaterThan(5);
     for (const href of GUIDE_FILES) {

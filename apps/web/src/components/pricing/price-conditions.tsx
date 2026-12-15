@@ -8,6 +8,7 @@ import { manilaToday } from "../../lib/outside-calls";
 import { Drawer } from "../cockpit/kit/drawer";
 import { money } from "../orders/model";
 import { shortDate } from "./page-tabs";
+import { ConditionFileUpload } from "./condition-file-upload";
 
 type Combination = "customer" | "price_list" | "general" | "plant";
 type Condition = {
@@ -427,6 +428,7 @@ export function PriceConditions() {
           . {VAT_RULE}
         </p>
       </section>
+      {page.data?.canEdit ? <ConditionFileUpload /> : null}
       <VatExemptMaterials />
       {error || page.error ? (
         <p role="alert">{error || page.error?.message}</p>

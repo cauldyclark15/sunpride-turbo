@@ -8,6 +8,7 @@ import {
 } from "./price-conditions";
 import { CustomerPriceList } from "../customers/customer-price-list";
 import { creditExposureLines } from "../orders/model";
+import { ConditionUploadRows } from "./condition-file-upload";
 
 const state = vi.hoisted(() => ({ canEdit: true }));
 vi.mock("../../lib/api", () => ({
@@ -98,6 +99,12 @@ it("states Sunpride's confirmed rules without any provisional notice, with sampl
     "Active on date",
     "Sales organization",
     "Distribution channel code",
+    "Upload price conditions",
+    "Download price conditions template",
+    "Download example rows",
+    "Upload checked prices",
+    "Check file",
+    "Price in pesos",
     "Add price condition",
     "Replace / end-date",
     "Check a price",
@@ -114,10 +121,47 @@ it("keeps maintained prices, VAT-exempt materials and the checker read-only when
   expect(html).toContain("SAMPLE SP-0317 material");
   expect(html).toContain("SAMPLE SP-0317 exempt material");
   expect(html).toContain("Check a price");
+  expect(html).not.toContain("Upload price conditions");
+  expect(html).not.toContain("Upload checked prices");
   expect(html).not.toContain("Add price condition");
   expect(html).not.toContain("Replace / end-date");
   expect(html).not.toContain("Mark VAT exempt");
   expect(html).not.toContain("Remove VAT exempt");
+});
+it("shows every checked row and correction without claiming a preview is saved (SP-0351)", () => {
+  const rows = Array.from({ length: 8 }, (_, i) => ({
+    rowNumber: i + 2,
+    materialCode: `SAMPLE-${i}`,
+    status: i === 6 ? "fix" : "ready",
+    message: i === 6 ? "Choose an active material" : "Ready to upload",
+  }));
+  const html = renderToStaticMarkup(
+    createElement(ConditionUploadRows, {
+      report: { ok: false, total: 8, imported: 0, fileErrors: [], rows },
+    }),
+  );
+  expect(html).toContain("Nothing was uploaded");
+  expect(html).toContain("Please fix: Choose an active material");
+  for (const row of rows) expect(html).toContain(row.materialCode);
+  const ready = renderToStaticMarkup(
+    createElement(ConditionUploadRows, {
+      report: {
+        ok: true,
+        total: 8,
+        imported: 0,
+        fileErrors: [],
+        rows: rows.map((r) => ({ ...r, status: "ready" })),
+      },
+    }),
+  );
+  expect(ready).toContain("8 rows checked");
+  expect(ready).toContain("nothing has been saved yet");
+  const saved = renderToStaticMarkup(
+    createElement(ConditionUploadRows, {
+      report: { ok: true, total: 8, imported: 8, fileErrors: [], rows },
+    }),
+  );
+  expect(saved).toContain("8 prices uploaded");
 });
 const attempts: PriceTrace["attempts"] = [
   {
