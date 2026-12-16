@@ -391,6 +391,25 @@ class FieldControllerTest {
         assertFalse(c.busy)
     }
 
+    @Test fun correctedPasswordCanRetryFromTheSignInScreen() = run { c, b, _ ->
+        var accepted = 0
+        b.signInError = AuthFailure(AuthFailure.Kind.INVALID_CREDENTIALS)
+        c.signIn("a@example.test", "wrong") { accepted++ }.join()
+        assertEquals(EnrollmentState.SignedOut, c.state)
+        assertEquals("Incorrect email or password.", c.error)
+        assertEquals(0, accepted)
+        assertFalse(b.signedIn)
+
+        b.signInError = null
+        b.results += { EnrollmentState.Unregistered }
+        c.signIn("a@example.test", "corrected-password") { accepted++ }.join()
+        assertEquals(EnrollmentState.Unregistered, c.state)
+        assertNull(c.error)
+        assertFalse(c.busy)
+        assertTrue(b.signedIn)
+        assertEquals(1, accepted)
+    }
+
     @Test fun launchSignedOutCreatesKeyButMakesNoServerCall() = run { c, b, exported ->
         c.start().join()
         assertEquals(EnrollmentState.SignedOut, c.state)

@@ -126,6 +126,37 @@ class AuthClientTest {
         assertNull(vault.readSession())
     }
 
+    @Test fun incorrectCredentialsStillRefuseSignInAndACorrectedRetryStoresTheSessionWithoutSaveFailureTelemetry() {
+        val calls = mutableListOf<List<Any>>()
+        val http = okhttp3.OkHttpClient.Builder().addInterceptor(com.sunpride.field.telemetry.ApiCallInterceptor(
+            { e, m, s, d, o -> calls += listOf(e, m, s, d, o) }, { 0L })).build()
+        val client = AuthClient(env, vault, http, clock = { now })
+        val incorrect = JSONObject().put("version", 2).put("serverTime", now)
+            .put("error", JSONObject().put("code", "invalid_credentials").put("action", "reauthenticate")).toString()
+        server.enqueue(MockResponse().setResponseCode(401).setBody(incorrect))
+        val failure = runCatching { client.signIn("seller@example.test", "wrong-password") }.exceptionOrNull() as AuthFailure
+        assertEquals(AuthFailure.Kind.INVALID_CREDENTIALS, failure.kind)
+        assertEquals("Incorrect email or password.", failure.text)
+        assertNull(vault.readSession())
+        assertFalse(client.isSignedIn)
+        assertTrue(calls.isEmpty())
+        assertEquals("wrong-password", JSONObject(take().body.readUtf8()).getString("password"))
+
+        server.enqueue(MockResponse().setBody(tokens()))
+        client.signIn("seller@example.test", "corrected-password")
+        assertTrue(client.isSignedIn)
+        assertEquals("sps_session", vault.readSession())
+        assertEquals("spa_access", client.accessToken())
+        assertEquals("corrected-password", JSONObject(take().body.readUtf8()).getString("password"))
+        assertTrue(calls.isEmpty())
+
+        // A real service failure stays visible, with no response text, credentials or query values.
+        server.enqueue(MockResponse().setResponseCode(503).setBody("private response content"))
+        expect(AuthFailure.Kind.SERVER) { client.signIn("seller@example.test", "corrected-password") }
+        assertEquals(listOf(listOf<Any>("POST /api/auth/sign-in", "POST", 503, 0L, false)), calls)
+        assertEquals("sps_session", vault.readSession())
+    }
+
     @Test fun throttleNamesTheRealWaitFromTheServer() {
         // FLD-004: sign-in allows 10 tries per 5 minutes; the message must not understate the wait.
         server.enqueue(MockResponse().setResponseCode(429)

@@ -2,12 +2,14 @@ package com.sunpride.field.telemetry
 
 import okhttp3.Interceptor
 import okhttp3.Response
+import org.json.JSONObject
+import org.json.JSONTokener
 import java.io.IOException
 
 /**
  * SP-0277: `api_call` events for the app's shared HTTP client: only failed calls (status >= 400 or no answer) and slow
  * ones (> 3 s). The endpoint is a template (ids and tokens become `:id`); no query or header is recorded.
- * A bounded sync control envelope may be inspected to distinguish a completed cursor refresh from a failed sync.
+ * Bounded control envelopes may be inspected to distinguish expected sign-in refusals and completed cursor refreshes.
  * The telemetry upload itself is never reported (it would feed on itself).
  */
 class ApiCallInterceptor(private val record: (endpoint: String, method: String, status: Int, durationMs: Long, offline: Boolean) -> Unit,
@@ -24,6 +26,9 @@ class ApiCallInterceptor(private val record: (endpoint: String, method: String, 
         }
         val took = clock() - started
         if (response.code >= 400 || took > SLOW_MS) {
+            // SP-0362: SP-0281 covered only the web. A confirmed incorrect password is not a failed save;
+            // AuthClient still receives the refusal and FieldController records the form/process outcome.
+            if (isIncorrectSignIn(response)) return response
             val endpoint = ApiEndpoints.template(request.method, path)
             val method = request.method
             val status = response.code
@@ -37,7 +42,25 @@ class ApiCallInterceptor(private val record: (endpoint: String, method: String, 
         }
         return response
     }
-    companion object { const val SLOW_MS = 3_000L }
+    /** Inspect a small copy, never consume/record the body or infer the reason from status alone.
+     * Unknown, expired-password, oversized and unreadable responses keep the original failed-call event.
+     */
+    private fun isIncorrectSignIn(response: Response): Boolean {
+        if (response.request.method != "POST" || response.request.url.encodedPath != "/api/auth/sign-in" || response.code != 401) return false
+        return runCatching {
+            val copy = response.peekBody(MAX_SIGN_IN_ERROR_BYTES + 1)
+            if (copy.contentLength() > MAX_SIGN_IN_ERROR_BYTES) return false
+            val json = JSONTokener(copy.string())
+            val body = JSONObject(json)
+            json.nextClean() == '\u0000' && body.opt("version") == 2 &&
+                body.optJSONObject("error")?.opt("code") == "invalid_credentials"
+        }.getOrDefault(false)
+    }
+
+    companion object {
+        const val SLOW_MS = 3_000L
+        private const val MAX_SIGN_IN_ERROR_BYTES = 4096L
+    }
 }
 
 object ApiEndpoints {
