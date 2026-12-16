@@ -127,15 +127,17 @@ error-specific title as a matching issue.
 The existing Website authentication/telemetry suites pass unchanged. There are no
 web, API, Android or iOS source edits and no physical-device work.
 
-The running nightly tool has NOT been replaced in this lane. SP-0361 extends this
-stager; use [the current installation handoff](SP-0361-sign-in-review.md), including
-`act.py` and `exit_cohorts.py` as well as the original corrected files. All runtime
-files must be reviewed and installed together by the release owner. Re-stage
-against the then-current tool first; if replacements no longer match, reconcile
-the operator changes instead of forcing an old copy over them. Keep configuration,
-scheduling, ledger and historical reports intact. The standalone diagnostics and
-test files are optional operator tooling, not runtime dependencies. A normal
-website image update does not install these external Python files.
+SP-0333 initially prepared the correction without replacing the running nightly
+tool. SP-0361 subsequently installed and read back the combined correction; see
+[the runtime delivery record](SP-0361-sign-in-review.md), including `act.py` and
+`exit_cohorts.py` as well as the original corrected files. The installer preserves
+configuration, scheduling, ledger and historical reports. It validates a fresh
+staging copy against unchanged operator source, backs up the replaced files and
+rolls back on failure. The stager intentionally refuses already-corrected source;
+use the installed-runtime replay for verification, not another forced replacement.
+Standalone diagnostics and test files are optional operator tooling, not runtime
+dependencies. A normal website image update does not install these external
+Python files.
 
 No client answer is required to establish the detector mismatch. The single
 incorrect-credentials outcome remains observable and is not presented as proof

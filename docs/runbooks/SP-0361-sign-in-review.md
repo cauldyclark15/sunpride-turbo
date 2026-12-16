@@ -5,9 +5,10 @@
 This is an observed rise in received stopping-point records, not evidence of eight
 failed sign-ins or a recurrence of a password defect. SP-0293 added a diagnostic
 and documented the same distinction; it did not change Field authentication.
-The running nightly reviewer still has the original counting, missing-version
-and fix-date-fallback logic. A normal website update did not install the external
-review correction prepared in SP-0333.
+At investigation time, the running nightly reviewer still had the original
+counting, missing-version and fix-date-fallback logic. A normal website update
+did not install the external review correction prepared in SP-0333. The SP-0361
+runtime correction has now been installed and read back, as recorded below.
 
 No password verification, session lifetime, device permission or Field application
 behavior has been changed for SP-0361. Nothing is hidden from telemetry.
@@ -93,7 +94,27 @@ SP-0333 and SP-0361 corrections together, without editing the running reviewer:
 ## Repeatable proof
 
 Supply URLs only through their existing private files/environment. Do not print
-their contents. From this worktree:
+their contents. Verify the installed runtime directly from this worktree:
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 python3 scripts/telemetry-review/replay_exit_spike.py \
+  --review-source "$HOME/.hermes/scripts/sunpride-telemetry" \
+  --db-url-file "$HOME/.sunpride-keys/k8s-pg-url" \
+  --end 2026-12-16T15:00:00Z --app field_android --screen sign-in
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover \
+  -s scripts/telemetry-review -p test_staging.py -v
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover \
+  -s scripts/telemetry-review -p test_install.py -v
+```
+
+The original control and corrected installed replay are saved separately in
+`~/cnc/_plans/sunpride-lanes/sp-361-proof/`. For final attempt/error
+reconciliation, use `scripts/telemetry-sign-in-exits.js --end` with the same cutoff
+and existing private team-exclusion file.
+
+For a not-yet-corrected operator installation only, first stage and run its tests
+in a new scratch directory. Then install between scheduled runs, with no reviewer
+process active:
 
 ```sh
 python3 scripts/telemetry-review/stage-sp333.py \
@@ -102,18 +123,19 @@ python3 scripts/telemetry-review/stage-sp333.py \
 SP_LANE=sp361 SP361_DB_URL_FILE="$HOME/.sunpride-keys/pg-lane-sp361-url" \
   python3 -m unittest discover \
   -s "$HOME/.hermes/cache/scratch/sp361-review-new/tests" -v
-PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover \
-  -s scripts/telemetry-review -p test_staging.py -v
-python3 scripts/telemetry-review/replay_exit_spike.py \
-  --review-source "$HOME/.hermes/cache/scratch/sp361-review-new" \
-  --db-url-file "$HOME/.sunpride-keys/k8s-pg-url" \
-  --end 2026-12-16T15:00:00Z --app field_android --screen sign-in
+python3 scripts/telemetry-review/install-sp361.py \
+  --source "$HOME/.hermes/scripts/sunpride-telemetry" \
+  --staged "$HOME/.hermes/cache/scratch/sp361-review-new" \
+  --backup "$HOME/.hermes/cache/scratch/sp361-runtime-backup-new"
 ```
 
-Use a new output directory each time. For an unchanged control, replay with
-`--review-source "$HOME/.hermes/scripts/sunpride-telemetry"` instead. For final
-attempt/error reconciliation, use `scripts/telemetry-sign-in-exits.js --end` with
-the same cutoff and the existing private team-exclusion file.
+The stager intentionally refuses already-corrected or changed source. The
+installer revalidates the staged files against current source before writing,
+serializes installers, refuses a running review, preserves originals in a new
+backup and reads back all seven installed files. Failed writes/imports restore
+the originals. Repeating installation with the same verified payload and a new,
+unused backup path is read-only and reports “already installed.” No configuration,
+entrypoint, schedule, ledger or historical report is replaced.
 
 Executed results:
 
@@ -146,18 +168,50 @@ No web, API or Android application sources were edited, so their application
 build gates were not run. No phone, adb, iOS, main checkout modification, push,
 merge, production data write or new service was involved.
 
-## Release-owner handoff and remaining limits
+## Installed runtime delivery and remaining limits
 
-The running reviewer is unchanged. Stage and validate against its then-current
-source, then install all seven runtime files together: `collect.py`, `findings.py`,
-`decide.py`, `textgen.py`, `act.py`, `exit_spikes.py` and `exit_cohorts.py`. A website
-image update alone cannot apply this correction. Keep configuration, scheduling,
-ledger and historical reports intact; do not run the staging directory's
-board-writing mode as a verification shortcut. Stop and reconcile if exact source
-replacements no longer match; do not overwrite operator changes.
+The first landing review correctly rejected the prepared-only handoff. On
+December 16, the combined correction was installed into
+`/home/jc/.hermes/scripts/sunpride-telemetry` with `install-sp361.py`, then verified
+from that exact runtime path rather than the staging copy.
 
-The diagnostic, replay helper and regression tests are supporting tools, not
-runtime dependencies. QA must distinguish prepared source from installed nightly
-behavior and read back the next review after installation before claiming the
-live alert is corrected. No correct-credentials failure or physical-phone workflow
-was reproduced, so this work must not be announced as a phone sign-in fix.
+- All seven runtime files match the tested payload byte for byte: `collect.py`,
+  `findings.py`, `decide.py`, `textgen.py`, `act.py`, `exit_spikes.py` and
+  `exit_cohorts.py`.
+- Original replaced files and their before/after SHA-256 manifest are preserved in
+  `/home/jc/cnc/_plans/sunpride-lanes/sp-361-proof/original-runtime-backup/`.
+- A fresh subprocess imported the actual scheduled pipeline through
+  `nightly.py --help`, exiting before collection or board access.
+- The regression suite was also run with all seven modules preloaded from the
+  installed runtime; imported paths were asserted before and after discovery.
+  Result: 31 passed, zero failures/errors, one skipped of 32. The skipped older
+  SP-0333 SQL fixture requires another lane's named database and was not accessed.
+- Read-only production replay from the installed collector reproduced eight
+  received endings across four installations, six review-day/two older endings,
+  the original observed builds and the unchanged 0.444/0.057 receipt-cohort ratios.
+  It retained the spike and reported no Sign in stop-after-error case. The actual
+  installed title is “More visits than usual end on Sign in.”
+- Preservation hashes match for 15 untouched runtime files, 14 state files,
+  12 historical reports and the one scheduled reviewer entry. Configuration,
+  thresholds, scheduled entrypoint and existing ledger/history were not replaced.
+- Eight installer regressions passed, including partial-write/import rollback,
+  payload tampering, active-review refusal, source/config drift, backup/path
+  protection and a read-only repeat. Those boundary tests use disposable files;
+  the successful operator installation and read-back above are separate evidence.
+
+Artifacts are under
+`/home/jc/cnc/_plans/sunpride-lanes/sp-361-proof/`:
+`original-runtime-replay.json`, `installed-runtime-replay.json`,
+`preserved-before.json`, `installed-runtime-tests.log` and `verified-delivery.json`.
+The original and installed replays query production read-only; the SQL regression
+fixtures use only the SP-0361 lane's temporary tables. Board/model boundaries in
+regressions remain local fakes.
+
+No board-writing nightly run was invoked, and no schedule was started, restarted
+or changed. The next naturally scheduled nightly run has not yet happened; its
+future board output is not claimed as verified. Website-image publication is not
+needed to activate these already-installed operator files. The installer/staging
+source and runbooks still follow the normal lane source-landing process.
+
+No correct-credentials failure or physical-phone workflow was reproduced, so this
+must not be announced as a phone sign-in fix or a reason to reinstall the app.
