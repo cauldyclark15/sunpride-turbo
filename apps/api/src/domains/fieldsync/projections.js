@@ -16,7 +16,7 @@ import { inventoryRows, PHOTO_TYPES } from "./reference.js";
 import { requireCapability } from "../../core/capabilities.js";
 import { ApiError } from "../../core/errors.js";
 import { canonicalJson, sha256Hex } from "../../core/util.js";
-import { resolvePrice } from "../orders/pricing.js";
+import { resolvePrices } from "../orders/pricing.js";
 import { nativeSchemeContext } from "../tpm/native-context.js";
 import { masterId } from "../integration/replicas.js";
 import { scopeFilterForActor } from "../org/scope.js";
@@ -593,6 +593,8 @@ async function bundleData(ctx, quotedAt) {
     const priceLines = [],
       nativePrices = [],
       listIds = new Set();
+    /** @type {{productId:string,uom:string}[]} */
+    const priceItems = [];
     for (const productId of new Set(
       [...lines, ...assortment]
         .filter(
@@ -606,31 +608,35 @@ async function bundleData(ctx, quotedAt) {
       const sellingUnits = [
         ...new Set([p.uom, ...p.sellingUoms.map((u) => u.code)]),
       ];
-      for (const uom of sellingUnits) {
-        const price = await resolvePrice(db, {
-          organizationId: person.organization_id,
-          productId: p.id,
-          uom,
-          channelKey:
-            outlets.get(id)?.channel ??
-            customer?.channel ??
-            person.channel_scope ??
-            null,
-          customerCode: customer?.code ?? null,
-          outletId: id,
-          at: ctx.now,
-        });
-        nativePrices.push({ productId: p.id, uom, ...price });
-        if (price.priceListId) listIds.add(price.priceListId);
-        priceLines.push({
-          productId: p.id,
-          uom,
-          unitPriceMinor:
-            price.unitPriceCentavos === null
-              ? null
-              : safeInt(price.unitPriceCentavos),
-        });
-      }
+      for (const uom of sellingUnits) priceItems.push({ productId: p.id, uom });
+    }
+    const prices = await resolvePrices(
+      db,
+      {
+        organizationId: person.organization_id,
+        channelKey:
+          outlets.get(id)?.channel ??
+          customer?.channel ??
+          person.channel_scope ??
+          null,
+        customerCode: customer?.code ?? null,
+        outletId: id,
+        at: ctx.now,
+      },
+      priceItems,
+    );
+    for (let i = 0; i < priceItems.length; i++) {
+      const item = priceItems[i],
+        price = prices[i];
+      nativePrices.push({ ...item, ...price });
+      if (price.priceListId) listIds.add(price.priceListId);
+      priceLines.push({
+        ...item,
+        unitPriceMinor:
+          price.unitPriceCentavos === null
+            ? null
+            : safeInt(price.unitPriceCentavos),
+      });
     }
     const listId = listIds.size === 1 ? [...listIds][0] : null;
     const [pl] = listId

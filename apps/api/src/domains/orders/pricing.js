@@ -1,5 +1,5 @@
 import { resolveSapPrice } from "../integration/replicas.js";
-import { priceHierarchy } from "./price-hierarchy.js";
+import { priceHierarchy, priceHierarchies } from "./price-hierarchy.js";
 import { sapCreditCheck } from "../integration/credit.js";
 import { resolveAccountPrice, resolveAccountCredit } from "../mt/sap.js";
 import {
@@ -32,6 +32,40 @@ export async function resolvePrice(db, q) {
   }
   const hierarchy = await priceHierarchy(db, q);
   if (hierarchy.price) return hierarchy.price;
+  return fallbackPrice(db, q);
+}
+
+/** Store-level batch for already-authorized download products. Keep the exact
+ * hierarchy and MT/SAP fallback, but do not re-read a store's pricing profile and
+ * its conditions for every product/unit. Caller supplies one snapshot transaction.
+ * @param {any} db
+ * @param {Omit<Parameters<typeof resolvePrice>[1], 'productId'|'uom'>} q
+ * @param {{productId:string,uom:string}[]} items
+ * @returns {Promise<Awaited<ReturnType<typeof resolvePrice>>[]>} */
+export async function resolvePrices(db, q, items) {
+  if (!items.length) return [];
+  if (q.outletId) {
+    const [outlet] =
+      await db`select channel from outlets where id=${q.outletId} and organization_id=${q.organizationId} and deleted_at is null`;
+    if (!outlet)
+      return items.map(() => ({
+        unitPriceCentavos: null,
+        priceListId: null,
+        source: "missing_outlet",
+      }));
+    q = { ...q, channelKey: outlet.channel };
+  }
+  const hierarchies = await priceHierarchies(db, q, items);
+  const prices = [];
+  for (let i = 0; i < items.length; i++)
+    prices.push(
+      hierarchies[i].price ?? (await fallbackPrice(db, { ...q, ...items[i] })),
+    );
+  return prices;
+}
+
+/** @param {any} db @param {Parameters<typeof resolvePrice>[1]} q */
+async function fallbackPrice(db, q) {
   const accountPrice = await resolveAccountPrice(db, q);
   if (accountPrice) return accountPrice;
   let key = channel(q.channelKey);

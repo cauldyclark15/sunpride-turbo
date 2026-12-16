@@ -49,11 +49,16 @@ mock.module("../src/domains/org/scope.js", () => ({
   },
 }));
 mock.module("../src/domains/orders/pricing.js", () => ({
-  resolvePrice: async () => ({
-    unitPriceCentavos: 1250,
-    priceListId: null,
-    source: "test-governed",
-  }),
+  resolvePrices: async (
+    /** @type {any} */ _db,
+    /** @type {any} */ _q,
+    /** @type {any[]} */ items,
+  ) =>
+    items.map(() => ({
+      unitPriceCentavos: 1250,
+      priceListId: null,
+      source: "test-governed",
+    })),
 }));
 
 /** @type {Awaited<ReturnType<typeof startHarness>>} */ let h;

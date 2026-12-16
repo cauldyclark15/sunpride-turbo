@@ -91,6 +91,18 @@ export function conditionTax({ amount, vatBasis, exempt, at }) {
 /** Callers must authorize outlet access before exposing this trace.
  * @param {any} db @param {{organizationId:string,productId:string,uom:string,outletId?:string|null,at:number}} q */
 export async function priceHierarchy(db, q) {
+  return (
+    await priceHierarchies(db, q, [{ productId: q.productId, uom: q.uom }])
+  )[0];
+}
+
+/** Read the same hierarchy for a store's whole download, inside its snapshot transaction.
+ * No process-wide cache: every request sees its own dated profile, conditions and VAT facts.
+ * @param {any} db
+ * @param {{organizationId:string,outletId?:string|null,at:number}} q
+ * @param {{productId:string,uom:string}[]} items */
+export async function priceHierarchies(db, q, items) {
+  if (!items.length) return [];
   const [profile] = q.outletId
     ? await db`select p.* from customer_profiles p join outlets o on o.id=p.outlet_id
       where p.outlet_id=${q.outletId} and o.organization_id=${q.organizationId} and o.deleted_at is null and p.deleted_at is null`
@@ -108,15 +120,46 @@ export async function priceHierarchy(db, q) {
     ? []
     : await db`select * from price_conditions where organization_id=${q.organizationId}
     and sales_org_code=${profile.sales_org_code} and distribution_channel_code=${profile.distribution_channel_code}
-    and vat_basis=${vatBasis} and product_id=${q.productId} and uom=${q.uom} and deleted_at is null
+    and vat_basis=${vatBasis} and product_id in ${db([...new Set(items.map((i) => i.productId))])}
+    and uom in ${db([...new Set(items.map((i) => i.uom))])} and deleted_at is null
     and effective_from<=${new Date(q.at)} and (effective_to is null or effective_to>${new Date(q.at)})
     and (combination='general' or (combination='customer' and outlet_id=${q.outletId})
       or (combination='price_list' and price_list_code=${profile.price_list_code ?? null})
       or (combination='plant' and plant_code=${profile.delivering_plant_code ?? null}))`;
-  const [product] = rows.length
-    ? await db`select vat_exempt from products where id=${q.productId}`
+  const products = rows.length
+    ? await db`select id,vat_exempt from products where id in ${db([...new Set(rows.map((/** @type {any} */ r) => r.product_id))])}`
     : [];
-  const exempt = product?.vat_exempt === true;
+  const exempt = new Set(
+    products
+      .filter((/** @type {any} */ p) => p.vat_exempt === true)
+      .map((/** @type {any} */ p) => p.id),
+  );
+  // Group by the exact product/unit pair. A condition for another requested unit
+  // must never enter this item's ambiguity check or precedence decision.
+  /** @type {Map<string, any[]>} */
+  const byItem = new Map();
+  for (const row of rows) {
+    const key = JSON.stringify([row.product_id, row.uom]);
+    const group = byItem.get(key) ?? [];
+    group.push(row);
+    byItem.set(key, group);
+  }
+  return items.map((item) =>
+    hierarchyResult(
+      profile,
+      vatBasis,
+      reason,
+      byItem.get(JSON.stringify([item.productId, item.uom])) ?? [],
+      exempt.has(item.productId),
+      q.at,
+    ),
+  );
+}
+
+/** Shared decision/trace logic for individual quotes and grouped download quotes.
+ * @param {any} profile @param {string} vatBasis @param {string|null} reason
+ * @param {any[]} rows @param {boolean} exempt @param {number} at */
+function hierarchyResult(profile, vatBasis, reason, rows, exempt, at) {
   let selected = false;
   /** @type {any} */ let price = null;
   const attempts = PRICE_HIERARCHY.order.map((combination) => {
@@ -136,7 +179,7 @@ export async function priceHierarchy(db, q) {
     if (matched) {
       selected = true;
       const amount = Number(row.unit_price_minor);
-      const tax = conditionTax({ amount, vatBasis, exempt, at: q.at });
+      const tax = conditionTax({ amount, vatBasis, exempt, at });
       const sample = row.source === "sample" ? "Sample · " : "";
       // Older Field builds append "before VAT" to an exclusive label that lacks it, so every
       // exclusive label keeps that phrase while the amount shown is the gross.
