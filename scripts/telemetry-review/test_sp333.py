@@ -119,7 +119,9 @@ class ExitSpikeTests(unittest.TestCase):
     def test_does_not_call_an_aggregate_stop_an_error(self):
         title, lead = textgen.title_and_lead(finding(), CFG)
         self.assertNotIn("after an error", title)
-        self.assertTrue(lead.startswith("5 visits"))
+        self.assertTrue(lead.startswith("5 records of visits"))
+        self.assertIn("were received", lead)
+        self.assertIn("earlier days", lead)
         self.assertIn("does not show that an error occurred", lead)
         self.assertEqual(textgen.plain_problems(title, lead), [])
 

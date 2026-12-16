@@ -139,7 +139,8 @@ export function diagnoseSignInExits(rows, end) {
       observed_session_versions: [
         ...new Set(
           history
-            .filter((h) => h.type !== "session_end")
+            // Exit/abandon records can also be synthesized by the next launch.
+            .filter((h) => h.type === "screen_view")
             .map((h) => h.app_version)
             .filter(Boolean),
         ),
@@ -166,6 +167,18 @@ export function diagnoseSignInExits(rows, end) {
       final_visit_failure_codes: [
         ...new Set(failures.map((h) => h.props.error_code).filter(Boolean)),
       ],
+      final_visit_error_events: finalVisitKnown
+        ? finalVisit.filter((h) => h.type === "error" || h.type === "crash")
+            .length
+        : null,
+      final_visit_failed_calls: finalVisitKnown
+        ? finalVisit.filter(
+            (h) =>
+              h.type === "api_call" &&
+              typeof h.props.status === "number" &&
+              (h.props.status === 0 || h.props.status >= 400),
+          ).length
+        : null,
       final_visit_successes: finalVisitKnown
         ? attempts.filter((h) => h.props.status === "completed").length
         : null,

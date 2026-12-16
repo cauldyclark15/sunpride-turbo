@@ -121,6 +121,9 @@ test("separates receipt day, occurrence day, unique installs and final-visit out
 test("does not assign an end emitted after an update to that version's original activity", () => {
   const rows = [
     event("screen_view", at("01:00"), {}, { app_version: "1.0.0-beta.90" }),
+    // The next launch also reports an old OS exit / process-death form ending.
+    event("app_exit", at("01:01")),
+    event("form_abandon", at("01:01")),
     event("session_end", at("01:01"), { last_screen: "sign-in" }),
   ];
   expect(diagnoseSignInExits(rows, end).cases[0]).toMatchObject({
@@ -150,6 +153,44 @@ test("uses exclusive receipt cutoff and inclusive day start without counting dup
   expect(result.received_sign_in_end_events).toBe(2);
   expect(result.received_sign_in_end_sessions).toBe(1);
   expect(result.received_sign_in_end_installs).toBe(1);
+});
+
+test("reports real final-visit errors and transport failures without borrowing an earlier visit", () => {
+  const rows = [
+    event("screen_view", at("01:00")),
+    event("error", at("01:01")),
+    event("screen_view", at("01:02"), {}, { screen: "today" }),
+    event("screen_view", at("01:03")),
+    event("crash", at("01:04")),
+    event("api_call", at("01:05"), { status: 503 }),
+    event("api_call", at("01:06"), { status: 0 }),
+    event("api_call", at("01:07"), { status: 200 }),
+    event("session_end", at("01:08"), { last_screen: "sign-in" }),
+  ];
+  expect(diagnoseSignInExits(rows, end).cases[0]).toMatchObject({
+    final_visit_attempts: 0,
+    final_visit_failures: 0,
+    final_visit_error_events: 1,
+    final_visit_failed_calls: 2,
+  });
+  const missing = diagnoseSignInExits(rows.slice(-1), end).cases[0];
+  expect(missing.final_visit_error_events).toBeNull();
+  expect(missing.final_visit_failed_calls).toBeNull();
+});
+
+test("missing session or installation identifiers cannot join unrelated sign-in evidence", () => {
+  for (const missing of [{ install_id: null }, { session_id: null }]) {
+    const rows = [
+      event("screen_view", at("01:00"), {}, missing),
+      event("error", at("01:01"), {}, missing),
+      event("session_end", at("01:02"), { last_screen: "sign-in" }, missing),
+    ];
+    expect(diagnoseSignInExits(rows, end).cases[0]).toMatchObject({
+      final_sign_in_visit_observed: false,
+      final_visit_attempts: null,
+      final_visit_error_events: null,
+    });
+  }
 });
 
 test("accepts explicit UTC cutoffs and refuses missing, ambiguous or impossible dates", () => {
