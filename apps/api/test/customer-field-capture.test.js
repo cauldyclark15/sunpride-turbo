@@ -2058,6 +2058,198 @@ test("SP-0241 signed upload links a new Draft customer's visit, order and full c
   ).toBe("rejected");
 });
 
+for (const followUpGps of [false, true]) {
+  test(`SP-0367 a no-location draft submits the same customer with follow-up GPS ${followUpGps}`, async () => {
+    const own = await fieldRep();
+    const draftId = crypto.randomUUID();
+    const first = capture({
+      customerDraftId: draftId,
+      draftRevision: 1,
+      draftIncomplete: true,
+      submitForApproval: false,
+      location: null,
+      photoJpegBase64: null,
+    });
+    first.customer.shipTos = [
+      { sameAsCustomer: true, contactPerson: "Nena Cruz" },
+    ];
+    const created = await own.push(first, first.captureId);
+    expect(created.status, JSON.stringify(created)).toBe("applied");
+    const id = created.ack.entityId;
+    expect((await readCustomer(h.db, id)).customerState).toBe("draft");
+    // The phone's automatic GPS attempt may sync while the draft is being reopened.
+    if (followUpGps) {
+      for (const accuracyMeters of [80, 150, 9]) {
+        const tag = {
+          ...capture().location,
+          accuracyMeters,
+          latitude: 10.3313,
+        };
+        const payload = {
+          captureId: first.captureId,
+          deviceTime: tag.fixTime,
+          location: tag,
+        };
+        const key = crypto.randomUUID();
+        expect((await own.push(payload, key, "store.location")).status).toBe(
+          "applied",
+        );
+        expect((await own.push(payload, key, "store.location")).status).toBe(
+          "duplicate",
+        );
+      }
+    }
+    const second = capture({
+      customerDraftId: draftId,
+      draftRevision: 2,
+      draftIncomplete: false,
+      submitForApproval: true,
+      customerCaptureRequestId: first.captureId,
+      previousCustomerRequestId: first.captureId,
+      acknowledgedDuplicateIds: [id],
+      customer: first.customer,
+      photoJpegBase64: null,
+    });
+    const operation = {
+      clientOpId: second.captureId,
+      opType: "census.capture",
+      clientTime: second.deviceTime,
+      dependsOn: [first.captureId],
+      payload: second,
+    };
+    const submitted = await own.pushOperation(operation);
+    expect(submitted.status, JSON.stringify(submitted)).toBe("applied");
+    expect(submitted.ack.entityId).toBe(id);
+    expect((await own.pushOperation(operation)).status).toBe("duplicate");
+    expect(await readCustomer(h.db, id)).toMatchObject({
+      customerState: "prospect",
+      approvalRequested: true,
+      completeness: "complete",
+      latitude: second.location.latitude,
+      longitude: second.location.longitude,
+    });
+    expect(
+      (
+        await own.post("/api/v1/customers/draft-states", {
+          draftIds: [draftId],
+        })
+      ).body.states,
+    ).toEqual([
+      {
+        draftId,
+        revision: 2,
+        completeness: "complete",
+        approvalRequested: true,
+        canEdit: true,
+      },
+    ]);
+    expect(
+      (
+        await h.db`select id from outlet_enrolments where proposed_by=${own.userId}`
+      ).length,
+    ).toBe(1);
+  });
+}
+
+for (const correction of [
+  "details before GPS",
+  "details after GPS",
+  "office pin",
+]) {
+  test(`SP-0367 follow-up GPS does not waive a conflict with ${correction}`, async () => {
+    const own = await fieldRep();
+    const first = capture({
+      customerDraftId: crypto.randomUUID(),
+      draftRevision: 1,
+      submitForApproval: false,
+      location: null,
+      photoJpegBase64: null,
+    });
+    const created = await own.push(first, first.captureId);
+    expect(created.status).toBe("applied");
+    const id = created.ack.entityId;
+    const correct = async () => {
+      const result =
+        correction === "office pin"
+          ? await locationOffice("admin", "/api/v1/masters/stores/location", {
+              outletId: id,
+              latitude: 10.32,
+              longitude: 123.91,
+            })
+          : await locationOffice("manager", `/api/v1/customers/${id}/amend`, {
+              edits: { tradeName: "Office correction" },
+            });
+      expect(result.status, JSON.stringify(result.body)).toBe(200);
+    };
+    if (correction !== "details after GPS") await correct();
+    const location = capture().location;
+    expect(
+      (
+        await own.push(
+          {
+            captureId: first.captureId,
+            deviceTime: location.fixTime,
+            location,
+          },
+          crypto.randomUUID(),
+          "store.location",
+        )
+      ).status,
+    ).toBe("applied");
+    if (correction === "details after GPS") await correct();
+    const before = await readCustomer(h.db, id);
+    const second = capture({
+      customerDraftId: first.customerDraftId,
+      draftRevision: 2,
+      submitForApproval: true,
+    });
+    expect((await own.push(second, second.captureId)).status).toBe("rejected");
+    expect(await readCustomer(h.db, id)).toEqual(before);
+    expect(
+      (
+        await own.post("/api/v1/customers/draft-states", {
+          draftIds: [first.customerDraftId],
+        })
+      ).body.states[0].revision,
+    ).toBe(1);
+  });
+}
+
+test("SP-0367 another person's GPS must not advance the original submitter's draft", async () => {
+  const own = await fieldRep();
+  const first = capture({
+    customerDraftId: crypto.randomUUID(),
+    draftRevision: 1,
+    location: null,
+    photoJpegBase64: null,
+  });
+  const created = await own.push(first, first.captureId);
+  expect(created.status).toBe("applied");
+  const id = created.ack.entityId;
+  const [before] =
+    await h.db`select customer_hash from customer_capture_revisions where profile_id=${own.profileId} and draft_id=${first.customerDraftId}`;
+  const other = await fieldRep();
+  const location = capture().location;
+  expect(
+    (
+      await other.push(
+        { outletId: id, deviceTime: location.fixTime, location },
+        crypto.randomUUID(),
+        "store.location",
+      )
+    ).status,
+  ).toBe("applied");
+  const [after] =
+    await h.db`select customer_hash from customer_capture_revisions where profile_id=${own.profileId} and draft_id=${first.customerDraftId}`;
+  expect(after.customer_hash).toBe(before.customer_hash);
+  const second = capture({
+    customerDraftId: first.customerDraftId,
+    draftRevision: 2,
+    submitForApproval: true,
+  });
+  expect((await own.push(second, second.captureId)).status).toBe("rejected");
+});
+
 test("SP-0241 editable capture revisions update one customer, finish Draft and reject office conflicts", async () => {
   const own = await fieldRep();
   const draftId = crypto.randomUUID();

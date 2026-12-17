@@ -11,7 +11,7 @@ import {
 
 /** Include all canonical facts, not an HTTP timestamp, so an office edit or approval
  * cannot be overwritten by an old phone. @param {any} value */
-function fingerprint(value) {
+export function customerCaptureFingerprint(value) {
   const { updatedAt, customerState, ...facts } = value;
   return new Bun.CryptoHasher("sha256")
     .update(canonicalJson(facts))
@@ -75,7 +75,7 @@ export async function captureRevision(c, p, create, amend) {
     const customer = await readCustomer(c.db, prior.outlet_id);
     if (
       revision !== prior.revision + 1 ||
-      fingerprint(customer) !== prior.customer_hash
+      customerCaptureFingerprint(customer) !== prior.customer_hash
     )
       throw new ApiError(
         "conflict",
@@ -99,7 +99,7 @@ export async function captureRevision(c, p, create, amend) {
     });
   const customer = await readCustomer(c.db, result.entityId);
   await c.db`insert into customer_capture_revisions(profile_id,draft_id,outlet_id,revision,customer_hash)
-    values(${c.actor.profileId},${id},${result.entityId},${revision},${fingerprint(customer)})
+    values(${c.actor.profileId},${id},${result.entityId},${revision},${customerCaptureFingerprint(customer)})
     on conflict(profile_id,draft_id) do update set revision=excluded.revision,customer_hash=excluded.customer_hash`;
   c.publish("outlets");
   c.publish("masters");

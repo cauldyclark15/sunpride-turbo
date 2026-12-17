@@ -4,6 +4,8 @@ import { OpRejected } from "../../core/sync.js";
 import { currentActor } from "../van/access.js";
 import { access } from "../org/readers.js";
 import { integer, rule, uuid } from "../org/model.js";
+import { readCustomer } from "./customers.js";
+import { customerCaptureFingerprint } from "./capture-revisions.js";
 
 /** Close only the current pin interval; never rewrite historical coordinates.
  * @param {any} c @param {string} outletId @param {any} point @param {any} actor */
@@ -126,10 +128,22 @@ export async function tagLocation(c, p) {
       const original = enrolment?.location_evidence;
       if (original && original.accuracyMeters <= l.accuracyMeters)
         return { entityId: outletId, eventIds: [] };
+      const before = await readCustomer(c.db, outletId);
       await c.db`update outlet_pins set status='rejected',reviewer_reason='Replaced by a better phone reading' where outlet_id=${outletId} and status='pending' and source in ('field-gps','new_store_enrolment') and deleted_at is null`;
       const [pin] =
         await c.db`insert into outlet_pins(outlet_id,latitude,longitude,radius_meters,source,status,effective_from,proposed_by,proposed_at,evidence_note) values(${outletId},${l.latitude},${l.longitude},75,'field-gps','pending',${new Date(c.now)},${actor.subject},${new Date(c.now)},${`Phone GPS accuracy ${l.accuracyMeters} m`}) returning id`;
       await c.db`update outlet_enrolments set pin_id=${pin.id} where outlet_id=${outletId} and status='pending'`;
+      // SP-0367: this person's own follow-up GPS is not an office edit. Advance
+      // only an unchanged baseline, and only by the pin facts written here. A
+      // stale baseline or any concurrent office edit must still cause a conflict.
+      const after = {
+        ...before,
+        latitude: l.latitude,
+        longitude: l.longitude,
+        pinStatus: "pending",
+      };
+      await c.db`update customer_capture_revisions set customer_hash=${customerCaptureFingerprint(after)}
+        where profile_id=${actor.profileId} and outlet_id=${outletId} and customer_hash=${customerCaptureFingerprint(before)}`;
     }
   }
   await c.db`insert into audit_logs(subject,action,entity_type,entity_id,details) values(${actor.userId},'SP-0251.location.tag','outlet',${outletId ?? captureId},'Follow-up phone location received')`;
