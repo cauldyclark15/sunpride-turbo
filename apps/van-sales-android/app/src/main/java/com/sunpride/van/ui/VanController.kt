@@ -98,6 +98,15 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
     }
     var page by mutableStateOf(Page.HOME)
         private set
+    var routeStep by mutableStateOf<com.sunpride.van.storage.RouteStep?>(null)
+        private set
+    var routeDestination by mutableStateOf<RouteDestination?>(null)
+        private set
+    fun openRouteStep(step: com.sunpride.van.storage.RouteStep) {
+        val destination = routeDestination(step)
+        open(destination.page)
+        routeDestination = destination
+    }
     /** A selling host sets this while the bottom bar must stay hidden (Payment and Complete). Never saved. */
     var navHidden by mutableStateOf(false)
     /** Work still waiting to leave this phone, and work the office wants a person to look at; for the small sync badge. */
@@ -305,7 +314,7 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
         block: suspend () -> Unit) {
         if (busy) return
         scope?.launch {
-            busy = true; message = null; submittedForm = null
+            busy = true; message = null; submittedForm = null; routeStep = null
             try { block(); if (success != null) message = success }
             catch (e: CancellationException) { throw e }
             catch (e: Exception) {
@@ -315,6 +324,7 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
                 // Debug builds only: type, code and frames, never the message (it can echo server text).
                 if (com.sunpride.van.BuildConfig.DEBUG) android.util.Log.w("SunprideVan","command failed: ${e.javaClass.simpleName} " +
                     "${(e as? com.sunpride.van.sync.VanSyncFailure)?.code ?: ""} at " + e.stackTrace.take(8).joinToString(" < ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" })
+                routeStep = (e as? com.sunpride.van.storage.RouteRequirement)?.step
                 message = failure(e)
             }
             finally { busy = false }
@@ -370,7 +380,7 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
         if (!StoreSessionNav.mayOpen(next,storeNav,storePos.shift!=null)) return
         if (next != Page.STORE_CLOSE) storeNav = StoreNav(next)
         val from = page
-        page = next; message = null
+        page = next; message = null; routeStep = null; routeDestination = null
         pageChanged(from, next)
         if (next == Page.RECEIPTS) { printMessage = null; refreshReceipts() }
         if (next == Page.STORE_RECEIPTS) refreshStorePrints()

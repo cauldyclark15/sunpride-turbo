@@ -34,6 +34,15 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
     init { require(damagePhotoSource == null || fixtureMode && com.sunpride.field.BuildConfig.DEBUG); require(callLocationSource == null || com.sunpride.field.BuildConfig.DEBUG) }
     var page by mutableStateOf(Page.HOME)
         private set
+    var routeStep by mutableStateOf<com.sunpride.field.sell.storage.RouteStep?>(null)
+        private set
+    var routeDestination by mutableStateOf<RouteDestination?>(null)
+        private set
+    fun openRouteStep(step: com.sunpride.field.sell.storage.RouteStep) {
+        val destination = routeDestination(step)
+        open(destination.page)
+        routeDestination = destination
+    }
     /** A selling host sets this while the bottom bar must stay hidden (Payment and Complete). Never saved. */
     var navHidden by mutableStateOf(false)
     /** Work still waiting to leave this phone, and work the office wants a person to look at; for the small sync badge. */
@@ -215,13 +224,14 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
         block: suspend () -> Unit) {
         if (busy) return
         scope?.launch {
-            busy = true; message = null
+            busy = true; message = null; routeStep = null
             try { block(); if (success != null) message = success }
             catch (e: CancellationException) { throw e }
             catch (e: Exception) {
                 // Debug builds only: type, code and frames, never the message (it can echo server text).
                 if (com.sunpride.field.BuildConfig.DEBUG) android.util.Log.w("SunprideVan","command failed: ${e.javaClass.simpleName} " +
                     "${(e as? com.sunpride.field.sell.sync.VanSyncFailure)?.code ?: ""} at " + e.stackTrace.take(8).joinToString(" < ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" })
+                routeStep = (e as? com.sunpride.field.sell.storage.RouteRequirement)?.step
                 message = failure(e)
             }
             finally { busy = false }
@@ -236,7 +246,7 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
     }
     fun open(next: Page) {
         // The cash count is reachable only through End session -> confirmation; the open form only when no session is open.
-        page = next; message = null
+        page = next; message = null; routeStep = null; routeDestination = null
         if (next == Page.RECEIPTS) { printMessage = null; refreshReceipts() }
         if (next == Page.CASH) refreshCash()
         if (next == Page.STOCK_COUNT) refreshStock()

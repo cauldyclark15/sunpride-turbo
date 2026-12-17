@@ -178,7 +178,10 @@ private data class LoadDraft(val quantity: String, val reason: String?)
     val floatCentavos = OpeningFloat.centavos(floatPesos)
     ScreenFrame("Start trip",c::back,action = "Start trip",actionTag = "start-trip",
         enabled = !c.busy && VanRules.canStart(trip,truck,route) && validKm && OpeningFloat.valid(floatCentavos),
-        onAction = { c.startTrip(truck,route,driver,helper,km,note,checkNotNull(floatCentavos)) },message = c.message) {
+        onAction = { c.startTrip(truck,route,driver,helper,km,note,checkNotNull(floatCentavos)) }, bottomContent = {
+            c.message?.let { Text(it,Modifier.testTag("message")) }
+            RouteRecoveryButton(c.routeStep,!c.busy,c::openRouteStep)
+        }) {
         if (trip?.status != "loaded") Text("Confirm the load first",Modifier.testTag("start-blocked"))
         if (trip?.startPending == true) Text("Starting… waiting for sync")
         Confirmation(trip?.vehicle?.let { "This is truck ${it.vehicleCode} · ${it.plateNumber}" } ?: "Truck not assigned",truck,{ truck = it },"confirm-truck")
@@ -190,7 +193,7 @@ private data class LoadDraft(val quantity: String, val reason: String?)
         LabeledField("Driver",driver,{ driver = it },"driver",maxLength = 80)
         LabeledField("Helper (optional)",helper,{ helper = it },"helper",maxLength = 80)
         LabeledField(if(required) "Opening odometer km (required)" else "Odometer km (optional)",odometer,{ odometer = it },"odometer",numeric = true,maxLength = 20)
-        if(required) SecondaryButton("Record load-out temperature",{c.open(Page.ROUTE_OPS)},Modifier.testTag("start-cold-chain"))
+        if(required) SecondaryButton("Record load-out temperature",{c.openRouteStep(com.sunpride.van.storage.RouteStep.LOAD_OUT_TEMPERATURE)},Modifier.testTag("start-cold-chain"))
         if (!validKm) Text("Enter an odometer reading between 0 and 10,000,000 km.")
         LabeledField("Note (optional)",note,{ note = it },"start-note")
         // SP-0137: say it before the trip starts, not after.

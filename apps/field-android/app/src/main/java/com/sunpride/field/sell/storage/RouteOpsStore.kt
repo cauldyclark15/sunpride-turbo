@@ -77,13 +77,7 @@ class RouteOpsStore(private val store: RoomVanStore) {
     /** F-115 rechecked inside Start/Checkout's transaction, before any stock or number is consumed. */
     suspend fun requireTemperature(checkpoint: String,outletId: String?=null) {
         if (version()!=1) return
-        if(checkpoint!="interval") check(observations().none {o->o.getString("kind")=="temperature" && o.getJSONObject("facts").let {it.optBoolean("excursion") || it.optBoolean("lateFromPrior")} && o.optString("decision")!="released"}) {"Office quality review is required before departure or another sale"}
-        val last=observations().filter { it.getString("kind")=="temperature" }.lastOrNull()
-            ?: error("Record the cold-chain temperature before continuing")
-        val facts=last.getJSONObject("facts")
-        val captured=last.opt("capturedAt").let { if(it is Number) it.toLong() else java.time.Instant.parse(checkNotNull(it).toString()).toEpochMilli() }
-        check(store.now()-captured<=policy("cold_chain").getLong("intervalMinutes")*60_000) { "A cold-chain temperature reading is due" }
-        check(checkpoint=="interval" || facts.getString("checkpoint")==checkpoint && (outletId==null || facts.optString("outletId",last.optString("outletId"))==outletId)) { "Record a temperature at this checkpoint" }
+        RouteRequirements.temperature(observations(),store.now(),policy("cold_chain").getLong("intervalMinutes"),checkpoint,outletId)
     }
     suspend fun returnable(outletId: String?,typeCode: String,action: String,quantity: Long): String = store.db.withTransaction {
         require(quantity>=0 && (quantity>0 || action=="count") && action in setOf("issue","receive","count"))
@@ -114,7 +108,7 @@ class RouteOpsStore(private val store: RoomVanStore) {
     /** F-116 exact final count, retained locally; warehouse receipt never inferred from this capture. */
     suspend fun unload(): String = store.db.withTransaction {
         requireTemperature("interval")
-        val t=checkNotNull(dao.trip(s,d)); check(dao.stockReconciliation(s,d,t.tripId)!=null) { "Count the final stock first" }
+        val t=checkNotNull(dao.trip(s,d)); RouteRequirements.finalStock(dao.stockReconciliation(s,d,t.tripId)!=null)
         check(observations().none { it.getString("kind")=="unload" }) { "Unload is already saved" }
         val products=dao.productRows(s,d).associateBy { it.productId }
         val batches=com.sunpride.field.sell.ledger.BatchLedger(store).positions().filter {it.status in setOf("available","damaged")}
@@ -128,7 +122,7 @@ class RouteOpsStore(private val store: RoomVanStore) {
             }
         }
         val custody=containerPosition()
-        check(custody.all {!it.isNull("quantity")}) {"Physically count each configured container type first"}
+        RouteRequirements.containers(custody)
         val empties=JSONArray(custody.map {JSONObject().put("typeCode",it.getString("typeCode")).put("quantity",it.getString("quantity"))})
         val pickups=dao.outboxRows(s,d).filter{it.tripId==t.tripId&&it.kind==RETURN_KIND}.map{JSONObject(it.operationJson).getJSONObject("payload")}
             .filter{it.optBoolean("custodyOnly")&&VanBootstrapCodec.objects(it.getJSONArray("lines")).any{l->l.getString("disposition")!="disposed_at_outlet"}}.map{it.getString("returnId")}

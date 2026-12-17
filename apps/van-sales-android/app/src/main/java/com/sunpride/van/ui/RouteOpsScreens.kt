@@ -10,9 +10,17 @@ import com.sunpride.van.ledger.BatchPosition
 import com.sunpride.van.sync.VanBootstrapCodec
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import com.sunpride.van.storage.RouteRequirement
+import com.sunpride.van.storage.RouteStep
 import org.json.JSONObject
 
 /** F-104/F-114/F-115/F-116/F-121 adapters, not a second call-flow engine. All saves are local. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable fun RouteOpsScreen(c: VanController) {
     val scope=rememberCoroutineScope()
     var saved by remember { mutableStateOf(emptyList<JSONObject>()) }
@@ -24,27 +32,53 @@ import org.json.JSONObject
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var temperature by remember { mutableStateOf("") }
-    var checkpoint by remember { mutableStateOf(if(c.trip?.status in setOf("active","reconciling","review_required")) "delivery" else "load_out") }
+    var checkpoint by remember { mutableStateOf(if(c.trip?.status in setOf("active","reconciling","review_required") || c.trip?.startPending==true) "delivery" else "load_out") }
     var customer by remember { mutableStateOf(c.selectedCustomer?.outletId?:c.customers.firstOrNull()?.outletId?:"") }
+    var container by remember(c.trip?.tripId) { mutableStateOf(ContainerSelection()) }
     var type by remember { mutableStateOf("crate") }
-    var action by remember { mutableStateOf("issue") }
     var quantity by remember { mutableStateOf("") }
     var product by remember { mutableStateOf(c.products.firstOrNull()?.productId?:"") }
     var reloadQuantity by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
-    suspend fun refresh() { snapshot=c.repository.routeSnapshot(); saved=c.repository.routeObservations(); batches=c.repository.batchPositions();scorecard=c.repository.routeScorecard();containers=c.repository.routeContainerPosition();targets=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){c.repository.targetProgress(false)} }
+    val coldChainView=remember { BringIntoViewRequester() }
+    val containersView=remember { BringIntoViewRequester() }
+    var problem by remember { mutableStateOf<RouteStep?>(null) }
+    suspend fun focus(destination: RouteDestination) {
+        destination.checkpoint?.let { checkpoint=it }
+        if(destination.section==RouteSection.CONTAINERS) {
+            container=ContainerSelection(); quantity=""
+            type=containers.firstOrNull {it.isNull("quantity")}?.getString("typeCode")?:type
+        }
+        when(destination.section) {
+            RouteSection.COLD_CHAIN -> coldChainView.bringIntoView()
+            RouteSection.CONTAINERS -> containersView.bringIntoView()
+            null -> {}
+        }
+    }
+    fun recover(step: RouteStep) {
+        val destination=routeDestination(step)
+        if(destination.page==Page.ROUTE_OPS) scope.launch { focus(destination) } else c.openRouteStep(step)
+    }
+    suspend fun refresh() { val next=c.repository.routeSnapshot(); saved=c.repository.routeObservations(); batches=c.repository.batchPositions();scorecard=c.repository.routeScorecard();containers=c.repository.routeContainerPosition();targets=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){c.repository.targetProgress(false)};snapshot=next }
     fun save(block: suspend ()->Unit) { if(busy) return; scope.launch {
-        busy=true; message=null
+        busy=true; message=null; problem=null
         try { block(); com.sunpride.van.telemetry.Telemetry.formSubmit("route_ops", com.sunpride.van.telemetry.FormResult.SUCCESS); refresh(); message="Saved on this phone. Pending sync." }
         catch(e: CancellationException) { throw e }
         catch(e: Exception) {
             com.sunpride.van.telemetry.Telemetry.caught(e); com.sunpride.van.telemetry.Telemetry.formSubmit("route_ops", com.sunpride.van.telemetry.ErrorKinds.formResult(e))
-            message="Not saved. Check the reading, selected store, quantities and final stock count."
+            problem=(e as? RouteRequirement)?.step
+            message=UserMessages.forFailure(e,"Could not save this step. Try again, or ask your supervisor.",passLocal=true)
         }
         finally { busy=false }
     } }
     LaunchedEffect(c.trip?.tripId,c.busy,c.repository.sapMasterLifetime()) { if(!c.busy)refresh() }
-    ScreenFrame("Route controls",c::back,message=message) {
+    LaunchedEffect(snapshot!=null,c.routeDestination) {
+        if(snapshot!=null) c.routeDestination?.let { focus(it) }
+    }
+    ScreenFrame("Route controls",c::back,bottomContent=if(message!=null) { {
+        Text(message?:"",Modifier.testTag("message"))
+        RouteRecoveryButton(problem,!busy && !c.busy,::recover)
+    } } else null) {
         Text("Saved on this phone. Sent at the next sync.",style=MaterialTheme.typography.bodyMedium)
         val state=snapshot?.optString("settlementState")?.takeIf { it!="null" && it.isNotEmpty() }
         if(c.tripClosed) Text(when(state) { "pending_supervisor"->"Pending supervisor";"rejected"->"Returned for correction · office follow-up needed";"posted"->"Posted";"approved_pending_sap"->"Approved · waiting for SAP";else->"Done here · waiting to sync" },Modifier.testTag("local-settlement-state"))
@@ -70,6 +104,7 @@ import org.json.JSONObject
             SecondaryButton("Left store",{save {c.repository.recordStop(customer,"departure")}},enabled=!busy && !c.tripClosed && customer.isNotBlank())
             saved.filter {it.getString("kind")=="stop"}.takeLast(8).forEach {o->val f=o.getJSONObject("facts");Text("${f.getString("phase")} · ${o.optString("outletName").takeIf {it.isNotBlank() && it!="null"}?:c.customers.firstOrNull {it.outletId==f.optString("outletId")}?.name?:"Store"}")}
         }
+        Box(Modifier.height(1.dp).bringIntoViewRequester(coldChainView).testTag("route-cold-chain"))
         SectionCard("Cold chain") {
             val interval=snapshot?.getJSONObject("policies")?.getJSONObject("cold_chain")?.getInt("intervalMinutes")
             Text("Record at load-out, every ${interval?:60} minutes and each delivery. Out-of-band readings go to office review.")
@@ -83,13 +118,14 @@ import org.json.JSONObject
                 Text("${f.getInt("deciC")/10.0} °C · ${f.getString("checkpoint").replace('_',' ')} · ${if(f.optBoolean("excursion") || f.optBoolean("lateFromPrior")) "Needs quality review" else "Recorded"}")
             }
         }
+        Box(Modifier.height(1.dp).bringIntoViewRequester(containersView).testTag("route-container-count"))
         SectionCard("Crates and trays") {
-            Choice("Store",customer,listOf("" to "On the van · physical count")+c.customers.map { it.outletId to it.name }) { customer=it }
+            Choice("Store",container.outletId,listOf("" to "On the van · physical count")+c.customers.map { it.outletId to it.name }) { container=container.at(it) }
             val types=snapshot?.getJSONObject("policies")?.getJSONObject("returnables")?.getJSONArray("items")?.let(VanBootstrapCodec::objects)?.map { it.getString("code") to it.getString("label") }?:emptyList()
             Choice("Container",type,types) {type=it}
-            Choice("Movement",action,listOf("issue" to "Issue to store","receive" to "Receive from store","count" to "Count at store")) {action=it}
+            Choice("Movement",container.action,container.movements) {container=container.copy(action=it)}
             LabeledField("Number of containers",quantity,{quantity=it},"route-containers",numeric=true,maxLength=8)
-            PrimaryBottomButton("Save container movement",{save {c.repository.recordReturnable(customer.takeIf {it.isNotBlank()},type,action,checkNotNull(quantity.toLongOrNull()));quantity=""}},!busy && !c.tripClosed && (customer.isNotBlank() || action=="count") && quantity.toLongOrNull()?.let {it>=0}==true,"save-containers")
+            PrimaryBottomButton("Save container movement",{save {c.repository.recordReturnable(container.outletId.takeIf {it.isNotBlank()},type,container.action,checkNotNull(quantity.toLongOrNull()));quantity=""}},!busy && !c.tripClosed && (container.outletId.isNotBlank() || container.action=="count") && quantity.toLongOrNull()?.let {it>=0}==true,"save-containers")
             containers.forEach {row->Text("${row.optString("label",row.getString("typeCode"))} on van · ${if(row.isNull("quantity")) "Count first" else row.getString("quantity")}")}
         }
         SectionCard("Batch stock · earliest expiry first") {
@@ -114,9 +150,9 @@ import org.json.JSONObject
             }
         }
         SectionCard("Unload and complete locally") {
-            Text("Count cash and final stock first. Save the unload manifest, then open Close trip. The warehouse independently checks the received stock.")
+            Text("Before unloading, record a current temperature, count each container type on the van, and count final stock. Count cash before Close trip. The warehouse independently checks the received stock.")
             Text("Keep unlinked or unapproved pickup bags separate. They travel on the custody manifest, not in owned or sellable stock; the office checks each bag before financial credit.")
-            PrimaryBottomButton("Save unload manifest",{save {c.repository.recordUnload()}},!busy && !c.tripClosed && c.stockCounted,"save-unload")
+            PrimaryBottomButton("Save unload manifest",{save {c.repository.recordUnload()}},!busy && !c.tripClosed,"save-unload")
             SecondaryButton("Close trip locally",{c.open(Page.CLOSE_TRIP)},enabled=!busy && c.stockCounted && c.cashCounted)
         }
     }
