@@ -168,6 +168,21 @@ Every word must earn its place.
 | "Operational sites are distinct from SAP customer accounts. Pin radius 75 m by default (provisional)."                                | (removed; pin radius shown as the "75 m" meta on each outlet) |
 | "Schedule templates only; ordered outlet stops are managed separately. Asia/Manila dates."                                            | (removed)                                                     |
 
+## Show, don't tell
+
+Lead decision queues with numbers and a small horizontal bar chart by type, then
+short rows: name, amount, age, one Open action. Budget one title (3–6 words), at
+most one meta line, and one action per closed item. Put evidence, document numbers,
+warnings and existing decision buttons inside the open item; never remove them.
+Use the same count source for the menu and the Waiting strip. Label other lists
+(e.g. Follow-ups) separately, and disclose unknown amounts or incomplete reads.
+Use existing `DESIGN.md` colour tokens; a count chart needs no invented trend.
+
+For example, “Sample Cebu Truck 1: Sample Paolo Van Seller counted a different
+load” becomes “Sample Cebu Truck 1 · Load difference · ₱7,975.73 · 3 days · Open”.
+“Why it is here: A load difference above ₱500.00 or 1 case needs a person to decide”
+belongs in that item's open view, not in every waiting row.
+
 ## 11. Native (iOS and Android)
 
 The same rules apply, translated to each platform:

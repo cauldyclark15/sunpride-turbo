@@ -36,7 +36,7 @@ export function OperationsShell({ children }: { children: ReactNode }) {
       ? current?.subject
       : null,
   );
-  // IP-INT3: Decide shows what this person can decide now (people who cannot open it never ask).
+  // The badge matches Decide's Waiting strip (people who cannot open it never ask).
   const decideCount = useDecideBadge(
     !agency &&
       current?.role !== "distributor" &&

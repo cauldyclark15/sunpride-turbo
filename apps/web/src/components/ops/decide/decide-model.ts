@@ -167,14 +167,40 @@ export function openLabel(kind: DecideKind, openOnly = false): string {
   }
 }
 
-/**
- * IP-INT3: the sidebar badge on Decide. It counts what the signed-in person can decide right now (items blocked by
- * "the person who asked cannot approve" or by role are in the inbox but are not theirs to act on). Nothing when zero.
- */
+/** The sidebar and Waiting strip count the same inbox, including items opened elsewhere. */
 export function decideBadgeText(
-  data: Pick<DecideInboxData, "items"> | null | undefined,
+  data: Pick<DecideInboxData, "total"> | null | undefined,
 ): string | undefined {
-  const open = data?.items.filter((item) => item.canDecide).length ?? 0;
-  if (open <= 0) return undefined;
-  return open > 99 ? "99+" : String(open);
+  const waiting = data?.total ?? 0;
+  return waiting > 0 ? String(waiting) : undefined;
+}
+
+/** Display-only summary: never turn missing money or dates into a known zero. */
+export function waitingSummary(items: DecideItem[]) {
+  const priced = items.filter((item) => item.valueCentavos !== null);
+  const dated = items.flatMap((item) =>
+    item.askedAt === null ? [] : [item.askedAt],
+  );
+  return {
+    valueCentavos: priced.length
+      ? priced.reduce((sum, item) => sum + Math.abs(item.valueCentavos!), 0)
+      : null,
+    unpriced: items.length - priced.length,
+    oldestAt: dated.length ? Math.min(...dated) : null,
+    undated: items.length - dated.length,
+  };
+}
+
+/** Keep the full submitted wording in the open view, not the scanning row. */
+export function waitingName(item: DecideItem) {
+  const colon = item.title.indexOf(":");
+  const name = colon > 0 ? item.title.slice(0, colon) : item.title;
+  const event =
+    item.kind === "override_review"
+      ? item.title
+          .slice(colon + 1)
+          .trim()
+          .split(" approved by ")[0]
+      : null;
+  return event && colon > 0 ? `${name} · ${event}` : name;
 }

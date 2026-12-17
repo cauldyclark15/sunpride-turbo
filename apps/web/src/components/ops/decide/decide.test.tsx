@@ -12,6 +12,7 @@ import {
   decideProblems,
   filterItems,
   verdictLabels,
+  waitingSummary,
   type DecideForm,
   type DecideInboxData,
   type DecideItem,
@@ -28,7 +29,8 @@ const item = (o: Partial<DecideItem> = {}): DecideItem => ({
   ref: "t1",
   kind: "transfer_variance",
   kindLabel: "Transfer difference",
-  title: "Depot transfer: Cebu depot to Mandaue store was received with a difference",
+  title:
+    "Depot transfer: Cebu depot to Mandaue store was received with a difference",
   documentNumber: "TRF-CEB-261106-0012",
   askedBy: "Maria Santos",
   askedAt: NOW - 3 * 3600000,
@@ -66,7 +68,10 @@ const data = (items: DecideItem[]): DecideInboxData => ({
   recent: [],
 });
 const form: DecideForm = { verdict: "approve", reason: "", chargeTo: "" };
-const view = (d: DecideInboxData, extra: Partial<Parameters<typeof DecideInboxView>[0]> = {}) =>
+const view = (
+  d: DecideInboxData,
+  extra: Partial<Parameters<typeof DecideInboxView>[0]> = {},
+) =>
   renderToStaticMarkup(
     createElement(DecideInboxView, {
       data: d,
@@ -82,11 +87,69 @@ const view = (d: DecideInboxData, extra: Partial<Parameters<typeof DecideInboxVi
     }),
   );
 const wrap = (node: ReactElement) =>
-  renderToStaticMarkup(createElement(ApiProvider, { store: new ApiStore() }, node));
+  renderToStaticMarkup(
+    createElement(ApiProvider, { store: new ApiStore() }, node),
+  );
 
 describe("Decide inbox rows", () => {
-  it("says what, who asked, how much, how old, the rule that sent it here, and links to the document", () => {
+  it("shows numbers, a category chart and one Open action without closed-row paragraphs", () => {
     const html = view(data([item()]));
+    expect(html).toContain("Waiting overview");
+    expect(html).toContain("Money involved");
+    expect(html).toContain("Oldest");
+    expect(html).toContain("Waiting by type");
+    expect(html).toContain("₱1,920.00");
+    expect(html).toContain("3 h");
+    expect(html).toContain('aria-expanded="false"');
+    expect(html.match(/data-compact-queue-row/g)).toHaveLength(1);
+    expect(html).not.toContain("Why it is here:");
+    expect(html).not.toContain("cannot decide it");
+    expect(html).not.toContain("TRF-CEB-261106-0012");
+    expect(html).not.toContain("Write it off");
+  });
+
+  it("keeps the menu total and overview unfiltered while labelling a filtered list", () => {
+    const d = data([
+      item(),
+      item({
+        id: "count_review:s1",
+        kind: "count_review",
+        kindLabel: "Count review",
+      }),
+    ]);
+    const html = view(d, { kind: "count_review" });
+    expect(decideBadgeText(d)).toBe("2");
+    expect(html).toContain("Everything 2");
+    expect(html).toContain("Count review waiting · 1");
+    expect(html.match(/data-compact-queue-row/g)).toHaveLength(1);
+  });
+
+  it("does not label a missing amount as zero or an undated item as new", () => {
+    const html = view(data([item({ valueCentavos: null, askedAt: null })]));
+    expect(html).toContain("1 without an amount");
+    expect(html).toContain("1 without a date");
+    expect(html).not.toContain("₱0.00");
+    expect(html).not.toContain("just now");
+    expect(
+      waitingSummary([
+        item({ valueCentavos: -100 }),
+        item({ valueCentavos: 200, askedAt: null }),
+      ]),
+    ).toEqual({
+      valueCentavos: 300,
+      unpriced: 0,
+      oldestAt: NOW - 3 * 3600000,
+      undated: 1,
+    });
+    expect(waitingSummary([])).toEqual({
+      valueCentavos: null,
+      unpriced: 0,
+      oldestAt: null,
+      undated: 0,
+    });
+  });
+  it("keeps the complete evidence, document links and existing decision buttons in the open view", () => {
+    const html = view(data([item()]), { openId: "transfer_variance:t1" });
     expect(html).toContain("Transfer difference");
     expect(html).toContain("TRF-CEB-261106-0012");
     expect(html).toContain("Asked by");
@@ -98,7 +161,12 @@ describe("Decide inbox rows", () => {
     expect(html).toContain('href="/operations/transfers/t1"');
     expect(html).toContain("Open the transfer");
     expect(html).toContain("Write it off");
-    expect(html).toContain("Send back for a recount");
+    expect(
+      view(data([item()]), {
+        openId: "transfer_variance:t1",
+        form: { ...form, verdict: "reject" },
+      }),
+    ).toContain("Send back for a recount");
     expect(html).toContain("cannot decide it");
   });
 
@@ -107,9 +175,11 @@ describe("Decide inbox rows", () => {
       data([
         item({
           canDecide: false,
-          blockedReason: "You sent or received this, so a different person must decide the difference.",
+          blockedReason:
+            "You sent or received this, so a different person must decide the difference.",
         }),
       ]),
+      { openId: "transfer_variance:t1" },
     );
     expect(html).toContain("You sent or received this");
     expect(html).not.toContain("Write it off");
@@ -129,6 +199,7 @@ describe("Decide inbox rows", () => {
           needs: {},
         }),
       ]),
+      { openId: "cash_variance:c1" },
     );
     expect(html).toContain("Open the trip");
     expect(html).not.toContain(">Accept<");
@@ -151,7 +222,16 @@ describe("Decide inbox rows", () => {
 
   it("shows a sent-back item with who sent it back and why", () => {
     const html = view(
-      data([item({ sentBack: { by: "Pat Approver", reason: "Count the pallet again", at: NOW } })]),
+      data([
+        item({
+          sentBack: {
+            by: "Pat Approver",
+            reason: "Count the pallet again",
+            at: NOW,
+          },
+        }),
+      ]),
+      { openId: "transfer_variance:t1" },
     );
     expect(html).toContain("Sent back");
     expect(html).toContain("Pat Approver");
@@ -161,19 +241,32 @@ describe("Decide inbox rows", () => {
   it("has chips with counts per kind and an all-clear message", () => {
     const two = data([
       item(),
-      item({ id: "count_review:s1", kind: "count_review", kindLabel: "Count review", needs: {} }),
+      item({
+        id: "count_review:s1",
+        kind: "count_review",
+        kindLabel: "Count review",
+        needs: {},
+      }),
     ]);
     const html = view(two);
     expect(html).toContain("Everything 2");
     expect(html).toContain("Transfer difference 1");
     expect(html).toContain("Count review 1");
     expect(view(data([]))).toContain("Nothing is waiting for you.");
-    expect(view(data([]))).toContain("All clear");
+    expect(view(data([]))).toContain("Nothing waiting");
     expect(filterItems(two.items, "count_review")).toHaveLength(1);
   });
 
   it("says when a list could not be read, in words", () => {
-    const d = { ...data([]), warnings: [{ kind: "load_difference", message: "This list could not be read just now." }] };
+    const d = {
+      ...data([]),
+      warnings: [
+        {
+          kind: "load_difference",
+          message: "This list could not be read just now.",
+        },
+      ],
+    };
     expect(view(d)).toContain("Some lists could not be read just now.");
   });
 
@@ -195,23 +288,63 @@ describe("Decide model", () => {
   it("only sends what the server takes, with the key", () => {
     const i = item();
     expect(
-      decideBody(i, { verdict: "approve", reason: " why ", chargeTo: "driver" }, "k1"),
-    ).toEqual({ id: i.id, verdict: "approve", reason: "why", chargeTo: "driver", idempotencyKey: "k1" });
+      decideBody(
+        i,
+        { verdict: "approve", reason: " why ", chargeTo: "driver" },
+        "k1",
+      ),
+    ).toEqual({
+      id: i.id,
+      verdict: "approve",
+      reason: "why",
+      chargeTo: "driver",
+      idempotencyKey: "k1",
+    });
     expect(
-      decideBody(i, { verdict: "reject", reason: "no", chargeTo: "driver" }, "k2"),
-    ).toEqual({ id: i.id, verdict: "reject", reason: "no", idempotencyKey: "k2" });
-    expect(decideProblems(i, { verdict: "approve", reason: "", chargeTo: "" })).toHaveLength(1);
-    expect(decideProblems(i, { verdict: "approve", reason: "", chargeTo: "carrier" })).toEqual([]);
+      decideBody(
+        i,
+        { verdict: "reject", reason: "no", chargeTo: "driver" },
+        "k2",
+      ),
+    ).toEqual({
+      id: i.id,
+      verdict: "reject",
+      reason: "no",
+      idempotencyKey: "k2",
+    });
+    expect(
+      decideProblems(i, { verdict: "approve", reason: "", chargeTo: "" }),
+    ).toHaveLength(1);
+    expect(
+      decideProblems(i, {
+        verdict: "approve",
+        reason: "",
+        chargeTo: "carrier",
+      }),
+    ).toEqual([]);
     // Loosened (jc): a short or blank reject reason is accepted.
-    expect(decideProblems(i, { verdict: "reject", reason: "ab", chargeTo: "" })).toEqual([]);
+    expect(
+      decideProblems(i, { verdict: "reject", reason: "ab", chargeTo: "" }),
+    ).toEqual([]);
   });
 
   it("speaks the words of each kind and counts age in plain units", () => {
-    expect(verdictLabels("cash_variance")).toEqual({ approve: "Accept the difference", reject: "Investigate" });
-    expect(verdictLabels("cash_variance", true).approve).toBe("Accept the close");
-    expect(verdictLabels("load_difference")).toEqual({ approve: "Approve", reject: "Reject" });
+    expect(verdictLabels("cash_variance")).toEqual({
+      approve: "Accept the difference",
+      reject: "Investigate",
+    });
+    expect(verdictLabels("cash_variance", true).approve).toBe(
+      "Accept the close",
+    );
+    expect(verdictLabels("load_difference")).toEqual({
+      approve: "Approve",
+      reject: "Reject",
+    });
     // IP-SCPWD-CAP: the sale is already made; the supervisor only says whether the customer keeps the discount
-    expect(verdictLabels("privilege_cap")).toEqual({ approve: "Customer keeps it", reject: "Flag it" });
+    expect(verdictLabels("privilege_cap")).toEqual({
+      approve: "Customer keeps it",
+      reject: "Flag it",
+    });
     expect(ageText(NOW - 30000, NOW)).toBe("just now");
     expect(ageText(NOW - 5 * 60000, NOW)).toBe("5 min");
     expect(ageText(NOW - 3 * 86400000, NOW)).toBe("3 days");
@@ -220,16 +353,23 @@ describe("Decide model", () => {
 });
 
 describe("Decide sidebar badge (IP-INT3)", () => {
-  it("counts only what the signed-in person can decide, and shows nothing when that is none", () => {
+  it("matches the full Waiting count, including blocked and open-elsewhere items", () => {
     const mine = (n: number) =>
-      Array.from({ length: n }, (_, i) => item({ id: `transfer_variance:m${i}`, ref: `m${i}` }));
-    const blocked = item({ id: "transfer_variance:b", ref: "b", canDecide: false, blockedReason: "You asked for this" });
-    expect(decideBadgeText(data([...mine(3), blocked]))).toBe("3");
-    expect(decideBadgeText(data([blocked]))).toBeUndefined();
+      Array.from({ length: n }, (_, i) =>
+        item({ id: `transfer_variance:m${i}`, ref: `m${i}` }),
+      );
+    const blocked = item({
+      id: "transfer_variance:b",
+      ref: "b",
+      canDecide: false,
+      blockedReason: "You asked for this",
+    });
+    expect(decideBadgeText(data([...mine(3), blocked]))).toBe("4");
+    expect(decideBadgeText(data([blocked]))).toBe("1");
     expect(decideBadgeText(data([]))).toBeUndefined();
     expect(decideBadgeText(null)).toBeUndefined();
     expect(decideBadgeText(undefined)).toBeUndefined();
-    expect(decideBadgeText(data(mine(120)))).toBe("99+");
+    expect(decideBadgeText(data(mine(120)))).toBe("120");
   });
 });
 

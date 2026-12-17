@@ -4,6 +4,7 @@ import { CallFlowReviews, CallFlowReport } from "../../callflow-admin";
 
 import { IntegrityReview } from "../../integrity/review";
 import Link from "next/link";
+import { CompactQueueRow } from "@sunpride/ui";
 import { FiscalWorkspace } from "../../fiscal/fiscal-workspace";
 import { RetailExceptionReview } from "../../storepos/retail-workspace";
 import { DecideInbox } from "../../ops/decide";
@@ -14,7 +15,7 @@ import { formatAge, formatCount, formatDayTime, formatPhp } from "../format";
 import {
   CockpitPage,
   Drawer,
-  ExceptionList,
+  EmptyState,
   KIND_LABEL,
   PageData,
   Panel,
@@ -172,8 +173,8 @@ export function DecideView({
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <Panel
-        title="What is waiting"
-        question={`${formatCount(total)} ${total === 1 ? "item" : "items"} across ${kinds.length} kinds.`}
+        title="Follow-ups"
+        question={`${formatCount(total)} follow-ups · ${kinds.length} types. Separate from waiting approvals.`}
       >
         <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
           <div
@@ -226,20 +227,46 @@ export function DecideView({
         </div>
       </Panel>
       <Panel
-        title={kind ? KIND_LABEL[kind] : "Decide"}
-        question="Most urgent first. Open an item for its evidence and the action that resolves it."
+        title={kind ? KIND_LABEL[kind] : "Follow-up list"}
+        question="Most urgent first"
       >
-        <ExceptionList
-          items={data.items}
-          now={now}
-          link={link}
-          onOpen={setOpen}
-          empty={
-            kind || severity
-              ? "Nothing matches these filters"
-              : "Nothing waiting"
-          }
-        />
+        {data.items.length ? (
+          <ul className="-mx-4 divide-y divide-separator">
+            {data.items.map((item) => (
+              <li key={item.id} data-exception={item.kind}>
+                <CompactQueueRow
+                  name={item.title}
+                  meta={`${SEVERITIES.find((s) => s.id === item.severity)?.label} · ${KIND_LABEL[item.kind]}`}
+                  amount={
+                    typeof item.evidence.amountCentavos === "number"
+                      ? formatPhp(item.evidence.amountCentavos, { cents: true })
+                      : "—"
+                  }
+                  age={formatAge(item.openedAt, now)}
+                  action={
+                    <button
+                      type="button"
+                      onClick={() => setOpen(item)}
+                      aria-label={`Review ${item.title}`}
+                      className="inline-flex h-8 items-center rounded-lg border border-border px-3 text-[13px] font-medium text-foreground hover:bg-default-soft"
+                    >
+                      {item.action.label}
+                    </button>
+                  }
+                />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <EmptyState
+            variant="zero"
+            title={
+              kind || severity
+                ? "Nothing matches these filters"
+                : "No follow-ups"
+            }
+          />
+        )}
         {data.next || onFirst ? (
           <div className="mt-4 flex items-center justify-between border-t border-border pt-3 text-[13px]">
             <span>
@@ -289,41 +316,43 @@ export function DecidePage() {
     : null;
   const result = useAnalytics("exceptions", query);
   return (
-    <CockpitPage
-      title="Decide"
-      question="What do I need to decide?"
-      header={result.data}
-      bar={
-        <PeriodScopeBar
-          showCompare={false}
-          scopeLabel={result.data?.scope.label}
-        />
-      }
-    >
-      {/* IP-NAV: the one inbox for every approval. Loads, transfer differences, counts, bad orders, till counts and overrides are rows in it. */}
-      <DecideInbox heading={false} />
-      <PageData result={result} label="the decision inbox">
-        {(data) => (
-          <DecideView
-            data={data}
-            kind={kind}
-            severity={severity}
-            link={link}
-            onFilter={(patch) => set({ ...patch, cursor: null })}
-            onMore={() => set({ cursor: data.next })}
-            onFirst={
-              params.has("cursor") ? () => set({ cursor: null }) : undefined
-            }
+    <div className="min-w-0 text-foreground">
+      <CockpitPage
+        title="Decide"
+        question="What do I need to decide?"
+        header={result.data}
+        bar={
+          <PeriodScopeBar
+            showCompare={false}
+            scopeLabel={result.data?.scope.label}
           />
-        )}
-      </PageData>
-      <RetailExceptionReview />
-      <CallFlowReviews />
-      <CallFlowReport />
-      <FiscalWorkspace decisionsOnly />
-      <IntegrityReview />
-      <FraudPanel query={query} />
-      <AlertsPanel unitId={result.data?.scope.unitId ?? null} />
-    </CockpitPage>
+        }
+      >
+        {/* IP-NAV: the one inbox for every approval. Loads, transfer differences, counts, bad orders, till counts and overrides are rows in it. */}
+        <DecideInbox heading={false} />
+        <PageData result={result} label="the decision inbox">
+          {(data) => (
+            <DecideView
+              data={data}
+              kind={kind}
+              severity={severity}
+              link={link}
+              onFilter={(patch) => set({ ...patch, cursor: null })}
+              onMore={() => set({ cursor: data.next })}
+              onFirst={
+                params.has("cursor") ? () => set({ cursor: null }) : undefined
+              }
+            />
+          )}
+        </PageData>
+        <RetailExceptionReview />
+        <CallFlowReviews />
+        <CallFlowReport />
+        <FiscalWorkspace decisionsOnly />
+        <IntegrityReview />
+        <FraudPanel query={query} />
+        <AlertsPanel unitId={result.data?.scope.unitId ?? null} />
+      </CockpitPage>
+    </div>
   );
 }
