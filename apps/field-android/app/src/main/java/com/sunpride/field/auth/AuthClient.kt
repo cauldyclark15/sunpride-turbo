@@ -40,6 +40,7 @@ class AuthClient(private val environment: AppEnvironment, private val vault: Ses
     private var refreshAt = 0L
     private data class SessionStamp(val token: String, val epoch: Long)
     private var accessSession: SessionStamp? = null
+    private val refreshes = SessionRefresh.forVault(vault.sessionLock)
     /** Read/check/publication share the vault's lock across foreground, chat and worker clients. */
     private fun sessionStamp(): SessionStamp? = vault.readSession()?.takeIf { it.startsWith("sps_") }
         ?.let { SessionStamp(it, vault.epoch) }
@@ -88,26 +89,31 @@ class AuthClient(private val environment: AppEnvironment, private val vault: Ses
         saveSignIn(session, token, expiry)
     }
     /** The short-lived opaque access token, held in memory and refreshed from the stored session. */
-    @Synchronized fun accessToken(forceRefresh: Boolean = false): String {
+    fun accessToken(forceRefresh: Boolean = false): String {
         val stamp = synchronized(vault.sessionLock) {
             val current = sessionStamp() ?: run {
                 invalidateAccessToken()
                 throw AuthFailure(AuthFailure.Kind.SESSION_EXPIRED)
             }
             access?.let { if (!forceRefresh && clock() < refreshAt && accessSession == current) return it }
+            invalidateAccessToken()
             current
         }
-        invalidateAccessToken()
         if (!environment.isReady) throw AuthFailure(AuthFailure.Kind.NOT_CONFIGURED)
-        val o = exchange(REFRESH_PATH, JSONObject().put("version", 2).put("app", NativeApi.APP)
-            .put("deviceKeyId", deviceKeyId() ?: JSONObject.NULL)
-            .put("integrity", com.sunpride.integrity.DeviceIntegrity.report()), stamp.token, expectedSession = stamp)
-        val token = credential(o, "accessToken", "spa_")
-        val expiry = o.getLong("accessExpiresAt"); requireExpiry(o, expiry)
+        val keyId = deviceKeyId()
+        val key = SessionRefresh.Key(stamp.token, stamp.epoch, environment.apiOrigin.trimEnd('/'), keyId)
+        val result = refreshes.run(key, { withSession(stamp) {} }) {
+            val o = exchange(REFRESH_PATH, JSONObject().put("version", 2).put("app", NativeApi.APP)
+                .put("deviceKeyId", keyId ?: JSONObject.NULL)
+                .put("integrity", com.sunpride.integrity.DeviceIntegrity.report()), stamp.token, expectedSession = stamp)
+            val token = credential(o, "accessToken", "spa_")
+            val expiry = o.getLong("accessExpiresAt"); requireExpiry(o, expiry)
+            SessionRefresh.Access(token, expiry)
+        }
         return withSession(stamp) {
             accessSession = stamp
-            access = token; refreshAt = expiry - REFRESH_MARGIN_MS
-            token
+            access = result.token; refreshAt = result.expiresAt - REFRESH_MARGIN_MS
+            result.token
         }
     }
     /** Keep this phone's session; the server revokes every other session atomically. */
@@ -182,7 +188,7 @@ class AuthClient(private val environment: AppEnvironment, private val vault: Ses
         }
         return true
     }
-    @Synchronized fun invalidateAccessToken() { access = null; accessSession = null; refreshAt = 0 }
+    fun invalidateAccessToken() = synchronized(vault.sessionLock) { access = null; accessSession = null; refreshAt = 0 }
     @Synchronized fun signOut(): Boolean {
         val session = synchronized(vault.sessionLock) {
             val stored = vault.readSession()
