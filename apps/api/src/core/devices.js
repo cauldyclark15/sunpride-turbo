@@ -299,8 +299,14 @@ export function installDevices(router) {
         insert into device_challenges (device_id, nonce, expires_at)
         values (${device.id}, ${nonce}, now() + make_interval(secs => ${CHALLENGE_TTL_MS / 1000}))
         returning issued_at, expires_at`;
-      // Opportunistic cleanup of this device's stale challenges.
-      await ctx.db`delete from device_challenges where device_id = ${device.id} and expires_at < now() - interval '1 hour'`;
+      // Cleanup is optional: never queue a fresh nonce behind an office action
+      // holding an expired challenge. Bound each pass and retry busy rows on the
+      // next challenge; the existing (device_id, expires_at) index covers selection.
+      await ctx.db`with stale as (
+        select id from device_challenges
+        where device_id = ${device.id} and expires_at < now() - interval '1 hour'
+        order by expires_at limit 100 for update skip locked
+      ) delete from device_challenges c using stale s where c.id = s.id`;
       return {
         version: 2,
         nonce,
