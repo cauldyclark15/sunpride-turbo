@@ -151,6 +151,7 @@ fun passwordToggleLabel(revealed: Boolean): String = if (revealed) "Hide passwor
     onAction: () -> Unit = {}, enabled: Boolean = true, actionTag: String = "primary", footer: String? = null,
     message: String? = null, scroll: Boolean = true, bottomContent: (@Composable ColumnScope.() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null, subtitle: String? = null,
+    scrollState: androidx.compose.foundation.ScrollState = rememberScrollState(),
     content: @Composable ColumnScope.() -> Unit) {
     Scaffold(Modifier.fillMaxSize().imePadding(), containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets.systemBars,
@@ -168,7 +169,7 @@ fun passwordToggleLabel(revealed: Boolean): String = if (revealed) "Hide passwor
             }
         }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)
-            .then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(16.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            .then(if (scroll) Modifier.verticalScroll(scrollState) else Modifier).padding(16.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
             message?.let { Text(it, style = MaterialTheme.typography.bodyLarge,modifier = Modifier.testTag("message")) }
             content()
         }

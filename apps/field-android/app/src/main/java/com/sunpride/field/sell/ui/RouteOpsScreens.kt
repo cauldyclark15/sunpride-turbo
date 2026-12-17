@@ -10,17 +10,16 @@ import com.sunpride.field.sell.ledger.BatchPosition
 import com.sunpride.field.sell.sync.VanBootstrapCodec
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import com.sunpride.field.sell.storage.RouteRequirement
 import com.sunpride.field.sell.storage.RouteStep
 import org.json.JSONObject
 
 /** F-104/F-114/F-115/F-116/F-121 adapters, not a second call-flow engine. All saves are local. */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable fun RouteOpsScreen(c: VanController) {
     val scope=rememberCoroutineScope()
     var saved by remember { mutableStateOf(emptyList<JSONObject>()) }
@@ -39,8 +38,9 @@ import org.json.JSONObject
     var product by remember { mutableStateOf(c.products.firstOrNull()?.productId?:"") }
     var reloadQuantity by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
-    val coldChainView=remember { BringIntoViewRequester() }
-    val containersView=remember { BringIntoViewRequester() }
+    val routeScroll=rememberScrollState()
+    var coldChainTop by remember { mutableIntStateOf(0) }
+    var containersTop by remember { mutableIntStateOf(0) }
     var problem by remember { mutableStateOf<RouteStep?>(null) }
     suspend fun focus(destination: RouteDestination) {
         destination.checkpoint?.let { checkpoint=it }
@@ -48,9 +48,11 @@ import org.json.JSONObject
             container=ContainerSelection(); quantity=""
             type=containers.firstOrNull {it.isNull("quantity")}?.getString("typeCode")?:type
         }
+        // Align the section at the top, not merely a tiny anchor at the bottom of the viewport.
+        withFrameNanos { }
         when(destination.section) {
-            RouteSection.COLD_CHAIN -> coldChainView.bringIntoView()
-            RouteSection.CONTAINERS -> containersView.bringIntoView()
+            RouteSection.COLD_CHAIN -> routeScroll.animateScrollTo(coldChainTop)
+            RouteSection.CONTAINERS -> routeScroll.animateScrollTo(containersTop)
             null -> {}
         }
     }
@@ -73,7 +75,7 @@ import org.json.JSONObject
     LaunchedEffect(snapshot!=null,c.routeDestination) {
         if(snapshot!=null) c.routeDestination?.let { focus(it) }
     }
-    ScreenFrame("Route controls",c::back,bottomContent=if(message!=null) { {
+    ScreenFrame("Route controls",c::back,scrollState=routeScroll,bottomContent=if(message!=null) { {
         Text(message?:"",Modifier.testTag("message"))
         RouteRecoveryButton(problem,!busy && !c.busy,::recover)
     } } else null) {
@@ -98,7 +100,7 @@ import org.json.JSONObject
             SecondaryButton("Left store",{save {c.repository.recordStop(customer,"departure")}},enabled=!busy && !c.tripClosed && customer.isNotBlank())
             saved.filter {it.getString("kind")=="stop"}.takeLast(8).forEach {o->val f=o.getJSONObject("facts");Text("${f.getString("phase")} · ${o.optString("outletName").takeIf {it.isNotBlank() && it!="null"}?:c.customers.firstOrNull {it.outletId==f.optString("outletId")}?.name?:"Store"}")}
         }
-        Box(Modifier.height(1.dp).bringIntoViewRequester(coldChainView).testTag("route-cold-chain"))
+        Box(Modifier.height(1.dp).onGloballyPositioned {coldChainTop=it.positionInParent().y.toInt()}.testTag("route-cold-chain"))
         SectionCard("Cold chain") {
             val interval=snapshot?.getJSONObject("policies")?.getJSONObject("cold_chain")?.getInt("intervalMinutes")
             Text("Record at load-out, every ${interval?:60} minutes and each delivery. Out-of-band readings go to office review.")
@@ -112,7 +114,7 @@ import org.json.JSONObject
                 Text("${f.getInt("deciC")/10.0} °C · ${f.getString("checkpoint").replace('_',' ')} · ${if(f.optBoolean("excursion") || f.optBoolean("lateFromPrior")) "Needs quality review" else "Recorded"}")
             }
         }
-        Box(Modifier.height(1.dp).bringIntoViewRequester(containersView).testTag("route-container-count"))
+        Box(Modifier.height(1.dp).onGloballyPositioned {containersTop=it.positionInParent().y.toInt()}.testTag("route-container-count"))
         SectionCard("Crates and trays") {
             Choice("Store",container.outletId,listOf("" to "On the van · physical count")+c.customers.map { it.outletId to it.name }) { container=container.at(it) }
             val types=snapshot?.getJSONObject("policies")?.getJSONObject("returnables")?.getJSONArray("items")?.let(VanBootstrapCodec::objects)?.map { it.getString("code") to it.getString("label") }?:emptyList()
