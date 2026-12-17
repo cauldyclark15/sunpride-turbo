@@ -28,7 +28,7 @@ class PhoneCheckSessionTest {
     private val now = 1_780_000_000_000L
 
     @Before fun setUp() {
-        server = MockWebServer().apply { start(5012) }
+        server = MockWebServer().apply { start(5002) }
         val signer = JcaDeviceSigner(CryptoVectors.privateKey, CryptoVectors.publicKey, KeyProtection.TEE)
         auth = AuthClient(AppEnvironment(server.url("/").toString()), vault, http = OkHttpClient(),
             clock = { now }, signer = { signer }, phoneReceipt = receipts)
@@ -43,6 +43,52 @@ class PhoneCheckSessionTest {
         assertEquals(AuthClient.SIGN_IN,server.takeRequest(1,TimeUnit.SECONDS)!!.path)
     }
     private fun emptyCheck() = MockResponse().setBody("""{"version":2,"commands":[]}""")
+    private fun endedCheck() = MockResponse().setResponseCode(401).setBody(
+        """{"version":2,"error":{"code":"unauthenticated","action":"reauthenticate"}}""")
+    private fun recordCalls(calls: MutableList<List<Any>>) {
+        val http = OkHttpClient.Builder().addInterceptor(com.sunpride.field.telemetry.ApiCallInterceptor(
+            { e, m, s, d, o -> calls += listOf(e, m, s, d, o) }, { 0L })).build()
+        val signer = JcaDeviceSigner(CryptoVectors.privateKey, CryptoVectors.publicKey, KeyProtection.TEE)
+        auth = AuthClient(AppEnvironment(server.url("/").toString()), vault, http = http,
+            clock = { now }, signer = { signer }, phoneReceipt = receipts)
+    }
+
+    @Test fun handledSessionEndIsNotAFailedSaveButStillEndsAccessAndStopsPolling() {
+        val calls = mutableListOf<List<Any>>(); recordCalls(calls); signIn()
+        server.enqueue(endedCheck())
+        var holds = 0
+        assertTrue(auth.phoneCommands({3}) { kind ->
+            assertEquals("sign_out", kind)
+            assertEquals("sps_old", vault.readSession())
+            holds++
+        })
+        assertEquals(1, holds); assertFalse(auth.isSignedIn)
+        assertEquals(AuthFailure.Kind.SESSION_EXPIRED,
+            (runCatching { auth.accessToken() }.exceptionOrNull() as AuthFailure).kind)
+        assertFalse(auth.phoneCommands({3}) { fail("Must not poll again") })
+        assertEquals(2, server.requestCount)
+        assertTrue("An ended background check is not a failed business save", calls.isEmpty())
+    }
+
+    @Test fun refusedOldReceiptIsRetiredWithoutReportingANewPersonsSaveFailure() {
+        val calls = mutableListOf<List<Any>>(); recordCalls(calls); signIn("sps_new")
+        receipts.saveSession(JSONArray().put(JSONObject().put("id", UUID.randomUUID().toString())
+            .put("kind", "remove").put("session", "sps_old")).toString())
+        server.enqueue(endedCheck()); server.enqueue(emptyCheck())
+        assertFalse(auth.phoneCommands({3}) { fail("Keep the replacement sign-in") })
+        assertFalse(auth.hasPhoneReceipts)
+        assertEquals("sps_new", vault.readSession()); assertEquals("spa_sps_new", auth.accessToken())
+        assertEquals(3, server.requestCount)
+        assertTrue("An obsolete receipt is not a failed business save", calls.isEmpty())
+    }
+
+    @Test fun failedTeardownKeepsTheOriginalFailureVisibleEvenWhenTheCredentialIsRetired() {
+        val calls = mutableListOf<List<Any>>(); recordCalls(calls); signIn()
+        server.enqueue(endedCheck())
+        assertTrue(runCatching { auth.phoneCommands({3}) { error("SAMPLE cache busy") } }.isFailure)
+        assertFalse(auth.isSignedIn)
+        assertEquals(listOf(listOf<Any>("POST ${PhoneCommands.PATH}", "POST", 401, 0L, false)), calls)
+    }
 
     @Test fun refusedCurrentSessionEndsOnceThroughTheNormalEffectAndStopsPolling() {
         signIn()
@@ -102,16 +148,18 @@ class PhoneCheckSessionTest {
     @Test fun delayedRefusalCannotSignOutAReplacementCreatedWhileTheRequestWasRunning() {
         signIn()
         val reached=CountDownLatch(1);val resume=CountDownLatch(1)
+        val calls=mutableListOf<List<Any>>()
         // Pause only after the actual HTTP refusal, before AuthClient handles it.
         val client=OkHttpClient.Builder().addInterceptor { chain ->
             chain.proceed(chain.request()).also {
                 reached.countDown();check(resume.await(5,TimeUnit.SECONDS))
             }
-        }.build()
+        }.addInterceptor(com.sunpride.field.telemetry.ApiCallInterceptor(
+            { e, m, s, d, o -> calls += listOf(e, m, s, d, o) }, { 0L })).build()
         val signer=JcaDeviceSigner(CryptoVectors.privateKey,CryptoVectors.publicKey,KeyProtection.TEE)
         val checking=AuthClient(AppEnvironment(server.url("/").toString()),vault,http=client,
             clock={now},signer={signer},phoneReceipt=receipts)
-        server.enqueue(MockResponse().setResponseCode(401))
+        server.enqueue(endedCheck())
         val executor=Executors.newSingleThreadExecutor()
         val pending=executor.submit<Boolean> { checking.phoneCommands({3}) { fail("Old refusal must not end the new sign-in") } }
         try {
@@ -121,6 +169,7 @@ class PhoneCheckSessionTest {
             resume.countDown()
             assertFalse(pending.get(5,TimeUnit.SECONDS))
             assertEquals("sps_new",vault.readSession());assertEquals("spa_sps_new",auth.accessToken())
+            assertTrue("A safely ignored old refusal is not a failed save", calls.isEmpty())
         } finally { resume.countDown();executor.shutdownNow() }
     }
 }

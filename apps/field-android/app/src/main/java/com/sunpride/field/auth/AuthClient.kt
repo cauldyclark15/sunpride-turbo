@@ -157,12 +157,16 @@ class AuthClient(private val environment: AppEnvironment, private val vault: Ses
     /** Office commands use the stored session directly, including the one the office just ended. */
     fun phoneCommands(unsent: () -> Int, apply: (String) -> Unit): Boolean {
         val key = deviceKeyId() ?: return false
-        return com.sunpride.integrity.PhoneCommands.runSession(
-            { session, acks -> com.sunpride.integrity.PhoneCommands.check(http,environment.apiOrigin,session,NativeApi.APP,key,
-                com.sunpride.field.BuildConfig.VERSION_NAME,unsent(),acks,phoneHeaders()) },
-            vault::readSession, phoneReceipt::readSession,
-            { value -> if(value == null) phoneReceipt.wipe() else phoneReceipt.saveSession(value) }, apply,
-            { session -> rejectPhoneSession(session, apply) })
+        return com.sunpride.field.telemetry.PhoneCheckRecovery.track { recovery ->
+            com.sunpride.integrity.PhoneCommands.runSession(
+                { session, acks -> recovery.check({ vault.readSession() != session }) {
+                    com.sunpride.integrity.PhoneCommands.check(http,environment.apiOrigin,session,NativeApi.APP,key,
+                        com.sunpride.field.BuildConfig.VERSION_NAME,unsent(),acks,phoneHeaders())
+                } },
+                vault::readSession, phoneReceipt::readSession,
+                { value -> if(value == null) phoneReceipt.wipe() else phoneReceipt.saveSession(value) }, apply,
+                { session -> rejectPhoneSession(session, apply) })
+        }
     }
     /** SP-0344: stop polling an ended sign-in, but never retire a newer one after a delayed reply. */
     @Synchronized private fun rejectPhoneSession(session: String, apply: (String) -> Unit): Boolean {

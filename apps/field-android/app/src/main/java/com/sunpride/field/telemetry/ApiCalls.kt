@@ -37,7 +37,9 @@ class ApiCallInterceptor(private val record: (endpoint: String, method: String, 
                 if (timing != null && recordMeTiming != null) recordMeTiming.invoke(status, took, timing)
                 else record(endpoint, method, status, took, false)
             }
-            val deferred = runCatching { SyncPullRecovery.defer(response, report) }.getOrDefault(false)
+            val deferred = runCatching {
+                PhoneCheckRecovery.defer(response, report) || SyncPullRecovery.defer(response, report)
+            }.getOrDefault(false)
             if (!deferred) runCatching { report() }
         }
         return response
