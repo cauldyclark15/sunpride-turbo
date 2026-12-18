@@ -20,7 +20,7 @@ export function StatusChip({
 }) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 whitespace-nowrap text-[12px] font-medium ${TONE_TEXT[toneFor(status)]}`}
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md bg-default-soft px-2 py-0.5 text-[12px] font-medium ${TONE_TEXT[toneFor(status)]}`}
     >
       <StatusDot status={status} />
       {label ?? humanize(status)}

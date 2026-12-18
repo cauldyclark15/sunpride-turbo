@@ -34,10 +34,12 @@ export function CategoryBarChart({
   empty = "Nothing waiting",
 }: {
   label: string;
-  data: readonly { label: string; value: number }[];
+  data: readonly { label: string; value: number; displayValue?: string }[];
   empty?: string;
 }) {
   const maximum = Math.max(0, ...data.map((item) => item.value));
+  const minimum = Math.min(0, ...data.map((item) => item.value));
+  const range = maximum - minimum;
   return (
     <figure className="min-w-0" aria-label={label}>
       <figcaption className="mb-3 text-[12px] font-medium text-muted">
@@ -53,17 +55,27 @@ export function CategoryBarChart({
               <span className="truncate text-foreground" title={item.label}>
                 {item.label}
               </span>
-              <span aria-hidden="true" className="h-2 rounded-full bg-default">
+              <span
+                aria-hidden="true"
+                className="relative h-2 rounded-full bg-default"
+              >
                 <span
-                  className="block h-full rounded-full"
+                  className="absolute block h-full rounded-full"
                   style={{
-                    width: `${maximum > 0 ? (Math.max(0, item.value) / maximum) * 100 : 0}%`,
+                    left: `${range > 0 ? ((Math.min(0, item.value) - minimum) / range) * 100 : 0}%`,
+                    width: `${range > 0 ? (Math.abs(item.value) / range) * 100 : 0}%`,
                     backgroundColor: "var(--chart-3)",
                   }}
                 />
+                {minimum < 0 ? (
+                  <span
+                    className="absolute -top-1 h-4 border-l border-muted"
+                    style={{ left: `${range ? (-minimum / range) * 100 : 0}%` }}
+                  />
+                ) : null}
               </span>
               <span className="min-w-4 text-right tabular-nums text-foreground">
-                {item.value.toLocaleString("en-PH")}
+                {item.displayValue ?? item.value.toLocaleString("en-PH")}
               </span>
             </li>
           ))}

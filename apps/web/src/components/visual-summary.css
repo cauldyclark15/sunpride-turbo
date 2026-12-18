@@ -1,0 +1,23 @@
+.dark :is(.ck-page, .visual-report) {
+  color-scheme: dark;
+}
+
+@media print {
+  /* Folded facts still belong on the existing printed reports. */
+  [data-report-details]::details-content,
+  .daily-sales-print-view details::details-content,
+  .call-sheet-print-view details::details-content,
+  .field-report-print-view details::details-content {
+    content-visibility: visible !important;
+    block-size: auto !important;
+  }
+  .call-sheet-print-view table {
+    min-width: 0;
+  }
+  .call-sheet-print-view :is(th, td) {
+    white-space: normal;
+  }
+  [data-report-details] > summary {
+    display: none;
+  }
+}

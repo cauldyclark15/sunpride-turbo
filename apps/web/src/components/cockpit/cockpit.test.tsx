@@ -48,6 +48,47 @@ const kpiValues = (kpis: Kpi[]) =>
 afterEach(() => vi.unstubAllEnvs());
 
 describe("pages render their contract fixture", () => {
+  it("SP-0370 Today tiles and bars use the field rows and the exact-day orders, not approval counts", () => {
+    const data = analyticsFixture("today", { date: MTD.to }, NOW);
+    const out = html(
+      <TodayView data={data} orders={{ value: 17, deltaPct: -5 }} />,
+    );
+    const strip = out.match(
+      /<dl[^>]*data-summary-strip[^>]*>([\s\S]*?)<\/dl>/,
+    )![1]!;
+    expect(strip.match(/<dt/g)).toHaveLength(5);
+    const planned = data.field.people.reduce((n, p) => n + p.planned, 0);
+    const visited = data.field.people.reduce((n, p) => n + p.visited, 0);
+    expect(strip).toContain(`${visited} / ${planned}`);
+    expect(strip).toContain(">17</dd>");
+    expect(strip).toContain("not waiting approvals");
+    expect(out).toContain('aria-label="Visits against plan"');
+    expect(out).toContain("data-compact-queue-row");
+    for (const item of data.exceptions) expect(out).toContain(item.detail);
+  });
+  it("SP-0370 Sales keeps a five-tile strip, accessible trend and behind-first drill rows", () => {
+    const data = analyticsFixture(
+      "sales",
+      { ...MTD, groupBy: "territory" },
+      NOW,
+    );
+    const out = html(
+      <SalesView
+        data={data}
+        groupBy="territory"
+        pathname="/sales"
+        params={new URLSearchParams(MTD)}
+        csv="/csv"
+      />,
+    );
+    const strip = out.match(
+      /<dl[^>]*data-summary-strip[^>]*>([\s\S]*?)<\/dl>/,
+    )![1]!;
+    expect(strip.match(/<dt/g)).toHaveLength(5);
+    expect(out).toContain('aria-label="Sales trend"');
+    expect(out).toContain('aria-sort="ascending"');
+    expect(out).toContain("All sales figures");
+  });
   it("r6: Today offers 'Open all in Decide' only to roles that can open Decide", () => {
     const data = analyticsFixture("today", { date: MTD.to }, NOW);
     expect(html(<TodayView data={data} />)).toContain("Open all in Decide");
@@ -220,9 +261,7 @@ describe("pages render their contract fixture", () => {
     expect(html(<AgentDayView data={day} />)).toContain(day.person.name);
 
     const stores = analyticsFixture("stores", MTD, NOW);
-    const storesOut = html(
-      <StoresView data={stores} csv="/s.csv" now={NOW} />,
-    );
+    const storesOut = html(<StoresView data={stores} csv="/s.csv" now={NOW} />);
     expect(storesOut).toContain(stores.rows[0]!.name);
     expect(storesOut).toContain(formatPhp(stores.rows[0]!.salesPeriod));
 

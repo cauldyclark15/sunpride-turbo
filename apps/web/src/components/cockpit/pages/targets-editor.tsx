@@ -11,6 +11,8 @@ import {
 } from "../api";
 import { formatDayTime, formatPhp } from "../format";
 import { EmptyState, PanelError, Panel } from "../kit";
+import { SummaryStrip } from "../../visual-summary";
+import { TrendChart } from "../kit/trend-chart";
 import { manilaToday } from "../period";
 import type { TargetLevel, TargetsResponse } from "../types";
 import {
@@ -396,6 +398,29 @@ export function TargetsEditor({ canEdit }: { canEdit: boolean }) {
   const editable = levelEditable(canEdit, current.data);
   return (
     <div className="grid gap-4">
+      <SummaryStrip
+        label="Targets at a glance"
+        tiles={results.map((r, i) => ({
+          label: monthLabel(months[i]!),
+          value: r.data ? formatPhp(r.data.total) : "—",
+          detail: months[i] === month ? "Selected month" : undefined,
+        }))}
+      />
+      <div className="rounded-2xl border border-border bg-surface p-4">
+        <TrendChart
+          label="Monthly target comparison"
+          dates={months.map((m) => `${m}-01`)}
+          height={140}
+          series={[
+            {
+              key: "targets",
+              label: "Target",
+              kind: "bar",
+              values: results.map((r) => r.data?.total ?? null),
+            },
+          ]}
+        />
+      </div>
       <Panel
         title="Sales targets"
         question={

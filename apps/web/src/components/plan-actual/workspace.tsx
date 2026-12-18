@@ -5,6 +5,8 @@ import Link from "next/link";
 import { apiFetch, useApi, useLive } from "../../lib/api";
 import { currentManilaDate } from "../../lib/coverage-calendar";
 import { formatDate, formatPeriod, formatTime } from "../../lib/format";
+import { CountSummary, ReportDetails, SummaryStrip } from "../visual-summary";
+import { TrendChart } from "../cockpit/kit/trend-chart";
 import {
   actualLabel,
   codeLabel,
@@ -19,7 +21,7 @@ import {
 } from "./model";
 
 const table =
-  "w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr]:border-b [&_tr]:border-border";
+  "w-full text-left text-[13px] tabular-nums [&_th]:px-3 [&_th]:py-2 [&_td]:px-3 [&_td]:py-2.5 [&_tr]:border-b [&_tr]:border-border [&_th]:whitespace-nowrap";
 function Counts({ totals: t }: { totals: Totals }) {
   return (
     <>
@@ -105,9 +107,7 @@ export function DayDetail({ day }: { day: Day }) {
                             </p>
                           )}
                           {v.activities.length > 0 && (
-                            <p>
-                              {visitActivitiesLabel(v.activities)}
-                            </p>
+                            <p>{visitActivitiesLabel(v.activities)}</p>
                           )}
                           {v.reason && <p>{reasonLabel(v.reason)}</p>}
                         </li>
@@ -165,6 +165,7 @@ export function PlanActualView({
       setExporting(false);
     }
   };
+  const dates = [...new Set(data.days.map((d) => d.date))].sort();
   const s = data.summary;
   return (
     <div className="grid gap-4">
@@ -181,47 +182,82 @@ export function PlanActualView({
           {exporting ? "Preparing CSV…" : "Export CSV"}
         </button>
       </div>
-      <div className="grid gap-2 border-y border-border py-4 sm:grid-cols-4">
-        <div>
-          <p className="text-sm text-muted">Plan followed</p>
-          <p className="text-2xl">{percent(s.followedPct)}</p>
-          <p className="text-xs">
-            {s.followed}/{s.planned} stops including all planned activities
-          </p>
+      <SummaryStrip
+        label="Plan at a glance"
+        tiles={[
+          {
+            label: "Plan followed",
+            value: percent(s.followedPct),
+            detail: `${s.followed}/${s.planned} stops · prior ${percent(data.prior.followedPct)}`,
+          },
+          {
+            label: "Visits completed",
+            value: `${s.visited}/${s.planned}`,
+            detail: `${percent(s.visitPct)} · prior ${data.prior.visited}/${data.prior.planned}`,
+          },
+          {
+            label: "Needs follow-up",
+            value: `${s.missed} missed`,
+            detail: `${s.outstanding} outstanding today`,
+          },
+          {
+            label: "Outside the plan",
+            value: String(s.unplanned),
+            detail: `${data.prior.unplanned} prior visits`,
+          },
+        ]}
+      />
+      <CountSummary
+        label="Plan vs completed work"
+        data={[
+          { label: "Planned stops", value: s.planned },
+          { label: "Completed stops", value: s.visited },
+          { label: "Plan followed", value: s.followed },
+        ]}
+      />
+      <ReportDetails label="Report totals and comparison">
+        <div className="grid gap-2 border-y border-border py-4 sm:grid-cols-4">
+          <div>
+            <p className="text-sm text-muted">Plan followed</p>
+            <p className="text-2xl">{percent(s.followedPct)}</p>
+            <p className="text-xs">
+              {s.followed}/{s.planned} stops including all planned activities
+            </p>
+          </div>
+          <div>
+            <p className="text-sm text-muted">Visits completed</p>
+            <p className="text-2xl">
+              {s.visited}/{s.planned}
+            </p>
+            <p className="text-xs">
+              {percent(s.visitPct)} of planned stops · {s.actualVisits} closed
+              visits in total
+            </p>
+          </div>
+          <div>
+            <p className="text-sm text-muted">Needs follow-up</p>
+            <p className="text-2xl">{s.missed} missed</p>
+            <p className="text-xs">
+              {s.outstanding} not yet completed today ·{" "}
+              {s.plannedActivities - s.doneActivities} activities unfinished
+            </p>
+          </div>
+          <div>
+            <p className="text-sm text-muted">Outside the plan</p>
+            <p className="text-2xl">{s.unplanned} visits</p>
+            <p className="text-xs">Never added to plan-following credit</p>
+          </div>
         </div>
-        <div>
-          <p className="text-sm text-muted">Visits completed</p>
-          <p className="text-2xl">
-            {s.visited}/{s.planned}
-          </p>
-          <p className="text-xs">
-            {percent(s.visitPct)} of planned stops · {s.actualVisits} closed
-            visits in total
-          </p>
-        </div>
-        <div>
-          <p className="text-sm text-muted">Needs follow-up</p>
-          <p className="text-2xl">{s.missed} missed</p>
-          <p className="text-xs">
-            {s.outstanding} not yet completed today ·{" "}
-            {s.plannedActivities - s.doneActivities} activities unfinished
-          </p>
-        </div>
-        <div>
-          <p className="text-sm text-muted">Outside the plan</p>
-          <p className="text-2xl">{s.unplanned} visits</p>
-          <p className="text-xs">Never added to plan-following credit</p>
-        </div>
-      </div>
-      <p className="text-sm text-muted">
-        Stores: {s.visitedStores} visited / {s.plannedStores} planned.
-        Salesman-days: {s.visitedDays} with completed visits / {s.plannedDays}{" "}
-        planned. Activities: {s.doneActivities}/{s.plannedActivities} done.
-      </p>
-      <p className="text-sm">
-        Prior equal period ({formatPeriod(data.priorFrom, data.priorTo)}):{" "}
-        <Counts totals={data.prior} />.
-      </p>
+        <p className="text-sm text-muted">
+          Stores: {s.visitedStores} visited / {s.plannedStores} planned.
+          Salesman-days: {s.visitedDays} with completed visits / {s.plannedDays}{" "}
+          planned. Activities: {s.doneActivities}/{s.plannedActivities} done.
+        </p>
+        <p className="text-sm">
+          Prior equal period ({formatPeriod(data.priorFrom, data.priorTo)}):{" "}
+          <Counts totals={data.prior} />.
+        </p>
+      </ReportDetails>
       {!data.days.length ? (
         <p>
           No approved stops or recorded visits match these filters. No
@@ -265,6 +301,36 @@ export function PlanActualView({
             </table>
           </div>
           <h3 className="font-semibold">Daily trend and exceptions</h3>
+          <div className="rounded-2xl border border-border bg-surface p-4">
+            <TrendChart
+              label="Daily completed vs planned stops"
+              dates={dates}
+              unit="count"
+              height={150}
+              series={[
+                {
+                  key: "visited",
+                  label: "Completed",
+                  kind: "bar",
+                  values: dates.map((date) =>
+                    data.days
+                      .filter((d) => d.date === date)
+                      .reduce((n, d) => n + d.totals.visited, 0),
+                  ),
+                },
+                {
+                  key: "planned",
+                  label: "Planned",
+                  kind: "target",
+                  values: dates.map((date) =>
+                    data.days
+                      .filter((d) => d.date === date)
+                      .reduce((n, d) => n + d.totals.planned, 0),
+                  ),
+                },
+              ]}
+            />
+          </div>
           <p className="text-sm text-muted">
             Missed stops first. Open a day to see each store and its activities.
           </p>
@@ -368,21 +434,27 @@ export function PlanActualWorkspace() {
     </label>
   );
   return (
-    <section aria-label="Plan vs actual" className="grid gap-4">
-      <header>
-        <h2 className="text-xl font-semibold">
-          Did the salesman follow his plan?
-        </h2>
-        <p className="text-sm text-muted">
-          Approved store stops compared with synced field visits and
-          self-reported store activities. A stop is followed only when its visit
-          is closed and every planned activity is done. Rejected or
-          pending-review visits do not earn credit; today's unfinished stops are
-          not labelled missed. This is not productive-call or cash verification.
-          Non-store work is outside this store-visit report.
-        </p>
-      </header>
-      <form data-telemetry-id="plan_actual"
+    <section
+      aria-label="Plan vs actual"
+      className="visual-report grid gap-4 text-foreground"
+    >
+      <ReportDetails label="About this report">
+        <header>
+          <h2 className="text-xl font-semibold">
+            Did the salesman follow his plan?
+          </h2>
+          <p className="text-sm text-muted">
+            Approved store stops compared with synced field visits and
+            self-reported store activities. A stop is followed only when its
+            visit is closed and every planned activity is done. Rejected or
+            pending-review visits do not earn credit; today's unfinished stops
+            are not labelled missed. This is not productive-call or cash
+            verification. Non-store work is outside this store-visit report.
+          </p>
+        </header>
+      </ReportDetails>
+      <form
+        data-telemetry-id="plan_actual"
         className="flex flex-wrap items-end gap-3"
         onSubmit={(e) => {
           e.preventDefault();
@@ -436,12 +508,14 @@ export function PlanActualWorkspace() {
           Refresh
         </button>
       </form>
-      <p className="text-xs text-muted">
-        Up to 93 days. Territory type and customer group use current master
-        data; store names, routes and activities come from the approved plan.
-        Only your currently permitted people, source branches and stores are
-        included. Unsynced phone work is not yet visible.
-      </p>
+      <ReportDetails label="Reading this report">
+        <p className="text-xs text-muted">
+          Up to 93 days. Territory type and customer group use current master
+          data; store names, routes and activities come from the approved plan.
+          Only your currently permitted people, source branches and stores are
+          included. Unsynced phone work is not yet visible.
+        </p>
+      </ReportDetails>
       {result.error ? (
         <p role="alert">{result.error.message}</p>
       ) : result.isFetching ? (

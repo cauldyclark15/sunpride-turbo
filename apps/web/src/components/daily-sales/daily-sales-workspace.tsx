@@ -21,7 +21,9 @@ import {
 import { isBetaFeatureOn } from "../../config/beta";
 import { PanelErrorBoundary } from "../panel-error-boundary";
 import "./daily-sales-print.css";
-import { TeamSales, Sparkline } from "../supervision/report-depth";
+import { TeamSales } from "../supervision/report-depth";
+import { CountSummary, ReportDetails, SummaryStrip } from "../visual-summary";
+import { TrendChart } from "../cockpit/kit/trend-chart";
 
 export function DailySalesWorkspace() {
   const [serviceDate, setServiceDate] = useState(() => manilaToday());
@@ -36,7 +38,7 @@ export function DailySalesWorkspace() {
         ? chosen
         : null;
   return (
-    <div className="grid gap-4">
+    <div className="visual-report grid gap-4 text-foreground">
       <div className="flex flex-wrap items-end gap-3">
         <div className="w-[180px] max-w-full">
           <FormField label="Date">
@@ -219,59 +221,104 @@ export function DailySalesView({ report }: { report: DsrReport }) {
           {dateLabel(report.serviceDate)}
         </p>
       </div>
-      <dl className="grid grid-cols-1 gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
-        {(
-          [
-            ["SI number", report.invoiceNumbers.join(", ") || "—"],
+      <ReportDetails label="Salesman and invoices">
+        <dl className="grid grid-cols-1 gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
+          {(
             [
-              "Salesman",
-              [report.salesman.name, report.salesman.position]
-                .filter(Boolean)
-                .join(" · "),
-            ],
-            ["Area covered", report.areaCovered.join(", ") || "—"],
-            ["Date", report.serviceDate],
-          ] as const
-        ).map(([label, value]) => (
-          <div key={label} className="flex gap-2">
-            <dt className="min-w-32 text-muted">{label}</dt>
-            <dd>{value}</dd>
-          </div>
-        ))}
-      </dl>
-
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Figure
-          label="Today's sale"
-          value={pesoText(totals.todaySales)}
-          note={`Target ${pesoText(targets.daily)} · ${percentText(totals.todayPct)} · ${dailyTargetNote(report)}`}
-        />
-        <Figure
-          label="MTD performance"
-          value={pesoText(totals.mtdSales)}
-          note={`Target ${pesoText(targets.monthly)} · ${percentText(totals.mtdPct)}`}
-        />
-        <Figure
-          label="MTD balance to sell"
-          value={pesoText(totals.balanceToSell)}
-          note={targets.monthly === null ? "No monthly target set" : undefined}
-        />
-        <Figure
-          label="Productive calls"
-          value={`${calls.productiveCalls} of ${calls.calls}`}
-          note={`${percentText(calls.productivePct)} · ${calls.planned} planned${
-            calls.dailyCallsTarget !== null
-              ? ` · standard ${calls.dailyCallsTarget} calls, ${percentText(calls.productiveCallTargetPct)} productive`
-              : ""
-          }`}
-        />
-      </div>
-
+              ["SI number", report.invoiceNumbers.join(", ") || "—"],
+              [
+                "Salesman",
+                [report.salesman.name, report.salesman.position]
+                  .filter(Boolean)
+                  .join(" · "),
+              ],
+              ["Area covered", report.areaCovered.join(", ") || "—"],
+              ["Date", report.serviceDate],
+            ] as const
+          ).map(([label, value]) => (
+            <div key={label} className="flex gap-2">
+              <dt className="min-w-32 text-muted">{label}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </ReportDetails>
+      <SummaryStrip
+        label="Daily sales at a glance"
+        tiles={[
+          {
+            label: "Today's sale",
+            value: pesoText(totals.todaySales),
+            detail: `${percentText(totals.todayPct)} · target ${pesoText(targets.daily)}`,
+          },
+          {
+            label: "MTD performance",
+            value: pesoText(totals.mtdSales),
+            detail: `${percentText(totals.mtdPct)} · prior ${pesoText(report.priorMtd ?? null)}`,
+          },
+          {
+            label: "MTD balance to sell",
+            value: pesoText(totals.balanceToSell),
+          },
+          {
+            label: "Productive calls",
+            value: `${calls.productiveCalls} of ${calls.calls}`,
+            detail: `${calls.planned} planned`,
+          },
+        ]}
+      />
+      <CountSummary
+        label="Daily calls against plan"
+        data={[
+          { label: "Planned", value: calls.planned },
+          { label: "Calls", value: calls.calls },
+          { label: "Productive", value: calls.productiveCalls },
+        ]}
+      />
+      <ReportDetails label="Targets and call standards">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <Figure
+            label="Today's sale"
+            value={pesoText(totals.todaySales)}
+            note={`Target ${pesoText(targets.daily)} · ${percentText(totals.todayPct)} · ${dailyTargetNote(report)}`}
+          />
+          <Figure
+            label="MTD performance"
+            value={pesoText(totals.mtdSales)}
+            note={`Target ${pesoText(targets.monthly)} · ${percentText(totals.mtdPct)}`}
+          />
+          <Figure
+            label="MTD balance to sell"
+            value={pesoText(totals.balanceToSell)}
+            note={
+              targets.monthly === null ? "No monthly target set" : undefined
+            }
+          />
+          <Figure
+            label="Productive calls"
+            value={`${calls.productiveCalls} of ${calls.calls}`}
+            note={`${percentText(calls.productivePct)} · ${calls.planned} planned${
+              calls.dailyCallsTarget !== null
+                ? ` · standard ${calls.dailyCallsTarget} calls, ${percentText(calls.productiveCallTargetPct)} productive`
+                : ""
+            }`}
+          />
+        </div>
+      </ReportDetails>
       {report.trend && (
-        <div className="flex items-center gap-4">
-          <Sparkline
-            values={report.trend.map((t) => t.cumulative)}
+        <div className="grid gap-2 rounded-2xl border border-border bg-surface p-4">
+          <TrendChart
+            dates={report.trend.map((t) => t.date)}
+            series={[
+              {
+                key: "mtd",
+                label: "MTD sales",
+                kind: "line",
+                values: report.trend.map((t) => t.cumulative),
+              },
+            ]}
             label="Month-to-date sales trend"
+            height={140}
           />
           <span className="text-sm text-muted">
             Prior MTD {pesoText(report.priorMtd ?? null)} ·{" "}
@@ -298,8 +345,7 @@ export function DailySalesView({ report }: { report: DsrReport }) {
                     Today&apos;s sale
                   </th>
                   <th className="px-2 py-1 text-right font-normal">MTD sale</th>
-                  <th className="px-2 py-1 font-normal">SI</th>
-                  <th className="px-2 py-1 font-normal">Remarks</th>
+                  <th className="px-2 py-1 font-normal">Details</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-separator">
@@ -324,9 +370,14 @@ export function DailySalesView({ report }: { report: DsrReport }) {
                       {pesoText(row.mtdSales)}
                     </td>
                     <td className="px-2 py-1">
-                      {row.invoiceNumbers.join(", ")}
+                      <details>
+                        <summary className="cursor-pointer text-foreground">
+                          Open
+                        </summary>
+                        <p>SI · {row.invoiceNumbers.join(", ") || "—"}</p>
+                        <p>{remarksText(row)}</p>
+                      </details>
                     </td>
-                    <td className="px-2 py-1">{remarksText(row)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -341,7 +392,7 @@ export function DailySalesView({ report }: { report: DsrReport }) {
                   <td className="px-2 py-1 text-right">
                     {pesoText(totals.mtdSales)}
                   </td>
-                  <td colSpan={2} />
+                  <td />
                 </tr>
               </tfoot>
             </table>
@@ -354,6 +405,14 @@ export function DailySalesView({ report }: { report: DsrReport }) {
       >
         <div className="grid content-start gap-2">
           <h3 className="text-sm font-semibold">Categories</h3>
+          <CountSummary
+            label="Category sales today"
+            data={report.categories.map((row) => ({
+              label: row.category,
+              value: row.todaySales,
+              displayValue: pesoText(row.todaySales),
+            }))}
+          />
           <table className="min-w-full text-[13px] tabular-nums">
             <thead className="text-left text-muted">
               <tr>
@@ -395,6 +454,22 @@ export function DailySalesView({ report }: { report: DsrReport }) {
         ) : null}
         <div className="grid content-start gap-2">
           <h3 className="text-sm font-semibold">Programs</h3>
+          <CountSummary
+            label="Program checks"
+            data={[
+              {
+                label: "Done",
+                value: report.programs.reduce((n, row) => n + row.executed, 0),
+              },
+              {
+                label: "Not done",
+                value: report.programs.reduce(
+                  (n, row) => n + row.notExecuted,
+                  0,
+                ),
+              },
+            ]}
+          />
           {report.programs.length === 0 ? (
             <p className="text-sm text-muted">No programs checked today.</p>
           ) : (

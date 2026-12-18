@@ -13,10 +13,10 @@ export type TrendSeries = {
 };
 
 const COLOR: Record<TrendSeries["kind"], string> = {
-  bar: "#27272a",
-  line: "#18181b",
-  target: "#c8102e",
-  prior: "#a1a1aa",
+  bar: "var(--chart-3)",
+  line: "var(--foreground)",
+  target: "var(--chart-4)",
+  prior: "var(--muted)",
 };
 
 function niceMax(max: number) {
@@ -76,12 +76,14 @@ export function TrendChart({
     s.values.filter((v): v is number => v !== null),
   );
   const max = niceMax(Math.max(0, ...all));
+  const lowest = Math.min(0, ...all);
+  const min = lowest < 0 ? -niceMax(-lowest) : 0;
   const step = count ? plotW / count : plotW;
   const x = (i: number) => left + step * i + step / 2;
-  const y = (v: number) => top + plotH - (v / max) * plotH;
+  const y = (v: number) => top + plotH - ((v - min) / (max - min)) * plotH;
   const active = hover ?? (count ? count - 1 : null);
   const hasBars = series.some((s) => s.kind === "bar");
-  const ticks = [0, max / 2, max];
+  const ticks = min < 0 ? [min, 0, max] : [0, max / 2, max];
   const labelEvery = Math.max(1, Math.ceil(count / Math.max(2, plotW / 64)));
 
   const line = (values: Array<number | null>) => {
@@ -128,7 +130,7 @@ export function TrendChart({
                 x2={width - right}
                 y1={y(tick)}
                 y2={y(tick)}
-                stroke="#e4e4e7"
+                stroke="var(--separator)"
                 strokeWidth={1}
               />
               <text
@@ -136,7 +138,7 @@ export function TrendChart({
                 y={y(tick) + 4}
                 textAnchor="end"
                 fontSize={11}
-                fill="#71717a"
+                fill="var(--muted)"
               >
                 {axisLabel(tick, unit)}
               </text>
@@ -151,8 +153,8 @@ export function TrendChart({
                     key={`${s.key}${i}`}
                     x={x(i) - Math.min(18, step * 0.32)}
                     width={Math.min(36, step * 0.64)}
-                    y={y(v)}
-                    height={Math.max(0, top + plotH - y(v))}
+                    y={Math.min(y(v), y(0))}
+                    height={Math.abs(y(0) - y(v))}
                     rx={2}
                     fill={COLOR.bar}
                     opacity={active === i ? 1 : 0.82}
@@ -206,7 +208,7 @@ export function TrendChart({
               x2={x(active)}
               y1={top}
               y2={top + plotH}
-              stroke="#18181b"
+              stroke="var(--foreground)"
               strokeOpacity={0.15}
             />
           ) : null}
@@ -220,7 +222,7 @@ export function TrendChart({
                 y={height - 6}
                 textAnchor="middle"
                 fontSize={11}
-                fill="#71717a"
+                fill="var(--muted)"
               >
                 {formatDate(date)}
               </text>

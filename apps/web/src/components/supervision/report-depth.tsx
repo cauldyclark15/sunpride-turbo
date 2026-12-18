@@ -1,4 +1,6 @@
 "use client";
+import { SummaryStrip } from "../visual-summary";
+import { TrendChart } from "../cockpit/kit/trend-chart";
 import { formatDate } from "../../lib/format";
 
 import Link from "next/link";
@@ -200,6 +202,9 @@ export function TeamSalesView({
   const [sort, setSort] = useState<"mtdSales" | "todaySales" | "prior">(
     "mtdSales",
   );
+  const trendDates = [
+    ...new Set(report.rows.flatMap((r) => r.trend.map((t) => t.date))),
+  ].sort();
   return (
     <section className="grid gap-4" aria-label="Whole team daily sales">
       <Toolbar
@@ -230,8 +235,42 @@ export function TeamSalesView({
           </select>
         </label>
       </div>
-      <div className="overflow-x-auto">
-        <table className="w-full text-left text-sm">
+      <SummaryStrip
+        label="Team sales at a glance"
+        tiles={[
+          { label: "Today's sales", value: pesoText(report.totals.todaySales) },
+          {
+            label: "MTD sales",
+            value: pesoText(report.totals.mtdSales),
+            detail: `Prior ${pesoText(report.totals.prior)}`,
+          },
+          { label: "Monthly target", value: pesoText(report.totals.target) },
+          { label: "Salesmen", value: String(report.rows.length) },
+        ]}
+      />
+      <div className="rounded-2xl border border-border bg-surface p-4">
+        <TrendChart
+          label="Whole team MTD sales trend"
+          dates={trendDates}
+          height={160}
+          series={[
+            {
+              key: "sales",
+              label: "MTD sales",
+              kind: "line",
+              values: trendDates.map((date) =>
+                report.rows.reduce(
+                  (n, r) =>
+                    n + (r.trend.find((t) => t.date === date)?.cumulative ?? 0),
+                  0,
+                ),
+              ),
+            },
+          ]}
+        />
+      </div>
+      <div className="min-w-0 overflow-x-auto rounded-2xl border border-border">
+        <table className="w-full text-left text-[13px] [&_td]:whitespace-nowrap">
           <thead>
             <tr>
               {[

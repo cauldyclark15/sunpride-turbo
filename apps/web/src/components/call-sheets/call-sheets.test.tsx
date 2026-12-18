@@ -100,7 +100,8 @@ vi.mock("../supervision/report-api", () => ({
   useReportCommand: () => vi.fn(),
   useReport: (ref: unknown) => {
     const name = String(ref as never);
-    if (name === "callSheets.accounts.detail") return { canEdit: false, outlet: { id: "o1" } };
+    if (name === "callSheets.accounts.detail")
+      return { canEdit: false, outlet: { id: "o1" } };
     if (name === "callSheets.accounts.list")
       return {
         page: [
@@ -128,6 +129,22 @@ import {
 } from "./call-sheets-workspace";
 
 describe("call sheet screens", () => {
+  it("SP-0370 counts recorded products, not incompatible quantities, and distinguishes blank from zero", () => {
+    const measured = structuredClone(report);
+    (measured.rows[0]!.weeks[0]! as { order: number | null }).order = 0;
+    const out = renderToStaticMarkup(
+      <CallSheetMonthView report={measured as never} />,
+    );
+    const strip = out.match(
+      /<dl[^>]*data-summary-strip[^>]*>([\s\S]*?)<\/dl>/,
+    )![1]!;
+    expect(strip.match(/<dt/g)).toHaveLength(4);
+    expect(out).toContain('aria-label="Products recorded by week"');
+    expect(out).toMatch(/Week 1[\s\S]*?>1<\/span>/);
+    expect(out).toMatch(/Week 2[\s\S]*?>0<\/span>/);
+    expect(out).toContain("Account details");
+    expect(out).toContain("4800000000017");
+  });
   it("lists accounts in scope and asks for a selection", () => {
     const html = renderToStaticMarkup(<CallSheetsWorkspace />);
     expect(html).toContain("PG-001 · 2 products");

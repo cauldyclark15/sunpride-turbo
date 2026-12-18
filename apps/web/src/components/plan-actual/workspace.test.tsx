@@ -159,6 +159,17 @@ function elements(node: ReactNode): Element[] {
   const el = node as Element;
   return [el, ...elements(el.props.children as ReactNode)];
 }
+it("SP-0370 has four tiles and two charts from the existing period and daily totals", () => {
+  const out = renderToStaticMarkup(<PlanActualView data={sample} />);
+  const strip = out.match(
+    /<dl[^>]*data-summary-strip[^>]*>([\s\S]*?)<\/dl>/,
+  )![1]!;
+  expect(strip.match(/<dt/g)).toHaveLength(4);
+  expect(out).toContain('aria-label="Plan vs completed work"');
+  expect(out).toContain('aria-label="Daily completed vs planned stops"');
+  expect(out).toContain("Report totals and comparison");
+  expect(out).toContain("Open day");
+});
 it("renders totals, prior comparison and daily exceptions; the open-day button selects the real detail", () => {
   const html = renderToStaticMarkup(<PlanActualView data={sample} />);
   for (const text of [

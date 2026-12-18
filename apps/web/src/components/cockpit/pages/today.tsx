@@ -2,10 +2,18 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { CompactQueueRow } from "@sunpride/ui";
+import {
+  CountSummary,
+  ReportDetails,
+  SummaryStrip,
+} from "../../visual-summary";
+import { manilaToday } from "../period";
 import { useAnalytics } from "../api";
 import {
   formatAge,
   formatCount,
+  formatDelta,
   formatPct,
   formatPhp,
   humanize,
@@ -75,6 +83,7 @@ export function TodayView({
   canSetTarget = true,
   canOpenDecide = true,
   fieldFirst = false,
+  orders,
 }: {
   data: TodayResponse;
   now?: number;
@@ -84,6 +93,7 @@ export function TodayView({
   canOpenDecide?: boolean;
   /** SP-0175: put "Field right now" above the sales cards (office roles). */
   fieldFirst?: boolean;
+  orders?: { value: number | null; deltaPct: number | null };
 }) {
   const now = nowProp ?? data.freshness.asOf;
   const [field, setField] = useState<FieldStatus | null>(null);
@@ -163,7 +173,6 @@ export function TodayView({
   const fieldPanel = (
     <Panel
       title="Field right now"
-      question="Who is working, in a call, idle, done or not started yet."
       flush
       actions={
         <Link
@@ -217,19 +226,71 @@ export function TodayView({
   );
 
   return (
-    <div className="grid gap-4">
-      {fieldFirst ? fieldPanel : null}
-      <KpiGrid
-        kpis={salesKpis}
-        canSetTarget={canSetTarget}
-        strip
-        label="Sales this day and month"
+    <div className="grid min-w-0 gap-4">
+      <SummaryStrip
+        label="Today at a glance"
+        tiles={[
+          {
+            label: "Visits completed",
+            value: `${formatCount(data.field.people.reduce((n, p) => n + p.visited, 0))} / ${formatCount(data.field.people.reduce((n, p) => n + p.planned, 0))}`,
+            detail: "completed / planned",
+          },
+          {
+            label: "Orders",
+            value: formatCount(orders?.value),
+            detail:
+              orders?.deltaPct != null
+                ? `${formatDelta(orders.deltaPct).text} vs prior`
+                : "Selected day",
+          },
+          {
+            label: "Sales today",
+            value: formatPhp(
+              data.kpis.find((k) => k.key === "salesToday")?.value,
+            ),
+            detail: `${formatDelta(data.kpis.find((k) => k.key === "salesToday")?.deltaPct).text} vs prior`,
+          },
+          {
+            label: "Active now",
+            value: formatCount(
+              data.field.counts.inCall + (data.field.counts.working ?? 0),
+            ),
+            detail: `${data.field.people.length} salesmen · in call or working`,
+          },
+          {
+            label: "Follow-ups shown",
+            value: formatCount(data.exceptions.length),
+            detail: "Top five · not waiting approvals",
+          },
+        ]}
       />
+      <CountSummary
+        label="Visits against plan"
+        data={[
+          {
+            label: "Planned stops",
+            value: data.field.people.reduce((n, p) => n + p.planned, 0),
+          },
+          {
+            label: "Completed stops",
+            value: data.field.people.reduce((n, p) => n + p.visited, 0),
+          },
+        ]}
+      />
+      {fieldFirst ? fieldPanel : null}
+      <ReportDetails label="Sales this day and month">
+        <KpiGrid
+          kpis={salesKpis}
+          canSetTarget={canSetTarget}
+          strip
+          label="Sales this day and month"
+        />
+      </ReportDetails>
 
       <div className="grid items-start gap-4 lg:grid-cols-5">
         <Panel
           title="Needs you now"
-          question="Up to five urgent items, with who owns each."
+          question="Most urgent first"
           className="lg:col-span-3"
           actions={
             canOpenDecide ? (
@@ -239,7 +300,34 @@ export function TodayView({
             ) : undefined
           }
         >
-          <ExceptionList items={data.exceptions} now={now} link={link} />
+          {data.exceptions.length ? (
+            <ul className="divide-y divide-separator">
+              {data.exceptions.map((item) => (
+                <li key={item.id}>
+                  <details>
+                    <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+                      <CompactQueueRow
+                        name={item.subject.label}
+                        meta={humanize(item.kind)}
+                        amount={
+                          typeof item.evidence.amountCentavos === "number"
+                            ? formatPhp(item.evidence.amountCentavos)
+                            : "—"
+                        }
+                        age={formatAge(item.openedAt, now)}
+                        action={<span className={buttonClass}>Open</span>}
+                      />
+                    </summary>
+                    <div className="p-4">
+                      <ExceptionList items={[item]} now={now} link={link} />
+                    </div>
+                  </details>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <EmptyState variant="zero" title="Nothing waiting" />
+          )}
         </Panel>
         <Panel
           title="Sales vs target by channel"
@@ -314,12 +402,14 @@ export function TodayView({
       </div>
 
       {fieldKpis.length ? (
-        <KpiGrid
-          kpis={fieldKpis}
-          canSetTarget={canSetTarget}
-          strip
-          label="Field, cash and vans"
-        />
+        <ReportDetails label="Field, cash and vans">
+          <KpiGrid
+            kpis={fieldKpis}
+            canSetTarget={canSetTarget}
+            strip
+            label="Field, cash and vans"
+          />
+        </ReportDetails>
       ) : null}
 
       {fieldFirst ? null : fieldPanel}
@@ -327,8 +417,7 @@ export function TodayView({
       <div className="grid items-start gap-4 lg:grid-cols-5">
         <Panel
           title="Vans"
-          question="Every truck's sales and cash today."
-          className="lg:col-span-2"
+          className="lg:col-span-5"
           actions={
             <Link href={link(`/vans?date=${date}`)} className={buttonClass}>
               Vans & cash
@@ -343,47 +432,58 @@ export function TodayView({
                   <li
                     key={van.tripId}
                     data-van={van.tripId}
-                    className={`rounded-xl border px-3 py-2.5 ${short || van.status === "unclosed" ? "border-[#c8102e]/40 bg-[#c8102e]/[0.03]" : "border-border"}`}
+                    className={`border-b border-separator ${short || van.status === "unclosed" ? "bg-danger-soft" : ""}`}
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-sm font-medium text-foreground">
-                        {van.truck}
-                      </span>
-                      <StatusChip status={van.status} />
-                    </div>
-                    <p className="text-[12px] text-muted">{van.seller}</p>
-                    <dl className="mt-2 grid grid-cols-3 gap-2 text-[12px]">
-                      <div>
-                        <dt className="text-muted">Sales</dt>
-                        <dd className="font-medium tabular-nums text-foreground">
-                          {formatPhp(van.salesCentavos)}
-                        </dd>
+                    <details>
+                      <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+                        <CompactQueueRow
+                          name={van.truck}
+                          meta={van.seller}
+                          amount={formatPhp(van.salesCentavos)}
+                          age={humanize(van.status)}
+                          action={<span className={buttonClass}>Open</span>}
+                        />
+                      </summary>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-sm font-medium text-foreground">
+                          {van.truck}
+                        </span>
+                        <StatusChip status={van.status} />
                       </div>
-                      <div>
-                        <dt className="text-muted">Cash expected</dt>
-                        <dd className="font-medium tabular-nums text-foreground">
-                          {formatPhp(van.cashExpected)}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-muted">Remitted</dt>
-                        <dd className="font-medium tabular-nums text-foreground">
-                          {van.cashRemitted === null ? (
-                            <span className="text-muted">Not yet</span>
-                          ) : (
-                            formatPhp(van.cashRemitted)
-                          )}
-                        </dd>
-                      </div>
-                    </dl>
-                    {van.variance !== null && van.variance !== 0 ? (
-                      <p
-                        className={`mt-2 text-[12.5px] font-semibold tabular-nums ${short ? "text-[#b4101f]" : "text-[#a15c07]"}`}
-                      >
-                        {short ? "Short" : "Over"}{" "}
-                        {formatPhp(Math.abs(van.variance), { cents: true })}
-                      </p>
-                    ) : null}
+                      <p className="text-[12px] text-muted">{van.seller}</p>
+                      <dl className="mt-2 grid grid-cols-3 gap-2 text-[12px]">
+                        <div>
+                          <dt className="text-muted">Sales</dt>
+                          <dd className="font-medium tabular-nums text-foreground">
+                            {formatPhp(van.salesCentavos)}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-muted">Cash expected</dt>
+                          <dd className="font-medium tabular-nums text-foreground">
+                            {formatPhp(van.cashExpected)}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-muted">Remitted</dt>
+                          <dd className="font-medium tabular-nums text-foreground">
+                            {van.cashRemitted === null ? (
+                              <span className="text-muted">Not yet</span>
+                            ) : (
+                              formatPhp(van.cashRemitted)
+                            )}
+                          </dd>
+                        </div>
+                      </dl>
+                      {van.variance !== null && van.variance !== 0 ? (
+                        <p
+                          className={`mt-2 text-[12.5px] font-semibold tabular-nums ${short ? "text-[#b4101f]" : "text-[#a15c07]"}`}
+                        >
+                          {short ? "Short" : "Over"}{" "}
+                          {formatPhp(Math.abs(van.variance), { cents: true })}
+                        </p>
+                      ) : null}
+                    </details>
                   </li>
                 );
               })}
@@ -394,8 +494,7 @@ export function TodayView({
         </Panel>
         <Panel
           title="Last 14 days"
-          question="Daily sales against the daily target. Sundays are not selling days."
-          className="lg:col-span-3"
+          className="lg:col-span-5"
           actions={
             <Segmented
               label="Trend view"
@@ -444,6 +543,15 @@ export function TodayPage() {
   const { query, link } = usePageQuery(["date"]);
   const access = useCockpitAccess();
   const result = useAnalytics("today", query);
+  // The Today response has no order count. Use the existing sales read for the
+  // identical selected date and scope; visits are never an order-count proxy.
+  const date = query.date ?? manilaToday();
+  const daySales = useAnalytics("sales", {
+    ...query,
+    from: date,
+    to: date,
+    groupBy: "territory",
+  });
   return (
     <CockpitPage
       title="Today"
@@ -459,6 +567,7 @@ export function TodayPage() {
         {(data) => (
           <TodayView
             data={data}
+            orders={daySales.data?.kpis.find((k) => k.key === "orders")}
             link={link}
             canSetTarget={access.canSetTarget}
             canOpenDecide={canAccessWebModule("decide", access.role)}

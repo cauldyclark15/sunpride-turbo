@@ -26,6 +26,8 @@ import {
   useCockpitAccess,
   usePageQuery,
 } from "./shared";
+import { SummaryStrip, ReportDetails } from "../../visual-summary";
+import { formatKpiValue } from "../format";
 import { TargetsEditor } from "./targets-editor";
 import { TradePanel, DemandPanel } from "./tower";
 import { TargetCascadePanel } from "../../target-cascade-panel";
@@ -194,7 +196,22 @@ export function SalesView({
   ];
   return (
     <div className="grid gap-4">
-      <KpiGrid kpis={data.kpis} canSetTarget={canSetTarget} />
+      <SummaryStrip
+        label="Sales at a glance"
+        tiles={data.kpis
+          .filter((k) =>
+            ["sales", "target", "attainment", "orders", "ubo"].includes(k.key),
+          )
+          .slice(0, 5)
+          .map((k) => ({
+            label: k.label,
+            value: formatKpiValue(k),
+            detail:
+              k.deltaPct === null
+                ? undefined
+                : `${formatDelta(k.deltaPct).text} vs prior`,
+          }))}
+      />
       <div className="grid gap-4 lg:grid-cols-3">
         <Panel
           title={
@@ -299,6 +316,9 @@ export function SalesView({
           </ol>
         </Panel>
       </div>
+      <ReportDetails label="All sales figures">
+        <KpiGrid kpis={data.kpis} canSetTarget={canSetTarget} />
+      </ReportDetails>
       <Panel
         csvHref={csv}
         title={`Sales by ${GROUP_LABEL[groupBy].toLowerCase()}`}

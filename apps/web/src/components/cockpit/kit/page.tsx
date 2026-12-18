@@ -63,7 +63,7 @@ export function CockpitPage({
   children: ReactNode;
 }) {
   return (
-    <div className="ck-page grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
+    <div className="ck-page grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 text-foreground">
       <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">

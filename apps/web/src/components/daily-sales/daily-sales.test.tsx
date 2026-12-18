@@ -122,6 +122,22 @@ vi.mock("../supervision/report-api", () => ({
 import { DailySalesView, DailySalesWorkspace } from "./daily-sales-workspace";
 
 describe("daily sales report screens", () => {
+  it("SP-0370 leads with four facts and charts from the unchanged report, retaining row evidence", () => {
+    const out = renderToStaticMarkup(
+      <DailySalesView report={report as never} />,
+    );
+    const strip = out.match(
+      /<dl[^>]*data-summary-strip[^>]*>([\s\S]*?)<\/dl>/,
+    )![1]!;
+    expect(strip.match(/<dt/g)).toHaveLength(4);
+    expect(strip).toContain("₱1,600.50");
+    expect(strip).toContain("1 of 2");
+    expect(out).toContain('aria-label="Daily calls against plan"');
+    expect(out).toContain('aria-label="Category sales today"');
+    expect(out).toContain('aria-label="Program checks"');
+    expect(out).toMatch(/<details><summary[^>]*>Open<\/summary>/);
+    expect(out).toContain("Competitor display at entrance");
+  });
   it("renders the Annex B sheet: header, targets, coverage, blocks and signatures", () => {
     // The New products placeholder is on the beta hidden list; switch it on here.
     vi.stubEnv("NEXT_PUBLIC_BETA_ENABLE", "dsr-new-products");

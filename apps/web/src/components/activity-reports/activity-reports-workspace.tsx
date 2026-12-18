@@ -39,6 +39,8 @@ import {
 import { PanelErrorBoundary } from "../panel-error-boundary";
 import { formatTime, manilaToday } from "../supervision/supervision-model";
 import { MODE_LABELS, OBJECTIVE_LABELS } from "../supervision/work-with-model";
+import { CountSummary, ReportDetails, SummaryStrip } from "../visual-summary";
+import { TrendChart } from "../cockpit/kit/trend-chart";
 import "./activity-reports-print.css";
 
 export type DayReport = NonNullable<
@@ -90,7 +92,10 @@ export function ReportView({ report }: { report: DayReport }) {
       key: "activities",
       label: "Done at the store",
       render: (stop) => (
-        <span className="text-[13px]">
+        <span
+          className="truncate text-[13px]"
+          title={activitySummary(stop.activityKinds, stop.collections)}
+        >
           {activitySummary(stop.activityKinds, stop.collections)}
         </span>
       ),
@@ -126,11 +131,14 @@ export function ReportView({ report }: { report: DayReport }) {
       label: "Notes",
       render: (stop) =>
         stop.notes.length || stop.reasonCode ? (
-          <span className="text-[13px] text-muted">
-            {[stop.reasonCode?.replaceAll("_", " "), ...stop.notes]
-              .filter(Boolean)
-              .join(" · ")}
-          </span>
+          <details>
+            <summary className="cursor-pointer text-foreground">Open</summary>
+            <p>
+              {[stop.reasonCode?.replaceAll("_", " "), ...stop.notes]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          </details>
         ) : (
           <span className="text-muted">—</span>
         ),
@@ -175,7 +183,7 @@ export function ReportView({ report }: { report: DayReport }) {
   const target = report.standard;
   return (
     <section
-      className="field-report-print-view grid gap-4"
+      className="field-report-print-view grid min-w-0 gap-4 [&_tbody_td]:whitespace-nowrap"
       aria-label={REPORT_TITLES[report.kind]}
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -200,40 +208,84 @@ export function ReportView({ report }: { report: DayReport }) {
           <StatusPill tone={status.tone}>{status.label}</StatusPill>
         </div>
       </div>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <MetricCard
-          label="Calls"
-          value={String(s.calls)}
-          detail={
-            target?.dailyCallsTarget != null
-              ? `target ${target.dailyCallsTarget}`
-              : `${s.plannedDone}/${s.planned} planned stops`
-          }
-        />
-        <MetricCard
-          label="Productive"
-          value={`${s.productiveCalls}`}
-          detail={`${formatPct(s.productivePct)}${target?.productiveCallTargetPct != null ? ` · target ${target.productiveCallTargetPct}%` : ""}`}
-        />
-        <MetricCard
-          label="Not visited"
-          value={String(s.notVisited)}
-          detail={`${s.unplanned} unplanned`}
-        />
-        {report.kind === "dar" ? (
+      <SummaryStrip
+        label="Activity at a glance"
+        tiles={[
+          {
+            label: "Calls",
+            value: String(s.calls),
+            detail:
+              target?.dailyCallsTarget != null
+                ? `Target ${target.dailyCallsTarget}`
+                : `${s.plannedDone}/${s.planned} planned stops`,
+          },
+          {
+            label: "Productive",
+            value: String(s.productiveCalls),
+            detail: formatPct(s.productivePct),
+          },
+          {
+            label: "Not visited",
+            value: String(s.notVisited),
+            detail: `${s.unplanned} unplanned`,
+          },
+          report.kind === "dar"
+            ? {
+                label: "Work-With",
+                value: `${s.workWithCompleted}/${s.workWithSessions}`,
+                detail: "completed / planned",
+              }
+            : {
+                label: "Field time",
+                value: formatMinutes(s.fieldMinutes),
+                detail: `${formatTime(s.firstCheckInAt)}–${formatTime(s.lastCheckOutAt)}`,
+              },
+        ]}
+      />
+      <CountSummary
+        label="Calls against plan"
+        data={[
+          { label: "Planned stops", value: s.planned },
+          { label: "Planned stops done", value: s.plannedDone },
+          { label: "Productive calls", value: s.productiveCalls },
+        ]}
+      />
+      <ReportDetails label="Call standards and figures">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <MetricCard
-            label="Work-With"
-            value={`${s.workWithCompleted}/${s.workWithSessions}`}
-            detail="done"
+            label="Calls"
+            value={String(s.calls)}
+            detail={
+              target?.dailyCallsTarget != null
+                ? `target ${target.dailyCallsTarget}`
+                : `${s.plannedDone}/${s.planned} planned stops`
+            }
           />
-        ) : (
           <MetricCard
-            label="Field time"
-            value={formatMinutes(s.fieldMinutes)}
-            detail={`${formatTime(s.firstCheckInAt)}–${formatTime(s.lastCheckOutAt)}`}
+            label="Productive"
+            value={`${s.productiveCalls}`}
+            detail={`${formatPct(s.productivePct)}${target?.productiveCallTargetPct != null ? ` · target ${target.productiveCallTargetPct}%` : ""}`}
           />
-        )}
-      </div>
+          <MetricCard
+            label="Not visited"
+            value={String(s.notVisited)}
+            detail={`${s.unplanned} unplanned`}
+          />
+          {report.kind === "dar" ? (
+            <MetricCard
+              label="Work-With"
+              value={`${s.workWithCompleted}/${s.workWithSessions}`}
+              detail="done"
+            />
+          ) : (
+            <MetricCard
+              label="Field time"
+              value={formatMinutes(s.fieldMinutes)}
+              detail={`${formatTime(s.firstCheckInAt)}–${formatTime(s.lastCheckOutAt)}`}
+            />
+          )}
+        </div>
+      </ReportDetails>
       {report.kind === "roar" && report.routes.length > 1 && (
         <p className="text-[13px] text-muted">
           {report.routes
@@ -243,6 +295,15 @@ export function ReportView({ report }: { report: DayReport }) {
             )
             .join(" · ")}
         </p>
+      )}
+      {report.kind === "dar" && (
+        <CountSummary
+          label="Work-With completed"
+          data={[
+            { label: "Sessions", value: s.workWithSessions },
+            { label: "Completed", value: s.workWithCompleted },
+          ]}
+        />
       )}
       {report.kind === "dar" && (
         <Card
@@ -449,25 +510,71 @@ export function CompletenessView({
   ];
   return (
     <div className="grid gap-4">
-      {last && (
-        <div className="grid gap-4 sm:grid-cols-3">
-          <MetricCard
-            label="Filed"
-            value={`${last.submitted + last.late}/${last.required}`}
-            detail={longDate(last.serviceDate)}
-          />
-          <MetricCard
-            label="Late"
-            value={String(last.late)}
-            detail="after 10 PM"
-          />
-          <MetricCard
-            label="Missing this week"
-            value={String(grid.totals.reduce((n, day) => n + day.missing, 0))}
-            detail={`${grid.dates.length} days`}
-          />
-        </div>
-      )}
+      <SummaryStrip
+        label="Team submissions at a glance"
+        tiles={[
+          {
+            label: "Filed",
+            value: last
+              ? `${last.submitted + last.late}/${last.required}`
+              : "—",
+            detail: last ? longDate(last.serviceDate) : "No reports yet",
+          },
+          {
+            label: "Late",
+            value: last ? String(last.late) : "—",
+            detail: "Latest day",
+          },
+          {
+            label: "Missing this week",
+            value: String(grid.totals.reduce((n, d) => n + d.missing, 0)),
+            detail: `${grid.dates.length} days`,
+          },
+        ]}
+      />
+      <div className="rounded-2xl border border-border bg-surface p-4">
+        <TrendChart
+          label="Reports filed against required"
+          dates={grid.totals.map((d) => d.serviceDate)}
+          unit="count"
+          height={150}
+          series={[
+            {
+              key: "filed",
+              label: "Filed",
+              kind: "bar",
+              values: grid.totals.map((d) => d.submitted + d.late),
+            },
+            {
+              key: "required",
+              label: "Required",
+              kind: "target",
+              values: grid.totals.map((d) => d.required),
+            },
+          ]}
+        />
+      </div>
+      <ReportDetails label="Submission figures">
+        {last && (
+          <div className="grid gap-4 sm:grid-cols-3">
+            <MetricCard
+              label="Filed"
+              value={`${last.submitted + last.late}/${last.required}`}
+              detail={longDate(last.serviceDate)}
+            />
+            <MetricCard
+              label="Late"
+              value={String(last.late)}
+              detail="after 10 PM"
+            />
+            <MetricCard
+              label="Missing this week"
+              value={String(grid.totals.reduce((n, day) => n + day.missing, 0))}
+              detail={`${grid.dates.length} days`}
+            />
+          </div>
+        )}
+      </ReportDetails>
       {grid.truncated && (
         <p className="text-[13px] text-muted">
           First {people.length} shown. Pick a branch.
@@ -657,7 +764,7 @@ export function ActivityReportsWorkspace() {
   if (kind === undefined || permissions === undefined)
     return <p className="text-[13px] text-muted">Loading…</p>;
   return (
-    <div className="grid gap-4">
+    <div className="visual-report grid gap-4 text-foreground">
       {tabs.length > 1 && tab && (
         <UnderlineTabs
           items={tabs}

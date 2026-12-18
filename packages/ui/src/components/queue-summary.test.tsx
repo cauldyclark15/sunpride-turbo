@@ -6,6 +6,22 @@ import { CategoryBarChart, CompactQueueRow, NumberTile } from "./queue-summary";
 const html = (node: React.ReactElement) => renderToStaticMarkup(node);
 
 describe("queue summary blocks", () => {
+  it("formats money without changing bar proportions and retains credits below zero", () => {
+    const out = html(
+      createElement(CategoryBarChart, {
+        label: "Net sales",
+        data: [
+          { label: "Sales", value: 30000, displayValue: "₱300.00" },
+          { label: "Credits", value: -10000, displayValue: "−₱100.00" },
+        ],
+      }),
+    );
+    expect(out).toContain("₱300.00");
+    expect(out).toContain("−₱100.00");
+    expect(out).toContain("left:25%;width:75%");
+    expect(out).toContain("left:0%;width:25%");
+    expect(out).not.toContain("NaN");
+  });
   it("renders a number and its coverage without invented comparisons", () => {
     const out = html(
       createElement(

@@ -26,6 +26,7 @@ import {
   type CallSheetReport,
 } from "../../lib/call-sheet";
 import { PanelErrorBoundary } from "../panel-error-boundary";
+import { CountSummary, ReportDetails, SummaryStrip } from "../visual-summary";
 import "./call-sheet-print.css";
 
 const PAGE_SIZE = 20;
@@ -45,7 +46,7 @@ export function CallSheetsWorkspace() {
   const setOutletId = (id: Id<"outlets"> | null) =>
     url.set({ account: id, view: null });
   return (
-    <div className="grid gap-4 xl:grid-cols-[320px_minmax(0,1fr)]">
+    <div className="visual-report grid gap-4 text-foreground xl:grid-cols-[260px_minmax(0,1fr)]">
       <AccountPicker selected={outletId} onSelect={setOutletId} />
       {outletId ? (
         <PanelErrorBoundary key={outletId} label="Call sheet">
@@ -53,7 +54,10 @@ export function CallSheetsWorkspace() {
             outletId={outletId}
             view={url.params.get("view") === "setup" ? "setup" : "month"}
             onView={(view) =>
-              url.set({ view: view === "setup" ? "setup" : null }, { replace: true })
+              url.set(
+                { view: view === "setup" ? "setup" : null },
+                { replace: true },
+              )
             }
           />
         </PanelErrorBoundary>
@@ -94,7 +98,8 @@ function AccountPicker({
       count={page?.page.length}
       flush
     >
-      <form data-telemetry-id="call_sheets"
+      <form
+        data-telemetry-id="call_sheets"
         className="flex items-end gap-2 border-b border-separator p-4"
         onSubmit={(event) => {
           event.preventDefault();
@@ -302,17 +307,63 @@ export function CallSheetMonthView({ report }: { report: CallSheetReport }) {
           the office adds the products.
         </p>
       )}
-      <dl className="grid grid-cols-1 gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
-        {CALL_SHEET_HEADER_LABELS.slice(1).map(([field, label]) => (
-          <div key={field} className="flex gap-2">
-            <dt className="min-w-36 text-muted">{label}</dt>
-            <dd>{report.header[field] ?? "—"}</dd>
-          </div>
-        ))}
-      </dl>
+      <SummaryStrip
+        label="Call sheet at a glance"
+        tiles={[
+          { label: "Visits captured", value: String(report.capturedVisits) },
+          {
+            label: "Products on sheet",
+            value: String(report.rows.filter((r) => r.onSheet).length),
+          },
+          {
+            label: "Products recorded",
+            value: String(
+              report.rows.filter((r) =>
+                r.weeks.some((w) =>
+                  CALL_SHEET_MEASURES.some(([m]) => w[m] !== null),
+                ),
+              ).length,
+            ),
+          },
+          {
+            label: "Last capture",
+            value:
+              report.lastCapturedAt === null
+                ? "—"
+                : new Intl.DateTimeFormat("en-PH", {
+                    month: "short",
+                    day: "numeric",
+                    timeZone: "Asia/Manila",
+                  }).format(report.lastCapturedAt),
+          },
+        ]}
+      />
+      <CountSummary
+        label="Products recorded by week"
+        data={[1, 2, 3, 4].map((week) => ({
+          label: `Week ${week}`,
+          value: report.rows.filter((r) =>
+            r.weeks.some(
+              (w) =>
+                w.week === week &&
+                CALL_SHEET_MEASURES.some(([m]) => w[m] !== null),
+            ),
+          ).length,
+        }))}
+      />
+      <ReportDetails label="Account details">
+        <dl className="grid grid-cols-1 gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
+          {CALL_SHEET_HEADER_LABELS.slice(1).map(([field, label]) => (
+            <div key={field} className="flex gap-2">
+              <dt className="min-w-36 text-muted">{label}</dt>
+              <dd>{report.header[field] ?? "—"}</dd>
+            </div>
+          ))}
+        </dl>
+      </ReportDetails>
       {report.rows.length > 0 && (
         <div className="overflow-x-auto rounded-xl border border-border">
-          <table className="call-sheet-grid min-w-full text-[13px] tabular-nums">
+          <table className="call-sheet-grid min-w-max text-[13px] tabular-nums [&_th]:whitespace-nowrap [&_td]:whitespace-nowrap [&_td]:py-2.5">
             <thead>
               <tr>
                 <th rowSpan={2} className="px-2 py-1 text-left">

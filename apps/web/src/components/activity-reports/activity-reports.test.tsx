@@ -220,6 +220,27 @@ import {
 } from "./activity-reports-workspace";
 
 describe("activity report rules", () => {
+  it("SP-0370 summarizes DAR, ROAR and team submissions without dropping their facts", () => {
+    for (const report of [dar, roar]) {
+      const out = renderToStaticMarkup(<ReportView report={report as never} />);
+      const strip = out.match(
+        /<dl[^>]*data-summary-strip[^>]*>([\s\S]*?)<\/dl>/,
+      )![1]!;
+      expect(strip.match(/<dt/g)).toHaveLength(4);
+      expect(out).toContain('aria-label="Calls against plan"');
+      expect(strip).toContain(String(report.summary.calls));
+    }
+    const out = renderToStaticMarkup(
+      <CompletenessView
+        grid={grid as never}
+        selected={null}
+        onSelect={() => {}}
+      />,
+    );
+    expect(out).toContain('aria-label="Reports filed against required"');
+    expect(out).toContain('aria-label="Team submissions at a glance"');
+    expect(out).toContain("1/2");
+  });
   it("labels completeness, activities and durations", () => {
     expect(completenessMeta("missing")).toEqual({
       label: "Missing",
