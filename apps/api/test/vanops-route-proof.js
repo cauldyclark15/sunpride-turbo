@@ -143,6 +143,13 @@ export async function exerciseRoute(
     expect(r.res.status).toBe(200);
     expect(r.body.results[0].status).toBe("applied");
     saved.push(op);
+    // SP-0377: every accepted operation must also be indexed in audit_logs.
+    const indexed =
+      await h.db`select a.subject from van_audit_events v join audit_logs a on a.entity_type='van' and a.entity_id=v.entity_id and a.details=jsonb_build_object('vanAuditId',v.id,'tripId',v.trip_id)::text where v.trip_id=${tripId} and v.details->>'clientOpId'=${op.clientOpId}`;
+    expect(indexed.length).toBeGreaterThan(0);
+    expect(
+      indexed.every((/** @type {any} */ a) => a.subject === who.userId),
+    ).toBe(true);
     return op;
   }
   const reading = (

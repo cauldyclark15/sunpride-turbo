@@ -1,0 +1,137 @@
+# Wave 1 offline acceptance (SP-0377)
+
+## Current result and scope
+
+This is a repeatable preflight and server-sample proof packet, not a passed emulator acceptance.
+Run it again on the combined candidate after SP-0373 (stock requests), SP-0374 (request form/number),
+SP-0375 (loading) and SP-0376 (checker/count/signature/settlement) land.
+Never call skipped, not-built or not-run steps a pass.
+
+The target is Field Android: `apps/field-android/app/build.gradle.kts` sets
+`applicationId = "com.sunpride.field"` and beta adds `.beta`.
+Its selling code is `apps/field-android/app/src/main/java/com/sunpride/field/sell/`.
+The separate `apps/van-sales-android` also implements selling; it is not a substitute for proving
+`com.sunpride.field.beta`. Dev is the emulator build of that Field source, not the Play release artifact.
+Neither Android app nor any iOS source is changed by SP-0377.
+
+## Automated preparation
+
+Use only a migrated, private lane database. Set `SP_LANE`, `DATABASE_URL` from its private key file,
+`PORT` and `SP_TEST_PORT` explicitly. SP-0377 owns 5040..5049 (API 5040; web 5041).
+Do not print connection values. If using a prepared test template, it must be this lane's database,
+with schema only and no mutable browser-proof data.
+
+From the worktree:
+
+    bun scripts/wave1-acceptance.js --server-proof --output <private-evidence-directory>
+
+The script runs three exact files in separate processes, serially:
+
+- `apps/api/test/w0w1-audit.test.js`: missing-audit regression, safe before/after, attribution,
+  all five override kinds, replay, rollback and UPDATE/DELETE/TRUNCATE refusal.
+- `apps/api/test/fiscal.test.js`: real sample Postgres fiscal/override writers and signed collections.
+- `apps/api/test/vanops.test.js`: existing signed route replay, canonical `postMovement`, exact lots,
+  unload, cash/stock count, settlement, office approval and retry. Each accepted route operation now
+  checks its corresponding `audit_logs` entry.
+
+Exit 1 means a proof failed. Exit 2 means INCOMPLETE (including green server tests): emulator and
+full-week acceptance are still not performed by this script. It never issues a DONE verdict.
+`result.json` inventories every trip step separately and saves each suite's actual output.
+Source findings locate remaining approved-plan checks and absent request approval commands;
+absence of those strings is NOT positive workflow proof. Re-inspect changed code after dependencies land.
+
+The existing route sample uses `van-android`, one store and an approved-plan fixture. It is useful
+regression coverage, but does NOT prove Field Android, three unplanned stores, disabled networking,
+a week of durable local data, printing hardware, SAP or client acceptance.
+
+## Emulator run (after prerequisites land and emulator access is authorized)
+
+Do not use any physical device or another operator's emulator. The SP-0377 lane brief forbids adb;
+that restriction must be resolved before executing the device part here. The Wed/Sat precheck has
+its own separate emulator authorization and ports in its task brief.
+
+Use one clearly marked sample depot, one van inventory location, a salesman, a separate approver,
+a checker, one product with two lots, three buying stores plus one zero-sale store. No approved
+coverage plan may be created or seeded. Keep sample quantities small and all stock writes through
+`postMovement`. Never replace a failed business step with SQL edits or direct balance writes.
+
+Record the app source revision, Field package/build, own emulator ID, fixture IDs, Manila dates,
+network transitions, screenshots, operation IDs, acknowledgements and before/after quantities.
+Store passwords/cookies only in private temporary files, not in the evidence ledger.
+
+1. Online setup: sign in, bind/approve the Field emulator and download masters, prices, stock,
+   receipt series and permissions. Prove that no approved coverage plan exists.
+2. Request: turn the emulator network off and prepare/submit the stock request in Field > Sell > Stock.
+   Reopen it after killing the app. Office approval cannot reach an entirely disconnected device:
+   record the pending state, not an invented approved state.
+3. Approval/loading: the office rejects once, the salesman revises, the office approves, the encoder
+   adds the sample SAP reference and prints the form, and the checker records actual loaded stock.
+   This needs a pre-trip synchronization boundary; JC must clarify the literal network-off-from-request
+   requirement versus the required remote approval. Do not silently restore connectivity and call it
+   a whole-trip-offline run. Save both additional-stock and carry-over values.
+4. Once the authorized boundary is agreed, disconnect for the whole loaded trip. Prove the API is
+   unreachable from the emulator (airplane mode alone does not cut an adb reverse tunnel).
+   Do not stop the API if the office must still use it; isolate the emulator transport instead.
+5. Visit stores in an order different from their displayed route order (for example C, A, B).
+   At all three, sell, inspect/print the frozen receipt, and collect payment. Record exact product,
+   lot, quantity, receipt, VAT and payment references. Kill/reopen the app between two stores.
+6. At the fourth store, end without a sale using a controlled zero-sale reason. Confirm the saved
+   reason survives reopening. Do not introduce Wave 2 activity-list/coverage-plan requirements.
+7. Capture one customer return and retained evidence/acknowledgement; verify the original receipt
+   is unchanged. Reprint it after a downloaded master rename when connectivity is later restored.
+8. Continue the same sample week with retained offline work. Record every tested date; a single
+   one-day route is not a week. Respect the actual lease/day-boundary behavior and report refusal.
+9. Unload into unsold, customer returns, damaged/expired and empties. Checker and salesman counts
+   remain distinct; collect the required signatures. Check the read-only variance equation, zero
+   ending balance or explained variance, then settle and record remittance with its receipt.
+10. Restore connectivity once. Allow ordinary synchronization only: no manual row edits, force-acks,
+    queue deletion, artificial approval or recapture. Read back each original operation/acknowledgement,
+    ledger movement, store total, return, count, settlement and remittance. Retry the same outbox and
+    assert no duplicate receipts, payments or stock movements. Every change must have `audit_logs`.
+11. Open the receiving office pages and capture the exact request, load, receipt, count, settlement
+    and remittance. Review screenshots with vision. Keep real-printer and real SAP/PTU acceptance
+    separate from an emulator preview or a labelled SAP mock.
+
+When a prerequisite is missing, skip only that step and its true dependants, record its issue and
+file evidence, and continue independent checks. Preserve every failure and partial result.
+
+## Audit coverage change
+
+`0430_fiscal.sql` already protects `audit_logs` against UPDATE and DELETE in production.
+Its explicit owned-sample reset exception is not permission to edit real history.
+The production check is read-only catalog inspection, not a production tampering test.
+
+The gap was a missing shared index: `fiscal_capture_change` wrote `fiscal_audit_events`;
+`van/facts.js:audit` wrote `van_audit_events`. Neither guaranteed `audit_logs`.
+`0863_sp377_audit_logs.sql` bridges new specialized entries into `audit_logs` in the same transaction,
+adds primary-keyed capture to later W0/W1 master/request/count/settlement authorities, and guards
+TRUNCATE on the three histories. `0863_sp377_audit_route_masters.sql` completes loading-policy capture
+and safe quantity/state fields; `0863_sp377_audit_subjects.sql` resolves recorded request/decision authors
+and avoids attributing an unlabelled later edit or deletion to a previous editor. It does not copy arbitrary van details, credentials, raw photos,
+coordinates or override authorization codes. Existing history is not backfilled or re-attributed.
+
+Master commands and signed sync operations set transaction-local actor context after authorization.
+External writers without that context or recorded author remain explicitly `system:unattributed`;
+never infer an author from the last person who read the row. New master tables need an explicit
+coverage-list addition and a regression check; this list is not an all-future-tables promise.
+
+## Eleven corrected programme entries
+
+Implemented means code exists, not that Sunpride has accepted it. Unproven device/client work stays
+in `next`, and F-020/F-021/F-113/F-114/F-115/F-121 remain partly built.
+
+| Feature | File evidence                                                          | Correction                                                                       |
+| ------- | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| F-012   | `masters/duplicates.js`, `masters/outlets.js`                          | Duplicate candidates and reviewed merge exist.                                   |
+| F-013   | `masters/taxonomy.js`, `masters/census.js`                             | Controlled channel/sub-channel selection exists.                                 |
+| F-014   | `masters/definitions.js:potentialClass`, `masters/outlets.js:classify` | Revenue-potential bands and decisions exist.                                     |
+| F-017   | `availability/masters.js`, `masters/definitions.js:mslFrameworkRows`   | Versioned MSL resolution exists.                                                 |
+| F-020   | `packages/db/migrations/0430_fiscal.sql`, `0863_sp377_audit_logs.sql`  | Audit is not editable; shared-index coverage still needs production application. |
+| F-021   | `integrity/index.js:setFleet`                                          | Fleet register exists; operational rollout remains.                              |
+| F-113   | `van/return-evidence.js`, Field `sell/ui/ReturnScreens.kt`             | Photo and customer acknowledgement exist; older invoices/device proof remain.    |
+| F-114   | `van/container-custody.js`, Field `sell/data/VanRepository.kt`         | Container custody exists; final balance proof remains.                           |
+| F-115   | `van/operations.js`, `van/route-policy.js`                             | Temperature and excursion/checkpoint checks exist; full device proof remains.    |
+| F-121   | `van/reloads.js`, Field `sell/data/VanRepository.kt`                   | Reload approval/dispatch/receipt exists; offline proof remains.                  |
+| F-124   | `fiscal/authority.js:OVERRIDE_KINDS`                                   | All five override kinds exist, including price.                                  |
+
+API file paths in this table are relative to `apps/api/src/domains/` unless stated otherwise.

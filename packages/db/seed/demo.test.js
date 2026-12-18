@@ -701,10 +701,34 @@ describe("90-day Sunpride demo", () => {
         [BATCH],
       ),
     ).toBe(0);
-    for (const table of Object.keys(first.rows))
+    // SP-0377: deleting owned sample business rows must not erase independently
+    // authored append-only audit projections. Account for every retained source
+    // event exactly, rather than allowing arbitrary extra audit rows.
+    for (const table of Object.keys(first.rows)) {
+      const indexed =
+        table === "audit_logs"
+          ? (await number(
+              "select (select count(*) from fiscal_audit_events)+(select count(*) from van_audit_events) as n",
+            )) -
+            (baseline.fiscal_audit_events ?? 0) -
+            (baseline.van_audit_events ?? 0)
+          : 0;
       expect(await number(`select count(*) as n from ${ident(table)}`)).toBe(
-        baseline[table] ?? 0,
+        (baseline[table] ?? 0) + indexed,
       );
+    }
+    const missingFiscal =
+      await number(`select count(*) as n from fiscal_audit_events f where not exists(
+      select 1 from audit_logs a where a.entity_type=f.table_name and a.entity_id=f.row_id
+      and a.subject=f.actor_subject and a.action='data.'||lower(f.action) and a.created_at=f.created_at
+      and a.details=jsonb_build_object('fiscalAuditId',f.id,'before',f.before_facts,'after',f.after_facts)::text)`);
+    expect(missingFiscal).toBe(baseline.fiscal_audit_events ?? 0);
+    const missingVan =
+      await number(`select count(*) as n from van_audit_events v where not exists(
+      select 1 from audit_logs a where a.entity_type='van' and a.entity_id=v.entity_id
+      and a.action=v.kind and a.created_at=v.created_at
+      and a.details=jsonb_build_object('vanAuditId',v.id,'tripId',v.trip_id)::text)`);
+    expect(missingVan).toBe(baseline.van_audit_events ?? 0);
     expect(
       await number("select count(*) as n from users where id=$1", [sentinel]),
     ).toBe(1);

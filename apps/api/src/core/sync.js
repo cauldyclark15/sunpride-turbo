@@ -317,6 +317,7 @@ async function applyOne(ctx, op, deviceId) {
         /** @type {Actor} */ (ctx.actor),
         deviceId,
       );
+      await t`select set_config('sunpride.actor',${actor.subject},true)`;
       await enforcePartnerOp(t, actor, op);
       await opGuards.get(op.opType)?.(t, actor, op, device);
       const existing = await findReceipt(t, actor, deviceId, op.clientOpId);

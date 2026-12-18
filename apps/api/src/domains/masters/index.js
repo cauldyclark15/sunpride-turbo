@@ -207,9 +207,9 @@ export function install(router, platform) {
         await db`select pg_advisory_xact_lock(${ORG_LOCK})`;
         const c = { ...ctx, db, actor: await currentActor(db, ctx.actor) };
         const actor = await requireCapability(c, capability);
+        await db`select set_config('sunpride.actor',${actor.userId},true)`;
         if (name.startsWith("reference/")) {
           await requireNationalScope(c, ["admin"]);
-          await db`select set_config('sunpride.actor',${actor.userId},true)`;
         }
         if (
           name.startsWith("catalogue/") ||

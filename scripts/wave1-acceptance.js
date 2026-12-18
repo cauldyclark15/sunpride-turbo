@@ -1,0 +1,232 @@
+#!/usr/bin/env bun
+/** SP-0377: prerequisite inventory + actual server sample proofs, NOT an emulator verdict. */
+import { resolve, join } from "node:path";
+import { mkdir } from "node:fs/promises";
+import { createDb } from "../packages/db/src/client.js";
+
+const ROOT = resolve(import.meta.dir, "..");
+export const SERVER_SUITES = [
+  "w0w1-audit.test.js",
+  "fiscal.test.js",
+  "vanops.test.js",
+];
+export const TRIP_STEPS = [
+  "stock_request",
+  "approve_request",
+  "load",
+  "start_trip",
+  "sell_at_three_stores",
+  "print",
+  "collect",
+  "zero_sale_reason",
+  "return",
+  "unload",
+  "count",
+  "settle",
+  "remit",
+  "reconnect_and_sync",
+];
+
+/** Refuse live databases, cross-lane templates and ports before any harness can create data.
+ * @param {Record<string,string|undefined>} env */
+export function proofEnvironment(env) {
+  const lane = env.SP_LANE;
+  if (!lane || !/^[a-z0-9_]+$/.test(lane))
+    throw new Error("Set SP_LANE explicitly.");
+  if (!env.DATABASE_URL)
+    throw new Error("DATABASE_URL is required (never printed).");
+  let db;
+  try {
+    db = new URL(env.DATABASE_URL).pathname.slice(1);
+  } catch {
+    throw new Error("Invalid lane connection setting.");
+  }
+  if (db !== `sunpride_lane_${lane}`)
+    throw new Error("Use this lane's database only.");
+  const port = Number(env.SP_TEST_PORT);
+  if (
+    !Number.isInteger(port) ||
+    port < 1024 ||
+    port > 65535 ||
+    [4300, 4310, 4320, 4330, 4340].includes(port)
+  )
+    throw new Error("Set an explicit permitted SP_TEST_PORT.");
+  if (lane === "sp377" && (port < 5040 || port > 5049))
+    throw new Error("SP-0377 uses ports 5040..5049 only.");
+  if (env.SP_TEST_TEMPLATE_DB && env.SP_TEST_TEMPLATE_DB !== db)
+    throw new Error("Use only this lane's prepared template.");
+  return { ...env, PORT: String(port), SP_TEST_CONCURRENCY: "1" };
+}
+
+/** Read-only schema probe. Never attempt tampering on production to test the guard.
+ * @param {any} db */
+export async function auditSchema(db) {
+  return db.begin("read only", async (/** @type {any} */ t) => {
+    const guards =
+      await t`select c.relname,t.tgname,t.tgenabled,t.tgtype::int flags,pg_get_triggerdef(t.oid) definition from pg_trigger t join pg_class c on c.oid=t.tgrelid where c.relname in ('audit_logs','fiscal_audit_events','van_audit_events') and not t.tgisinternal order by c.relname,t.tgname`;
+    const [fn] =
+      await t`select pg_get_functiondef('fiscal_guard_audit()'::regprocedure) definition`;
+    const immutable = guards.some(
+      (/** @type {any} */ r) =>
+        r.relname === "audit_logs" &&
+        r.tgname === "fiscal_audit_logs_immutable" &&
+        r.tgenabled === "O" &&
+        (r.flags & 27) === 27,
+    );
+    return { immutable, guards, guardFunction: fn.definition };
+  });
+}
+
+/** @param {string} root */
+export async function prerequisites(root = ROOT) {
+  const weekly = await Bun.file(
+    join(root, "apps/api/src/domains/truckweek/index.js"),
+  ).text();
+  const request = await Bun.file(
+    join(root, "apps/api/src/domains/truckweek/reports.js"),
+  ).text();
+  const van = await Bun.file(
+    join(root, "apps/api/src/domains/van/operations.js"),
+  ).text();
+  // These are negative source findings, not proof that new code works when they disappear.
+  return [
+    ...(request.includes("Approve the salesman's coverage plan")
+      ? [
+          {
+            step: "stock_request",
+            reason:
+              "Weekly stock requests still require approved Mon-Sat coverage.",
+            evidence: "apps/api/src/domains/truckweek/reports.js:requestFacts",
+          },
+        ]
+      : []),
+    ...(!/command\(\s*["'](?:submit|approve|decide)["']/.test(weekly)
+      ? [
+          {
+            step: "approve_request",
+            reason:
+              "Weekly stock request submission and approval commands are not present.",
+            evidence: "apps/api/src/domains/truckweek/index.js:install",
+          },
+        ]
+      : []),
+    ...(van.includes("await requireApprovedMcp(")
+      ? [
+          {
+            step: "sell_at_three_stores",
+            reason: "Route selling still checks an approved coverage plan.",
+            evidence: "apps/api/src/domains/van/operations.js:applyOperation",
+          },
+        ]
+      : []),
+  ];
+}
+
+/** @param {string[]} [args] */
+export async function run(args = process.argv.slice(2)) {
+  const execute = args.includes("--server-proof");
+  const outputIndex = args.indexOf("--output");
+  if (outputIndex < 0 || !args[outputIndex + 1])
+    throw new Error("Set --output to a private evidence directory.");
+  if (
+    args.some(
+      (a, i) =>
+        !["--server-proof", "--output"].includes(a) && i !== outputIndex + 1,
+    )
+  )
+    throw new Error("Unknown argument.");
+  const output = resolve(args[outputIndex + 1]);
+  if (output === ROOT || output.startsWith(ROOT + "/"))
+    throw new Error("Keep generated proof evidence outside the repository.");
+  const env = proofEnvironment(process.env);
+  await mkdir(output, { recursive: true });
+  const missing = await prerequisites();
+  const schemaDb = createDb(env.DATABASE_URL, { max: 1 });
+  let schema;
+  try {
+    schema = await auditSchema(schemaDb);
+  } finally {
+    await schemaDb.close();
+  }
+  const suites = [];
+  for (const suite of SERVER_SUITES) {
+    if (!execute) {
+      suites.push({ suite, status: "not_run" });
+      continue;
+    }
+    const proc = Bun.spawn([process.execPath, "test", `./test/${suite}`], {
+      cwd: join(ROOT, "apps/api"),
+      env,
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const [stdout, stderr, exit] = await Promise.all([
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text(),
+      proc.exited,
+    ]);
+    const log = stdout + stderr;
+    await Bun.write(join(output, suite + ".log"), log);
+    const pass = Number(log.match(/^\s*(\d+) pass\s*$/m)?.[1] ?? 0);
+    const fail = Number(log.match(/^\s*(\d+) fail\s*$/m)?.[1] ?? 0);
+    suites.push({
+      suite,
+      status: exit === 0 && pass > 0 && fail === 0 ? "passed" : "failed",
+      exit,
+      pass,
+      fail,
+    });
+  }
+  const result = {
+    issue: "SP-0377",
+    recordedAt: new Date().toISOString(),
+    verdict: "INCOMPLETE",
+    proofKind: "server_sample_only",
+    app: "com.sunpride.field.beta",
+    schema,
+    prerequisiteFindings: missing,
+    suites,
+    trip: TRIP_STEPS.map((step) => ({
+      step,
+      status: "not_run",
+      reason:
+        missing.find((m) => m.step === step)?.reason ??
+        "Requires the complete Field emulator journey; server sample tests do not prove this step offline.",
+    })),
+    remaining: [
+      "Emulator with networking disabled for the whole trip",
+      "Three or more stores visited without a coverage plan",
+      "Week-long local persistence and automatic reconnect",
+      "Web screenshots reviewed with vision",
+      "Real printer and SAP/PTU acceptance are not simulated by these server tests",
+    ],
+  };
+  await Bun.write(
+    join(output, "result.json"),
+    JSON.stringify(result, null, 2) + "\n",
+  );
+  console.log(
+    JSON.stringify(
+      {
+        verdict: result.verdict,
+        proofKind: result.proofKind,
+        prerequisites: missing,
+        suites,
+        evidence: join(output, "result.json"),
+      },
+      null,
+      2,
+    ),
+  );
+  return suites.some((s) => s.status === "failed") || !schema.immutable ? 1 : 2;
+}
+if (import.meta.main) {
+  try {
+    process.exitCode = await run();
+  } catch {
+    console.error(
+      "Wave 1 preflight failed. Check the lane settings and prerequisites; no connection values are printed.",
+    );
+    process.exitCode = 1;
+  }
+}
