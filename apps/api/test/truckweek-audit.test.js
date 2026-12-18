@@ -1,5 +1,6 @@
 import { test, expect } from "bun:test";
 import { tx } from "@sunpride/db/client";
+import { postMovement } from "../src/domains/inventory/posting.js";
 import {
   startHarness,
   deviceKey,
@@ -90,6 +91,7 @@ test("SP-0376 signed checker outbox, variance, remittance, immutable lock and SA
       ["seller", "sales", unit],
       ["checker", "checker", unit],
       ["manager", "admin", unit],
+      ["approver", "manager", unit],
       ["foreign", "checker", foreign],
     ]) {
       const [u] =
@@ -130,8 +132,10 @@ test("SP-0376 signed checker outbox, variance, remittance, immutable lock and SA
           : JSON.parse(text),
       };
     }
+    const [uom] =
+      await db`insert into units_of_measure(organization_id,code,name,dimension,decimal_places,active) values('sunpride','PC','Piece','count',0,true) returning id`;
     const [product] =
-      await db`insert into products(code,name,category,uom,unit_price,active,organization_id) values('SAMPLE-AUDIT','SAMPLE weekly stock','Sample','PC',0,true,'sunpride') returning id`;
+      await db`insert into products(code,name,category,uom,unit_price,active,organization_id,base_uom_id,quantity_scale,tracking_mode) values('SAMPLE-AUDIT','SAMPLE weekly stock','Sample','PC',0,true,'sunpride',${uom.id},1,'none') returning id`;
     const depot = crypto.randomUUID(),
       truck = crypto.randomUUID(),
       vehicle = crypto.randomUUID(),
@@ -143,27 +147,86 @@ test("SP-0376 signed checker outbox, variance, remittance, immutable lock and SA
       await db`insert into inventory_locations(id,organization_id,org_unit_id,site_code,code,name,type,active,allows_picking,allows_receiving,allows_sale,allows_production) values(${id},'sunpride',${unit},'SAMPLE',${id},'SAMPLE location',${type},true,true,true,true,false)`;
     await db`insert into vehicles(id,organization_id,org_unit_id,vehicle_code,plate_number,truck_location_id,home_location_id,status,created_by) values(${vehicle},'sunpride',${unit},'SAMPLE-AUDIT-VAN','SAMPLE',${truck},${depot},'active','sample')`;
     const start = mondayOf(manilaDay(Date.now()));
-    await db`insert into van_trips(id,organization_id,org_unit_id,trip_number,vehicle_id,truck_location_id,source_location_id,service_date,salesperson_profile_id,salesperson_subject,status,created_by) values(${trip},'sunpride',${unit},'SAMPLE-AUDIT-T',${vehicle},${truck},${depot},${start},${people.seller.profileId},${people.seller.subject},'closed','sample')`;
+    await db`insert into van_trips(id,organization_id,org_unit_id,trip_number,vehicle_id,truck_location_id,source_location_id,service_date,salesperson_profile_id,salesperson_subject,status,created_by) values(${trip},'sunpride',${unit},'SAMPLE-AUDIT-T',${vehicle},${truck},${depot},${start},${people.seller.profileId},${people.seller.subject},'planned','sample')`;
     const saved = await request("manager", "save", {
       weekStart: start,
       salespersonProfileId: people.seller.profileId,
       vehicleId: vehicle,
       tripIds: [trip],
-      lines: [{ productId: product.id, requestedBase: 100, servedBase: 100 }],
+      lines: [{ productId: product.id, requestedBase: 100, servedBase: 0 }],
     });
     expect(saved.status, JSON.stringify(saved.body)).toBe(200);
     const weekId = saved.body.id;
-    // Source fixtures stand in for the already-existing load/sale/warehouse and remittance workflows.
-    // This is not a live route, SAP, photo upload or postMovement integration proof.
+    // Minimal invented opening stock, posted by the canonical writer. No coverage plan.
+    await tx(db, (t) =>
+      postMovement(t, {
+        kind: "opening_balance",
+        sourceType: "sample",
+        sourceId: "SP-0376 opening",
+        idempotencyKey: "SP-0376 opening",
+        occurredAt: Date.now(),
+        organizationId: "sunpride",
+        actor: people.manager,
+        lines: [
+          {
+            productId: product.id,
+            fromLocationId: null,
+            toLocationId: depot,
+            quantityBase: 100,
+            uom: "PC",
+          },
+        ],
+      }),
+    );
+    const current = (await request("manager", `?id=${weekId}`)).body;
+    expect(
+      (
+        await request("approver", "approve-loading", {
+          id: weekId,
+          tripId: trip,
+          baseUpdatedAt: current.updatedAt,
+        })
+      ).status,
+    ).toBe(200);
+    const loaded = await request("manager", "load", {
+      id: weekId,
+      lines: [{ productId: product.id, loadedBase: 100 }],
+    });
+    expect(loaded.status, JSON.stringify(loaded.body)).toBe(200);
+    expect(loaded.body.status).toBe("closed");
+    // Sale, warehouse receipt and confirmed remittance remain explicit source fixtures.
+    // They are not a live route, SAP, photo upload or full-week business-flow proof.
+    await db`update van_trips set status='closed' where id=${trip}`;
     const sale = crypto.randomUUID();
     await db`insert into van_sales(id,trip_id,receipt_number,total_centavos,receipt,captured_request) values(${sale},${trip},'SAMPLE-AUDIT-R',7000,${{}},${{}})`;
     await db`insert into van_sale_lines(sale_id,ordinal,product_id,quantity_base,total_centavos,facts) values(${sale},1,${product.id},70,7000,${{}})`;
     for (const [kind, q] of [
-      ["load", 100],
       ["sale", -70],
       ["unload", -30],
-    ])
+    ]) {
+      // Real movement posting keeps physical stock consistent with the labelled source fixture.
+      await tx(db, (t) =>
+        postMovement(t, {
+          kind: kind === "sale" ? "pos_sale" : "van_unload",
+          sourceType: "sample",
+          sourceId: `SP-0376 ${kind}`,
+          idempotencyKey: `SP-0376 ${kind}`,
+          occurredAt: Date.now(),
+          organizationId: "sunpride",
+          actor: people.manager,
+          lines: [
+            {
+              productId: product.id,
+              fromLocationId: truck,
+              toLocationId: kind === "sale" ? null : depot,
+              quantityBase: -q,
+              uom: "PC",
+            },
+          ],
+        }),
+      );
       await db`insert into van_stock_events(trip_id,source_id,kind,product_id,stock_status,delta_base,facts) values(${trip},${crypto.randomUUID()},${kind},${product.id},'available',${q},${{}})`;
+    }
     await db`insert into van_payments(id,trip_id,sale_id,kind,method,amount_centavos,facts) values(${crypto.randomUUID()},${trip},${sale},'sale','cash',7000,${{}})`;
     await tx(db, async (t) =>
       captureCount({
@@ -333,6 +396,12 @@ test("SP-0376 signed checker outbox, variance, remittance, immutable lock and SA
     };
     expect((await request("checker", "lock", lock)).status).toBe(403);
     expect((await request("manager", "lock", lock)).status).toBe(400);
+    // A checker promoted to approver still cannot approve their own physical count.
+    await db`update profiles set role='manager' where id=${people.checker.profileId}`;
+    await db`update employee_assignments set role='manager' where profile_id=${people.checker.profileId}`;
+    expect((await request("checker", "lock", lock)).status).toBe(403);
+    await db`update profiles set role='checker' where id=${people.checker.profileId}`;
+    await db`update employee_assignments set role='checker' where profile_id=${people.checker.profileId}`;
     // Even an administrator who performed the check cannot sign off their own count.
     const self = await tx(db, async (t) =>
       captureCheck(
@@ -344,16 +413,22 @@ test("SP-0376 signed checker outbox, variance, remittance, immutable lock and SA
       (await request("manager", "lock", { ...lock, checkId: self.checkId }))
         .status,
     ).toBe(403);
-    // A late source change invalidates the count. No signed record can be created from stale facts.
-    await db`update van_sale_lines set quantity_base=69 where sale_id=${sale}`;
-    expect((await request("manager", "lock", lock)).status).toBe(409);
-    await db`update van_sale_lines set quantity_base=70 where sale_id=${sale}`;
     const latest = await tx(db, async (t) =>
       captureCheck(
         { db: t, actor: people.checker, now: Date.now() },
         checkerPayload,
       ),
     );
+    // Use the latest check so this specifically exercises the source fingerprint,
+    // not the independent "latest checker count" guard.
+    const currentLock = { ...lock, checkId: latest.checkId };
+    await db`update van_sale_lines set quantity_base=69 where sale_id=${sale}`;
+    const stale = await request("manager", "lock", currentLock);
+    expect(stale.status).toBe(409);
+    expect(stale.body.error.message).toBe(
+      "Stock changed. Ask for a fresh checker count.",
+    );
+    await db`update van_sale_lines set quantity_base=70 where sale_id=${sale}`;
     const remittance = crypto.randomUUID(),
       file = crypto.randomUUID();
     await db`insert into files(id,owner_id,purpose,sha256,mime,size,path,status,stored_at,created_by) values(${file},${remittance},'remittance-receipt',${sha256Hex("SAMPLE receipt fixture")},'image/jpeg',1,'sample','stored',now(),${people.seller.userId})`;
@@ -469,8 +544,15 @@ test("SP-0376 signed checker outbox, variance, remittance, immutable lock and SA
       )[0].n,
     ).toBe(4);
     expect(
-      await db`select * from inventory_balances where location_id=${truck}`,
-    ).toHaveLength(0);
+      (
+        await db`select coalesce(sum(physical_base),0)::text as quantity from inventory_balances where location_id=${truck}`
+      )[0].quantity,
+    ).toBe("0");
+    expect(
+      (
+        await db`select count(*)::int as n from inventory_movements where source_type='truck_week_loading' and source_document_id=${weekId}`
+      )[0].n,
+    ).toBe(1);
     // Replay must reauthorize a checker's current role, not just trust its old receipt.
     await db`update profiles set role='viewer' where id=${people.checker.profileId}`;
     await db`update employee_assignments set role='viewer' where profile_id=${people.checker.profileId}`;

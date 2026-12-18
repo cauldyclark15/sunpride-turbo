@@ -125,6 +125,7 @@ export function SignaturePad({
           if (
             !e.currentTarget.hasPointerCapture(e.pointerId) ||
             !strokes.length ||
+            strokes[strokes.length - 1]!.length >= 1000 ||
             strokes.flat().length >= 2000
           )
             return;
@@ -300,14 +301,26 @@ export function WeeklyAudit({ weekId }: { weekId: string }) {
     ["truck-weeks", "audit", weekId],
     `/api/v1/truck-weeks/audit?id=${weekId}`,
   );
+  if (q.error) return <p role="alert">{q.error.message}</p>;
+  if (!q.data) return <p>Loading variance…</p>;
+  const a = q.data;
+  return (
+    <AuditForm
+      key={`${weekId}:${a.check?.id ?? "waiting"}:${a.locked}`}
+      audit={a}
+      weekId={weekId}
+    />
+  );
+}
+
+/** A signature belongs to this week and this exact checker count. */
+function AuditForm({ audit: a, weekId }: { audit: WeekAudit; weekId: string }) {
   const [sign, setSign] = useState<Pen | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const a = q.data;
   async function save(kind: "lock" | "amend") {
-    if (!a) return;
     setBusy(true);
     setMessage("");
     try {
@@ -330,8 +343,6 @@ export function WeeklyAudit({ weekId }: { weekId: string }) {
       setBusy(false);
     }
   }
-  if (q.error) return <p role="alert">{q.error.message}</p>;
-  if (!a) return <p>Loading variance…</p>;
   return (
     <section
       className="grid gap-4 border-t border-border pt-4"

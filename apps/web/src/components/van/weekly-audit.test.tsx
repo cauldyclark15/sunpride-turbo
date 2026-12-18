@@ -2,7 +2,13 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
-import { VarianceFacts, SignaturePad, type WeekAudit } from "./weekly-audit";
+import {
+  VarianceFacts,
+  SignaturePad,
+  WeeklyAudit,
+  type WeekAudit,
+} from "./weekly-audit";
+import { useApi } from "../../lib/api";
 vi.mock("../../lib/api", () => ({ useApi: vi.fn(), mutate: vi.fn() }));
 const sign = {
   strokes: [
@@ -104,6 +110,24 @@ it("offers a touch signature box with an explicit clear", () => {
   expect(html).toContain("Sign here");
   expect(html).toContain("touch-none");
   expect(html).toContain("Clear signature");
+});
+it("retires signature and remittance selection when week, checker count or lock changes", () => {
+  const renderKey = (weekId: string, checkId: string, locked: boolean) => {
+    vi.mocked(useApi).mockReturnValue({
+      data: { ...sample, check: { id: checkId, signature: sign }, locked },
+      error: undefined,
+      status: "success",
+      isLoading: false,
+      isFetching: false,
+      refetch: async () => {},
+    });
+    return WeeklyAudit({ weekId }).key;
+  };
+  const original = renderKey("week-a", "check-a", false);
+  expect(renderKey("week-a", "check-a", false)).toBe(original);
+  expect(renderKey("week-b", "check-a", false)).not.toBe(original);
+  expect(renderKey("week-a", "check-b", false)).not.toBe(original);
+  expect(renderKey("week-a", "check-a", true)).not.toBe(original);
 });
 it("renders the exact API proof response when requested, never a substitute", () => {
   if (!process.env.SP_AUDIT_PROOF_DIR) return;
