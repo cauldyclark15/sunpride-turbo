@@ -1,7 +1,7 @@
 import { tx } from "@sunpride/db/client";
 import { requireCapability, roleHas } from "../../core/capabilities.js";
 import { nextDocNumber } from "../../core/docnum.js";
-import { invalid, conflict } from "../../core/errors.js";
+import { invalid, conflict, forbidden } from "../../core/errors.js";
 import { canonicalJson, isPlainObject } from "../../core/util.js";
 import { currentActor } from "../van/access.js";
 import { scopeFilterForActor } from "../org/scope.js";
@@ -84,6 +84,63 @@ export async function leftoverFacts(c, week, facts, start) {
  * @param {number} target @param {any} leftover */
 export function suggestedAdditional(target, leftover) {
   return Math.max(0, target - (leftover?.quantities?.unsold ?? 0));
+}
+
+/** Shared by early request approval and the existing loading approval command.
+ * The caller holds the week lock and its transaction; never issue a second request number.
+ * @param {any} c @param {any} w */
+export async function approveRequest(c, w) {
+  await requireCapability(c, "stock.request.approve", w.org_unit_id);
+  if (w.request_status === "approved") return w.stock_transfer_number;
+  if (w.status !== "open" || !["draft", "submitted"].includes(w.request_status))
+    throw invalid("Submit an open request before approval.");
+  if (w.request_status === "submitted" && !w.request_submission?.profileId)
+    throw invalid("Return and resubmit this request before approval.");
+  if (
+    w.created_by === c.actor.profileId ||
+    w.salesperson_profile_id === c.actor.profileId ||
+    w.request_submission?.profileId === c.actor.profileId
+  )
+    throw forbidden("Another person must approve this request.");
+  const db = c.db;
+  await db`select pg_advisory_xact_lock(hashtextextended('stock-request-series:sunpride',0))`;
+  const [setting] =
+    await db`select series_scope from stock_request_settings where organization_id='sunpride'`;
+  const [depot] =
+    await db`select code from inventory_locations where id=${w.request_facts.depotId}`;
+  const code = String(depot.code).toUpperCase();
+  const loc =
+    setting?.series_scope === "company"
+      ? "COMPANY"
+      : /^[A-Z0-9][A-Z0-9-]{0,19}$/.test(code)
+        ? code
+        : "D" +
+          w.request_facts.depotId
+            .replaceAll("-", "")
+            .slice(0, 19)
+            .toUpperCase();
+  const number =
+    w.stock_transfer_number ??
+    (await nextDocNumber(db, w.request_facts.organizationId ?? "sunpride", {
+      type: "STR",
+      locationCode: loc,
+      at: c.now,
+    }));
+  const approval = {
+    profileId: c.actor.profileId,
+    name: c.actor.name,
+    at: c.now,
+  };
+  await db`update truck_weeks set request_status='approved',stock_transfer_number=${number},request_approval=${approval},updated_at=now() where id=${w.id}`;
+  await requestAudit(c, "approve", w.id, {
+    before: { status: w.request_status },
+    after: {
+      request_status: "approved",
+      stock_transfer_number: number,
+      request_approval: approval,
+    },
+  });
+  return number;
 }
 
 /** Reuse the stock-week transaction, scope checks and change stream.
@@ -259,34 +316,11 @@ export function installRequests(
             if (action === "submit") {
               if (!["draft", "rejected"].includes(w.request_status))
                 throw invalid("This request is already submitted.");
-              await db`update truck_weeks set request_status='submitted',request_rejection=null,updated_at=now() where id=${w.id}`;
+              await db`update truck_weeks set request_status='submitted',request_submission=${{ profileId: actor.profileId, name: actor.name, at: c.now }},request_rejection=null,updated_at=now() where id=${w.id}`;
             } else if (action === "approve") {
               if (w.request_status !== "submitted")
                 throw invalid("Open a submitted request.");
-              await db`select pg_advisory_xact_lock(hashtextextended('stock-request-series:sunpride',0))`;
-              const [setting] =
-                await db`select series_scope from stock_request_settings where organization_id='sunpride'`;
-              const [depot] =
-                await db`select code from inventory_locations where id=${w.request_facts.depotId}`;
-              const code = String(depot.code).toUpperCase();
-              const loc =
-                setting?.series_scope === "company"
-                  ? "COMPANY"
-                  : /^[A-Z0-9][A-Z0-9-]{0,19}$/.test(code)
-                    ? code
-                    : "D" +
-                      w.request_facts.depotId
-                        .replaceAll("-", "")
-                        .slice(0, 19)
-                        .toUpperCase();
-              const number =
-                w.stock_transfer_number ??
-                (await nextDocNumber(
-                  db,
-                  w.request_facts.organizationId ?? "sunpride",
-                  { type: "STR", locationCode: loc, at: c.now },
-                ));
-              await db`update truck_weeks set request_status='approved',stock_transfer_number=${number},request_approval=${{ profileId: actor.profileId, name: actor.name, at: c.now }},updated_at=now() where id=${w.id}`;
+              await approveRequest(c, w);
             } else if (action === "reject") {
               if (w.request_status !== "submitted")
                 throw invalid("Open a submitted request.");
@@ -308,8 +342,9 @@ export function installRequests(
               await db`update truck_weeks set encoder_facts=${encoder},request_facts=${{ ...w.request_facts, sapOrderReference: reference }},updated_at=now() where id=${w.id}`;
             }
             const [after] =
-              await db`select request_status,stock_transfer_number,encoder_facts,request_rejection from truck_weeks where id=${w.id}`;
-            await requestAudit(c, action, w.id, { before, after });
+              await db`select request_status,request_submission,stock_transfer_number,encoder_facts,request_rejection from truck_weeks where id=${w.id}`;
+            if (action !== "approve")
+              await requestAudit(c, action, w.id, { before, after });
             await platform.recordChange(db, {
               entity: "truckweek.bundle",
               entityId: w.id,

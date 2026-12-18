@@ -10,6 +10,7 @@ import { currentActor, locationFor, tripFor } from "../van/access.js";
 import { assertNotCounted, explainStock } from "../van/facts.js";
 import { postMovement } from "../inventory/posting.js";
 import { uuid } from "../org/model.js";
+import { approveRequest } from "./requests.js";
 
 /** @param {any} c @param {string} id @param {string} action @param {any} facts */
 export async function loadingAudit(c, id, action, facts) {
@@ -78,6 +79,9 @@ export async function approveLoading(c, b) {
   )
     throw invalid("Choose an open trip for this request.");
   await assertNotCounted(c.db, trip.id);
+  // Loading approval also makes legacy drafts visible to the encoder before any stock moves.
+  // An early-approved request retains its existing number and approver.
+  await approveRequest(c, w);
   const number = await nextDocNumber(c.db, depot.organization_id, {
     type: "TRF",
     locationCode: depot.site_code || depot.code,

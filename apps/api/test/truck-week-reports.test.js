@@ -79,7 +79,7 @@ test("SP-0227 paper escapes stored text, discloses sample prices and refuses an 
   expect(html).toContain("SAMPLE PRICES");
   expect(html).toContain("does not move stock");
   expect(() => printReport({ ...d, requestFacts: null }, "request")).toThrow(
-    "Save this stock request first.",
+    "Prepare the stock request first.",
   );
   expect(() => printReport(d, "invalid")).toThrow("Choose a stock report");
 });

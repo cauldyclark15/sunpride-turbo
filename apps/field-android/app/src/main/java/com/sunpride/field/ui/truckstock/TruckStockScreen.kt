@@ -70,6 +70,7 @@ fun TruckStockScreen(c: FieldController, modifier: Modifier = Modifier) {
             HorizontalDivider(color = Look.hairline)
             Text(line.name, style = MaterialTheme.typography.titleMedium)
             Text("${line.code} · Asked ${line.requested} · Loaded ${line.served}" + (if (line.short > 0) " (${line.short} short)" else "") +
+                (if (line.carried > 0) " · Carried ${line.carried}" else "") +
                 " · Sold ${line.sold} · Should be left ${line.expectedLeft}", style = MaterialTheme.typography.bodySmall)
             val typed = counts[line.productId].orEmpty()
             FieldTextField(typed, { counts[line.productId] = it; message = null }, label = { Text("Counted left on truck") },

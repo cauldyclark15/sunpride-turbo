@@ -168,7 +168,9 @@ test("SP-0227 weekly truck stock: served basis, sold from van sales, Saturday co
     };
     await t`update coverage_plans set status='draft' where id=${plan}`;
     // Wave 1 requests work with only a draft coverage plan; other validation still runs.
-    expect((await t`select status from coverage_plans where id=${plan}`)[0].status).toBe("draft");
+    expect(
+      (await t`select status from coverage_plans where id=${plan}`)[0].status,
+    ).toBe("draft");
     await t`update van_trips set salesperson_profile_id=${people.other.id} where id=${trip}`;
     expect((await office("truck-weeks/save", saveBody)).status).toBe(400);
     await t`update van_trips set salesperson_profile_id=${people.seller.id} where id=${trip}`;
