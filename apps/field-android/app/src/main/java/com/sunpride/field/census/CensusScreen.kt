@@ -147,7 +147,8 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
     // SP-0220: Edit customer edits the same structured address as Add customer, starting from the saved parts.
     LaunchedEffect(editKey) { if (edit) form = CensusRules.formFromParts(editing!!.addressParts, form) }
     var geography by remember { mutableStateOf<CustomerCapture.Geography?>(null) }
-    var geoNote by remember { mutableStateOf<String?>(null) }
+    var geographyLoaded by remember { mutableStateOf(false) }
+    val geoNote = if (geographyLoaded) CustomerCapture.geographyNote(form, geography, edit) else null
     var formErrors by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     // SP-0176: the unsaved form is kept on the phone (Back, app restart) until saved or discarded.
     var draftLoaded by remember { mutableStateOf(!edit && keep.loaded) }
@@ -274,17 +275,21 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
     LaunchedEffect(backend, setup) {
         if (backend == null) return@LaunchedEffect
         val provinces = (setup?.provinceCodes.orEmpty() + listOfNotNull(editing?.addressParts?.get("provinceCode"))).distinct()
-        geography = runCatching { withContext(Dispatchers.IO) { backend.customerGeography(provinces) } }.getOrNull()
-        if (geography == null) geoNote = "Connect once to download the Region, Province and Municipality lists."
+        geography = runCatching { withContext(Dispatchers.IO) { backend.customerGeography(provinces) } }.getOrElse {
+            if (it is kotlinx.coroutines.CancellationException) throw it
+            null
+        }
+        geographyLoaded = true
     }
     // Key on list readiness too: restored province codes can precede the geography download.
     val barangayDownloadProvince = CustomerCapture.barangayProvinceToDownload(form, geography)
     LaunchedEffect(backend, barangayDownloadProvince) {
         val province = barangayDownloadProvince ?: return@LaunchedEffect
-        val got = runCatching { withContext(Dispatchers.IO) { backend?.customerGeography(listOf(province)) } }.getOrNull()
-        if (got != null && got.hasBarangays(province)) { geography = got; geoNote = null }
-        else geoNote = if (edit) "The Barangay list for this province is not on the phone yet. Connect to download it, or type the place for the office to check."
-            else "The Barangay list for this province is not on the phone yet. Connect and reopen Add customer to download it, or use Save as draft to finish later."
+        val got = runCatching { withContext(Dispatchers.IO) { backend?.customerGeography(listOf(province)) } }.getOrElse {
+            if (it is kotlinx.coroutines.CancellationException) throw it
+            null
+        }
+        if (got != null && got.hasBarangays(province)) geography = got
     }
     // Recover recognizable saved geography without erasing child answers or a manually entered ZIP.
     LaunchedEffect(geography, form.regionCode, form.provinceCode, form.municipalityCode, form.barangayCode) {

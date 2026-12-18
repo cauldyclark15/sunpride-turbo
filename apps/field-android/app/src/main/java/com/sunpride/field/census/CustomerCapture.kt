@@ -424,6 +424,15 @@ object CustomerCapture {
     fun barangayProvinceToDownload(f: Form, g: Geography?): String? =
         f.provinceCode.takeIf { g?.province(it) != null && !g.hasBarangays(it) }
 
+    /** Derive the warning from the current lists and Province, never a previous download's outcome. */
+    fun geographyNote(f: Form, g: Geography?, edit: Boolean = false): String? = when {
+        g == null -> "Connect once to download the Region, Province and Municipality lists."
+        barangayProvinceToDownload(f, g) != null -> if (edit)
+            "The Barangay list for this province is not on the phone yet. Connect to download it, or type the place for the office to check."
+            else "The Barangay list for this province is not on the phone yet. Connect and reopen Add customer to download it, or use Save as draft to finish later."
+        else -> null
+    }
+
     /** Older pickers allowed typed answers. Recover only a unique, exact official answer under
      * valid parents; never guess from partial searches, change a parent or overwrite a manual ZIP. */
     fun resolveBarangay(f: Form, g: Geography?): Form {
