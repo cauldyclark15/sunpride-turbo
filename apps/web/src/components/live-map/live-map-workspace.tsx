@@ -1,14 +1,16 @@
 "use client";
+import "../ops/wave2c.css";
 import "./areas-explorer.css";
 import { formatDate } from "../../lib/format";
 
 import { apiFetch, useApi, useApiPages, useLive } from "../../lib/api";
 import {
+  CompactQueueRow,
+  NumberTile,
   Card,
   FormField,
   IconTile,
   ListRow,
-  StatusPill,
   WorkspaceIcon,
 } from "@sunpride/ui";
 import dynamic from "next/dynamic";
@@ -276,20 +278,15 @@ export function LiveMapView(props: LiveMapViewProps) {
                     )
                   }
                 >
-                  <ListRow
-                    icon={
-                      <WorkspaceIcon
-                        name={p.kind === "van" ? "inventory" : "field"}
-                      />
-                    }
-                    tone={STATUS_STYLE[p.status].tone}
-                    title={p.kind === "van" ? `${p.name} · truck` : p.name}
+                  <CompactQueueRow
+                    name={p.kind === "van" ? `${p.name} · truck` : p.name}
                     meta={positionMeta(p, now)}
-                    value={lastSeen(now, p.recordedAt)}
+                    amount={lastSeen(now, p.recordedAt)}
+                    age={STATUS_STYLE[p.status].label}
                     action={
-                      <StatusPill tone={STATUS_STYLE[p.status].tone}>
-                        {STATUS_STYLE[p.status].label}
-                      </StatusPill>
+                      <span className="inline-flex h-8 items-center rounded-[10px] border border-border px-3 text-[13px]">
+                        Open
+                      </span>
                     }
                   />
                 </button>
@@ -326,14 +323,24 @@ function DaySummary({
   return (
     <Card label="Who needs a check-in?" icon={<WorkspaceIcon name="field" />}>
       <div className="grid gap-3">
-        <p className="text-[13px] text-muted">
-          {today
-            ? `People in scope: ${today.visited} of ${today.planned} planned stops done · ${today.productive} productive`
-            : "Day totals unavailable"}
-          {prior
-            ? ` · ${prior.visited} stops done the prior day`
-            : " · Prior day unavailable"}
-        </p>
+        <dl className="grid grid-cols-2 divide-x divide-separator sm:grid-cols-4">
+          <NumberTile
+            label="Planned stops"
+            value={today ? String(today.planned) : "—"}
+          />
+          <NumberTile
+            label="Stops done"
+            value={today ? String(today.visited) : "—"}
+            detail={
+              prior ? `${prior.visited} prior day` : "Prior day unavailable"
+            }
+          />
+          <NumberTile
+            label="Productive"
+            value={today ? String(today.productive) : "—"}
+          />
+          <NumberTile label="Needs check-in" value={String(flagged.length)} />
+        </dl>
         {flagged.length ? (
           <div className="flex flex-wrap gap-2">
             {flagged.map((p) => (
@@ -348,23 +355,25 @@ function DaySummary({
             ))}
           </div>
         ) : (
-          <p className="text-[13px] text-muted">
-            No idle flags among the visible positions. Phones that have not
-            synced may still have work waiting.
-          </p>
+          <p className="text-[13px] text-muted">No idle flags</p>
         )}
-        <p className="text-[12px] text-muted">
+        <details className="text-[12px] text-muted">
+          <summary className="cursor-pointer">
+            About check-in flags · updated {lastSeen(now, data.now)}
+          </summary>
           Idle is a provisional 45-minute prompt to check in, not a finding
-          about performance. Updated {lastSeen(now, data.now)}.
-        </p>
+          about performance. Phones that have not synced may still have work
+          waiting.
+        </details>
         {trend.length ? (
           <div>
             <p className="text-[12px] text-muted">
-              Last seven days · visited (solid) against planned (outline)
+              Last {trend.length} days · visited (solid) against planned
+              (outline)
             </p>
             <svg
               role="img"
-              aria-label="Seven-day planned and visited trend"
+              aria-label={`${trend.length}-day planned and visited trend`}
               viewBox="0 0 280 64"
               className="h-16 w-full max-w-[420px]"
             >
@@ -511,7 +520,7 @@ function TrailPanel({
 export function LiveMapWorkspace() {
   const [view, setView] = useState("pins");
   return (
-    <div className="grid min-w-0 gap-3">
+    <div data-wave2c className="grid min-w-0 gap-3">
       <div className="map-view-tabs" role="group" aria-label="Map view">
         <button aria-pressed={view === "pins"} onClick={() => setView("pins")}>
           Pins

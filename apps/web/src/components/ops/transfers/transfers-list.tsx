@@ -1,6 +1,8 @@
 "use client";
 
 import { Notice } from "@sunpride/ui";
+import { VisualSummary } from "../visual-summary";
+import { formatPeso } from "../peso";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -101,33 +103,76 @@ export function TransfersListView({
   const rows = hits
     ? hits.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
     : null;
+  const shown = hits ?? [];
   return (
-    <ListPage
-      noun={{ one: "transfer", many: "transfers" }}
-      rows={rows}
-      total={hits?.length ?? null}
-      page={page}
-      onPage={onPage}
-      q={q}
-      onSearch={onSearch}
-      searchPlaceholder="Search by number, place or driver"
-      onAdd={onAdd ? () => onAdd() : undefined}
-      filters={FILTERS.map((f) => ({ id: f.id, label: f.label }))}
-      filter={filter}
-      onFilter={(id) => onFilter((id as FilterId | null) ?? null)}
-      columns={COLUMNS}
-      rowKey={(t) => t.id}
-      rowHref={(t) => hrefFor(t.id)}
-      rowEnd={(t) => (
-        <Link
-          href={hrefFor(t.id)}
-          className="inline-flex h-9 items-center rounded-lg border border-border px-3 text-[13px] font-medium text-foreground"
-        >
-          Edit
-        </Link>
-      )}
-      loading={loading}
-    />
+    <div className="grid gap-4">
+      <VisualSummary
+        tiles={[
+          { label: "Transfers shown", value: hits ? String(hits.length) : "—" },
+          {
+            label: "In transit",
+            value: String(
+              shown.filter((t) => t.status === "dispatched").length,
+            ),
+          },
+          {
+            label: "Closed",
+            value: String(shown.filter((t) => t.status === "closed").length),
+          },
+          {
+            label: "Open differences",
+            value: formatPeso(
+              shown
+                .filter((t) => t.varianceStatus === "open")
+                .reduce((n, t) => n + t.varianceValueCentavos, 0),
+            ),
+          },
+        ]}
+        label="Transfers · current filters"
+        data={[
+          {
+            label: "In transit",
+            value: shown.filter((t) => t.status === "dispatched").length,
+          },
+          {
+            label: "Closed",
+            value: shown.filter((t) => t.status === "closed").length,
+          },
+          {
+            label: "Other stages",
+            value: shown.filter(
+              (t) => t.status !== "closed" && t.status !== "dispatched",
+            ).length,
+          },
+        ]}
+      />
+      <ListPage
+        noun={{ one: "transfer", many: "transfers" }}
+        rows={rows}
+        total={hits?.length ?? null}
+        page={page}
+        onPage={onPage}
+        q={q}
+        onSearch={onSearch}
+        searchPlaceholder="Search by number, place or driver"
+        onAdd={onAdd ? () => onAdd() : undefined}
+        filters={FILTERS.map((f) => ({ id: f.id, label: f.label }))}
+        filter={filter}
+        onFilter={(id) => onFilter((id as FilterId | null) ?? null)}
+        columns={COLUMNS}
+        rowKey={(t) => t.id}
+        rowHref={(t) => hrefFor(t.id)}
+        rowEnd={(t) => (
+          <Link
+            href={hrefFor(t.id)}
+            className="inline-flex h-9 items-center rounded-lg border border-border px-3 text-[13px] font-medium text-foreground"
+          >
+            Edit
+          </Link>
+        )}
+        loading={loading}
+      />
+    </div>
   );
 }
 

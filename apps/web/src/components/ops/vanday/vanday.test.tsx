@@ -563,6 +563,23 @@ describe("WEB-083 roster form while editing", () => {
   });
 });
 
+describe("Wave 2c cash summary", () => {
+  it("distinguishes a missing hand-in from counted zero", () => {
+    const value = (remittedCentavos: number | null) => {
+      const truck = row();
+      const html = wrap(createElement(VanDayBoardView, {
+        board: board([{ ...truck, cash: { ...truck.cash, remittedCentavos } }]),
+        onAction: noop,
+        onApproveClean: noop,
+        onCopyYesterday: noop,
+      }));
+      return html.match(/Cash handed in<\/dt><dd[^>]*>(.*?)<\/dd>/)?.[1];
+    };
+    expect(value(null)).toBe("Not counted");
+    expect(value(0)).toBe("₱0.00");
+  });
+});
+
 describe("approve-plan refusals (WEB-082/084)", () => {
   it("turns a 200 with a refused truck into a plain message", () => {
     expect(

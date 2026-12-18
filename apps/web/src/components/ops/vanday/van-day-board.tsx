@@ -3,6 +3,8 @@ import { formatDate } from "../../../lib/format";
 
 import { Button } from "@heroui/react";
 import { Card, Notice } from "@sunpride/ui";
+import { ItemDetails, VisualSummary } from "../visual-summary";
+import { formatPeso } from "../peso";
 import { useState } from "react";
 import { apiFetch, useApi, useMutate } from "@/lib/api";
 import { usePermissions } from "@/lib/auth";
@@ -41,84 +43,91 @@ export function BoardRowCard({
       className={`grid gap-2 px-4 py-3 ${row.needsAttention ? "bg-warning-soft/30" : ""}`}
       data-trip={row.tripId ?? undefined}
     >
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span className="text-lg font-semibold">{row.vehicleCode}</span>
-        <span className="text-sm text-muted">{row.plateNumber}</span>
-        <span className="text-base">{row.routeName}</span>
-        <StatusPill state={pill.state}>{pill.label}</StatusPill>
-        <span className="text-sm text-muted">Trip: {row.trip.label}</span>
-      </div>
-      <div className="grid gap-1 text-base sm:grid-cols-2 lg:grid-cols-4">
-        <span>
-          <span className="text-sm text-muted">Seller </span>
-          {row.sellerName ?? "Not set"}
-          {row.crew.filter((c) => c.role !== "seller").length ? (
-            <span className="text-sm text-muted">
-              {" "}
-              +{" "}
-              {row.crew
-                .filter((c) => c.role !== "seller")
-                .map((c) => `${c.name} (${c.role})`)
-                .join(", ")}
-            </span>
-          ) : null}
-          {row.onPhone && row.onPhone.name !== row.sellerName ? (
-            <span className="block text-sm text-muted">
-              On the phone now: {row.onPhone.name}
-            </span>
-          ) : null}
-        </span>
-        <span>
-          <span className="text-sm text-muted">Load </span>
-          {row.load.products ? (
-            <>
-              {row.load.products} product{row.load.products === 1 ? "" : "s"},{" "}
-              {loadText(row.load.cases, row.load.pieces)}
-            </>
-          ) : (
-            "None"
-          )}
-          {row.load.number ? (
-            <span className="block">
-              <DocNumber value={row.load.number} />
-            </span>
-          ) : null}
-        </span>
-        <span>
-          <span className="text-sm text-muted">Cash expected </span>
-          <Peso centavos={row.cash.expectedCentavos} />
-          {row.cash.remittedCentavos !== null ? (
-            <span className="block text-sm text-muted">
-              Handed in <Peso centavos={row.cash.remittedCentavos} />
-            </span>
-          ) : null}
-        </span>
-        <span>
-          <span className="text-sm text-muted">Load-in </span>
-          {row.loadIn ? <DocNumber value={row.loadIn.number} /> : "Not yet"}
-          <span className="block text-sm text-muted">
-            Settlement: {row.settlement.label}
+      <ItemDetails
+        name={row.vehicleCode}
+        meta={row.sellerName ?? "No seller"}
+        amount={<Peso centavos={row.cash.expectedCentavos} />}
+        age={row.trip.stage.replaceAll("_", " ")}
+      >
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="text-lg font-semibold">{row.vehicleCode}</span>
+          <span className="text-sm text-muted">{row.plateNumber}</span>
+          <span className="text-base">{row.routeName}</span>
+          <StatusPill state={pill.state}>{pill.label}</StatusPill>
+          <span className="text-sm text-muted">Trip: {row.trip.label}</span>
+        </div>
+        <div className="grid gap-1 text-base sm:grid-cols-2 lg:grid-cols-4">
+          <span>
+            <span className="text-sm text-muted">Seller </span>
+            {row.sellerName ?? "Not set"}
+            {row.crew.filter((c) => c.role !== "seller").length ? (
+              <span className="text-sm text-muted">
+                {" "}
+                +{" "}
+                {row.crew
+                  .filter((c) => c.role !== "seller")
+                  .map((c) => `${c.name} (${c.role})`)
+                  .join(", ")}
+              </span>
+            ) : null}
+            {row.onPhone && row.onPhone.name !== row.sellerName ? (
+              <span className="block text-sm text-muted">
+                On the phone now: {row.onPhone.name}
+              </span>
+            ) : null}
           </span>
-        </span>
-      </div>
-      {why.length ? (
-        <ul className="text-sm text-warning" aria-label="Needs attention">
-          {why.map((w) => (
-            <li key={w}>{w}</li>
-          ))}
-        </ul>
-      ) : null}
-      <div>
-        <Button
-          variant={row.primary.enabled ? "primary" : "secondary"}
-          className="min-h-12 text-base"
-          isDisabled={!row.primary.enabled}
-          isPending={pending}
-          onPress={() => onAction(row)}
-        >
-          {row.primary.label}
-        </Button>
-      </div>
+          <span>
+            <span className="text-sm text-muted">Load </span>
+            {row.load.products ? (
+              <>
+                {row.load.products} product{row.load.products === 1 ? "" : "s"},{" "}
+                {loadText(row.load.cases, row.load.pieces)}
+              </>
+            ) : (
+              "None"
+            )}
+            {row.load.number ? (
+              <span className="block">
+                <DocNumber value={row.load.number} />
+              </span>
+            ) : null}
+          </span>
+          <span>
+            <span className="text-sm text-muted">Cash expected </span>
+            <Peso centavos={row.cash.expectedCentavos} />
+            {row.cash.remittedCentavos !== null ? (
+              <span className="block text-sm text-muted">
+                Handed in <Peso centavos={row.cash.remittedCentavos} />
+              </span>
+            ) : null}
+          </span>
+          <span>
+            <span className="text-sm text-muted">Load-in </span>
+            {row.loadIn ? <DocNumber value={row.loadIn.number} /> : "Not yet"}
+            <span className="block text-sm text-muted">
+              Settlement: {row.settlement.label}
+            </span>
+          </span>
+        </div>
+        {why.length ? (
+          <ul className="text-sm text-warning" aria-label="Needs attention">
+            {why.map((w) => (
+              <li key={w}>{w}</li>
+            ))}
+          </ul>
+        ) : null}
+        <div>
+          <Button
+            variant={row.primary.enabled ? "primary" : "secondary"}
+            className="min-h-12 text-base"
+            isDisabled={!row.primary.enabled}
+            isPending={pending}
+            onPress={() => onAction(row)}
+          >
+            {row.primary.label}
+          </Button>
+        </div>
+      </ItemDetails>
     </li>
   );
 }
@@ -193,6 +202,55 @@ export function VanDayBoardView({
           </span>
         )}
       </div>
+      <VisualSummary
+        tiles={[
+          {
+            label: "Open trips",
+            value: String(
+              board.rows.filter((r) => r.tripId && r.trip.stage !== "closed")
+                .length,
+            ),
+          },
+          {
+            label: "Closed trips",
+            value: String(
+              board.rows.filter((r) => r.tripId && r.trip.stage === "closed")
+                .length,
+            ),
+          },
+          {
+            label: "Cash expected",
+            value: formatPeso(
+              board.rows.reduce((n, r) => n + r.cash.expectedCentavos, 0),
+            ),
+          },
+          {
+            label: "Cash handed in",
+            value:
+              board.rows.length > 0 &&
+              board.rows.every((r) => r.cash.remittedCentavos == null)
+                ? "Not counted"
+                : formatPeso(
+                    board.rows.reduce(
+                      (n, r) => n + (r.cash.remittedCentavos ?? 0),
+                      0,
+                    ),
+                  ),
+            detail: `${board.rows.filter((r) => r.cash.remittedCentavos == null).length} not received`,
+          },
+          {
+            label: "Load difference",
+            value: formatPeso(
+              board.rows.reduce(
+                (n, r) => n + Math.abs(r.load.differenceCentavos),
+                0,
+              ),
+            ),
+          },
+        ]}
+        label="Trucks by stage"
+        data={stages.map((s) => ({ label: s.label, value: s.rows.length }))}
+      />
       {board.summary.lastRun ? (
         <p className="text-sm text-muted">
           Last plan: {board.summary.lastRun.planned} trip

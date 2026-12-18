@@ -11,6 +11,7 @@ import {
   type DataColumn,
   type StatusTone,
 } from "@sunpride/ui";
+import { ItemDetails, VisualSummary, ageBuckets } from "../ops/visual-summary";
 import { useState } from "react";
 import { apiFetch, useApi, useMutate } from "../../lib/api";
 import { formatDateTime, formatStatus } from "../../lib/format";
@@ -223,6 +224,7 @@ export function RemittancesView({
   decide: Decide;
   onPhoto: (id: string) => void;
 }) {
+  const [now] = useState(() => Date.now());
   const waiting = data.items.filter((r) => r.status === "submitted");
   const columns: DataColumn<Remittance>[] = [
     {
@@ -253,9 +255,7 @@ export function RemittancesView({
         <span className="flex flex-col">
           <span>{channelLabel(r)}</span>
           <span className="font-mono text-[12px]">{r.referenceNumber}</span>
-          {r.note && (
-            <span className="text-[12px] text-muted">{r.note}</span>
-          )}
+          {r.note && <span className="text-[12px] text-muted">{r.note}</span>}
         </span>
       ),
     },
@@ -319,13 +319,47 @@ export function RemittancesView({
   }
   return (
     <Card label="Cash remittances" icon={<WorkspaceIcon name="document" />}>
-      <div className="grid gap-4 p-4">
-        <p className="text-sm text-muted">
-          Cash that salesmen sent through Palawan, Cebuana, GCash or a bank
-          deposit, with the receipt photo they took. Salesmen should remit the
-          same day or the next day. Check each receipt, then confirm it or
-          reject it with a reason.
-        </p>
+      <div data-wave2c className="grid gap-4 p-4">
+        <VisualSummary
+          tiles={[
+            {
+              label: "Sent · shown",
+              value: formatPhp(
+                data.items.reduce((n, r) => n + r.amountMinor, 0),
+                { cents: true },
+              ),
+            },
+            {
+              label: "Confirmed",
+              value: formatPhp(
+                data.items
+                  .filter((r) => r.status === "confirmed")
+                  .reduce((n, r) => n + r.amountMinor, 0),
+                { cents: true },
+              ),
+            },
+            {
+              label: "To check",
+              value: formatPhp(
+                waiting.reduce((n, r) => n + r.amountMinor, 0),
+                { cents: true },
+              ),
+              detail: `${waiting.length} waiting for Finance`,
+            },
+            {
+              label: "Rejected",
+              value: formatPhp(
+                data.items
+                  .filter((r) => r.status === "rejected")
+                  .reduce((n, r) => n + r.amountMinor, 0),
+                { cents: true },
+              ),
+            },
+          ]}
+          label="Waiting remittances · age since sent"
+          data={ageBuckets(waiting, (r) => r.remittedAt, now)}
+          note="Current filters · expected collections not supplied"
+        />
         <div className="flex flex-wrap items-end gap-3">
           <FormField label="From">
             <input
@@ -404,13 +438,21 @@ export function RemittancesView({
           )}{" "}
           not yet confirmed
         </p>
-        <DataTable
-          columns={columns}
-          rows={data.items}
-          empty={
-            <Notice title="No cash remittances for these filters yet. Salesmen record them in the Field app under Remit cash." />
-          }
-        />
+        {data.items.length ? (
+          data.items.map((r) => (
+            <ItemDetails
+              key={r.id}
+              name={r.salesman}
+              meta={`${r.branch} · ${channelLabel(r)}`}
+              amount={formatPhp(r.amountMinor, { cents: true })}
+              age={r.status === "submitted" ? "Waiting" : statusLabel(r.status)}
+            >
+              <DataTable columns={columns} rows={[r]} empty={null} />
+            </ItemDetails>
+          ))
+        ) : (
+          <Notice title="No cash remittances for these filters yet" />
+        )}
       </div>
     </Card>
   );
@@ -472,8 +514,7 @@ export function RemittancesWorkspace() {
       { invalidate: [["remittances"]] },
     );
   };
-  if (query.error)
-    return <Notice tone="danger" title={query.error.message} />;
+  if (query.error) return <Notice tone="danger" title={query.error.message} />;
   if (!query.data) return <Notice title="Loading cash remittances…" />;
   return (
     <>

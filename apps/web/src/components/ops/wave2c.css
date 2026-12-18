@@ -1,0 +1,82 @@
+/* Wave 2c only: semantic surfaces for the retained native operational controls. */
+[data-wave2c] {
+  color: var(--foreground);
+}
+.dark [data-wave2c] {
+  color-scheme: dark;
+}
+[data-wave2c]
+  :is(select, input:not([type="checkbox"]):not([type="radio"]), textarea) {
+  color: var(--foreground);
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  min-height: 40px;
+}
+[data-wave2c] select {
+  padding-right: 2.25rem;
+}
+[data-wave2c] :is(.text-gray-500, .text-gray-600, .text-gray-400) {
+  color: var(--muted);
+}
+[data-wave2c] :is(.bg-white, .bg-gray-50) {
+  background-color: var(--surface);
+}
+[data-wave2c] :is(.border-gray-100, .border-gray-200, .border-gray-300) {
+  border-color: var(--border);
+}
+[data-wave2c] :is(.bg-orange-600, .bg-blue-600) {
+  background-color: var(--accent);
+  color: var(--accent-foreground);
+}
+[data-wave2c] :is(.bg-orange-50, .bg-blue-50) {
+  background-color: var(--accent-soft);
+}
+[data-wave2c] :is(.text-blue-700, .text-orange-700) {
+  color: var(--accent-soft-foreground);
+}
+[data-wave2c] :is(.border-blue-600, .border-orange-600) {
+  border-color: var(--accent);
+}
+[data-wave2c] :is(.bg-red-50) {
+  background-color: var(--danger-soft);
+}
+[data-wave2c] :is(.text-red-700) {
+  color: var(--danger-soft-foreground);
+}
+[data-wave2c] :is(.bg-amber-50) {
+  background-color: var(--warning-soft);
+}
+[data-wave2c] :is(.text-amber-700) {
+  color: var(--warning-soft-foreground);
+}
+[data-wave2c] :is(.bg-gray-100) {
+  background-color: var(--default-soft);
+}
+[data-wave2c] .map-view-tabs {
+  background-color: var(--surface-secondary);
+}
+body:has([data-wave2c]) [data-workspace-horizontal-scroll] {
+  color: var(--foreground);
+}
+[data-wave2c] .divide-gray-100 > * {
+  border-color: var(--separator);
+}
+[data-wave2c] :is(.text-gray-700) {
+  color: var(--foreground);
+}
+[data-wave2c] [data-visual-summary] dd:first-of-type {
+  white-space: nowrap;
+  font-size: clamp(16px, 1.4vw, 22px);
+}
+@media (min-width: 960px) {
+  [data-wave2c] [data-visual-summary] figure > ul {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: 24px;
+  }
+}
+@media (min-width: 640px) {
+  [data-wave2c] [data-compact-queue-row] {
+    grid-template-columns: minmax(0, 1fr) 9rem max-content max-content;
+  }
+}

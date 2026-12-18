@@ -3,8 +3,15 @@
 import { Card, Notice, PageHeader } from "@sunpride/ui";
 import { useState } from "react";
 import { apiFetch, useApi, useLive } from "@/lib/api";
-import { Peso, QtyCasesPieces } from "../index";
-import { csvQuery, expiryLabel, shownTotals, stockFilters, type StockFilters } from "./helpers";
+import { Peso, QtyCasesPieces, formatPeso } from "../index";
+import { ItemDetails, VisualSummary } from "../visual-summary";
+import {
+  csvQuery,
+  expiryLabel,
+  shownTotals,
+  stockFilters,
+  type StockFilters,
+} from "./helpers";
 import type { StockRow, Valuation } from "./types";
 
 type LocationOption = { id: string; name: string; type: string; code: string };
@@ -17,7 +24,6 @@ const STATUS_CHOICES = [
   ["expired", "Expired"],
   ["in_transit", "In transit"],
 ] as const;
-
 const COLUMNS: [keyof StockRow, string][] = [
   ["available", "Available"],
   ["reserved", "Reserved"],
@@ -26,8 +32,11 @@ const COLUMNS: [keyof StockRow, string][] = [
   ["expired", "Expired"],
   ["inTransit", "In transit"],
 ];
+const control =
+  "h-10 max-w-full rounded-[10px] border border-border bg-surface px-3 text-[13px] text-foreground";
+const selected = "border-accent bg-accent-soft text-accent-soft-foreground";
 
-/** Stock on hand (SPEC 4.6): cost value first, selling value as a labelled second column. */
+/** Filtered stock facts, with the full status and value breakdown in each open row. */
 export function StockOnHand({
   cardHref,
   onOpenCard,
@@ -35,11 +44,9 @@ export function StockOnHand({
   params,
   onParams,
 }: {
-  /** Where a row's stock card lives (the NAV lane decides). */
   cardHref?: (productId: string, locationId: string) => string;
   onOpenCard?: (productId: string, locationId: string) => void;
   initialLocationId?: string;
-  /** WEB-064: the page URL (search, place, status, grouping, basis survive reload). */
   params?: { get(name: string): string | null };
   onParams?: (patch: Partial<StockFilters>) => void;
 }) {
@@ -79,60 +86,101 @@ export function StockOnHand({
     ["inventory", "locations"],
     "/api/v1/inventory/locations",
   );
-  const data = useApi<Valuation>(["inventory", "valuation", query], ({ signal }) =>
-    apiFetch<Valuation>("/api/v1/inventory/valuation", { signal, query }),
+  const data = useApi<Valuation>(
+    ["inventory", "valuation", query],
+    ({ signal }) =>
+      apiFetch<Valuation>("/api/v1/inventory/valuation", { signal, query }),
   );
   useLive(["inventory"], [["inventory", "valuation"]]);
   const v = data.data;
   const rows = (v?.rows ?? []).filter((r) =>
-    `${r.name} ${r.code} ${r.lotNumber ?? ""}`.toLowerCase().includes(search.trim().toLowerCase()),
+    `${r.name} ${r.code} ${r.lotNumber ?? ""}`
+      .toLowerCase()
+      .includes(search.trim().toLowerCase()),
   );
-  const costFirst = basis === "cost";
-  const byBatch = groupBy === "lot";
-  // WEB-064: the value cards add up exactly the rows shown (search included).
+  const costFirst = basis === "cost",
+    byBatch = groupBy === "lot";
   const totals = shownTotals(rows, v?.totals, search.trim() !== "");
+  const noCost = rows.filter((r) => !r.costKnown).length,
+    noPrice = rows.filter((r) => r.sellingValueCentavos == null).length;
   return (
     <div className="space-y-4" data-screen="stock-on-hand">
-      <PageHeader
-        title="Stock on hand"
-        description="What we have, where it is, and what it is worth."
-      />
+      <PageHeader title="Stock on hand" />
       {data.error ? <Notice title={data.error.message} tone="danger" /> : null}
-      <div className="grid gap-3 md:grid-cols-3">
-        <Total label="Stock value at cost" centavos={totals?.costValueCentavos} primary={costFirst} />
-        <Total label="Stock value at selling price" centavos={totals?.sellingValueCentavos} primary={!costFirst} />
-        <div className="rounded-2xl border border-gray-200 bg-white p-4">
-          <p className="text-xs font-medium uppercase tracking-wide text-gray-500">{byBatch ? "Batches shown" : "Products shown"}</p>
-          <p className="text-2xl font-semibold tabular-nums">{rows.length}</p>
-        </div>
-      </div>
-      {v && v.totals.rowsWithoutCost > 0 ? (
-        <Notice
-          tone="warning"
-          title={`${v.totals.rowsWithoutCost} ${v.totals.rowsWithoutCost === 1 ? "product has" : "products have"} no cost yet. Their cost value shows ₱0.00 until a delivery with a cost is received.`}
-        />
-      ) : null}
-      {v && v.totals.rowsWithoutPrice > 0 ? (
-        <Notice
-          tone="warning"
-          title={`${v.totals.rowsWithoutPrice} ${v.totals.rowsWithoutPrice === 1 ? "product has" : "products have"} no selling price, so the selling total is not shown.`}
-        />
+      <VisualSummary
+        tiles={[
+          {
+            label: "Stock value at cost",
+            value: formatPeso(totals?.costValueCentavos ?? null),
+          },
+          {
+            label: "At selling price",
+            value: formatPeso(totals?.sellingValueCentavos ?? null),
+          },
+          {
+            label: "Under 1 case",
+            value: String(
+              rows.filter(
+                (r) =>
+                  r.available.base > 0 &&
+                  r.units.basePerCase != null &&
+                  r.available.base < r.units.basePerCase,
+              ).length,
+            ),
+          },
+          {
+            label: "No available stock",
+            value: String(rows.filter((r) => r.available.base <= 0).length),
+          },
+          {
+            label: byBatch ? "Batches shown" : "Products shown",
+            value: String(rows.length),
+            detail: "Product × place",
+          },
+        ]}
+        label="Stock status · rows"
+        data={COLUMNS.map(([key, label]) => ({
+          label,
+          value: rows.filter((r) => (r[key] as StockRow["onHand"]).base > 0)
+            .length,
+        }))}
+        note="A row may have several statuses. Low = under one case."
+      />
+      {noCost || noPrice ? (
+        <details className="rounded-xl border border-border px-4 py-2 text-[13px] text-muted">
+          <summary className="cursor-pointer">
+            Value notes · {noCost} without cost · {noPrice} without price
+          </summary>
+          {noCost ? (
+            <p>
+              {noCost} {noCost === 1 ? "product has" : "products have"} no cost
+              yet. Their cost value shows ₱0.00 until a delivery with a cost is
+              received.
+            </p>
+          ) : null}
+          {noPrice ? (
+            <p>
+              {noPrice} products have no selling price, so the selling total is
+              not shown.
+            </p>
+          ) : null}
+        </details>
       ) : null}
       <Card label="Filters">
         <div className="flex flex-wrap items-end gap-3">
-          <label className="text-sm">
-            <span className="mb-1 block text-xs uppercase tracking-wide text-gray-500">Search</span>
+          <label className="grid gap-1 text-[12px] text-muted">
+            Search
             <input
-              className="min-h-12 rounded-xl border border-gray-300 px-3"
+              className={control}
               placeholder="Product or code"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
           </label>
-          <label className="text-sm">
-            <span className="mb-1 block text-xs uppercase tracking-wide text-gray-500">Place</span>
+          <label className="grid gap-1 text-[12px] text-muted">
+            Place
             <select
-              className="min-h-12 rounded-xl border border-gray-300 px-3"
+              className={control}
               value={locationId}
               onChange={(e) => setLocationId(e.target.value)}
             >
@@ -144,10 +192,10 @@ export function StockOnHand({
               ))}
             </select>
           </label>
-          <label className="text-sm">
-            <span className="mb-1 block text-xs uppercase tracking-wide text-gray-500">Status</span>
+          <label className="grid gap-1 text-[12px] text-muted">
+            Status
             <select
-              className="min-h-12 rounded-xl border border-gray-300 px-3"
+              className={control}
               value={status}
               onChange={(e) => setStatus(e.target.value)}
             >
@@ -165,27 +213,31 @@ export function StockOnHand({
                 type="button"
                 aria-pressed={groupBy === g}
                 onClick={() => setGroupBy(g)}
-                className={`min-h-12 rounded-xl border px-4 text-sm ${groupBy === g ? "border-blue-600 bg-blue-50 text-blue-700" : "border-gray-300"}`}
+                className={`${control} ${groupBy === g ? selected : ""}`}
               >
                 {g === "product" ? "By product" : "By batch"}
               </button>
             ))}
           </div>
-          <div className="flex gap-1" role="group" aria-label="Show value as">
+          <div
+            className="flex flex-wrap gap-1"
+            role="group"
+            aria-label="Show value as"
+          >
             {(["cost", "selling"] as const).map((b) => (
               <button
                 key={b}
                 type="button"
                 aria-pressed={basis === b}
                 onClick={() => setBasis(b)}
-                className={`min-h-12 rounded-xl border px-4 text-sm ${basis === b ? "border-blue-600 bg-blue-50 text-blue-700" : "border-gray-300"}`}
+                className={`${control} ${basis === b ? selected : ""}`}
               >
                 {b === "cost" ? "Value at cost" : "Value at selling price"}
               </button>
             ))}
           </div>
           <a
-            className="inline-flex min-h-12 items-center rounded-xl border border-gray-300 px-4 text-sm font-medium text-blue-700"
+            className={`${control} inline-flex items-center`}
             href={csvQuery({ ...query, basis })}
             download
           >
@@ -193,86 +245,133 @@ export function StockOnHand({
           </a>
         </div>
       </Card>
-      <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white">
-        <table className="w-full min-w-[960px] text-sm">
-          <thead className="bg-gray-50 text-xs uppercase tracking-wide text-gray-500">
-            <tr>
-              <th className="px-3 py-2 text-left">Product</th>
-              {byBatch ? <th className="px-3 py-2 text-left">Batch</th> : null}
-              {byBatch ? <th className="px-3 py-2 text-left">Expires</th> : null}
-              <th className="px-3 py-2 text-left">Place</th>
-              <th className="px-3 py-2 text-right">On hand</th>
-              {COLUMNS.map(([, label]) => (
-                <th key={label} className="px-3 py-2 text-right">{label}</th>
-              ))}
-              <th className="px-3 py-2 text-right">{costFirst ? "Value at cost" : "Value at selling price"}</th>
-              <th className="px-3 py-2 text-right text-gray-400">{costFirst ? "At selling price" : "At cost"}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={`${r.productId}:${r.locationId}:${r.lotId ?? ""}`} className="border-t border-gray-100">
-                <td className="px-3 py-2">
-                  <div className="font-medium">{r.name}</div>
-                  <div className="text-xs text-gray-500">{r.code}</div>
-                </td>
-                {byBatch ? <td className="px-3 py-2">{r.lotNumber ?? "No batch"}</td> : null}
-                {byBatch ? (
-                  <td className="px-3 py-2 text-xs text-gray-600">
-                    {r.expiresAt != null && r.daysToExpiry != null ? expiryLabel(r.expiresAt, r.daysToExpiry) : "No expiry"}
-                  </td>
-                ) : null}
-                <td className="px-3 py-2">{r.locationName}</td>
-                <td className="px-3 py-2 text-right font-medium">
-                  <QtyCasesPieces base={r.onHand.base} basePerCase={r.units.basePerCase} />
-                </td>
-                {COLUMNS.map(([key]) => {
-                  const q = r[key] as StockRow["onHand"];
-                  return (
-                    <td key={key} className={`px-3 py-2 text-right ${q.base ? "" : "text-gray-300"}`}>
-                      <QtyCasesPieces base={q.base} basePerCase={r.units.basePerCase} />
+      <Card label="Stock" count={rows.length} flush>
+        {rows.map((r) => (
+          <ItemDetails
+            key={`${r.productId}:${r.locationId}:${r.lotId ?? ""}`}
+            name={r.name}
+            meta={`${r.locationName ?? r.code} · ${r.onHand.display}`}
+            amount={
+              <Peso
+                centavos={
+                  costFirst ? r.costValueCentavos : r.sellingValueCentavos
+                }
+              />
+            }
+            age={
+              r.available.base <= 0
+                ? "Out"
+                : r.daysToExpiry != null && r.daysToExpiry <= 30
+                  ? "Expiring"
+                  : "In stock"
+            }
+          >
+            <p>
+              {r.code} · {r.locationName} ·{" "}
+              <QtyCasesPieces
+                base={r.onHand.base}
+                basePerCase={r.units.basePerCase}
+              />{" "}
+              on hand
+            </p>
+            {byBatch ? (
+              <table className="text-left">
+                <thead>
+                  <tr>
+                    <th className="pr-4">Batch</th>
+                    <th>Expires</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td className="pr-4">{r.lotNumber ?? "No batch"}</td>
+                    <td>
+                      {r.expiresAt != null && r.daysToExpiry != null
+                        ? expiryLabel(r.expiresAt, r.daysToExpiry)
+                        : "No expiry"}
                     </td>
-                  );
-                })}
-                <td className="px-3 py-2 text-right font-semibold">
-                  <Peso centavos={costFirst ? r.costValueCentavos : r.sellingValueCentavos} />
-                  {costFirst && !r.costKnown ? <div className="text-xs font-normal text-amber-700">No cost yet</div> : null}
-                </td>
-                <td className="px-3 py-2 text-right text-gray-500">
-                  <Peso centavos={costFirst ? r.sellingValueCentavos : r.costValueCentavos} />
-                </td>
-                <td className="px-3 py-2 text-right">
-                  {cardHref ? (
-                    <a className="text-blue-700" href={cardHref(r.productId, r.locationId)}>Stock card</a>
-                  ) : onOpenCard ? (
-                    <button type="button" className="text-blue-700" onClick={() => onOpenCard(r.productId, r.locationId)}>
-                      Stock card
-                    </button>
-                  ) : null}
-                </td>
-              </tr>
-            ))}
-            {!rows.length ? (
-              <tr>
-                <td colSpan={COLUMNS.length + (byBatch ? 7 : 5)} className="px-3 py-8 text-center text-gray-500">
-                  {data.isLoading ? "Loading stock…" : "No stock matches. Try another place or status."}
-                </td>
-              </tr>
+                  </tr>
+                </tbody>
+              </table>
             ) : null}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  );
-}
-
-function Total({ label, centavos, primary }: { label: string; centavos: number | null | undefined; primary: boolean }) {
-  return (
-    <div className={`rounded-2xl border p-4 ${primary ? "border-blue-900 bg-blue-950 text-white" : "border-gray-200 bg-white"}`}>
-      <p className={`text-xs font-medium uppercase tracking-wide ${primary ? "text-blue-100" : "text-gray-500"}`}>{label}</p>
-      <p className="text-2xl font-semibold tabular-nums">
-        <Peso centavos={centavos ?? null} negativeClassName="" />
-      </p>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[600px] text-right">
+                <thead>
+                  <tr>
+                    {COLUMNS.map(([, label]) => (
+                      <th key={label} className="p-2 font-medium text-muted">
+                        {label}
+                      </th>
+                    ))}
+                    <th className="p-2">
+                      {costFirst ? "Value at cost" : "Value at selling price"}
+                    </th>
+                    <th className="p-2">
+                      {costFirst ? "At selling price" : "At cost"}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    {COLUMNS.map(([key]) => (
+                      <td key={key} className="p-2">
+                        <QtyCasesPieces
+                          base={(r[key] as StockRow["onHand"]).base}
+                          basePerCase={r.units.basePerCase}
+                        />
+                      </td>
+                    ))}
+                    <td className="p-2">
+                      <Peso
+                        centavos={
+                          costFirst
+                            ? r.costValueCentavos
+                            : r.sellingValueCentavos
+                        }
+                      />
+                      {!r.costKnown ? (
+                        <span className="block text-warning-soft-foreground">
+                          No cost yet
+                        </span>
+                      ) : null}
+                    </td>
+                    <td className="p-2">
+                      <Peso
+                        centavos={
+                          costFirst
+                            ? r.sellingValueCentavos
+                            : r.costValueCentavos
+                        }
+                      />
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            {cardHref ? (
+              <a
+                className={`${control} inline-flex items-center`}
+                href={cardHref(r.productId, r.locationId)}
+              >
+                Stock card
+              </a>
+            ) : onOpenCard ? (
+              <button
+                type="button"
+                className={control}
+                onClick={() => onOpenCard(r.productId, r.locationId)}
+              >
+                Stock card
+              </button>
+            ) : null}
+          </ItemDetails>
+        ))}
+        {!rows.length ? (
+          <p className="p-6 text-center text-[13px] text-muted">
+            {data.isLoading ? "Loading stock…" : "No matching stock"}
+          </p>
+        ) : null}
+      </Card>
     </div>
   );
 }

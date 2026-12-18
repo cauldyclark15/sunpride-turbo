@@ -1,11 +1,10 @@
 "use client";
 
 import { Button } from "@heroui/react";
-import { Card, Notice } from "@sunpride/ui";
+import { Card, Notice, CompactQueueRow } from "@sunpride/ui";
+import { ItemDetails, VisualSummary } from "../visual-summary";
 import { apiFetch, useApi } from "@/lib/api";
-import { DocNumber } from "../doc-number";
 import { QtyCasesPieces } from "../qty-cases-pieces";
-import { StatusPill } from "../status-pill";
 
 export type QueueTransfer = {
   id: string;
@@ -70,12 +69,47 @@ export function ReceiveQueueView({
           Add delivery
         </Button>
       </div>
+      <VisualSummary
+        tiles={[
+          {
+            label: "Expected deliveries",
+            value: String(data.expectedDeliveries.length),
+          },
+          {
+            label: "Inbound transfers",
+            value: String(data.inboundTransfers.length),
+          },
+          { label: "Van load-ins", value: String(data.vanLoadIns.length) },
+          {
+            label: "Need a decision",
+            value: String(
+              data.inboundTransfers.filter((t) => t.waitingForDecision).length,
+            ),
+          },
+        ]}
+        label="To receive · documents"
+        data={[
+          { label: "Deliveries", value: data.expectedDeliveries.length },
+          { label: "Transfers", value: data.inboundTransfers.length },
+          { label: "Van load-ins", value: data.vanLoadIns.length },
+        ]}
+      />
       <Card label="Expected deliveries" count={data.expectedDeliveries.length}>
         {data.expectedDeliveries.length ? (
           <ul className="grid gap-2">
             {data.expectedDeliveries.map((d) => (
               <li key={d.id}>
-                {d.supplier} {d.reference ? `· ${d.reference}` : ""}
+                <CompactQueueRow
+                  name={d.supplier}
+                  meta={d.reference ?? undefined}
+                  amount="—"
+                  age="Expected"
+                  action={
+                    <span className="text-[12px] text-muted">
+                      Await arrival
+                    </span>
+                  }
+                />
               </li>
             ))}
           </ul>
@@ -102,25 +136,29 @@ export function ReceiveQueueView({
           <ul className="grid gap-3">
             {data.vanLoadIns.map((x) =>
               isCount(x) ? (
-                <li
-                  key={x.observationId}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-3"
-                >
-                  <div>
-                    <p className="font-medium">
-                      {x.truck} is back · {x.tripNumber}
-                    </p>
-                    <p className="text-sm text-muted">
-                      Seller counted the truck. Count it again, then receive.
-                    </p>
-                  </div>
-                  <Button
-                    variant="primary"
-                    className="min-h-12"
-                    onPress={() => onOpenLoadIn?.(x.tripId, x.observationId)}
+                <li key={x.observationId}>
+                  <ItemDetails
+                    name={`${x.truck} is back`}
+                    meta={x.countedAt.slice(0, 10)}
+                    amount="—"
+                    age="To receive"
                   >
-                    Receive truck stock
-                  </Button>
+                    <div>
+                      <p className="font-medium">
+                        {x.truck} is back · {x.tripNumber}
+                      </p>
+                      <p className="text-sm text-muted">
+                        Seller counted the truck. Count it again, then receive.
+                      </p>
+                    </div>
+                    <Button
+                      variant="primary"
+                      className="min-h-12"
+                      onPress={() => onOpenLoadIn?.(x.tripId, x.observationId)}
+                    >
+                      Receive truck stock
+                    </Button>
+                  </ItemDetails>
                 </li>
               ) : (
                 <TransferRow key={x.id} t={x} onOpen={onOpenTransfer} />
@@ -149,29 +187,31 @@ function TransferRow({
   onOpen: (id: string) => void;
 }) {
   return (
-    <li className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-3">
-      <div className="grid gap-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <DocNumber value={t.number} />
-          <StatusPill state={t.status} />
-        </div>
-        <p className="text-sm">
-          {t.from} → {t.to}
-        </p>
-        <p className="text-sm text-muted">
-          {t.lineCount} line{t.lineCount === 1 ? "" : "s"} · sent{" "}
-          <QtyCasesPieces base={t.dispatchedBase} />
-          {t.driverName ? ` · driver ${t.driverName}` : ""}
-          {t.vehiclePlate ? ` · ${t.vehiclePlate}` : ""}
-        </p>
-      </div>
-      <Button
-        variant={t.waitingForDecision ? "outline" : "primary"}
-        className="min-h-12 text-base"
-        onPress={() => onOpen(t.id)}
+    <li>
+      <ItemDetails
+        name={`${t.from} → ${t.to}`}
+        meta={`${t.lineCount} ${t.lineCount === 1 ? "line" : "lines"}`}
+        amount={<QtyCasesPieces base={t.dispatchedBase} />}
+        age={t.waitingForDecision ? "Difference" : "In transit"}
       >
-        {t.waitingForDecision ? "See difference" : "Receive"}
-      </Button>
+        <p>
+          {t.number} · {t.status}
+        </p>
+        <p>
+          {t.driverName ? `driver ${t.driverName}` : "Driver not set"} ·{" "}
+          {t.vehiclePlate ?? "Plate not set"}
+        </p>
+        {t.waitingForDecision ? (
+          <p>Difference waiting for a supervisor</p>
+        ) : null}
+        <Button
+          variant="secondary"
+          className="h-8"
+          onPress={() => onOpen(t.id)}
+        >
+          {t.waitingForDecision ? "See difference" : "Receive"}
+        </Button>
+      </ItemDetails>
     </li>
   );
 }

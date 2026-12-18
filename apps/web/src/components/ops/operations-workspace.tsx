@@ -54,7 +54,12 @@ export function documentHref(link: { type: string; id: string }) {
 }
 
 /** Who may plan a count (inventory.count.submit): the others only count or review. */
-const COUNT_PLANNERS = new Set(["super_admin", "admin", "operations", "manager"]);
+const COUNT_PLANNERS = new Set([
+  "super_admin",
+  "admin",
+  "operations",
+  "manager",
+]);
 
 const SubTabs = ({
   section,
@@ -69,7 +74,10 @@ const SubTabs = ({
   if (!row) return null;
   const { subs, current } = row;
   return (
-    <nav aria-label={`${section.label} screens`} className="flex flex-wrap gap-2">
+    <nav
+      aria-label={`${section.label} screens`}
+      className="flex flex-wrap gap-2"
+    >
       {subs.map((sub) => (
         <Link
           key={sub.id}
@@ -115,7 +123,7 @@ export function OperationsTabs({ role }: { role: string }) {
     href,
   })).filter((tab) => canAccessWebModule(slugOf(tab.href), role));
   return (
-    <div className="grid gap-3">
+    <div data-wave2c className="grid gap-3">
       <WorkspaceModuleTabs
         activeHref={activeTabHref(pathname)}
         items={tabs}
@@ -197,13 +205,13 @@ function Screen({ path, role }: { path: string[]; role: string }) {
           />
         );
       if (screen === "delivery")
-        return (
-          <ReceiveDelivery onDone={() => push("/operations/receive")} />
-        );
+        return <ReceiveDelivery onDone={() => push("/operations/receive")} />;
       break;
     case "transfers":
       if (!screen)
-        return <TransfersList onOpen={(id) => push(`/operations/transfers/${id}`)} />;
+        return (
+          <TransfersList onOpen={(id) => push(`/operations/transfers/${id}`)} />
+        );
       return (
         <div className="grid gap-3">
           <Back href="/operations/transfers">All transfers</Back>
@@ -302,9 +310,7 @@ function Screen({ path, role }: { path: string[]; role: string }) {
   return (
     <section className="rounded-lg border border-border bg-surface p-8">
       <h1 className="text-xl font-semibold">That screen does not exist</h1>
-      <p className="mt-2 text-base text-muted">
-        Pick one of the tabs above.
-      </p>
+      <p className="mt-2 text-base text-muted">Pick one of the tabs above.</p>
     </section>
   );
 }
@@ -333,11 +339,9 @@ export function OperationsWorkspace({ path }: { path: string[] }) {
     return <div className="text-[13px] text-muted">Checking access…</div>;
   if (!first) return <div className="text-[13px] text-muted">Opening…</div>;
   const denied =
-    !profile.active ||
-    !known ||
-    !canAccessWebModule(`ops-${first}`, role);
+    !profile.active || !known || !canAccessWebModule(`ops-${first}`, role);
   return (
-    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
+    <div data-wave2c className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
       <PageHeader title="Operations" />
       <OperationsTabs role={role} />
       {denied ? (

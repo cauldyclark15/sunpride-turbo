@@ -1,6 +1,7 @@
 "use client";
 import { formatDate } from "../../lib/format";
 
+import { ItemDetails, VisualSummary } from "../ops/visual-summary";
 import { useState } from "react";
 import { DispatchBoard } from "../presell/dispatch-board";
 import Link from "next/link";
@@ -375,132 +376,150 @@ export function VanTripsView({
   return (
     <div className="grid gap-6">
       {exceptions.length > 0 && (
-        <aside className="rounded-xl border border-warning p-4">
-          <strong>
-            {exceptions.length}{" "}
-            {exceptions.length === 1 ? "trip needs" : "trips need"} a variance
-            review
-          </strong>
-          <p className="text-sm text-muted">
-            Start with the highlighted truck. Check the count and approval
-            before closing.
-          </p>
-        </aside>
+        <p className="text-[13px] text-muted">
+          {exceptions.length}{" "}
+          {exceptions.length === 1 ? "trip needs" : "trips need"} a variance
+          review
+        </p>
       )}
-      <section
-        aria-label="Day settlement summary"
-        className="grid gap-4 sm:grid-cols-4"
-      >
-        {[
-          ["Sales", pesos(sales)],
-          ["Prior day", pesos(data.priorSalesCentavos)],
-          ["Open trips", String(open)],
-          [
-            "Sales target",
-            data.targetCentavos === null
-              ? "Needs setup"
-              : pesos(data.targetCentavos),
-          ],
-        ].map(([label, value]) => (
-          <div key={label} className="rounded-xl border border-separator p-4">
-            <p className="text-xs text-muted">{label}</p>
-            <p className="mt-2 text-xl tabular-nums">{value}</p>
-            {label === "Sales target" &&
-              data.targetCentavos === null &&
-              can("target.manage") && (
-                <Link href="/sales?tab=targets" className="text-xs underline">
-                  Set targets
-                </Link>
-              )}
-          </div>
-        ))}
-      </section>
-      <section
-        aria-label="Sales trend"
-        className="rounded-xl border border-separator p-4"
-      >
-        <h2 className="text-sm font-medium">Last 14 days · net van sales</h2>
-        {data.trend.length === 0 ? (
-          <p className="text-sm text-muted">No trips in this period</p>
-        ) : (
-          <ol className="mt-3 flex h-28 items-end gap-2">
-            {data.trend.map((t) => (
-              <li
-                key={t.date}
-                className="flex min-w-0 flex-1 flex-col items-center gap-1 text-[10px] text-muted"
-              >
-                <span>{pesos(t.salesCentavos)}</span>
-                <span
-                  className="w-full rounded-t bg-foreground/70"
-                  style={{
-                    height: `${Math.max(2, (t.salesCentavos / max) * 70)}px`,
-                  }}
-                />
-                <span>{t.date.slice(5)}</span>
-              </li>
-            ))}
-          </ol>
-        )}
-      </section>
+      <VisualSummary
+        tiles={[
+          {
+            label: "Sales",
+            value: pesos(sales),
+            detail: `Prior day ${pesos(data.priorSalesCentavos)}`,
+          },
+          {
+            label: "Open / closed",
+            value: `${open} / ${data.rows.length - open}`,
+          },
+          {
+            label: "Cash expected",
+            value: pesos(
+              data.rows.reduce((n, r) => n + r.cash.expectedCentavos, 0),
+            ),
+          },
+          {
+            label: "Cash handed in",
+            value:
+              data.rows.length > 0 &&
+              data.rows.every((r) => r.cash.remittedCentavos == null)
+                ? "Not counted"
+                : pesos(
+                    data.rows.reduce(
+                      (n, r) => n + (r.cash.remittedCentavos ?? 0),
+                      0,
+                    ),
+                  ),
+            detail: `${data.rows.filter((r) => r.cash.remittedCentavos == null).length} not received`,
+          },
+          { label: "Variance trips", value: String(exceptions.length) },
+        ]}
+        label="Trips · differences"
+        data={[
+          {
+            label: "Cash differs",
+            value: data.rows.filter(
+              (r) => r.cash.varianceCentavos || r.cash.countVarianceCentavos,
+            ).length,
+          },
+          {
+            label: "Stock differs",
+            value: data.rows.filter((r) => r.stockCount?.varianceLines).length,
+          },
+          {
+            label: "No difference recorded",
+            value: data.rows.filter((r) => !hasVariance(r)).length,
+          },
+        ]}
+      />
+      <details className="rounded-xl border border-border p-4">
+        <summary className="cursor-pointer text-[13px]">
+          Sales target ·{" "}
+          {data.targetCentavos == null
+            ? "Needs setup"
+            : pesos(data.targetCentavos)}
+        </summary>
+        {can("target.manage") ? (
+          <Link href="/sales?tab=targets" className="text-xs underline">
+            Set targets
+          </Link>
+        ) : null}
+        <section
+          aria-label="Sales trend"
+          className="rounded-xl border border-separator p-4"
+        >
+          <h2 className="text-sm font-medium">Last 14 days · net van sales</h2>
+          {data.trend.length === 0 ? (
+            <p className="text-sm text-muted">No trips in this period</p>
+          ) : (
+            <ol className="mt-3 flex h-28 items-end gap-2">
+              {data.trend.map((t) => (
+                <li
+                  key={t.date}
+                  className="flex min-w-0 flex-1 flex-col items-center gap-1 text-[10px] text-muted"
+                >
+                  <span>{pesos(t.salesCentavos)}</span>
+                  <span
+                    className="w-full rounded-t bg-foreground/70"
+                    style={{
+                      height: `${Math.max(2, (t.salesCentavos / max) * 70)}px`,
+                    }}
+                  />
+                  <span>{t.date.slice(5)}</span>
+                </li>
+              ))}
+            </ol>
+          )}
+        </section>
+      </details>
       <section
         aria-label="Trips for the day"
-        className="overflow-auto rounded-xl border border-separator"
+        className="rounded-xl border border-border bg-surface"
       >
-        <table className={tableClass}>
-          <thead>
-            <tr>
-              {[
-                "Truck / seller",
-                "Status",
-                "Sales",
-                "Expected cash",
-                "Remitted",
-                "Difference",
-                "Next action",
-              ].map((h) => (
-                <th key={h}>{h}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {sorted.map((r) => (
-              <tr
-                key={r.tripId}
-                aria-selected={selected === r.tripId}
-                className={hasVariance(r) ? "bg-warning/5" : ""}
+        {sorted.map((r) => (
+          <div key={r.tripId} aria-selected={selected === r.tripId}>
+            <ItemDetails
+              name={r.truck}
+              meta={r.seller}
+              amount={pesos(r.salesCentavos)}
+              age={r.unclosed ? "Open" : "Closed"}
+            >
+              <p>
+                {r.tripNumber} · {settlementLabel(r.settlementStatus)}
+              </p>
+              <dl className="grid gap-3 sm:grid-cols-3">
+                <div>
+                  <dt className="text-muted">Expected cash</dt>
+                  <dd>{pesos(r.cash.expectedCentavos)}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted">Remitted</dt>
+                  <dd>{pesos(r.cash.remittedCentavos)}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted">Difference</dt>
+                  <dd>{pesos(r.cash.varianceCentavos)}</dd>
+                </div>
+              </dl>
+              {r.stockCount?.varianceLines ? (
+                <p>Stock count differs · {r.stockCount.varianceLines} lines</p>
+              ) : null}
+              <p>{r.nextAction}</p>
+              <button
+                className="h-8 rounded-[10px] border border-border px-3 text-[13px]"
+                onClick={() => onSelect(r.tripId)}
               >
-                <td>
-                  <button
-                    className="text-left underline underline-offset-4"
-                    onClick={() => onSelect(r.tripId)}
-                  >
-                    {r.truck}
-                    <small className="block text-muted">
-                      {r.seller} · {r.tripNumber}
-                    </small>
-                  </button>
-                </td>
-                <td>{settlementLabel(r.settlementStatus)}</td>
-                <td>{pesos(r.salesCentavos)}</td>
-                <td>{pesos(r.cash.expectedCentavos)}</td>
-                <td>{pesos(r.cash.remittedCentavos)}</td>
-                <td>
-                  {pesos(r.cash.varianceCentavos)}
-                  {Boolean(r.stockCount?.varianceLines) && (
-                    <small className="block">Stock count differs</small>
-                  )}
-                </td>
-                <td>{r.nextAction}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {data.rows.length === 0 && (
+                Open trip
+              </button>
+            </ItemDetails>
+          </div>
+        ))}
+        {data.rows.length === 0 ? (
           <p className="p-5 text-sm text-muted">
-            No trips planned for this day. Plan a truck day in the office before
-            loading.
+            No trips planned for this day.
           </p>
-        )}
+        ) : null}
       </section>
       <p className="text-xs text-muted">
         Server-authorized snapshot ·{" "}
@@ -559,7 +578,7 @@ export function VanTripsWorkspace({
   if (!permissions.can("van.read"))
     return <p>Van settlement is not available for this account.</p>;
   return (
-    <main className="grid gap-6">
+    <main data-wave2c className="grid gap-6">
       <nav className="flex gap-2 print:hidden" aria-label="Truck workspace">
         <button onClick={() => setDispatch(false)} aria-pressed={!dispatch}>
           Truck settlement

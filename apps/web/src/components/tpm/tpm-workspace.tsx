@@ -1,4 +1,6 @@
 "use client";
+import { ItemDetails, VisualSummary, ageBuckets } from "../ops/visual-summary";
+import { CompactQueueRow } from "@sunpride/ui";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { mutate, useApi, useLive } from "../../lib/api";
 import { usePermissions } from "../../lib/auth";
@@ -1117,12 +1119,38 @@ export function FinanceClaimsWorkspace() {
   const options = useApi<Options>(["tpm", "options"], "/api/v1/tpm/options");
   useLive(["tpm"], [["tpm"]]);
   return (
-    <div className="grid gap-5">
-      <p className="text-sm text-muted">
-        What can Finance approve, what is still missing, and what has SAP
-        actually settled? One claim object serves distributor, modern trade and
-        agency claims.
-      </p>
+    <div data-wave2c className="grid gap-5">
+      {summary.data ? (
+        <VisualSummary
+          tiles={[
+            {
+              label: "Claims · last 14 days",
+              value: peso(summary.data.claimsCurrentCentavos),
+              detail: `Prior 14 days ${peso(summary.data.claimsPriorCentavos)}`,
+            },
+            {
+              label: "Needs evidence",
+              value: String(summary.data.claimsAwaitingEvidence),
+            },
+            {
+              label: "Ready for approval",
+              value: String(summary.data.claimsAwaitingApproval),
+            },
+            {
+              label: "Trade spend",
+              value: peso(summary.data.committedCentavos),
+              detail: `Budget ${peso(summary.data.budgetCentavos)}`,
+            },
+          ]}
+          label="Claims shown · age since received"
+          data={ageBuckets(
+            claims.data?.rows ?? [],
+            (r) => r.createdAt,
+            summary.data.asOf,
+          )}
+          note="Payment waits for SAP acknowledgement"
+        />
+      ) : null}
       <QueryState
         loading={!claims.data}
         error={
@@ -1135,25 +1163,29 @@ export function FinanceClaimsWorkspace() {
           options.error
         }
       />
-      {summary.data ? (
-        <>
-          <Snapshot data={summary.data} />
-          <Panel title="Claims trend · last 28 days">
-            <TrendChart
-              label="Claim intake by day"
-              dates={summary.data.trend.map((r) => r.date)}
-              series={[
-                {
-                  key: "claims",
-                  label: "Claimed value",
-                  kind: "bar",
-                  values: summary.data.trend.map((r) => r.amountCentavos),
-                },
-              ]}
-            />
-          </Panel>
-        </>
-      ) : null}
+      <details className="rounded-xl border border-border p-4">
+        <summary className="cursor-pointer text-[13px]">
+          Claims trend · last 28 days
+        </summary>
+        {summary.data ? (
+          <>
+            <Panel title="Claims trend · last 28 days">
+              <TrendChart
+                label="Claim intake by day"
+                dates={summary.data.trend.map((r) => r.date)}
+                series={[
+                  {
+                    key: "claims",
+                    label: "Claimed value",
+                    kind: "bar",
+                    values: summary.data.trend.map((r) => r.amountCentavos),
+                  },
+                ]}
+              />
+            </Panel>
+          </>
+        ) : null}
+      </details>
       <nav aria-label="Finance views" className="flex flex-wrap gap-2">
         {["Claims", "Liability", "Deductions", "Incentives"].map((x) => (
           <button
@@ -1169,49 +1201,27 @@ export function FinanceClaimsWorkspace() {
       {tab === "Claims" ? (
         <>
           <Panel title="Evidence and approval queue">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead>
-                  <tr>
-                    {[
-                      "Claimant",
-                      "Period",
-                      "Value",
-                      "Status",
-                      "Next action",
-                    ].map((x) => (
-                      <th key={x} className="p-2 text-xs text-muted">
-                        {x}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {claims.data?.rows.map((r) => (
-                    <tr key={r.id} className="border-t border-border">
-                      <td className="p-2">
-                        {r.partyName}
-                        <p className="text-xs text-muted">
-                          {words(r.partyType)} · {r.reference}
-                        </p>
-                      </td>
-                      <td className="p-2">
-                        {formatPeriod(r.periodFrom, r.periodTo)}
-                      </td>
-                      <td className="p-2">{peso(r.amountCentavos)}</td>
-                      <td className="p-2">{formatStatus(r.status)}</td>
-                      <td className="p-2">
-                        <button
-                          className={button}
-                          onClick={() => setSelected(r)}
-                        >
-                          Review claim
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="divide-y divide-separator">
+              {claims.data?.rows.map((r) => (
+                <CompactQueueRow
+                  key={r.id}
+                  name={r.partyName}
+                  meta={formatPeriod(r.periodFrom, r.periodTo)}
+                  amount={peso(r.amountCentavos)}
+                  age={formatStatus(r.status)}
+                  action={
+                    <button
+                      className={rowButton}
+                      onClick={() => setSelected(r)}
+                    >
+                      Review claim
+                    </button>
+                  }
+                />
+              ))}
+              {claims.data?.rows.length === 0 ? (
+                <p className="text-sm text-muted">No claims yet</p>
+              ) : null}
             </div>
             <p className="text-xs text-muted">
               Rejection rate{" "}
@@ -1388,7 +1398,13 @@ export function FinanceClaimsWorkspace() {
         <Panel title="Open promotion liability · SAP reconciliation">
           <div className="grid gap-3">
             {liabilities.data?.rows.map((r) => (
-              <article key={r.id} className="border-b border-border pb-3">
+              <ItemDetails
+                key={r.id}
+                name={r.campaignName}
+                meta={r.accountKey}
+                amount={peso(r.openCentavos)}
+                age={r.pendingSap ? "Pending" : "Confirmed"}
+              >
                 <h3 className="font-medium">
                   {r.campaignName} · {r.accountKey}
                 </h3>
@@ -1410,7 +1426,7 @@ export function FinanceClaimsWorkspace() {
                     ? "Next: connect or retry the SAP posting instruction."
                     : "Review reconciliation with SAP."}
                 </p>
-              </article>
+              </ItemDetails>
             ))}
           </div>
         </Panel>
@@ -1419,7 +1435,17 @@ export function FinanceClaimsWorkspace() {
         <Panel title="Classified deductions · named owners">
           <div className="grid gap-4">
             {deductions.data?.rows.map((r) => (
-              <article key={r.id} className="border-b border-border pb-4">
+              <ItemDetails
+                key={r.id}
+                name={r.accountKey}
+                meta={r.ownerName}
+                amount={peso(
+                  r.amountCentavos -
+                    r.recoveredCentavos -
+                    (r.writtenOffCentavos ?? 0),
+                )}
+                age={`${r.ageDays} days`}
+              >
                 <h3 className="font-medium">
                   {r.accountKey} · {words(r.classification)}
                 </h3>
@@ -1478,7 +1504,7 @@ export function FinanceClaimsWorkspace() {
                     </Field>
                   </CommandForm>
                 ) : null}
-              </article>
+              </ItemDetails>
             ))}
           </div>
           {canIntake && options.data ? (
@@ -1538,7 +1564,13 @@ export function FinanceClaimsWorkspace() {
             sources stay unknown, never zero.
           </p>
           {incentives.data?.statements.map((s) => (
-            <article key={s.id} className="border-b border-border pb-4">
+            <ItemDetails
+              key={s.id}
+              name={s.personName}
+              meta={s.planName}
+              amount={peso(s.amountCentavos)}
+              age={formatStatus(s.status)}
+            >
               <h3 className="font-medium">
                 {s.personName} · {s.planName}
               </h3>
@@ -1616,7 +1648,7 @@ export function FinanceClaimsWorkspace() {
                   </Field>
                 </CommandForm>
               ) : null}
-            </article>
+            </ItemDetails>
           ))}
           {canIntake && incentives.data && options.data ? (
             <CommandForm
