@@ -27,6 +27,7 @@ import { postBlockedReason } from "../inventory/counts.js";
  */
 
 const KINDS = /** @type {const} */ ({
+  stock_request: "Stock request",
   weekly_settlement: "Weekly settlement",
   load_difference: "Load difference",
   transfer_variance: "Transfer difference",
@@ -663,6 +664,37 @@ export async function gather(router, c, actor) {
   // The fixed fan-out is bounded; keep source order for equal timestamps and warnings.
   /** @type {Array<[string,()=>Promise<Item[]>]>} */
   const sources = [
+    [
+      "stock_request",
+      async () => {
+        if (!roleHas(actor.role, "stock.request.approve")) return [];
+        const { rows: requests } = await call(router, c, "GET", "/api/v1/stock-requests/review");
+        return requests
+          .filter((/** @type {any} */ r) => r.status === "submitted")
+          .map((/** @type {any} */ r) => ({
+            id: `stock_request:${r.id}`,
+            ref: r.id,
+            kind: "stock_request",
+            kindLabel: KINDS.stock_request,
+            title: r.seller,
+            documentNumber: r.number,
+            askedBy: r.seller,
+            askedAt: r.submittedAt,
+            valueCentavos: null,
+            rule: null,
+            link: `/van-trips?stockRequest=${r.id}`,
+            canDecide: r.canDecide,
+            blockedReason: r.canDecide ? null : "A different manager must decide.",
+            makerChecker: "A different territory manager must decide.",
+            lines: r.lines.map((/** @type {any} */ l) => ({
+              label: l.name,
+              value: `${l.requestedBase} / ${l.quantityScale} ${l.uom}`,
+            })),
+            needs: {},
+            extra: { request: r },
+          }));
+      },
+    ],
     ["load_difference", () => loadDifferences(router, c, actor)],
     ["transfer_variance", () => transferDifferences(router, c, actor)],
     ["count_review", () => countReviews(router, c, actor)],
@@ -772,6 +804,20 @@ async function act(router, c) {
   const note = reason || (verdict === "approve" ? "Approved in Decide" : "");
   /** @type {any} */ let result = null;
   switch (item.kind) {
+    case "stock_request":
+      result = await call(router, c, "POST", "/api/v1/stock-requests/decide", {
+        body: {
+          id: item.ref,
+          expectedRevision: b.expectedRevision,
+          verdict,
+          reason: given,
+          lines: b.lines,
+          idempotencyKey: key,
+        },
+      });
+      // This writer already audits the decision transactionally. Do not copy
+      // scoped seller details into the legacy, company-wide recent-decisions list.
+      return { id: item.id, verdict, status: verdict === "approve" ? "Approved." : "Rejected.", result };
     case "load_difference":
       result = await call(router, c, "POST", "/api/v1/van/loads/approve", {
         body: {

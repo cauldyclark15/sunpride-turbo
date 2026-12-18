@@ -64,6 +64,7 @@ interface FieldBackend {
     fun creditControl(action:String,args:JSONObject):JSONObject {error("Connect to check credit control")}
     fun queueDomain(kind:String,payload:JSONObject,aggregate:String,dependencies:List<String>):String {error("Connect to refresh this form")}
     fun domainForms(kind:String,refresh:Boolean):JSONObject? = null
+    fun markStockRequestSeen(id:String,revision:Int) {}
     fun queueMockRefusal(outletId: String) { error("Integrity attempt storage unavailable") }
     fun signOut()
     fun accountProfile(): AccountProfile? = null
@@ -1039,7 +1040,7 @@ class LiveFieldBackend(
         val partition=storedScope()?:error("Sync this account first")
         val life=sapMasterLifetime()?:error("Sign in again")
         val ticket=com.sunpride.field.sync.DomainOutbox.ticket()
-        if(kind in setOf("jointcall.capture","collections.capture","truckweek.capture","truckweek.check")) check(domainForms(kind.substringBefore("."),false)!=null) {"Refresh this authorized form before recording"}
+        if(kind in setOf("jointcall.capture","collections.capture","truckweek.capture","truckweek.check","truckweek.request")) check(domainForms(kind.substringBefore("."),false)!=null) {"Refresh this authorized form before recording"}
         val row=com.sunpride.field.sync.DomainOutbox.intent(partition,kind,payload,aggregate,dependencies)
         withStore { store->store.enqueueDomain(row,System.currentTimeMillis()) {com.sunpride.field.sync.DomainOutbox.current(ticket)&&sapMasterLifetime()==life&&storedScope()==partition} }
         runCatching{com.sunpride.field.sync.work.SyncWork.enqueue(context)}
@@ -1069,13 +1070,27 @@ class LiveFieldBackend(
                 if(grant.current()&&storedScope()==partition){
                     val text=JSONObject().put("expiresAt",expires).put("data",data).toString()
                     grant.wrap(text)?.let{store.putLocalCache(domainFormsCacheEntity(topic),day,it,response.getLong("serverTime"),day)}
+                    if(kind=="truckweek")try {
+                        com.sunpride.field.ui.truckstock.StockRequestNotifications.update(context,store,com.sunpride.field.ui.truckstock.StockRequests.objects(data.optJSONArray("requests"))) {grant.current()&&storedScope()==partition}
+                    } catch(e:Exception) { if(e is kotlinx.coroutines.CancellationException)throw e /* Notification failure is not an authorization refusal. */ }
                 }
             }catch(e:Exception){if(e is kotlinx.coroutines.CancellationException)throw e;if(e !is AuthFailure||e.kind!=AuthFailure.Kind.OFFLINE)refuse()}
             if(!grant.current()||storedScope()!=partition||!store.isLeaseValid(System.currentTimeMillis()))return@runBlocking null
             val cache=store.localCache(domainFormsCacheEntity(topic),day)?.json?.let{grant.read(it)}?.let(::JSONObject)?:return@runBlocking null
             if(cache.getLong("expiresAt")<=System.currentTimeMillis())return@runBlocking null
-            cache.getJSONObject("data").put("authorizationExpiresAt",cache.getLong("expiresAt")).put("localOperations",JSONArray().apply{for((row,out) in store.history().filter{it.first.kind=="$kind.capture"})put(JSONObject().put("requestId",row.requestId).put("aggregateId",row.clientVisitId).put("state",out.state).put("payload",JSONObject(row.serializedOperation).getJSONObject("payload")))})
+            val data=cache.getJSONObject("data")
+            if(kind=="truckweek") {
+                val seen=com.sunpride.field.ui.truckstock.StockRequestNotifications.seen(store)
+                com.sunpride.field.ui.truckstock.StockRequests.objects(data.optJSONArray("requests")).forEach { r -> r.put("unread",com.sunpride.field.ui.truckstock.StockRequests.decisionKey(r)?.let { it !in seen }==true) }
+            }
+            data.put("authorizationExpiresAt",cache.getLong("expiresAt")).put("localOperations",JSONArray().apply{for((row,out) in store.history().filter{it.first.kind=="$kind.capture" || (kind=="truckweek"&&it.first.kind=="truckweek.request")})put(JSONObject().put("kind",row.kind).put("requestId",row.requestId).put("aggregateId",row.clientVisitId).put("state",out.state).put("payload",JSONObject(row.serializedOperation).getJSONObject("payload")))})
         }}finally{store.close()}
+    }
+    override fun markStockRequestSeen(id:String,revision:Int) {
+        val data=domainForms("truckweek",false)?:return
+        if(com.sunpride.field.ui.truckstock.StockRequests.objects(data.optJSONArray("requests")).none {it.getString("id")==id&&it.getInt("revision")==revision})return
+        withStore { com.sunpride.field.ui.truckstock.StockRequestNotifications.markSeen(it,"$id:$revision") }
+        context.getSystemService(android.app.NotificationManager::class.java).cancel(id,373)
     }
     private fun dsrToday(device:String,signer:DeviceSigner,me:JSONObject?,failure:Exception?=null,expectedKey:String?=sessionKey()):TodayData{
         val key=sessionKey()?:return TodayData(partnerMode=true)
@@ -1181,6 +1196,8 @@ class LiveFieldBackend(
                         {sessionKey()==key&&storedScope()==healthScope&&com.sunpride.field.sync.DomainOutbox.current(ticket)},
                         {path,body->functions.api.signed(path,body,signer,deviceId)}) } } finally {scoped.close()}
                 }
+                // Decisions arrive in the same sync, even when Truck stock is closed.
+                runCatching { domainForms("truckweek",true) }
                 val health = healthScope?.let { scope ->
                     val scoped = EncryptedFieldDatabase.store(context, scope)
                     try { runBlocking { scoped.syncHealth() } } finally { scoped.close() }
@@ -1554,6 +1571,7 @@ class LiveFieldBackend(
         signOutNow()
     }
     private fun signOutNow(): Unit {
+        runCatching { com.sunpride.field.ui.truckstock.StockRequestNotifications.clear(context) }
         // SP-0148: chat stops polling/sending and its saved messages, outbox and pictures go with the session.
         runCatching { com.sunpride.field.chat.FieldChat.signOut(context) }
         retireSuggestions()
@@ -2400,6 +2418,7 @@ class FieldController(
     fun replacementCode(): JSONObject = backend.replacementCode()
     fun creditControl(action:String,args:JSONObject):JSONObject=backend.creditControl(action,args)
     fun domainForms(kind:String,refresh:Boolean):JSONObject?=backend.domainForms(kind,refresh)
+    fun markStockRequestSeen(id:String,revision:Int)=backend.markStockRequestSeen(id,revision)
     fun sapMasters(refresh: Boolean): JSONObject? = backend.sapMasters(refresh)
     internal fun formDraftBackend(): FieldBackend = backend
     fun sapMasterLifetime(): String? = backend.sapMasterLifetime()

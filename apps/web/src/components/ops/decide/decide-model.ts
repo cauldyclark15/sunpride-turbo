@@ -1,7 +1,10 @@
 /** Shapes and pure rules of the Decide inbox (`GET /api/v1/decide/inbox`, `POST /api/v1/decide/act`). */
 
+import type { StockRequest } from "../../van/stock-request-review";
+
 export type DecideKind =
   | "weekly_settlement"
+  | "stock_request"
   | "load_difference"
   | "transfer_variance"
   | "reload_difference"
@@ -31,7 +34,7 @@ export type DecideItem = {
   needs: { chargeTo?: boolean };
   openOnly?: boolean;
   sentBack?: { by: string | null; reason: string; at: number } | null;
-  extra?: { forced?: boolean };
+  extra?: { forced?: boolean; request?: StockRequest };
 };
 
 export type DecideRecent = {
@@ -148,6 +151,7 @@ export function filterItems(items: DecideItem[], kind: DecideKind | null) {
 /** What the link to the document says, in the words of the kind. */
 export function openLabel(kind: DecideKind, openOnly = false): string {
   if (kind === "weekly_settlement") return "Open the week";
+  if (kind === "stock_request") return "Open the request";
   if (openOnly) return "Open the trip";
   switch (kind) {
     case "load_difference":

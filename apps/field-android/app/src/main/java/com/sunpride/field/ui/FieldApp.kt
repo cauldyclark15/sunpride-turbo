@@ -107,6 +107,7 @@ fun FieldApp(
     // SP-0140: the one-time battery/autostart guide for location sharing; null in tests that don't cover it.
     batteryGuide: com.sunpride.field.location.BatteryGuideHost? = null,
     initialDrafts: Boolean = false,
+    initialStockRequest: String? = null,
     customerDraftSession: com.sunpride.field.census.CustomerDraftSession = remember { com.sunpride.field.census.CustomerDraftSession() },
     // SP-0192: builds the Sell area for a person whose Selling is on (tests pass practice data; never called for anyone else).
     sellHostFactory: (android.content.Context, com.sunpride.field.sell.auth.SellAccess) -> com.sunpride.field.sell.SellHost =
@@ -378,13 +379,20 @@ fun FieldApp(
         // The initial SignedOut value is not an ended session. Activity recreation
         // must not reset the restored page before the saved account has been opened.
         if (!ready && !controller.launchSettled) return@LaunchedEffect
-        page = FieldNav.pageOnReady(wasReady, ready, page, targeted = chatTap != null)
+        page = FieldNav.pageOnReady(wasReady, ready, page, targeted = chatTap != null || initialStockRequest != null)
         wasReady = ready
     }
     LaunchedEffect(chatTap, ready) { if (ready && chatTap != null) page = "messages" }
     // Opening the app (or coming back from Settings with permission) restarts a running day's service.
     LaunchedEffect(workDayHost, dayView?.started, dayView?.locationAllowed) {
         if (dayView?.started == true && dayView.locationAllowed) dayAction { h, t -> h.resume(t) }
+    }
+    LaunchedEffect(initialStockRequest,ready) { if(ready&&initialStockRequest!=null)page="truckstock" }
+    var stockRequestUnread by remember { mutableStateOf(0) }
+    LaunchedEffect(ready,controller.today.lastSynced,page) {
+        stockRequestUnread=if(ready)kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { com.sunpride.field.ui.truckstock.StockRequests.objects(controller.domainForms("truckweek",false)?.optJSONArray("requests")).count {it.optBoolean("unread")} }.getOrDefault(0)
+        } else 0
     }
     val summaryUnread = if (ready) com.sunpride.field.chat.rememberFieldUnread() else 0
     // SP-0192: the Sell area exists only while the office has Selling on for this person. Nobody else gets its store,
@@ -563,7 +571,7 @@ fun FieldApp(
                 }
                 ready && page == "collections" -> TrackForm("collection", "new") { CollectorScreen(controller,modifier) }
                 ready && page == "remit" -> TrackForm("cash_remittance", "new") { RemitCashScreen(controller, modifier) }
-                ready && page == "truckstock" -> TrackForm("truck_stock_count", "new") { com.sunpride.field.ui.truckstock.TruckStockScreen(controller, modifier) }
+                ready && page == "truckstock" -> TrackForm("truck_stock_count", "new") { com.sunpride.field.ui.truckstock.StockRequestScreen(controller, modifier, initialStockRequest) }
                 ready && page == "jointcall" -> TrackForm("work_with", "new") { JointCallScreen(controller,modifier) }
                 ready && page == "catalogue" -> androidx.compose.runtime.key(backend?.authorizationEpoch) {
                     com.sunpride.field.catalogue.FieldCatalogue(backend, { page = origin }, modifier)
@@ -608,6 +616,7 @@ fun FieldApp(
                     onJointCall = if (MoreRow.WORK_WITH in rows) ({ go("jointcall") }) else null,
                     onCollections = if (MoreRow.COLLECTIONS in rows) ({ go("collections") }) else null,
                     onRemitCash = if (MoreRow.REMIT_CASH in rows) ({ go("remit") }) else null,
+                    stockRequestUnread = stockRequestUnread,
                     onTruckStock = if (MoreRow.TRUCK_STOCK in rows) ({ go("truckstock") }) else null,
                     onTeam = if (MoreRow.TEAM in rows) ({ go("team") }) else null,
                     onIncentives = if (MoreRow.EARNED_STATEMENTS in rows) ({ go("incentives") }) else null,

@@ -9,25 +9,25 @@ import { extend } from "../van/model.js";
 
 /** Persist the request's plan, vehicle, units and governed prices, never a product-master price.
  * @param {any} c @param {any} b @param {string} start @param {any} seller @param {any[]} lines */
-export async function requestFacts(c, b, start, seller, lines) {
+export async function requestFacts(c, b, start, seller, lines, capability = "van.manage") {
   const at = Date.parse(`${start}T00:00:00+08:00`);
   // Wave 1 starts at the stock request, not coverage planning.
   const plans = /** @type {any[]} */ ([]);
   const [vehicle] =
     await c.db`select * from vehicles where id=${uuid(b.vehicleId)} and status='active' and deleted_at is null for share`;
   if (!vehicle) throw invalid("Choose an active vehicle.");
-  await requireCapability(c, "van.manage", vehicle.org_unit_id);
+  await requireCapability(c, capability, vehicle.org_unit_id);
   const depot = await locationFor(
     c.db,
     c.actor,
     vehicle.home_location_id,
-    "van.manage",
+    capability,
   );
   const truck = await locationFor(
     c.db,
     c.actor,
     vehicle.truck_location_id,
-    "van.manage",
+    capability,
   );
   if (
     depot.type === "truck" ||
@@ -46,7 +46,7 @@ export async function requestFacts(c, b, start, seller, lines) {
     throw invalid("Choose up to 50 distinct trips for this stock week.");
   const trips = [];
   for (const id of [...b.tripIds].sort()) {
-    const trip = await tripFor(c.db, c.actor, uuid(id), "van.manage", true);
+    const trip = await tripFor(c.db, c.actor, uuid(id), capability, true);
     const day = String(
       trip.service_date instanceof Date
         ? trip.service_date.toISOString()

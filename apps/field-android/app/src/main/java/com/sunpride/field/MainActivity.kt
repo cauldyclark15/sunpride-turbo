@@ -3,6 +3,8 @@ package com.sunpride.field
 import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.fragment.app.FragmentActivity
 import com.sunpride.field.auth.AndroidBiometricCrypto
 import com.sunpride.field.auth.SessionVaults
@@ -19,6 +21,11 @@ class MainActivity : FragmentActivity() {
     private val features = FieldFeatures.forBuild(BuildConfig.FLAVOR, BuildConfig.DEBUG,
         perf = BuildConfig.BUILD_TYPE == "perf")
 
+    private var stockRequest by androidx.compose.runtime.mutableStateOf<String?>(null)
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent); setIntent(intent)
+        stockRequest=intent.getStringExtra(com.sunpride.field.ui.truckstock.StockRequestNotifications.OPEN)
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         // SP-0126: the manifest launches on the red logo splash theme; swap to the app theme before the
         // first frame so the splash ends when content draws.
@@ -34,10 +41,12 @@ class MainActivity : FragmentActivity() {
         val biometrics = BiometricGate(vault, AndroidBiometricCrypto(this), BiometricGate.OfferMemory.Prefs(app))
         val backend = FieldPhoneSupport.backend(app)
         val batteryGuide = com.sunpride.field.location.AndroidBatteryGuide(app) // SP-0140
+        stockRequest=intent.getStringExtra(com.sunpride.field.ui.truckstock.StockRequestNotifications.OPEN)
         setContent {
             FieldApp(environment, dark = dark, backend = backend, features = features,
                 onKeyLoaded = { exportPublicKeyForDev(it) }, biometrics = biometrics,
                 batteryGuide = batteryGuide, initialDrafts = intent.getBooleanExtra(com.sunpride.field.census.CustomerDraftReminders.OPEN, false),
+                initialStockRequest = stockRequest,
                 customerDraftSession = androidx.lifecycle.ViewModelProvider(this)[com.sunpride.field.census.CustomerDraftSession::class.java])
         }
     }

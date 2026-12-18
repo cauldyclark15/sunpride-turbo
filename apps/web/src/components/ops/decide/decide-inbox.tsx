@@ -13,6 +13,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { apiFetch, useApi, useLive, useMutate } from "@/lib/api";
 import { DocNumber } from "../doc-number";
+import { StockRequestReview } from "../../van/stock-request-review";
 import { formatPeso, Peso } from "../peso";
 import { StatusPill } from "../status-pill";
 import { useIntent } from "../transfers/use-intent";
@@ -149,7 +150,12 @@ export function DecideRow({
               ? item.makerChecker
               : (item.blockedReason ?? item.makerChecker)}
           </p>
-          {open && item.canDecide ? (
+          {item.kind === "stock_request" && item.extra?.request ? (
+            <StockRequestReview
+              key={`${item.ref}:${item.extra.request.revision}`}
+              request={item.extra.request}
+            />
+          ) : open && item.canDecide ? (
             <div className="grid gap-3 rounded-[10px] border border-border bg-surface p-3">
               {form.verdict === "approve" && item.needs.chargeTo ? (
                 <FormField label="Who carries the difference">

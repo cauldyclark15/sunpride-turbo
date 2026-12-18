@@ -13,6 +13,8 @@ The 18 December meeting supersedes the older MCP prerequisite below: Wave 1 star
 
 This update does not post inventory or create a SAP order. Loading, receiving, warehouse return and cash settlement still require their own authoritative workflows. No physical-phone or live-SAP acceptance is implied by sample verification.
 
+SP-0373 update: the 18 December Wave 1 decision supersedes every approved-plan prerequisite below. Requests are allowed any day without a coverage plan, including multiple requests in a week. Phone capture, CDM approval/rejection and decision notifications are described in [Stock requests](STOCK_REQUESTS.md); the historical worksheet and remaining stock-in work below are not proof of that new flow.
+
 ## Status and boundary
 
 The branch implements printable quantity reports and a weekly recording screen in **Van trips > Weekly truck stock**, a Saturday count in **Field app > More > Truck stock**, CSV exports, and editable reasons in **Setup > Field masters > Stock reasons**. Office staff enter requested and served quantities. The report calculates served minus net POS sold minus counted remainder. For newly prepared requests, POS quantities come only from explicitly linked trips, excluding voids and subtracting stock-bearing customer returns and item refunds. Existing unprepared records retain the earlier seller/week lookup and cannot print an approved request.

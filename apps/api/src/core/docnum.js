@@ -6,6 +6,7 @@
 export const DOC_TYPES = Object.freeze([
   "STR",
   "TRF",
+  "SRQ",
   "LOAD",
   "RLD",
   "LIN",

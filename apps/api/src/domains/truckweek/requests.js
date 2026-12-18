@@ -6,6 +6,7 @@ import { canonicalJson, isPlainObject } from "../../core/util.js";
 import { currentActor } from "../van/access.js";
 import { scopeFilterForActor } from "../org/scope.js";
 import { required, uuid } from "../org/model.js";
+import { requestAccess, requestUnits, requestWire } from "./phone-requests.js";
 
 export const REMAINING_KINDS = [
   "unsold",
@@ -91,6 +92,7 @@ export function suggestedAdditional(target, leftover) {
  * @param {any} c @param {any} w */
 export async function approveRequest(c, w) {
   await requireCapability(c, "stock.request.approve", w.org_unit_id);
+  await requestAccess(c, w);
   if (w.request_status === "approved") return w.stock_transfer_number;
   if (w.status !== "open" || !["draft", "submitted"].includes(w.request_status))
     throw invalid("Submit an open request before approval.");

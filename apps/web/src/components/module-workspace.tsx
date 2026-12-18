@@ -285,6 +285,9 @@ function ModuleContent({ module }: { module: WebModuleSlug }): ReactNode {
     case "van-trips":
       return (
         <>
+          <PanelErrorBoundary label="Stock requests">
+            <StockRequests />
+          </PanelErrorBoundary>
           <VanTripRoute />
           <PanelErrorBoundary label="Weekly truck stock">
             <WeeklyTruckStock />

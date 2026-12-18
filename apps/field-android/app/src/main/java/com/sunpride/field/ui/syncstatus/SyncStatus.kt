@@ -152,6 +152,7 @@ data class SyncStatus(
             "availability.record", "dsr.availability.record" -> "Shelf check"
             "collections.capture" -> "Collection"
             "remittance.submit" -> "Cash remittance"
+            "truckweek.request" -> "Stock request"
             "truckweek.capture" -> "Truck stock count"
             "truckweek.check" -> "Checker count"
             "jointcall.capture" -> "Work-With"

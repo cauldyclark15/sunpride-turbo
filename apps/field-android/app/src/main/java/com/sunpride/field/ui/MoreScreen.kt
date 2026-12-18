@@ -30,6 +30,7 @@ fun MoreScreen(
     onRemitCash: (() -> Unit)? = null,
     onBatteryGuide: (() -> Unit)? = null,
     onTruckStock: (() -> Unit)? = null,
+    stockRequestUnread: Int = 0,
     modes: List<AppMode> = emptyList(), mode: AppMode? = null, onSwitchMode: ((AppMode) -> Unit)? = null,
 ) {
     var picking by rememberSaveable { mutableStateOf(false) }
@@ -43,7 +44,7 @@ fun MoreScreen(
             if (onWorkforce != null) { Rule(); ListRow("Attendance", "", "clock", Modifier.testTag("workforce-open"), onClick = onWorkforce) }
             if (onCollections != null) { Rule(); ListRow("Collections", "", "cash", Modifier.testTag("collections-open"), onClick = onCollections) }
             if (onRemitCash != null) { Rule(); ListRow("Remit cash", "", "cash", Modifier.testTag("remit-open"), onClick = onRemitCash) }
-            if (onTruckStock != null) { Rule(); ListRow("Truck stock", "", "box", Modifier.testTag("truckstock-open"), onClick = onTruckStock) }
+            if (onTruckStock != null) { Rule(); ListRow(if(stockRequestUnread>0)"Truck stock · $stockRequestUnread new" else "Truck stock", "", "box", Modifier.testTag("truckstock-open"), onClick = onTruckStock) }
             if (onJointCall != null) { Rule(); ListRow("Work-With", "", "person", Modifier.testTag("jointcall-open"), onClick = onJointCall) }
             if (onTeam != null) { Rule(); ListRow("Your team", "", "team", Modifier.testTag("team-open"), onClick = onTeam) }
             if (onIncentives != null) { Rule(); ListRow("Earnings", "", "list", Modifier.testTag("earned-statements-open"), onClick = onIncentives) }

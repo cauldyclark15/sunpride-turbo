@@ -11,6 +11,7 @@ function gate() {
   return { promise, release };
 }
 const paths = [
+  "/api/v1/stock-requests",
   "/api/v1/van/load-differences",
   "/api/v1/inventory/transfers/list",
   "/api/v1/inventory/counts/mine",
@@ -44,6 +45,18 @@ test("all independent sources start before any completes, preserving equal-time 
   const gates = paths.map(() => gate());
   /** @type {string[]} */ const started = [];
   const replies = [
+    {
+      rows: [
+        {
+          id: "stock",
+          seller: "SAMPLE seller",
+          status: "submitted",
+          submittedAt: 100,
+          lines: [],
+          canDecide: true,
+        },
+      ],
+    },
     { items: [load("first"), load("second")] },
     {
       transfers: [
@@ -74,6 +87,7 @@ test("all independent sources start before any completes, preserving equal-time 
   const out = await result;
   expect(out.warnings).toEqual([]);
   expect(out.items.map((i) => i.ref)).toEqual([
+    "stock",
     "first",
     "second",
     "third",
@@ -113,12 +127,13 @@ test("a failed weekly settlement read stays visible as a redacted warning", asyn
 
 test("one failed source preserves the others and returns ordered, redacted warnings", async () => {
   const router = new Router();
-  router.get(paths[0], async () => ({ items: [load("kept")] }));
-  router.get(paths[1], async () => {
+  router.get(paths[0], async () => ({ rows: [] }));
+  router.get(paths[1], async () => ({ items: [load("kept")] }));
+  router.get(paths[2], async () => {
     throw new ApiError("forbidden", 403, "Stock is hidden during your count.");
   });
-  router.get(paths[2], async () => ({ toReview: [] }));
-  router.get(paths[3], async () => {
+  router.get(paths[3], async () => ({ toReview: [] }));
+  router.get(paths[4], async () => {
     throw new Error("Internal detail must not be exposed");
   });
   const out = await gather(

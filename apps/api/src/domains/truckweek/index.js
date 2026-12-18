@@ -10,6 +10,7 @@ import { currentActor, locationFor, tripFor } from "../van/access.js";
 import { scopeFilterForActor } from "../org/scope.js";
 import { required, rule, uuid } from "../org/model.js";
 import { requestFacts, cashierFacts, printReport } from "./reports.js";
+import { installPhoneRequests, requestList, requestChoices, requestAccess } from "./phone-requests.js";
 import {
   approveLoading,
   loadWeek,
@@ -127,6 +128,7 @@ export async function weekDetail(db, week) {
       name: frozen?.name ?? l.name,
       uom: frozen?.uomCode ?? l.uom,
       requestedBase: Number(l.requested_base),
+      approvedBase: l.approved_base == null ? null : Number(l.approved_base),
       servedBase: Number(l.served_base),
       shortfallBase: Math.max(
         0,
