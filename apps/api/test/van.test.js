@@ -437,21 +437,17 @@ test("start → governed sale freezes receipt and posts stock only through seam"
   await h.db`update coverage_plans set status='draft' where assignee_profile_id=${who.profile.id}`;
   const beforeSales = await h.db`select * from van_sales`;
   const beforeMovements = postings.length;
-  for (const denied of [
-    op("sale.record", p),
-    op("reload.request", {
-      tripId: trip.tripId,
-      lines: [{ productId: product, quantityBase: "1" }],
-      note: "SAMPLE",
-    }),
-  ]) {
-    const noPlan = await push([denied]);
-    expect(noPlan.body.results[0].status).toBe("rejected");
-  }
+  // Wave 1: neither a sale nor a reload needs an approved coverage plan.
+  await apply(op("reload.request", {
+    observationId: crypto.randomUUID(),
+    tripId: trip.tripId,
+    lines: [{ productId: product, quantityBase: "1" }],
+    note: "SAMPLE",
+  }));
   expect(await h.db`select * from van_sales`).toEqual(beforeSales);
   expect(postings.length).toBe(beforeMovements);
-  await h.db`update coverage_plans set status='approved' where assignee_profile_id=${who.profile.id}`;
   await apply(op("sale.record", p));
+  await h.db`update coverage_plans set status='approved' where assignee_profile_id=${who.profile.id}`;
   expect(postings.at(-1).lines[0]).toMatchObject({
     quantityBase: 8,
     fromLocationId: truck,

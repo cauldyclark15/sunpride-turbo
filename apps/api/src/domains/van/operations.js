@@ -1,5 +1,4 @@
 import { modeAt } from "../storepos/model.js";
-import { requireApprovedMcp } from "../coverage/plotting.js";
 import { bindCreditDecision } from "../integration/credit.js";
 import { configureSap } from "../integration/transport.js";
 import {
@@ -304,8 +303,7 @@ async function dispatchOperation(ctx, env) {
     (trip.started_device_id && trip.started_device_id !== device.id)
   )
     refuse("This trip belongs to another seller or device", "out_of_scope");
-  if (["sale.record", "reload.request"].includes(op.opType))
-    await requireApprovedMcp(db, actor.profileId, dayString(trip.service_date));
+  // Wave 1 route sales and reloads do not depend on coverage planning.
   // NF-R4-V1: a trip can be on the road with no start handheld (started by the office, seeded as already
   // on route, or after a handover cleared it). The seller's own registered van handheld, already checked
   // above, takes the trip on its first operation, so invoices, prints and the close manifest have a device.
@@ -386,7 +384,12 @@ async function dispatchOperation(ctx, env) {
       case "trip.start": {
         const [load] =
           await db`select status from van_trip_loads where trip_id=${trip.id} and deleted_at is null`;
-        if (trip.status !== "loaded" || load?.status !== "posted")
+        const [weeklyLoad] =
+          await db`select 1 from truck_week_loading where trip_id=${trip.id} and status='closed'`;
+        if (
+          trip.status !== "loaded" ||
+          (load?.status !== "posted" && !weeklyLoad)
+        )
           refuse("Post the load before departure", "load_not_posted");
         if (p.vehicleConfirmed !== true || p.routeConfirmed !== true)
           refuse("Confirm the truck and route", "invalid_request");

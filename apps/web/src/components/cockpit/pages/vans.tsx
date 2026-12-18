@@ -166,12 +166,20 @@ export function VansView({
 }) {
   return (
     <div className="grid gap-4">
-      <a
-        href={link("/van-trips?view=dispatch")}
-        className="w-fit rounded-lg border border-border px-4 py-2 text-sm print:hidden"
-      >
-        Pre-sell dispatch and driver manifests
-      </a>
+      <div className="flex flex-wrap gap-2">
+        <a
+          href={link("/van-trips#load-stock")}
+          className="w-fit rounded-lg border border-border px-4 py-2 text-sm print:hidden"
+        >
+          Load stock
+        </a>
+        <a
+          href={link("/van-trips?view=dispatch")}
+          className="w-fit rounded-lg border border-border px-4 py-2 text-sm print:hidden"
+        >
+          Pre-sell dispatch and driver manifests
+        </a>
+      </div>
       <KpiGrid kpis={data.kpis} />
       <Panel
         csvHref={csv}

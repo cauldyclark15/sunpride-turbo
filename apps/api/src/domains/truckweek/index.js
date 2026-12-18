@@ -10,6 +10,14 @@ import { currentActor, locationFor, tripFor } from "../van/access.js";
 import { scopeFilterForActor } from "../org/scope.js";
 import { required, rule, uuid } from "../org/model.js";
 import { requestFacts, cashierFacts, printReport } from "./reports.js";
+import {
+  approveLoading,
+  loadWeek,
+  loadingDetail,
+  loadingAudit,
+  installLoadingMedia,
+  canApproveLoading,
+} from "./loading.js";
 
 const MAX_LINES = 300;
 const MAX_QTY = 100000000;
@@ -121,9 +129,7 @@ export async function weekDetail(db, week) {
       expectedLeftBase: line.servedBase - line.soldBase,
       varianceBase: variance,
       needsReason:
-        line.countedBase !== null &&
-        variance !== 0 &&
-        !line.reasonId,
+        line.countedBase !== null && variance !== 0 && !line.reasonId,
     };
   });
   // Sales of products the office never served still count as sold (and show as extra demand).
@@ -168,6 +174,7 @@ export async function weekDetail(db, week) {
     ((select coalesce(sum(total_centavos),0) from sale_refunds where trip_id=any(${db.array(tripIds ?? [], "UUID")}::uuid[])) + (select coalesce(sum(amount_centavos),0) from van_payments where kind='refund' and trip_id=any(${db.array(tripIds ?? [], "UUID")}::uuid[])))::text as "refundsMinor"`;
   return {
     id: week.id,
+    loading: await loadingDetail(db, week.id),
     requestFacts: week.request_facts,
     cashier: { amountMinor: tripIds?.length ? cashier.amountMinor : null },
     pos: tripIds?.length ? pos : null,
@@ -355,6 +362,7 @@ export async function listWeeks(c) {
     priceChannels: channels.map((/** @type {any} */ r) => r.name),
     weekStart: start,
     canManage: roleHas(c.actor.role, "van.manage"),
+    canApproveLoading: canApproveLoading(c.actor),
     rows: rows.map((r) => ({
       ...r,
       lines: undefined,
@@ -418,7 +426,7 @@ export async function weekRead(c) {
   return data.one ?? data.all;
 }
 
-/** Office records what the salesman requested and what the warehouse actually served.
+/** Office records the request. Loaded quantities go only through the posting command.
  * @param {any} c @param {any} b */
 export async function saveWeek(c, b) {
   const start = weekStart(b.weekStart);
@@ -459,6 +467,9 @@ export async function saveWeek(c, b) {
   );
   if (week) {
     await visibleWeek(c, week.id, "van.manage");
+    const [loading] =
+      await c.db`select 1 from truck_week_loading where week_id=${week.id}`;
+    if (loading) rule("Approved request is fixed. Use Load stock.");
     if (week.status === "reviewed")
       rule("This week was already reviewed by the office and is closed.");
     if (week.version !== b.baseUpdatedAt)
@@ -510,7 +521,18 @@ export async function saveWeek(c, b) {
     await c.db`insert into truck_week_trips(week_id,trip_id) values(${week.id},${trip.id})`;
   }
   const old =
-    await c.db`select product_id,counted_base from truck_week_lines where week_id=${week.id}`;
+    await c.db`select product_id,counted_base,served_base from truck_week_lines where week_id=${week.id}`;
+  if (
+    lines.some(
+      (/** @type {any} */ l) =>
+        l.servedBase !==
+        Number(
+          old.find((/** @type {any} */ r) => r.product_id === l.productId)
+            ?.served_base ?? 0,
+        ),
+    )
+  )
+    rule("Record loaded quantities in Load stock.");
   const counted = old.filter((/** @type {any} */ r) => r.counted_base !== null);
   for (const r of counted)
     if (!seen.has(r.product_id))
@@ -631,6 +653,10 @@ export async function captureCount(c) {
       throw forbidden("This is not your stock week");
     if (w.status === "reviewed")
       throw invalid("The office already closed this week");
+    const [loading] =
+      await c.db`select status from truck_week_loading where week_id=${w.id}`;
+    if (loading && loading.status !== "closed")
+      throw invalid("Finish loading before the Saturday count.");
     const lines =
       await c.db`select product_id from truck_week_lines where week_id=${w.id}`;
     const expected = new Set(lines.map((/** @type {any} */ l) => l.product_id));
@@ -659,6 +685,9 @@ export async function captureCount(c) {
     }
     await c.db`update truck_weeks set status='counted',counted_at=${new Date(c.op.clientTime)},counted_client_op_id=${c.op.clientOpId},updated_at=now() where id=${w.id}`;
     await c.db`insert into truck_week_report_events(week_id,actor_profile_id,kind,facts) values(${w.id},${c.actor.profileId},'counted',${{ lines: p.lines, clientOpId: c.op.clientOpId }})`;
+    await loadingAudit(c, w.id, "truckweek.counted", {
+      clientOpId: c.op.clientOpId,
+    });
     c.change("truckweek.bundle", w.id, `profile:${c.actor.profileId}`);
     c.publish("van");
     return { entityId: w.id };
@@ -686,15 +715,16 @@ export function install(router, platform) {
   });
   platform.registerOp("truckweek.capture", captureCount, guardCount);
   router.get("/api/v1/truck-weeks", weekRead);
-  /** @param {string} name @param {(c:any,b:any)=>Promise<any>} handler */
-  function command(name, handler) {
+  installLoadingMedia(router);
+  /** @param {string} name @param {(c:any,b:any)=>Promise<any>} handler @param {string} [capability] */
+  function command(name, handler, capability = "van.manage") {
     router.post(
       `/api/v1/truck-weeks/${name}`,
       async (/** @type {any} */ ctx) => {
         if (!isPlainObject(ctx.body)) rule("Enter a valid command.");
         const result = await tx(ctx.db, async (db) => {
           const actor = await currentActor(db, ctx.actor);
-          await requireCapability({ db, actor }, "van.manage");
+          await requireCapability({ db, actor }, capability);
           const key = required(
             ctx.req.headers.get("idempotency-key"),
             "Request key",
@@ -714,7 +744,7 @@ export function install(router, platform) {
                 409,
                 "This request key was used for different details.",
               );
-            await visibleWeek({ db, actor }, prior.result.id, "van.manage");
+            await visibleWeek({ db, actor }, prior.result.id, capability);
             return prior.result;
           }
           const c = {
@@ -734,6 +764,9 @@ export function install(router, platform) {
               }),
           };
           const value = await handler(c, ctx.body);
+          await loadingAudit(c, value.id, `truckweek.${name}`, {
+            requestKey: key,
+          });
           await db`insert into master_command_receipts(actor_profile_id,command,request_key,payload_hash,result) values(${actor.profileId},${command},${key},${digest},${value})`;
           return value;
         });
@@ -744,4 +777,6 @@ export function install(router, platform) {
   }
   command("save", saveWeek);
   command("review", reviewWeek);
+  command("approve-loading", approveLoading, "van.load.approve");
+  command("load", loadWeek);
 }

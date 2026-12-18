@@ -162,13 +162,13 @@ test("SP-0227 weekly truck stock: served basis, sold from van sales, Saturday co
       vehicleId: vehicle,
       tripIds: [trip],
       lines: [
-        { productId: a.id, requestedBase: 100, servedBase: 80 },
-        { productId: b.id, requestedBase: 20, servedBase: 20 },
+        { productId: a.id, requestedBase: 100, servedBase: 0 },
+        { productId: b.id, requestedBase: 20, servedBase: 0 },
       ],
     };
     await t`update coverage_plans set status='draft' where id=${plan}`;
-    expect((await office("truck-weeks/save", saveBody)).status).toBe(400);
-    await t`update coverage_plans set status='approved' where id=${plan}`;
+    // Wave 1 requests work with only a draft coverage plan; other validation still runs.
+    expect((await t`select status from coverage_plans where id=${plan}`)[0].status).toBe("draft");
     await t`update van_trips set salesperson_profile_id=${people.other.id} where id=${trip}`;
     expect((await office("truck-weeks/save", saveBody)).status).toBe(400);
     await t`update van_trips set salesperson_profile_id=${people.seller.id} where id=${trip}`;
@@ -186,6 +186,11 @@ test("SP-0227 weekly truck stock: served basis, sold from van sales, Saturday co
       (await office("truck-weeks/save", { ...saveBody, lines: [] }, saveKey))
         .status,
     ).toBe(409);
+
+    // Retained pre-loading-workflow served quantities: this fixture is historical,
+    // not a stock posting. The new Monday loading integration is exercised separately.
+    await t`update truck_week_lines set served_base=80 where week_id=${saved.body.id} and product_id=${a.id}`;
+    await t`update truck_week_lines set served_base=20 where week_id=${saved.body.id} and product_id=${b.id}`;
 
     // Sales recorded through the existing van records during the week.
     {

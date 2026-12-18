@@ -1,5 +1,6 @@
 "use client";
 
+import { StockLoading } from "./stock-loading";
 import { useState } from "react";
 import { Card, FormField, Notice } from "@sunpride/ui";
 import { mutate, useApi, useLive } from "../../lib/api";
@@ -39,127 +40,130 @@ export function WeeklyTruckStock() {
   );
   useLive(["van"], [["truck-weeks"]]);
   return (
-    <Card label="Weekly truck stock">
-      <div className="grid gap-4" aria-label="Weekly truck stock">
-        <p>
-          Record what each salesman asked for and what the warehouse actually
-          loaded. On Saturday the salesman counts what is left in the Field app.
-          The cashier counts him for what was actually loaded: loaded − sold −
-          counted = difference, each with a reason. These weekly quantity
-          records do not yet move stock into the van or return it to cold
-          storage.
-        </p>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            className={button}
-            onClick={() => setWeek(shiftWeek(week, -1))}
-          >
-            Previous week
-          </button>
-          <strong>{formatPeriod(week, addDays(week, 5))}</strong>
-          <button
-            className={button}
-            onClick={() => setWeek(shiftWeek(week, 1))}
-          >
-            Next week
-          </button>
-          <a
-            className={button}
-            href={`/api/v1/truck-weeks?weekStart=${week}&format=csv`}
-          >
-            Download CSV
-          </a>
-          {list.data?.canManage && (
+    <div id="load-stock" className="grid gap-4">
+      {list.data && <StockLoading list={list.data} />}
+      <Card label="Weekly truck stock">
+        <div
+          className="grid min-w-0 grid-cols-1 gap-4"
+          aria-label="Weekly truck stock"
+        >
+          <p className="text-sm text-muted">
+            Requested · loaded · sold · counted
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
             <button
               className={button}
-              onClick={() => {
-                setEditing("new");
-                setOpen(null);
-              }}
+              onClick={() => setWeek(shiftWeek(week, -1))}
             >
-              Add salesman stock
+              Previous week
             </button>
+            <strong>{formatPeriod(week, addDays(week, 5))}</strong>
+            <button
+              className={button}
+              onClick={() => setWeek(shiftWeek(week, 1))}
+            >
+              Next week
+            </button>
+            <a
+              className={button}
+              href={`/api/v1/truck-weeks?weekStart=${week}&format=csv`}
+            >
+              Download CSV
+            </a>
+            {list.data?.canManage && (
+              <button
+                className={button}
+                onClick={() => {
+                  setEditing("new");
+                  setOpen(null);
+                }}
+              >
+                Add salesman stock
+              </button>
+            )}
+          </div>
+          {list.error ? (
+            <Notice title={list.error.message} tone="danger" />
+          ) : !list.data ? (
+            <p>Loading truck stock…</p>
+          ) : (
+            <>
+              {!list.data.rows.length && (
+                <p>No truck stock recorded for this week yet.</p>
+              )}
+              <div className="min-w-0 overflow-x-auto">
+                <table className="w-full text-sm [&_td]:px-2 [&_td]:py-1 [&_th]:px-2 [&_th]:py-1">
+                  <thead>
+                    <tr className="text-left text-muted">
+                      <th>Salesman</th>
+                      <th>Status</th>
+                      <th className="text-right">Requested</th>
+                      <th className="text-right">Loaded</th>
+                      <th className="text-right">Load shortfall</th>
+                      <th className="text-right">Sold</th>
+                      <th className="text-right">Counted</th>
+                      <th className="text-right">Difference</th>
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {list.data.rows.map((r) => (
+                      <tr key={r.id} className="border-t border-border">
+                        <td>{r.seller}</td>
+                        <td>
+                          {STATUS_LABELS[r.status]}
+                          {weekFlags(r.totals)}
+                        </td>
+                        <td className="text-right">{r.totals.requestedBase}</td>
+                        <td className="text-right">{r.totals.servedBase}</td>
+                        <td className="text-right">{r.totals.shortfallBase}</td>
+                        <td className="text-right">{r.totals.soldBase}</td>
+                        <td className="text-right">
+                          {r.totals.countedBase ?? "—"}
+                        </td>
+                        <td className="text-right">
+                          {varianceText(r.totals.varianceBase)}
+                        </td>
+                        <td>
+                          <button
+                            className={button}
+                            onClick={() => {
+                              setOpen(r.id);
+                              setEditing(null);
+                            }}
+                          >
+                            Open {r.seller}
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {editing && (
+                <WeekForm
+                  key={editing === "new" ? "new" : editing.updatedAt}
+                  week={week}
+                  list={list.data}
+                  current={editing === "new" ? undefined : editing}
+                  onDone={(id) => {
+                    setEditing(null);
+                    if (id) setOpen(id);
+                  }}
+                />
+              )}
+              {open && !editing && (
+                <WeekDetail
+                  id={open}
+                  canManage={list.data.canManage}
+                  onEdit={(w) => setEditing(w)}
+                />
+              )}
+            </>
           )}
         </div>
-        {list.error ? (
-          <Notice title={list.error.message} tone="danger" />
-        ) : !list.data ? (
-          <p>Loading truck stock…</p>
-        ) : (
-          <>
-            {!list.data.rows.length && (
-              <p>No truck stock recorded for this week yet.</p>
-            )}
-            <table className="w-full text-sm [&_td]:px-2 [&_td]:py-1 [&_th]:px-2 [&_th]:py-1">
-              <thead>
-                <tr className="text-left text-muted">
-                  <th>Salesman</th>
-                  <th>Status</th>
-                  <th className="text-right">Requested</th>
-                  <th className="text-right">Loaded</th>
-                  <th className="text-right">Short</th>
-                  <th className="text-right">Sold</th>
-                  <th className="text-right">Counted</th>
-                  <th className="text-right">Difference</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {list.data.rows.map((r) => (
-                  <tr key={r.id} className="border-t border-border">
-                    <td>{r.seller}</td>
-                    <td>
-                      {STATUS_LABELS[r.status]}
-                      {weekFlags(r.totals)}
-                    </td>
-                    <td className="text-right">{r.totals.requestedBase}</td>
-                    <td className="text-right">{r.totals.servedBase}</td>
-                    <td className="text-right">{r.totals.shortfallBase}</td>
-                    <td className="text-right">{r.totals.soldBase}</td>
-                    <td className="text-right">
-                      {r.totals.countedBase ?? "—"}
-                    </td>
-                    <td className="text-right">
-                      {varianceText(r.totals.varianceBase)}
-                    </td>
-                    <td>
-                      <button
-                        className={button}
-                        onClick={() => {
-                          setOpen(r.id);
-                          setEditing(null);
-                        }}
-                      >
-                        Open {r.seller}
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {editing && (
-              <WeekForm
-                key={editing === "new" ? "new" : editing.updatedAt}
-                week={week}
-                list={list.data}
-                current={editing === "new" ? undefined : editing}
-                onDone={(id) => {
-                  setEditing(null);
-                  if (id) setOpen(id);
-                }}
-              />
-            )}
-            {open && !editing && (
-              <WeekDetail
-                id={open}
-                canManage={list.data.canManage}
-                onEdit={(w) => setEditing(w)}
-              />
-            )}
-          </>
-        )}
-      </div>
-    </Card>
+      </Card>
+    </div>
   );
 }
 
@@ -216,59 +220,66 @@ export function WeekDetail({
           {w.reviewNote ? ` · ${w.reviewNote}` : ""}
         </p>
       )}
-      <table className="w-full text-sm [&_td]:px-2 [&_td]:py-1 [&_th]:px-2 [&_th]:py-1">
-        <thead>
-          <tr className="text-left text-muted">
-            <th>Product</th>
-            <th className="text-right">Requested</th>
-            <th className="text-right">Loaded</th>
-            <th className="text-right">Short</th>
-            <th className="text-right">Sold</th>
-            <th className="text-right">Should be left</th>
-            <th className="text-right">Counted</th>
-            <th className="text-right">Difference</th>
-            <th>Reason</th>
-          </tr>
-        </thead>
-        <tbody>
-          {w.lines.map((l) => (
-            <tr key={l.productId} className="border-t border-border">
-              <td>
-                {l.name}
-                <span className="block text-xs text-muted">
-                  {l.code} · {l.uom}
-                </span>
-              </td>
-              <td className="text-right">{l.requestedBase}</td>
-              <td className="text-right">{l.servedBase}</td>
-              <td className="text-right">{l.shortfallBase}</td>
-              <td className="text-right">{l.soldBase}</td>
-              <td
-                className={
-                  l.expectedLeftBase < 0 ? "text-right text-danger" : "text-right"
-                }
-              >
-                {expectedLeftText(l.expectedLeftBase)}
-              </td>
-              <td className="text-right">{l.countedBase ?? "—"}</td>
-              <td className="text-right">{varianceText(l.varianceBase)}</td>
-              <td>
-                <span className={l.notLoaded && !l.reasonName ? "text-danger" : undefined}>
-                  {reasonText(l)}
-                </span>
-                {l.note && (
-                  <span className="block text-xs text-muted">{l.note}</span>
-                )}
-              </td>
+      <div className="min-w-0 overflow-x-auto">
+        <table className="w-full text-sm [&_td]:px-2 [&_td]:py-1 [&_th]:px-2 [&_th]:py-1">
+          <thead>
+            <tr className="text-left text-muted">
+              <th>Product</th>
+              <th className="text-right">Requested</th>
+              <th className="text-right">Loaded</th>
+              <th className="text-right">Load shortfall</th>
+              <th className="text-right">Sold</th>
+              <th className="text-right">Should be left</th>
+              <th className="text-right">Counted</th>
+              <th className="text-right">Difference</th>
+              <th>Reason</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {w.lines.map((l) => (
+              <tr key={l.productId} className="border-t border-border">
+                <td>
+                  {l.name}
+                  <span className="block text-xs text-muted">
+                    {l.code} · {l.uom}
+                  </span>
+                </td>
+                <td className="text-right">{l.requestedBase}</td>
+                <td className="text-right">{l.servedBase}</td>
+                <td className="text-right">{l.shortfallBase}</td>
+                <td className="text-right">{l.soldBase}</td>
+                <td
+                  className={
+                    l.expectedLeftBase < 0
+                      ? "text-right text-danger"
+                      : "text-right"
+                  }
+                >
+                  {expectedLeftText(l.expectedLeftBase)}
+                </td>
+                <td className="text-right">{l.countedBase ?? "—"}</td>
+                <td className="text-right">{varianceText(l.varianceBase)}</td>
+                <td>
+                  <span
+                    className={
+                      l.notLoaded && !l.reasonName ? "text-danger" : undefined
+                    }
+                  >
+                    {reasonText(l)}
+                  </span>
+                  {l.note && (
+                    <span className="block text-xs text-muted">{l.note}</span>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       <p>
         Total difference: {varianceText(w.totals.varianceBase)}.
         &ldquo;Missing&rdquo; means less was counted than should be left;
-        &ldquo;extra&rdquo; means more was counted. The CSV uses the same
-        words.
+        &ldquo;extra&rdquo; means more was counted. The CSV uses the same words.
       </p>
       {w.lines.some((l) => l.expectedLeftBase < 0) && (
         <Notice
@@ -305,9 +316,9 @@ export function WeekDetail({
         >
           Download CSV
         </a>
-        {canManage && w.status !== "reviewed" && (
+        {canManage && !w.loading && w.status !== "reviewed" && (
           <button className={button} onClick={() => onEdit(w)}>
-            Edit requested and loaded
+            Edit request
           </button>
         )}
       </div>
@@ -364,7 +375,7 @@ function WeekForm({
             requested: String(l.requestedBase),
             served: String(l.servedBase),
           }))
-      : [{ productId: "", requested: "", served: "" }],
+      : [{ productId: "", requested: "", served: "0" }],
   );
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -506,11 +517,7 @@ function WeekForm({
             </label>
           ))}
       </fieldset>
-      <p>
-        The Monday–Saturday coverage plan must be approved. Enter scaled base
-        quantities; the printout identifies each product's unit and scale.
-        Request facts are fixed once stock is served.
-      </p>
+      <p>Enter quantities in scaled base units.</p>
       {lines.map((l, i) => (
         <div key={i} className="grid gap-2 md:grid-cols-[2fr_1fr_1fr_auto]">
           <FormField label="Product">
@@ -535,14 +542,9 @@ function WeekForm({
               onChange={(e) => set(i, { requested: e.target.value })}
             />
           </FormField>
-          <FormField label="Actually loaded">
-            <input
-              className={control}
-              inputMode="numeric"
-              value={l.served}
-              onChange={(e) => set(i, { served: e.target.value })}
-            />
-          </FormField>
+          {Number(l.served) > 0 && (
+            <p className="text-sm text-muted">Recorded load {l.served}</p>
+          )}
           <button
             className={button}
             onClick={() => {
@@ -560,7 +562,7 @@ function WeekForm({
           onClick={() =>
             setLines((all) => [
               ...all,
-              { productId: "", requested: "", served: "" },
+              { productId: "", requested: "", served: "0" },
             ])
           }
         >

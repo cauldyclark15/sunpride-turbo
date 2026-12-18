@@ -1,0 +1,361 @@
+"use client";
+
+import { useState } from "react";
+import { Card, FormField, Notice } from "@sunpride/ui";
+import { mutate, useApi } from "../../lib/api";
+import type { TruckWeek, TruckWeekList } from "./weekly-truck-stock-model";
+
+export type Loading = {
+  number: string;
+  status: "approved" | "loading" | "closed";
+  approver: string;
+  tripId: string;
+  closedAt: number | null;
+  lines: {
+    productId: string;
+    approvedBase: number;
+    loadedBase: number | null;
+    varianceBase: number | null;
+    movementId: string | null;
+    photoFileId: string | null;
+    checker: string | null;
+    vanOnHandBase: number;
+  }[];
+};
+const button =
+  "min-h-10 rounded-[10px] border border-border px-3 text-sm disabled:opacity-50";
+
+/** Blank is not zero. Only entered, unposted lines are sent. */
+export function loadingLines(
+  values: Record<string, string>,
+  photos: Record<string, string> = {},
+) {
+  const lines = Object.entries(values)
+    .filter(([, value]) => value.trim() !== "")
+    .map(([productId, value]) => {
+      if (
+        !/^\d+$/.test(value.trim()) ||
+        !Number.isSafeInteger(Number(value)) ||
+        Number(value) > 100000000
+      )
+        throw new Error("Enter whole quantities from zero.");
+      return {
+        productId,
+        loadedBase: Number(value),
+        ...(photos[productId] ? { photoFileId: photos[productId] } : {}),
+      };
+    });
+  if (!lines.length) throw new Error("Enter at least one loaded quantity.");
+  return lines;
+}
+export function loadDifference(value: number | null) {
+  return value === null
+    ? "Not entered"
+    : value === 0
+      ? "As approved"
+      : value < 0
+        ? `${-value} less`
+        : `${value} more`;
+}
+
+export function StockLoading({ list }: { list: TruckWeekList }) {
+  const [id, setId] = useState<string | null>(null);
+  const waiting = list.rows.filter(
+    (w) => w.status === "open" && w.loading?.status !== "closed",
+  );
+  const closed = list.rows.filter((w) => w.loading?.status === "closed");
+  return (
+    <Card label="Load stock">
+      <div className="grid gap-3">
+        <p className="text-sm text-muted">
+          {waiting.length} waiting · {closed.length} loaded
+        </p>
+        {[...waiting, ...closed].map((w) => (
+          <div
+            key={w.id}
+            className="flex min-h-14 items-center justify-between gap-3 border-b border-border py-2"
+          >
+            <div>
+              <p className="text-sm font-medium">{w.seller}</p>
+              <p className="text-xs text-muted">
+                {w.requestFacts?.vehicle ?? "No van"} ·{" "}
+                {w.loading?.status === "closed"
+                  ? "Request closed"
+                  : w.loading?.status === "loading"
+                    ? "Part loaded"
+                    : w.loading
+                      ? "Approved"
+                      : "To approve"}
+              </p>
+            </div>
+            <button className={button} onClick={() => setId(w.id)}>
+              Open
+            </button>
+          </div>
+        ))}
+        {!waiting.length && !closed.length && <p>No stock requests</p>}
+        {id && (
+          <LoadingRequest
+            key={id}
+            id={id}
+            canManage={list.canManage}
+            canApprove={!!list.canApproveLoading}
+          />
+        )}
+      </div>
+    </Card>
+  );
+}
+
+export function LoadingRequest({
+  id,
+  canManage,
+  canApprove,
+}: {
+  id: string;
+  canManage: boolean;
+  canApprove: boolean;
+}) {
+  const result = useApi<TruckWeek>(
+    ["truck-weeks", "detail", id],
+    `/api/v1/truck-weeks?id=${id}`,
+  );
+  if (result.error)
+    return <Notice tone="danger" title={result.error.message} />;
+  if (!result.data) return <p>Loading request…</p>;
+  return (
+    <LoadingForm
+      key={`${id}:${result.data.updatedAt}`}
+      week={result.data}
+      canManage={canManage}
+      canApprove={canApprove}
+    />
+  );
+}
+
+export function LoadingForm({
+  week: w,
+  canManage,
+  canApprove,
+}: {
+  week: TruckWeek;
+  canManage: boolean;
+  canApprove: boolean;
+}) {
+  const [tripId, setTripId] = useState(w.requestFacts?.trips[0]?.id ?? "");
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [photos, setPhotos] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [key, setKey] = useState<string>();
+  const loading = w.loading;
+  async function send(approve: boolean) {
+    setBusy(true);
+    setMessage("");
+    try {
+      const body = approve
+        ? { id: w.id, baseUpdatedAt: w.updatedAt, tripId }
+        : { id: w.id, lines: loadingLines(values, photos) };
+      const requestKey = key ?? crypto.randomUUID();
+      setKey(requestKey);
+      await mutate(
+        `/api/v1/truck-weeks/${approve ? "approve-loading" : "load"}`,
+        body,
+        { idempotencyKey: requestKey, invalidate: [["truck-weeks"], ["van"]] },
+      );
+      setMessage(approve ? "Request approved" : "Load saved");
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : "Could not save");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function photo(productId: string, file?: File) {
+    if (!file) return;
+    setBusy(true);
+    setMessage("");
+    try {
+      // Same camera picker as receiving; retain the actual picture, not just a count.
+      const bitmap = await createImageBitmap(file);
+      const canvas = document.createElement("canvas");
+      const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+      canvas.width = Math.round(bitmap.width * scale);
+      canvas.height = Math.round(bitmap.height * scale);
+      canvas
+        .getContext("2d")
+        ?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      bitmap.close();
+      const jpeg = await new Promise<Blob | null>((done) =>
+        canvas.toBlob(done, "image/jpeg", 0.85),
+      );
+      if (!jpeg) throw new Error("Take the photo again.");
+      const response = await fetch(
+        `/api/v1/truck-weeks/loading-photo?id=${w.id}`,
+        {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "content-type": "image/jpeg" },
+          body: jpeg,
+        },
+      );
+      const body = await response.json();
+      if (!response.ok || !body.fileId)
+        throw new Error(body.error?.message ?? "Photo not saved");
+      setPhotos((p) => ({ ...p, [productId]: body.fileId }));
+      setKey(undefined);
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : "Photo not saved");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section
+      className="grid scroll-mt-20 gap-4 border-t border-border pt-4"
+      aria-label="Loading request"
+    >
+      <div>
+        <h3 className="text-base font-semibold">{w.seller}</h3>
+        <p className="text-sm text-muted">
+          {w.requestFacts?.depot} → {w.requestFacts?.vehicle}
+        </p>
+        {loading && (
+          <p className="text-sm">
+            {loading.number} ·{" "}
+            {loading.status === "closed"
+              ? "Request closed"
+              : loading.status === "loading"
+                ? "Part loaded"
+                : "Approved"}
+          </p>
+        )}
+      </div>
+      {w.lines
+        .filter((l) => !l.notLoaded)
+        .map((l) => {
+          const actual = loading?.lines.find(
+            (a) => a.productId === l.productId,
+          );
+          const entered = actual?.loadedBase != null;
+          return (
+            <div
+              key={l.productId}
+              className="grid gap-3 rounded-xl border border-border p-3"
+            >
+              <div>
+                <h4 className="text-sm font-medium">{l.name}</h4>
+                <p className="text-xs text-muted">
+                  {l.code} · {l.uom}
+                  {l.quantityScale && l.quantityScale !== "1"
+                    ? ` · Scale ${l.quantityScale}`
+                    : ""}
+                </p>
+              </div>
+              <div className="flex flex-wrap justify-between gap-2 text-sm tabular-nums">
+                <span>
+                  {loading ? "Approved" : "Requested"}{" "}
+                  {actual?.approvedBase ?? l.requestedBase}
+                </span>
+                {entered && <span>Loaded {actual.loadedBase}</span>}
+              </div>
+              {actual && entered ? (
+                <>
+                  <p className="text-sm">
+                    {loadDifference(actual.varianceBase)} · Van stock{" "}
+                    {actual.vanOnHandBase}
+                  </p>
+                  {actual.photoFileId && (
+                    <a
+                      className="text-sm underline"
+                      target="_blank"
+                      rel="noreferrer"
+                      href={`/api/v1/truck-weeks/loading-photo?id=${w.id}&fileId=${actual.photoFileId}`}
+                    >
+                      View photo
+                    </a>
+                  )}
+                </>
+              ) : loading && canManage ? (
+                <>
+                  <FormField label="Loaded quantity">
+                    <input
+                      aria-label={`Loaded ${l.name}`}
+                      inputMode="numeric"
+                      type="text"
+                      value={values[l.productId] ?? ""}
+                      disabled={busy}
+                      onChange={(e) => {
+                        setValues((v) => ({
+                          ...v,
+                          [l.productId]: e.target.value,
+                        }));
+                        setKey(undefined);
+                      }}
+                    />
+                  </FormField>
+                  <p className="text-xs text-muted">Blank = later · 0 = none</p>
+                  <label className="grid gap-1 text-sm">
+                    Photo (optional)
+                    <input
+                      type="file"
+                      className="file:mr-3 file:min-h-10 file:rounded-lg file:border file:border-border file:bg-surface file:px-3 file:text-sm"
+                      accept="image/*"
+                      capture="environment"
+                      disabled={busy}
+                      onChange={(e) =>
+                        void photo(l.productId, e.target.files?.[0])
+                      }
+                    />
+                    {photos[l.productId] && (
+                      <span className="text-xs text-muted">Photo saved</span>
+                    )}
+                  </label>
+                </>
+              ) : null}
+            </div>
+          );
+        })}
+      {!loading && canApprove && w.status === "open" && (
+        <>
+          <FormField label="Loading trip">
+            <select
+              value={tripId}
+              onChange={(e) => {
+                setTripId(e.target.value);
+                setKey(undefined);
+              }}
+            >
+              <option value="">Choose trip</option>
+              {w.requestFacts?.trips.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.number}
+                </option>
+              ))}
+            </select>
+          </FormField>
+          <button
+            className={`${button} bg-accent text-accent-foreground`}
+            disabled={busy || !tripId}
+            onClick={() => void send(true)}
+          >
+            Approve load
+          </button>
+        </>
+      )}
+      {loading && loading.status !== "closed" && canManage && (
+        <button
+          className={`${button} bg-accent text-accent-foreground`}
+          disabled={busy}
+          onClick={() => void send(false)}
+        >
+          Save load
+        </button>
+      )}
+      {message && (
+        <p role="status" className="text-sm">
+          {message}
+        </p>
+      )}
+    </section>
+  );
+}

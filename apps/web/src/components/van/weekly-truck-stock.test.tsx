@@ -167,7 +167,7 @@ describe("SP-0227 weekly truck stock", () => {
     expect(html).toContain("SAMPLE seller");
     expect(html).toContain("2 missing");
     expect(html).toContain("1 without reason");
-    expect(html).toContain("counts him for what was actually loaded");
+    expect(html).toContain("Requested · loaded · sold · counted");
     expect(html).toContain("format=csv");
   });
   it("shows the four authorized print links and keeps stock value separate from cash due", () => {

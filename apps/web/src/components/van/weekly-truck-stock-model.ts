@@ -1,4 +1,5 @@
 /** SP-0227 weekly truck stock DTOs and pure helpers (shared with tests; no React). */
+import type { Loading } from "./stock-loading";
 import { formatDate, formatStatus, toInstant } from "../../lib/format";
 
 export type TruckWeekLine = {
@@ -35,6 +36,7 @@ export type TruckWeekTotals = {
   notLoaded?: number;
 };
 export type TruckWeek = {
+  loading?: Loading | null;
   id: string;
   weekStart: string;
   salespersonProfileId: string;
@@ -57,6 +59,7 @@ export type TruckWeek = {
   totals: TruckWeekTotals;
 };
 export type TruckWeekList = {
+  canApproveLoading?: boolean;
   weekStart: string;
   canManage: boolean;
   rows: (Omit<TruckWeek, "lines"> & { lineCount: number })[];
@@ -111,18 +114,24 @@ export function varianceText(value: number | null): string {
 export const NOT_LOADED_TEXT = "Sold but not loaded — check loading";
 
 /** Reason cell: the salesman's reason, or what the office must do. */
-export function reasonText(l: Pick<TruckWeekLine, "reasonName" | "needsReason" | "notLoaded" | "countedBase">): string {
+export function reasonText(
+  l: Pick<
+    TruckWeekLine,
+    "reasonName" | "needsReason" | "notLoaded" | "countedBase"
+  >,
+): string {
   if (l.reasonName) return l.reasonName;
   if (l.notLoaded && l.countedBase !== null) return NOT_LOADED_TEXT;
   return l.needsReason ? "No reason given" : "—";
 }
 
 /** Status suffix on the weeks list. */
-export function weekFlags(t: Pick<TruckWeekTotals, "missingReasons" | "notLoaded">): string {
+export function weekFlags(
+  t: Pick<TruckWeekTotals, "missingReasons" | "notLoaded">,
+): string {
   const bits: string[] = [];
   if (t.missingReasons > 0) bits.push(`${t.missingReasons} without reason`);
-  if ((t.notLoaded ?? 0) > 0)
-    bits.push(`${t.notLoaded} sold but not loaded`);
+  if ((t.notLoaded ?? 0) > 0) bits.push(`${t.notLoaded} sold but not loaded`);
   return bits.map((b) => ` · ${b}`).join("");
 }
 
