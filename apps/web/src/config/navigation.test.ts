@@ -331,7 +331,7 @@ describe("Operations: verbs first (IP-NAV)", () => {
           .filter((sub) => sub.href === "/van-trips")
           .map(() => s.id),
       );
-      expect(links, role).toHaveLength(1);
+      expect(links, role).toHaveLength(canOpen("van-trips") ? 1 : 0);
     }
     const canOpen = (slug: string) => canAccessWebModule(slug, "sales");
     expect(canOpen("ops-van-day")).toBe(false);

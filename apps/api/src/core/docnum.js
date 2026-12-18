@@ -4,6 +4,7 @@
  * Fiscal documents (invoice, official receipt, credit memo) keep their own BIR series.
  */
 export const DOC_TYPES = Object.freeze([
+  "STR",
   "TRF",
   "LOAD",
   "RLD",

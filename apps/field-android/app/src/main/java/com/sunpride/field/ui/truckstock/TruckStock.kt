@@ -12,9 +12,10 @@ object TruckStock {
     const val OP = "truckweek.capture"
 
     data class Line(val productId: String, val name: String, val code: String, val uom: String,
-        val requested: Long, val served: Long, val sold: Long, val counted: Long?, val reasonId: String?, val note: String?) {
+        val requested: Long, val served: Long, val sold: Long, val counted: Long?, val reasonId: String?, val note: String?,
+        val carried: Long = 0, val remainingStock: Map<String, Long>? = null) {
         /** What should still be on the truck by the phone's last download. */
-        val expectedLeft: Long get() = served - sold
+        val expectedLeft: Long get() = served + carried - sold
         val short: Long get() = maxOf(0, requested - served)
     }
     data class Reason(val id: String, val name: String)
@@ -31,7 +32,10 @@ object TruckStock {
                     l.getLong("requestedBase"), l.getLong("servedBase"), l.getLong("soldBase"),
                     if (l.isNull("countedBase")) null else l.getLong("countedBase"),
                     l.optString("reasonId").takeIf { !l.isNull("reasonId") && it.isNotBlank() },
-                    l.optString("note").takeIf { !l.isNull("note") && it.isNotBlank() })
+                    l.optString("note").takeIf { !l.isNull("note") && it.isNotBlank() },
+                    l.optLong("carriedBase", 0), l.optJSONObject("remainingStock")?.let { r ->
+                        listOf("unsold", "damaged", "expired", "customerReturns").associateWith { r.getLong(it) }
+                    })
             },
             (0 until reasons.length()).map { reasons.getJSONObject(it) }.map { Reason(it.getString("id"), it.getString("name")) })
     }
@@ -58,11 +62,11 @@ object TruckStock {
     fun parseCount(text: String): Long {
         val t = text.trim()
         require(t.matches(Regex("[0-9]{1,9}"))) { "Enter the counted quantity as a whole number" }
-        return t.toLong()
+        return t.toLong().also { require(it <= 100000000L) { "Count is too large" } }
     }
 
     /** The count op payload; every loaded product must be counted, each difference with a reason. */
-    fun payload(week: Week, counts: Map<String, String>, reasons: Map<String, String?>, notes: Map<String, String>): JSONObject {
+    fun payload(week: Week, counts: Map<String, String>, reasons: Map<String, String?>, notes: Map<String, String>, conditions: Map<String, String> = emptyMap()): JSONObject {
         require(week.status != "reviewed") { "The office already closed this week" }
         val known = week.reasons.map { it.id }.toSet()
         val lines = JSONArray()
@@ -73,7 +77,16 @@ object TruckStock {
             if (reason != null) require(reason in known || reason == line.reasonId) { "Choose a listed reason for ${line.name}" }
             val note = notes[line.productId]?.trim().orEmpty()
             require(note.length <= 300) { "Keep the note for ${line.name} short" }
-            lines.put(JSONObject().put("productId", line.productId).put("countedBase", counted)
+            val remaining = JSONObject()
+            var other = 0L
+            for (kind in listOf("damaged", "expired", "customerReturns")) {
+                val value = parseCount(conditions["${line.productId}:$kind"]?.ifBlank { "0" } ?: "0")
+                other = Math.addExact(other, value)
+                remaining.put(kind, value)
+            }
+            require(other <= counted) { "Leftover quantities exceed the count for ${line.name}" }
+            remaining.put("unsold", counted - other)
+            lines.put(JSONObject().put("productId", line.productId).put("countedBase", counted).put("remainingStock", remaining)
                 .put("reasonId", reason ?: JSONObject.NULL).put("note", note.ifEmpty { JSONObject.NULL }))
         }
         return JSONObject().put("weekId", week.id).put("lines", lines)

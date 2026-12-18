@@ -34,7 +34,8 @@ export type AssignableRole =
   | "approver"
   | "sales"
   | "analyst"
-  | "viewer";
+  | "viewer"
+  | "sales_encoder";
 export const roleOptions: { value: AssignableRole; label: string }[] = [
   { value: "admin", label: "Administrator" },
   { value: "operations", label: "Operations" },
@@ -43,6 +44,7 @@ export const roleOptions: { value: AssignableRole; label: string }[] = [
   { value: "sales", label: "Sales" },
   { value: "analyst", label: "Analyst" },
   { value: "viewer", label: "Viewer" },
+  { value: "sales_encoder", label: "Sales encoder" },
 ];
 export const roleLabel = (role: string) =>
   role === "super_admin"

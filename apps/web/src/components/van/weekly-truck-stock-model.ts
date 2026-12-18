@@ -2,6 +2,26 @@
 import type { Loading } from "./stock-loading";
 import { formatDate, formatStatus, toInstant } from "../../lib/format";
 
+export type LeftoverFacts = {
+  sourceWeekId: string | null;
+  countedAt: number | null;
+  lines: {
+    productId: string;
+    code: string;
+    name: string;
+    uom: string;
+    quantityScale: string;
+    totalBase: number;
+    targetBase: number;
+    suggestedBase: number;
+    quantities: {
+      unsold: number;
+      damaged: number;
+      expired: number;
+      customerReturns: number;
+    } | null;
+  }[];
+};
 export type TruckWeekLine = {
   productId: string;
   code: string;
@@ -46,6 +66,12 @@ export type TruckWeek = {
   reviewedAt: number | null;
   reviewNote: string | null;
   updatedAt: string;
+  requestStatus?: "draft" | "submitted" | "approved" | "rejected";
+  stockTransferNumber?: string | null;
+  requestApproval?: { name: string; at: number } | null;
+  requestRejection?: string | null;
+  encoderFacts?: { name: string; at: number; sapOrderReference: string } | null;
+  leftoverFacts?: LeftoverFacts | null;
   requestFacts?: {
     vehicleId: string;
     vehicle: string;

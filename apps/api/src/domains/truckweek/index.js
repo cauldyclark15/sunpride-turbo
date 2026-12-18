@@ -18,6 +18,12 @@ import {
   installLoadingMedia,
   canApproveLoading,
 } from "./loading.js";
+import {
+  installRequests,
+  leftoverFacts,
+  remainingStock,
+  requestAudit,
+} from "./requests.js";
 
 const MAX_LINES = 300;
 const MAX_QTY = 100000000;
@@ -52,11 +58,11 @@ function qty(v, label) {
 }
 
 /** Variance = served − sold − counted. Positive: stock not accounted for; negative: extra stock.
- * @param {{servedBase:number,soldBase:number,countedBase:number|null}} l */
+ * @param {{servedBase:number,soldBase:number,countedBase:number|null,carriedBase?:number}} l */
 export function lineVariance(l) {
   return l.countedBase === null
     ? null
-    : l.servedBase - l.soldBase - l.countedBase;
+    : l.servedBase + (l.carriedBase ?? 0) - l.soldBase - l.countedBase;
 }
 
 /** Net units sold from existing van sales in the week (voided sales excluded; customer returns
@@ -105,7 +111,14 @@ export async function weekDetail(db, week) {
     const frozen = week.request_facts?.products?.find(
       (/** @type {any} */ p) => p.productId === l.product_id,
     );
+    const carriedBase = Number(
+      week.leftover_facts?.lines?.find(
+        (/** @type {any} */ p) => p.productId === l.product_id,
+      )?.totalBase ?? 0,
+    );
     const line = {
+      carriedBase,
+      remainingStock: l.remaining_stock,
       quantityScale: frozen?.quantityScale ?? "1",
       productId: l.product_id,
       code: frozen?.code ?? l.code,
@@ -126,7 +139,7 @@ export async function weekDetail(db, week) {
     const variance = lineVariance(line);
     return {
       ...line,
-      expectedLeftBase: line.servedBase - line.soldBase,
+      expectedLeftBase: line.servedBase + line.carriedBase - line.soldBase,
       varianceBase: variance,
       needsReason:
         line.countedBase !== null && variance !== 0 && !line.reasonId,
@@ -176,6 +189,12 @@ export async function weekDetail(db, week) {
     id: week.id,
     loading: await loadingDetail(db, week.id),
     requestFacts: week.request_facts,
+    requestStatus: week.request_status,
+    stockTransferNumber: week.stock_transfer_number,
+    requestApproval: week.request_approval,
+    requestRejection: week.request_rejection,
+    encoderFacts: week.encoder_facts,
+    leftoverFacts: week.leftover_facts,
     cashier: { amountMinor: tripIds?.length ? cashier.amountMinor : null },
     pos: tripIds?.length ? pos : null,
     weekStart: manilaDayOfDate(week.week_start),
@@ -220,6 +239,8 @@ async function visibleWeek(c, id, cap, lock = false) {
   );
   if (!w) throw forbidden("Stock week not found");
   await requireCapability(c, cap, w.org_unit_id);
+  if (c.actor.role === "sales_encoder" && w.request_status !== "approved")
+    throw forbidden("Only approved requests are available.");
   if (w.request_facts && cap !== "van.operate") {
     for (const id of [w.request_facts.depotId, w.request_facts.truckLocationId])
       await locationFor(c.db, c.actor, id, cap);
@@ -381,7 +402,7 @@ export async function weekRead(c) {
       const w = await visibleWeek(
         cc,
         String(c.url.searchParams.get("id")),
-        "van.read",
+        cc.actor.role === "sales_encoder" ? "stock.request.read" : "van.read",
       );
       return { one: await weekDetail(db, w) };
     }
@@ -470,6 +491,8 @@ export async function saveWeek(c, b) {
     const [loading] =
       await c.db`select 1 from truck_week_loading where week_id=${week.id}`;
     if (loading) rule("Approved request is fixed. Use Load stock.");
+    if (week.request_status === "submitted")
+      rule("The submitted request is fixed until it is returned.");
     if (week.status === "reviewed")
       rule("This week was already reviewed by the office and is closed.");
     if (week.version !== b.baseUpdatedAt)
@@ -478,7 +501,7 @@ export async function saveWeek(c, b) {
   } else {
     if (b.baseUpdatedAt) rule("This stock week changed. Reload before saving.");
     [week] =
-      await c.db`insert into truck_weeks(salesperson_profile_id,org_unit_id,week_start,created_by,updated_by) values(${sellerId},${seller.org_unit_id},${start},${c.actor.profileId},${c.actor.profileId}) returning id`;
+      await c.db`insert into truck_weeks(salesperson_profile_id,org_unit_id,week_start,created_by,updated_by) values(${sellerId},${seller.org_unit_id},${start},${c.actor.profileId},${c.actor.profileId}) returning *`;
   }
   if (week.status === "counted")
     rule(
@@ -487,7 +510,10 @@ export async function saveWeek(c, b) {
   const [loaded] =
     await c.db`select 1 from truck_week_lines where week_id=${week.id} and served_base>0 limit 1`;
   let facts;
-  if (loaded && week.request_facts) {
+  if (
+    (loaded || ["submitted", "approved"].includes(week.request_status)) &&
+    week.request_facts
+  ) {
     const old = week.request_facts;
     const order = (/** @type {any[]} */ values) =>
       [...values].sort((a, b) => a.productId.localeCompare(b.productId));
@@ -503,16 +529,56 @@ export async function saveWeek(c, b) {
       b.vehicleId !== old.vehicleId ||
       (b.priceChannel || null) !== old.priceChannel ||
       (b.sapOrderReference ?? "").trim() !== old.sapOrderReference ||
-      canonicalJson([...(b.tripIds ?? [])].sort()) !==
-        canonicalJson(old.trips.map((/** @type {any} */ t) => t.id).sort()) ||
-      canonicalJson(order(requested)) !== canonicalJson(order(prior))
+      (loaded &&
+        canonicalJson([...(b.tripIds ?? [])].sort()) !==
+          canonicalJson(
+            old.trips.map((/** @type {any} */ t) => t.id).sort(),
+          )) ||
+      canonicalJson(
+        order(requested.filter((/** @type {any} */ l) => l.requestedBase > 0)),
+      ) !==
+        canonicalJson(
+          order(prior.filter((/** @type {any} */ l) => l.requestedBase > 0)),
+        )
     )
       rule(
         "The request facts are fixed once stock is served. Keep the same products, requested quantities, truck and trips.",
       );
-    facts = old;
+    facts = loaded
+      ? old
+      : {
+          ...old,
+          trips: (await requestFacts(c, b, start, seller, lines)).trips,
+        };
   } else facts = await requestFacts(c, b, start, seller, lines);
-  await c.db`update truck_weeks set request_facts=${facts} where id=${week.id}`;
+  const carried = await leftoverFacts(c, week, facts, start);
+  for (const l of carried.lines)
+    if (l.totalBase > 0 && !seen.has(l.productId)) {
+      seen.add(l.productId);
+      lines.push({ productId: l.productId, requestedBase: 0, servedBase: 0 });
+      if (
+        !facts.products.some(
+          (/** @type {any} */ p) => p.productId === l.productId,
+        )
+      )
+        facts.products.push({
+          productId: l.productId,
+          code: l.code,
+          name: l.name,
+          uomCode: l.uom,
+          quantityScale: l.quantityScale,
+          requestedBase: 0,
+          unitPriceMinor: null,
+        });
+    }
+  if (lines.length > MAX_LINES)
+    rule(`Use up to ${MAX_LINES} additional and leftover products.`);
+  await c.db`update truck_weeks set request_facts=${facts},leftover_facts=${carried} where id=${week.id}`;
+  await requestAudit(c, "save", week.id, {
+    request: facts,
+    leftover: carried,
+    lines,
+  });
   await c.db`delete from truck_week_trips where week_id=${week.id}`;
   for (const trip of facts.trips) {
     const [taken] =
@@ -573,6 +639,7 @@ export async function reviewWeek(c, b) {
     reviewNote: note,
   };
   await c.db`update truck_weeks set status='reviewed',reviewed_at=${new Date(c.now)},reviewed_by=${c.actor.profileId},review_note=${note},closed_report=${frozen},updated_at=now() where id=${w.id}`;
+  await requestAudit(c, "review", w.id, { status: "reviewed", note });
   await c.db`insert into truck_week_report_events(week_id,actor_profile_id,kind,facts) values(${w.id},${c.actor.profileId},'reviewed',${frozen})`;
   await c.change(
     "truckweek.bundle",
@@ -681,11 +748,13 @@ export async function captureCount(c) {
       }
       const note =
         l.note == null || l.note === "" ? null : required(l.note, "Note", 300);
-      await c.db`update truck_week_lines set counted_base=${l.countedBase},reason_id=${l.reasonId ?? null},reason_name=${reasonName},count_note=${note},updated_at=now() where week_id=${w.id} and product_id=${l.productId}`;
+      const remaining = remainingStock(l.remainingStock, Number(l.countedBase));
+      await c.db`update truck_week_lines set counted_base=${l.countedBase},remaining_stock=${remaining},reason_id=${l.reasonId ?? null},reason_name=${reasonName},count_note=${note},updated_at=now() where week_id=${w.id} and product_id=${l.productId}`;
     }
     await c.db`update truck_weeks set status='counted',counted_at=${new Date(c.op.clientTime)},counted_client_op_id=${c.op.clientOpId},updated_at=now() where id=${w.id}`;
     await c.db`insert into truck_week_report_events(week_id,actor_profile_id,kind,facts) values(${w.id},${c.actor.profileId},'counted',${{ lines: p.lines, clientOpId: c.op.clientOpId }})`;
     await loadingAudit(c, w.id, "truckweek.counted", {
+      lines: p.lines,
       clientOpId: c.op.clientOpId,
     });
     c.change("truckweek.bundle", w.id, `profile:${c.actor.profileId}`);
@@ -704,6 +773,7 @@ export async function captureCount(c) {
 
 /** @param {any} router @param {any} platform */
 export function install(router, platform) {
+  installRequests(router, platform, { visibleWeek, weekDetail, weekStart });
   platform.registerProjection("field.truckweek", {
     params: (/** @type {any} */ p) => ({
       serviceDate: required(p?.serviceDate, "Day", 10),

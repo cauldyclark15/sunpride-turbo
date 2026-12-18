@@ -6,7 +6,7 @@ import { hooks, unitInScope } from "./hooks.js";
  * Endpoints ask for a CAPABILITY, never a job title or bare role string.
  */
 
-/** @typedef {'super_admin'|'admin'|'operations'|'manager'|'approver'|'sales'|'analyst'|'viewer'} AppRole */
+/** @typedef {'super_admin'|'admin'|'operations'|'manager'|'approver'|'sales'|'analyst'|'viewer'|'sales_encoder'} AppRole */
 
 /** @type {readonly AppRole[]} */
 export const ROLES = Object.freeze([
@@ -18,6 +18,7 @@ export const ROLES = Object.freeze([
   "sales",
   "analyst",
   "viewer",
+  "sales_encoder",
 ]);
 /** Roles an administrator may grant. `super_admin` is bootstrap-only. */
 export const ASSIGNABLE_ROLES = Object.freeze(
@@ -30,11 +31,26 @@ export const EMPLOYMENT_TYPES = Object.freeze([
 ]);
 
 /** @type {readonly AppRole[]} */
-const ALL = ROLES;
+const ALL = ROLES.filter((role) => role !== "sales_encoder");
 
 /** @type {Readonly<Record<string, readonly AppRole[]>>} */
 export const CAPABILITIES = Object.freeze({
-  "messaging.use": ALL,
+  "stock.request.read": [
+    "super_admin",
+    "admin",
+    "operations",
+    "manager",
+    "approver",
+    "sales_encoder",
+  ],
+  "stock.request.encode": [
+    "super_admin",
+    "admin",
+    "operations",
+    "sales_encoder",
+  ],
+  "stock.request.approve": ["super_admin", "admin", "manager", "approver"],
+  "messaging.use": ROLES,
   "messaging.admin": ["super_admin", "admin"],
   "integrity.read": ["super_admin", "admin", "manager", "analyst"],
   "integrity.review": ["super_admin", "admin", "manager"],
@@ -120,9 +136,9 @@ export const CAPABILITIES = Object.freeze({
   "integration.read": ["super_admin", "admin", "operations"],
   "integration.manage": ["super_admin", "admin"],
   // SP-0273: every signed-in website user reads the Change Logs; publishing is the release job or a super_admin.
-  "changelog.read": ALL,
-  "issues.read": ALL,
-  "issues.write": ALL,
+  "changelog.read": ROLES,
+  "issues.read": ROLES,
+  "issues.write": ROLES,
   "issues.triage": [
     "super_admin",
     "admin",
@@ -169,6 +185,7 @@ export const CROSS_SCOPE_ROLES = Object.freeze([
   "manager",
   "approver",
   "viewer",
+  "sales_encoder",
 ]);
 /** @param {string|undefined|null} role */
 export const isCompanyWide = (role) =>

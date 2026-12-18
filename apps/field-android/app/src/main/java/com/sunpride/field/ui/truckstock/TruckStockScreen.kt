@@ -21,9 +21,10 @@ fun TruckStockScreen(c: FieldController, modifier: Modifier = Modifier) {
     var data by remember(life) { mutableStateOf<JSONObject?>(null) }
     var refresh by remember { mutableStateOf(1) }
     var loading by remember { mutableStateOf(false) }
-    val counts = remember(life) { mutableStateMapOf<String, String>() }
-    val reasons = remember(life) { mutableStateMapOf<String, String?>() }
-    val notes = remember(life) { mutableStateMapOf<String, String>() }
+    val counts = remember(life, data?.optJSONObject("week")?.optString("id")) { mutableStateMapOf<String, String>() }
+    val reasons = remember(life, data?.optJSONObject("week")?.optString("id")) { mutableStateMapOf<String, String?>() }
+    val notes = remember(life, data?.optJSONObject("week")?.optString("id")) { mutableStateMapOf<String, String>() }
+    val conditions = remember(life, data?.optJSONObject("week")?.optString("id")) { mutableStateMapOf<String, String>() }
     var message by remember(life) { mutableStateOf<String?>(null) }
     var saved by remember { mutableStateOf<String?>(null) }
     var flagged by remember(life) { mutableStateOf<Set<String>>(emptySet()) }
@@ -40,7 +41,7 @@ fun TruckStockScreen(c: FieldController, modifier: Modifier = Modifier) {
     val week = runCatching { TruckStock.decode(d) }.getOrNull()
     val draft=rememberFormDraft(c,"truck-stock:${week?.id ?: "none"}") { o ->
         fun restore(key:String,target:MutableMap<String,String>){ o.optJSONObject(key)?.let { a->a.keys().forEach { target[it]=a.getString(it) } } }
-        restore("counts",counts);restore("notes",notes)
+        restore("counts",counts);restore("notes",notes);restore("conditions",conditions)
         o.optJSONObject("reasons")?.let { a->a.keys().forEach { reasons[it]=if(a.isNull(it))null else a.getString(it) } }
     }
     LaunchedEffect(week?.id, week?.status) {
@@ -48,6 +49,7 @@ fun TruckStockScreen(c: FieldController, modifier: Modifier = Modifier) {
             if (l.counted != null && counts[l.productId] == null) counts[l.productId] = l.counted.toString()
             if (l.reasonId != null && reasons[l.productId] == null) reasons[l.productId] = l.reasonId
             if (l.note != null && notes[l.productId] == null) notes[l.productId] = l.note
+            l.remainingStock?.forEach { (kind, value) -> if (conditions["${l.productId}:$kind"] == null) conditions["${l.productId}:$kind"] = value.toString() }
         }
     }
     Column(modifier.fillMaxSize().verticalScroll(scroll).padding(16.dp).testTag("truck-stock"),
@@ -73,6 +75,14 @@ fun TruckStockScreen(c: FieldController, modifier: Modifier = Modifier) {
             FieldTextField(typed, { counts[line.productId] = it; message = null }, label = { Text("Counted left on truck") },
                 modifier = Modifier.fillMaxWidth().testTag("truck-count-${line.code}"), enabled = !closed)
             val n = typed.trim().toLongOrNull()
+            Text("Leftover / carried over", style = MaterialTheme.typography.labelLarge)
+            for ((kind, label) in listOf("damaged" to "Damaged", "expired" to "Expired", "customerReturns" to "Customer returns")) {
+                val key = "${line.productId}:$kind"
+                FieldTextField(conditions[key].orEmpty(), { conditions[key] = it; message = null }, label = { Text(label) },
+                    modifier = Modifier.fillMaxWidth().testTag("truck-$kind-${line.code}"), enabled = !closed)
+            }
+            val other = listOf("damaged", "expired", "customerReturns").sumOf { conditions["${line.productId}:$it"]?.toLongOrNull() ?: 0L }
+            Text("Unsold · ${n?.minus(other)?.takeIf { it >= 0 } ?: "—"}", style = MaterialTheme.typography.bodyMedium)
             if (n != null) Text(TruckStock.difference(line, n), style = MaterialTheme.typography.bodyMedium)
             if (n != null && TruckStock.needsReason(line, n) || reasons[line.productId] != null) {
                 Text("Reason", style = MaterialTheme.typography.labelLarge)
@@ -83,13 +93,13 @@ fun TruckStockScreen(c: FieldController, modifier: Modifier = Modifier) {
                     modifier = Modifier.fillMaxWidth(), enabled = !closed)
             }
         }
-        if(!closed)FormDraftControls(draft,JSONObject().put("counts",JSONObject(counts.toMap())).put("reasons",JSONObject(reasons.toMap())).put("notes",JSONObject(notes.toMap())),!c.busy)
+        if(!closed)FormDraftControls(draft,JSONObject().put("counts",JSONObject(counts.toMap())).put("reasons",JSONObject(reasons.toMap())).put("notes",JSONObject(notes.toMap())).put("conditions",JSONObject(conditions.toMap())),!c.busy)
         HorizontalDivider(color = Look.hairline)
         FieldButton({
             message = null; saved = null
             flagged = TruckStock.missingReasons(week, counts, reasons).toSet()
             if (flagged.isNotEmpty()) message = TruckStock.REASON_MISSING
-            val payload = if (flagged.isNotEmpty()) null else try { TruckStock.payload(week, counts, reasons, notes) } catch (e: IllegalArgumentException) { message = e.message; null }
+            val payload = if (flagged.isNotEmpty()) null else try { TruckStock.payload(week, counts, reasons, notes, conditions) } catch (e: IllegalArgumentException) { message = e.message; null }
             if (payload == null) scope.launch { scroll.animateScrollTo(0) }
             if (payload != null) scope.launch {
                 c.queueDomain(TruckStock.OP, payload, week.id).join()

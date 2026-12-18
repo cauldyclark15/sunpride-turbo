@@ -1,3 +1,4 @@
+import { printStockRequest } from "./request-print.js";
 import { requireCapability } from "../../core/capabilities.js";
 import { invalid } from "../../core/errors.js";
 import { uuid } from "../org/model.js";
@@ -102,6 +103,8 @@ export async function requestFacts(c, b, start, seller, lines) {
       version: p.version,
       hash: p.content_hash,
     })),
+    organizationId: vehicle.organization_id,
+    depotCode: depot.code,
     vehicleId: vehicle.id,
     vehicle: vehicle.vehicle_code,
     plate: vehicle.plate_number,
@@ -127,7 +130,9 @@ export function cashierFacts(week, lines) {
       (/** @type {any} */ p) => p.productId === l.productId,
     );
     const quantity =
-      l.countedBase === null ? null : l.servedBase - l.countedBase;
+      l.countedBase === null
+        ? null
+        : l.servedBase + (l.carriedBase ?? 0) - l.countedBase;
     const price = f?.unitPriceMinor ?? null;
     const amount =
       quantity === null || quantity < 0 || price === null
@@ -178,6 +183,7 @@ export function printReport(d, kind) {
     throw invalid("Choose a stock report.");
   if (kind === "request" && !d.requestFacts)
     throw invalid("Prepare the stock request first.");
+  if (kind === "request") return printStockRequest(d);
   const title = {
     request: "Weekly stock request",
     loading: "Actual stock served",

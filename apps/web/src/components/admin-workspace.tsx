@@ -22,6 +22,7 @@ import { SetupHealth } from "./master-data/setup-health";
 import { useSetupParam } from "./master-data/location";
 import { AvailabilityEditor } from "./availability/editor";
 import { StoreWorkAdmin } from "./store-work";
+import { StockRequestSeries } from "./van/stock-request-series";
 import { NonVisitActivitiesAdmin } from "./non-visit-activities";
 
 const groups = [
@@ -53,6 +54,7 @@ const groups = [
       ["store-work", "Activities and routines"],
       ["non-visit-activities", "Non-visit activities"],
       ["callflow", "Call flows"],
+      ["stock-request-series", "Stock request series"],
       ["field-masters", "Field masters"],
       ["availability", "Trade Marketing"],
     ],
@@ -185,6 +187,8 @@ export function AdminWorkspace() {
           <OutletAssignments />
         ) : activeTab === "store-work" ? (
           <StoreWorkAdmin />
+        ) : activeTab === "stock-request-series" ? (
+          <StockRequestSeries />
         ) : activeTab === "non-visit-activities" ? (
           <NonVisitActivitiesAdmin />
         ) : activeTab === "callflow" ? (

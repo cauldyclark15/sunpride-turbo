@@ -1,4 +1,17 @@
-# Weekly truck stock (SP-0227)
+# Weekly truck stock (SP-0227, SP-0374)
+
+## Stock requests (18 December update)
+
+The 18 December meeting supersedes the older MCP prerequisite below: Wave 1 starts at the stock request. An approved coverage plan is not required.
+
+- Prepare quantities in **Operations > Van day > Trips > Weekly truck stock**. Choose the salesman and van, enter **Additional stock**, and check **Leftover / carried over**. **Use suggested quantities** uses the previous total need (new load plus its starting unsold stock), less the latest unsold count. Damaged, expired and customer-return stock stays on the same document but does not reduce the sellable load. This suggestion is our default, not a client-supplied forecast.
+- Open **Work > Stock requests**, then **Open > Submit request**. Administrators, sales managers and approvers can approve or return it with a reason. Approved requested quantities and vehicle facts stay fixed; loading can still record actual served quantities through the existing weekly writer. This is the office approval foundation; phone request creation and its complete notification/receiving lifecycle are separate work.
+- Assign **Sales encoder** in **Setup > People**. The encoder opens **Work > Stock requests** to see approved requests, including future weeks before loading. Enter **SAP SO number > Save number > Print form**. SAP order creation remains outside this application. Reference edits store the encoder, time and before/after facts in the audit log. Encoders cannot create, approve or load stock.
+- **Setup > Stock request series** defaults to **Per depot**, with **Company-wide** available. The first approval issues `STR-<depot>-YYMMDD-NNNN` through the existing document-number allocator. Drafts have no issued number. The counter and approval share one transaction, so failed approvals do not consume a number; replays return the original. Changing the setting never rewrites earlier numbers.
+- **Print form** is one authenticated A4 portrait stock transfer request: document number, depot, salesman, van, date, additional quantities, all four leftover quantities, approver, encoder, SAP SO number and paper signature lines. Product/unit and carried-count facts are retained for reprints; long forms continue onto another A4 page without dropping lines.
+- **Field app > More > Truck stock** records the total remaining count plus damaged, expired and customer-return quantities; unsold is the remainder. These fields use the existing encrypted draft and count outbox. Their sum must equal the count. Older phone counts without condition quantities remain **Unclassified**, not invented unsold stock, and do not reduce the suggested load.
+
+This update does not post inventory or create a SAP order. Loading, receiving, warehouse return and cash settlement still require their own authoritative workflows. No physical-phone or live-SAP acceptance is implied by sample verification.
 
 ## Status and boundary
 
@@ -12,11 +25,11 @@ The HTML pack below is an older preparation worksheet, not an authenticated busi
 
 ## Application reports (current implementation)
 
-In **Van trips > Weekly truck stock**, add a salesman, choose the truck, pricing channel and relevant planned POS trips, and enter requested/served scaled base quantities. Every Monday–Saturday day must be covered by a persisted approved plan. The encoder can record a SAP sales order reference; no SAP order is created automatically. Open the week for the four print links, then use the browser's Print command.
+In **Van trips > Weekly truck stock**, add a salesman, choose the truck, pricing channel and relevant planned POS trips, and enter requested/served scaled base quantities. No approved coverage plan is required. The encoder records the SAP sales order number on the approved request in **Work > Stock requests**; no SAP order is created automatically. Open the week for the four print links, then use the browser's Print command.
 
 The stock-value report uses **served minus counted**, times a frozen governed price resolved for the selected pricing channel at the week's Monday boundary. This rate-selection UI and half-up centavo rounding reuse existing pricing/money authorities; they are our software design, not evidence of an additional client decision. Sample conditions are visibly marked SAMPLE. Missing/ambiguous prices, missing counts and a negative accountability prevent a complete total; the report never substitutes the product-master price or certifies a partial sum. POS invoice and refund amounts are separate cross-checks, not assumed cash collected.
 
-Once stock is served the request identity, requested quantities, chosen truck/trips and price snapshot are fixed. Served figures can still be corrected before the Saturday count. The existing Field count continues to work unchanged. Office review waits for linked POS trips to close, then persists the exact report and an audit event; later product/price master edits do not change reprints. Review does not move or settle inventory or money. New next-week records are separate and require their own request.
+Once stock is served the request identity, requested quantities, chosen truck/trips and price snapshot are fixed. Approved additional quantities are already fixed before loading; a first set of linked trips can be added when recording loading. Served figures can still be corrected before the Saturday count. The Field count uses the existing outbox with the additional condition split described above. Office review may close with an open-trip warning and persists the exact report and an audit event; later product/price master edits do not change reprints. Review does not move or settle inventory or money. New next-week requests retain the latest earlier count for the same salesman and van.
 
 The automatic inventory lifecycle and a full Field app > Sell request/served workflow are still missing. No client answer is blocking these software tasks. Do not label this issue fully implemented or a live-stock acceptance pass.
 

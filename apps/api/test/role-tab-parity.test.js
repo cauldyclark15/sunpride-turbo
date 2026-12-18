@@ -27,6 +27,7 @@ const report = (name, args = {}) =>
  * @type {Record<string,string[]>} */
 const calls = {
   // F-402: Channel Development's initial partner-scoped listing.
+  "stock-requests": ["/api/v1/stock-requests"],
   distributors: ["/api/v1/distributors"],
   "finance-claims": [
     "/api/v1/tpm/claims",

@@ -34,7 +34,20 @@ export function AuthGate({ children }: { children: ReactNode }) {
     router.replace(`/login?next=${encodeURIComponent(next)}`);
   }, [status, pathname, router]);
 
-  if (status === "loading" || status === "unauthenticated")
+  useEffect(() => {
+    if (
+      profile?.role === "sales_encoder" &&
+      ["/", "/dashboard", "/today"].includes(pathname)
+    )
+      router.replace("/stock-requests");
+  }, [profile?.role, pathname, router]);
+
+  if (
+    status === "loading" ||
+    status === "unauthenticated" ||
+    (profile?.role === "sales_encoder" &&
+      ["/", "/dashboard", "/today"].includes(pathname))
+  )
     return <LoadingScreen label="Loading…" />;
   // A turned-off profile would otherwise wait on "Loading…" forever.
   if (

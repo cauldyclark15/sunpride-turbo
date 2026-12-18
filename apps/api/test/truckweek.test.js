@@ -318,6 +318,12 @@ test("SP-0227 weekly truck stock: served basis, sold from van sales, Saturday co
         {
           productId: a.id,
           countedBase: 30,
+          remainingStock: {
+            unsold: 20,
+            damaged: 5,
+            expired: 3,
+            customerReturns: 2,
+          },
           reasonId: missing.id,
           note: "SAMPLE two short",
         },
@@ -348,8 +354,14 @@ test("SP-0227 weekly truck stock: served basis, sold from van sales, Saturday co
         "default-src 'none'",
       );
       const html = await print.text();
-      expect(html).toContain("QUANTITY RECORD ONLY");
-      expect(html).toContain("SAMPLE-T1");
+      if (kind === "request") {
+        expect(html).toContain("Stock transfer request");
+        expect(html).toContain("Additional stock");
+        expect(html).toContain("Leftover / carried over");
+      } else {
+        expect(html).toContain("QUANTITY RECORD ONLY");
+        expect(html).toContain("SAMPLE-T1");
+      }
       if (kind === "cashier") {
         expect(html).toContain("PHP 1250.00");
         if (process.env.SP_REPORT_PROOF_PATH)
@@ -364,6 +376,12 @@ test("SP-0227 weekly truck stock: served basis, sold from van sales, Saturday co
       soldBase: 48,
       countedBase: 30,
       varianceBase: 2,
+      remainingStock: {
+        unsold: 20,
+        damaged: 5,
+        expired: 3,
+        customerReturns: 2,
+      },
       reasonName: "Missing",
     });
     expect(detail.body.totals).toMatchObject({
@@ -444,8 +462,35 @@ test("SP-0227 CSV uses the screen's words; sold-but-not-loaded goes to the offic
     seller: "S",
     status: "counted",
     lines: [
-      { code: "A", name: "A", uom: "PC", requestedBase: 10, servedBase: 8, shortfallBase: 2, soldBase: 32, expectedLeftBase: -24, countedBase: 3, varianceBase: -27, reasonName: "Damaged", needsReason: false },
-      { code: "B", name: "B", uom: "PC", requestedBase: 0, servedBase: 0, shortfallBase: 0, soldBase: 5, expectedLeftBase: -5, countedBase: 0, varianceBase: -5, reasonName: null, needsReason: false, notLoaded: true },
+      {
+        code: "A",
+        name: "A",
+        uom: "PC",
+        requestedBase: 10,
+        servedBase: 8,
+        shortfallBase: 2,
+        soldBase: 32,
+        expectedLeftBase: -24,
+        countedBase: 3,
+        varianceBase: -27,
+        reasonName: "Damaged",
+        needsReason: false,
+      },
+      {
+        code: "B",
+        name: "B",
+        uom: "PC",
+        requestedBase: 0,
+        servedBase: 0,
+        shortfallBase: 0,
+        soldBase: 5,
+        expectedLeftBase: -5,
+        countedBase: 0,
+        varianceBase: -5,
+        reasonName: null,
+        needsReason: false,
+        notLoaded: true,
+      },
     ],
   });
   expect(rows[0][10]).toBe("0 (sold 24 more than loaded)");

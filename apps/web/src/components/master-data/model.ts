@@ -8,7 +8,8 @@ export type Role =
   | "approver"
   | "sales"
   | "analyst"
-  | "viewer";
+  | "viewer"
+  | "sales_encoder";
 export type Base = { _id: string; id?: string; _creationTime?: number };
 export type Window = { effectiveFrom: number; effectiveTo?: number };
 export type Unit = Base &

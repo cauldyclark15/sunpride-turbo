@@ -156,6 +156,7 @@ export type OperationsSection = (typeof OPERATIONS_SECTIONS)[number];
 
 /** Workflow pages rendered by `app/(dashboard)/[module]` through ModuleWorkspace. */
 export const WORKSPACE_SLUGS = [
+  "stock-requests",
   "orders",
   "workflows",
   "sales-force",
@@ -236,6 +237,7 @@ const moduleTabs: Record<string, WorkspaceModuleTab[]> = {
   })),
   reports: [{ id: "plan-actual", label: "Plan vs actual", href: "/reports" }],
   work: [
+    { id: "stock-requests", label: "Stock requests", href: "/stock-requests" },
     { id: "orders", label: "Orders", href: "/orders" },
     { id: "distributors", label: "Distributors", href: "/distributors" },
     {

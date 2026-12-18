@@ -53,6 +53,26 @@ class TruckStockTest {
         assertTrue(p.getJSONArray("lines").getJSONObject(0).isNull("reasonId"))
     }
 
+    @Test fun leftoverConditionsSurviveOutboxSerialization() {
+        val week = TruckStock.decode(data)!!
+        val p = TruckStock.payload(week, mapOf("a" to "32", "b" to "0"), emptyMap(), emptyMap(),
+            mapOf("a:damaged" to "5", "a:expired" to "3", "a:customerReturns" to "2"))
+        val frozen = JSONObject(p.toString()).getJSONArray("lines").getJSONObject(0).getJSONObject("remainingStock")
+        assertEquals(22L, frozen.getLong("unsold"))
+        assertEquals(5L, frozen.getLong("damaged"))
+        assertEquals(3L, frozen.getLong("expired"))
+        assertEquals(2L, frozen.getLong("customerReturns"))
+        assertTrue(runCatching { TruckStock.payload(week, mapOf("a" to "32", "b" to "0"), emptyMap(), emptyMap(), mapOf("a:damaged" to "33")) }.isFailure)
+        assertTrue(runCatching { TruckStock.payload(week, mapOf("a" to "32", "b" to "0"), emptyMap(), emptyMap(), mapOf("a:expired" to "-1")) }.isFailure)
+        assertTrue(runCatching { TruckStock.parseCount("100000001") }.isFailure)
+    }
+
+    @Test fun carriedStockIsPartOfThePhysicalCount() {
+        val a = TruckStock.decode(data)!!.lines[0].copy(carried = 30)
+        assertEquals(62L, a.expectedLeft)
+        assertEquals("Balanced", TruckStock.difference(a, 62))
+    }
+
     @Test fun payloadRequiresEveryCountAndReasons() {
         val week = TruckStock.decode(data)!!
         val missingCount = runCatching { TruckStock.payload(week, mapOf("a" to "30"), emptyMap(), emptyMap()) }

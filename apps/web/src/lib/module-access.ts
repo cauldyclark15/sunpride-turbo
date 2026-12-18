@@ -15,10 +15,11 @@ export const APP_ROLES = [
   "sales",
   "analyst",
   "viewer",
+  "sales_encoder",
 ] as const;
 export type AppRole = (typeof APP_ROLES)[number];
 
-const allReaders = APP_ROLES;
+const allReaders = APP_ROLES.filter((role) => role !== "sales_encoder");
 const administrators = [
   "super_admin",
   "admin",
@@ -189,8 +190,8 @@ export function salesForcePanels(capabilities: readonly string[]) {
 }
 
 export const ISSUE_PANEL_ROLES = {
-  "issues.read": allReaders,
-  "issues.write": allReaders,
+  "issues.read": APP_ROLES,
+  "issues.write": APP_ROLES,
   "issues.triage": issueTriagers,
   "issues.manage": administrators,
 } as const satisfies Record<string, readonly AppRole[]>;
@@ -203,6 +204,14 @@ export const TARGET_MANAGERS = [
 ] as const satisfies readonly AppRole[];
 
 export const MODULE_ROLES = {
+  "stock-requests": [
+    "super_admin",
+    "admin",
+    "operations",
+    "manager",
+    "approver",
+    "sales_encoder",
+  ],
   // Owner cockpit (report.read).
   today: allReaders,
   sales: ownerReaders,
@@ -269,7 +278,7 @@ export const MODULE_ROLES = {
  * MESSAGING_V2 `messaging.use`: every internal role. Partners never see
  * messaging (the distributor branch below returns before this is read).
  */
-export const MESSAGING_ROLES = allReaders;
+export const MESSAGING_ROLES = APP_ROLES;
 
 /** Old slugs that redirect; access follows their destination. */
 const ALIASES: Record<string, PageSlug> = {

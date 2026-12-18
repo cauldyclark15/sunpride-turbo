@@ -45,6 +45,7 @@ import { VanDamageApprovals } from "./van-damage-approvals";
 import { VanStockApproval } from "./van-stock-approval";
 import { VanVoidApproval } from "./van-void-approval";
 import { VanRefundApproval } from "./van-refund-approval";
+import { StockRequests } from "./van/stock-requests";
 import { WeeklyTruckStock } from "./van/weekly-truck-stock";
 
 /**
@@ -63,6 +64,7 @@ const PricingWorkspace = lazyWorkspace("PricingWorkspace");
 const VanTripsWorkspace = lazyWorkspace("VanTripsWorkspace");
 
 const TITLES = {
+  "stock-requests": "Stock requests",
   orders: "Orders",
   workflows: "Approvals",
   "sales-force": "Coverage plans",
@@ -249,6 +251,8 @@ function TruckApprovalTools() {
 
 function ModuleContent({ module }: { module: WebModuleSlug }): ReactNode {
   switch (module) {
+    case "stock-requests":
+      return <StockRequests />;
     case "orders":
       return <OrdersRoute />;
     case "distributors":

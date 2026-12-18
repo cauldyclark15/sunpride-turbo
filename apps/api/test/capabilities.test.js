@@ -12,6 +12,7 @@ import {
 import { ApiError } from "../src/core/errors.js";
 import { resetHooks, setHooks } from "../src/core/hooks.js";
 
+// Existing grants stay unchanged; Sales encoder adds request preparation and shared account tools.
 const A = [
   "super_admin",
   "admin",
@@ -24,7 +25,22 @@ const A = [
 ];
 /** Independent copy of backend inventory §3 "Full capability grants" (51 rows). */
 const EXPECTED = {
-  "messaging.use": A,
+  "stock.request.read": [
+    "super_admin",
+    "admin",
+    "operations",
+    "manager",
+    "approver",
+    "sales_encoder",
+  ],
+  "stock.request.encode": [
+    "super_admin",
+    "admin",
+    "operations",
+    "sales_encoder",
+  ],
+  "stock.request.approve": ["super_admin", "admin", "manager", "approver"],
+  "messaging.use": [...A, "sales_encoder"],
   "messaging.admin": ["super_admin", "admin"],
   "collections.capture": ["super_admin", "manager", "sales"],
   "integrity.read": ["super_admin", "admin", "manager", "analyst"],
@@ -104,9 +120,9 @@ const EXPECTED = {
   "target.manage": ["super_admin", "admin", "manager"],
   "integration.read": ["super_admin", "admin", "operations"],
   "integration.manage": ["super_admin", "admin"],
-  "changelog.read": A,
-  "issues.read": A,
-  "issues.write": A,
+  "changelog.read": [...A, "sales_encoder"],
+  "issues.read": [...A, "sales_encoder"],
+  "issues.write": [...A, "sales_encoder"],
   "issues.triage": [
     "super_admin",
     "admin",
@@ -166,9 +182,12 @@ async function outcome(p) {
 }
 
 describe("capability table", () => {
-  test("Existing grants plus SP-0234 office phone management and SP-0273 change logs: 72 grants, 8 roles", () => {
-    expect(Object.keys(CAPABILITIES).length).toBe(72);
-    expect(/** @type {string[]} */ ([...ROLES])).toEqual(A);
+  test("SP-0374 adds three stock request grants and Sales encoder", () => {
+    expect(Object.keys(CAPABILITIES).length).toBe(75);
+    expect(/** @type {string[]} */ ([...ROLES])).toEqual([
+      ...A,
+      "sales_encoder",
+    ]);
     expect(Object.keys(CAPABILITIES).sort()).toEqual(
       Object.keys(EXPECTED).sort(),
     );
@@ -179,7 +198,7 @@ describe("capability table", () => {
   test("retains all 51 frozen baseline grants on the v2 capability gate", () => {
     expect(Object.keys(BASE_CAPABILITIES).length).toBe(51);
     for (const [cap, roles] of Object.entries(BASE_CAPABILITIES))
-      expect(rolesOf(cap)).toEqual(roles);
+      expect(rolesOf(cap).filter((r) => r !== "sales_encoder")).toEqual(roles);
   });
 
   test("analyst holds read capabilities plus tester feedback and messaging", () => {
@@ -196,7 +215,7 @@ describe("requireCapability matrix", () => {
   test("every grant × role, no target unit", async () => {
     let checked = 0;
     for (const [cap, roles] of Object.entries(EXPECTED))
-      for (const role of A) {
+      for (const role of ROLES) {
         const want =
           role === "super_admin" || roles.includes(role) ? "ok" : "forbidden";
         expect({
@@ -206,7 +225,7 @@ describe("requireCapability matrix", () => {
         }).toEqual({ cap, role, got: want });
         checked++;
       }
-    expect(checked).toBe(72 * 8);
+    expect(checked).toBe(75 * 9);
   });
 
   // Loosened (jc): office roles (admin, operations, manager, approver, viewer) are company-wide
@@ -214,7 +233,7 @@ describe("requireCapability matrix", () => {
   test("every grant × role with an out-of-scope target: only sales is held to its branch", async () => {
     resetHooks();
     for (const [cap, roles] of Object.entries(EXPECTED))
-      for (const role of A) {
+      for (const role of ROLES) {
         const holds = role === "super_admin" || roles.includes(role);
         const want = !holds
           ? "forbidden"

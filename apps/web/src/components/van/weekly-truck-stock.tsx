@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Card, FormField, Notice } from "@sunpride/ui";
 import { mutate, useApi, useLive } from "../../lib/api";
 import { formatDateTime, formatPeriod, manilaDay } from "../../lib/format";
+import { LeftoverTable } from "./stock-requests";
 import {
   STATUS_LABELS,
   addDays,
@@ -377,6 +378,12 @@ function WeekForm({
           }))
       : [{ productId: "", requested: "", served: "0" }],
   );
+  const carried = useApi<import("./weekly-truck-stock-model").LeftoverFacts>(
+    seller && vehicle
+      ? ["truck-weeks", "leftover", seller, vehicle, week]
+      : null,
+    `/api/v1/stock-requests/leftover?salespersonProfileId=${seller}&vehicleId=${vehicle}&weekStart=${week}`,
+  );
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [key, setKey] = useState<string>();
@@ -518,6 +525,30 @@ function WeekForm({
           ))}
       </fieldset>
       <p>Enter quantities in scaled base units.</p>
+      <h3 className="text-sm font-semibold">Additional stock</h3>
+      <LeftoverTable facts={current?.leftoverFacts ?? carried.data} />
+      {carried.error && <p role="alert">{carried.error.message}</p>}
+      {!!carried.data?.lines.length && !current && (
+        <button
+          className={button}
+          onClick={() => {
+            setKey(undefined);
+            setLines(
+              carried.data!.lines.map((l) => ({
+                productId: l.productId,
+                requested: String(l.suggestedBase),
+                served: "0",
+              })),
+            );
+          }}
+        >
+          Use suggested quantities
+        </button>
+      )}
+      <p className="text-xs text-muted">
+        Previous total need − unsold stock · Damaged, expired and returns
+        excluded
+      </p>
       {lines.map((l, i) => (
         <div key={i} className="grid gap-2 md:grid-cols-[2fr_1fr_1fr_auto]">
           <FormField label="Product">
