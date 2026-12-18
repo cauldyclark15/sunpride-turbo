@@ -15,6 +15,7 @@ export const APP_ROLES = [
   "sales",
   "analyst",
   "viewer",
+  "checker",
   "sales_encoder",
 ] as const;
 export type AppRole = (typeof APP_ROLES)[number];

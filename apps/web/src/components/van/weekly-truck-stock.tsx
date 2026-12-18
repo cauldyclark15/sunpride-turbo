@@ -1,6 +1,8 @@
 "use client";
 
 import { StockLoading } from "./stock-loading";
+import { useSetupParam } from "../master-data/location";
+import { WeeklyAudit } from "./weekly-audit";
 import { useState } from "react";
 import { Card, FormField, Notice } from "@sunpride/ui";
 import { mutate, useApi, useLive } from "../../lib/api";
@@ -33,7 +35,9 @@ export function WeeklyTruckStock() {
   const [week, setWeek] = useState(() =>
     mondayOf(manilaDay(Date.now()) ?? "2026-01-05"),
   );
+  const selectedWeek = useSetupParam("weekId");
   const [open, setOpen] = useState<string | null>(null);
+  const openId = open || selectedWeek;
   const [editing, setEditing] = useState<TruckWeek | "new" | null>(null);
   const list = useApi<TruckWeekList>(
     ["truck-weeks", week],
@@ -153,9 +157,9 @@ export function WeeklyTruckStock() {
                   }}
                 />
               )}
-              {open && !editing && (
+              {openId && !editing && (
                 <WeekDetail
-                  id={open}
+                  id={openId}
                   canManage={list.data.canManage}
                   onEdit={(w) => setEditing(w)}
                 />
@@ -317,27 +321,34 @@ export function WeekDetail({
         >
           Download CSV
         </a>
-        {canManage && !w.loading && w.status !== "reviewed" && (
-          <button className={button} onClick={() => onEdit(w)}>
-            Edit request
-          </button>
-        )}
+        {canManage &&
+          !w.loading &&
+          w.status !== "reviewed" &&
+          !w.auditLocked && (
+            <button className={button} onClick={() => onEdit(w)}>
+              Edit request
+            </button>
+          )}
       </div>
-      {canManage && w.status === "counted" && (
-        <div className="grid gap-2">
-          <FormField label="Office note (optional)">
-            <input
-              className={control}
-              value={note}
-              maxLength={500}
-              onChange={(e) => setNote(e.target.value)}
-            />
-          </FormField>
-          <button className={button} disabled={busy} onClick={review}>
-            Mark checked and close week
-          </button>
-        </div>
-      )}
+      {canManage &&
+        w.status === "counted" &&
+        !w.salesmanSigned &&
+        !w.auditLocked && (
+          <div className="grid gap-2">
+            <FormField label="Office note (optional)">
+              <input
+                className={control}
+                value={note}
+                maxLength={500}
+                onChange={(e) => setNote(e.target.value)}
+              />
+            </FormField>
+            <button className={button} disabled={busy} onClick={review}>
+              Mark checked and close week
+            </button>
+          </div>
+        )}
+      <WeeklyAudit weekId={w.id} />
       {message && <p role="status">{message}</p>}
     </section>
   );

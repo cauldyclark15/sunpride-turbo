@@ -53,6 +53,7 @@ const data = (items: DecideItem[]): DecideInboxData => ({
     return m;
   }, {}),
   kinds: {
+    weekly_settlement: "Weekly settlement",
     load_difference: "Load difference",
     transfer_variance: "Transfer difference",
     reload_difference: "Reload difference",

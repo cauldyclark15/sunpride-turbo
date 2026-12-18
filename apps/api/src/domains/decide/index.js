@@ -7,6 +7,7 @@ import { isUuid } from "../../core/util.js";
 import { scopeFilterForActor } from "../org/scope.js";
 import { toleranceFor } from "../inventory/tolerances.js";
 import { uploadCountPhoto } from "./count-photo.js";
+import { visibleWeek } from "../truckweek/index.js";
 import { postBlockedReason } from "../inventory/counts.js";
 
 /**
@@ -26,6 +27,7 @@ import { postBlockedReason } from "../inventory/counts.js";
  */
 
 const KINDS = /** @type {const} */ ({
+  weekly_settlement: "Weekly settlement",
   load_difference: "Load difference",
   transfer_variance: "Transfer difference",
   reload_difference: "Reload difference",
@@ -36,7 +38,13 @@ const KINDS = /** @type {const} */ ({
   override_review: "Till override",
   privilege_cap: "Senior / PWD weekly limit",
 });
-const OVERRIDE_KINDS = ["void_sale", "refund", "price", "discount", "void_line"];
+const OVERRIDE_KINDS = [
+  "void_sale",
+  "refund",
+  "price",
+  "discount",
+  "void_line",
+];
 const OVERRIDE_WORDS = /** @type {Record<string,string>} */ ({
   void_sale: "Voided sale",
   refund: "Refund",
@@ -61,8 +69,10 @@ async function toleranceRule(db, event, at, what) {
     const t = await toleranceFor(db, "sunpride", event, at);
     const parts = [];
     if (t.maxCentavos != null) parts.push(peso(t.maxCentavos));
-    if (t.maxCases != null) parts.push(`${t.maxCases} ${t.maxCases === 1 ? "case" : "cases"}`);
-    if (t.maxQtyBase != null) parts.push(`${t.maxQtyBase} ${t.maxQtyBase === 1 ? "piece" : "pieces"}`);
+    if (t.maxCases != null)
+      parts.push(`${t.maxCases} ${t.maxCases === 1 ? "case" : "cases"}`);
+    if (t.maxQtyBase != null)
+      parts.push(`${t.maxQtyBase} ${t.maxQtyBase === 1 ? "piece" : "pieces"}`);
     if (!parts.length) return null;
     return `${what} above ${parts.join(" or ")} needs a person to decide${t.isDefault ? " (standard setting)" : ""}.`;
   } catch {
@@ -82,7 +92,8 @@ async function call(router, c, method, path, o = {}) {
   if (!found || "methodNotAllowed" in found)
     throw new ApiError("not_found", 404, "That action is not available");
   const url = new URL(path, c.url);
-  for (const [k, v] of Object.entries(o.query ?? {})) url.searchParams.set(k, v);
+  for (const [k, v] of Object.entries(o.query ?? {}))
+    url.searchParams.set(k, v);
   return found.route.handler({
     ...c,
     url,
@@ -109,7 +120,12 @@ const MAKER_CHECKER =
 /** Van loads whose count differs from the plan (existing load-difference read). @param {any} router @param {any} c @param {any} actor */
 async function loadDifferences(router, c, actor) {
   const res = await call(router, c, "GET", "/api/v1/van/load-differences");
-  const rule = await toleranceRule(c.db, "load_out_difference", c.now, "A load difference");
+  const rule = await toleranceRule(
+    c.db,
+    "load_out_difference",
+    c.now,
+    "A load difference",
+  );
   return /** @type {Item[]} */ (
     res.items.map((/** @type {any} */ l) => {
       const differing = l.lines.filter((/** @type {any} */ x) => x.differs);
@@ -122,7 +138,8 @@ async function loadDifferences(router, c, actor) {
         documentNumber: l.tripNumber,
         askedBy: l.sellerName,
         askedAt: l.requestedAt,
-        valueCentavos: l.differenceCentavos == null ? null : Number(l.differenceCentavos),
+        valueCentavos:
+          l.differenceCentavos == null ? null : Number(l.differenceCentavos),
         rule,
         link: `/van-trips?tripId=${l.tripId}`,
         canDecide: Boolean(l.canDecide),
@@ -151,7 +168,9 @@ async function transferDifferences(router, c, actor) {
   const res = await call(router, c, "GET", "/api/v1/inventory/transfers/list", {
     query: { status: "review_needed" },
   });
-  const list = res.transfers.filter((/** @type {any} */ t) => t.type !== "van_load_out");
+  const list = res.transfers.filter(
+    (/** @type {any} */ t) => t.type !== "van_load_out",
+  );
   if (!list.length) return [];
   const touched = new Map(
     (
@@ -163,7 +182,10 @@ async function transferDifferences(router, c, actor) {
       await c.db`select distinct on (ref_id) ref_id,reason,created_at,actor_user_id from decide_log where kind='transfer_send_back' and ref_id in ${c.db(list.map((/** @type {any} */ t) => t.id))} order by ref_id,created_at desc`
     ).map((/** @type {any} */ r) => [r.ref_id, r]),
   );
-  const who = await namesByUser(c.db, [...backs.values()].map((/** @type {any} */ b) => b.actor_user_id));
+  const who = await namesByUser(
+    c.db,
+    [...backs.values()].map((/** @type {any} */ b) => b.actor_user_id),
+  );
   const rules = new Map();
   /** @param {string} type */
   const ruleFor = async (type) => {
@@ -171,7 +193,12 @@ async function transferDifferences(router, c, actor) {
     if (!rules.has(ev))
       rules.set(
         ev,
-        await toleranceRule(c.db, ev, c.now, "A difference on a delivered document"),
+        await toleranceRule(
+          c.db,
+          ev,
+          c.now,
+          "A difference on a delivered document",
+        ),
       );
     return rules.get(ev);
   };
@@ -190,7 +217,11 @@ async function transferDifferences(router, c, actor) {
     const back = backs.get(t.id);
     const sentBack =
       back && new Date(back.created_at).getTime() >= (touched.get(t.id) ?? 0)
-        ? { by: who.get(back.actor_user_id) ?? null, reason: back.reason, at: new Date(back.created_at).getTime() }
+        ? {
+            by: who.get(back.actor_user_id) ?? null,
+            reason: back.reason,
+            at: new Date(back.created_at).getTime(),
+          }
         : null;
     out.push({
       id: `${kind}:${t.id}`,
@@ -200,7 +231,12 @@ async function transferDifferences(router, c, actor) {
       title: `${t.typeLabel ?? "Document"}: ${t.source?.name ?? "?"} to ${t.destination?.name ?? "?"} was received with a difference`,
       documentNumber: t.number,
       askedBy: receiver?.name ?? sender?.name ?? null,
-      askedAt: ms(t.dates?.received ?? t.dates?.firstReceived ?? t.dates?.dispatched ?? t.dates?.created),
+      askedAt: ms(
+        t.dates?.received ??
+          t.dates?.firstReceived ??
+          t.dates?.dispatched ??
+          t.dates?.created,
+      ),
       valueCentavos: Number(t.varianceValueCentavos ?? 0),
       rule: await ruleFor(t.type),
       link: `/operations/transfers/${t.id}`,
@@ -243,8 +279,20 @@ async function countReviews(router, c, actor) {
   const names = await namesByUser(c.db, [...owners.values()]);
   /** @type {Map<string,string|null>} */ const blocked = new Map();
   for (const x of cards)
-    blocked.set(x.id, await postBlockedReason(c.db, { id: x.id, created_by: owners.get(x.id) }, actor));
-  const rule = await toleranceRule(c.db, "count_variance", c.now, "A count difference");
+    blocked.set(
+      x.id,
+      await postBlockedReason(
+        c.db,
+        { id: x.id, created_by: owners.get(x.id) },
+        actor,
+      ),
+    );
+  const rule = await toleranceRule(
+    c.db,
+    "count_variance",
+    c.now,
+    "A count difference",
+  );
   return /** @type {Item[]} */ (
     cards.map((/** @type {any} */ x) => ({
       id: `count_review:${x.id}`,
@@ -260,10 +308,17 @@ async function countReviews(router, c, actor) {
       link: `/operations/counts/review?session=${x.id}`,
       canDecide: !blocked.get(x.id),
       blockedReason: blocked.get(x.id) ?? null,
-      makerChecker: "The person who counted cannot approve their own count. The list only shows counts you did not count.",
+      makerChecker:
+        "The person who counted cannot approve their own count. The list only shows counts you did not count.",
       lines: [
-        { label: "Lines counted", value: `${x.progress.counted} of ${x.progress.total}` },
-        { label: "Lines with a difference to decide", value: String(sums.get(x.id)?.open ?? x.progress.needsReview) },
+        {
+          label: "Lines counted",
+          value: `${x.progress.counted} of ${x.progress.total}`,
+        },
+        {
+          label: "Lines with a difference to decide",
+          value: String(sums.get(x.id)?.open ?? x.progress.needsReview),
+        },
       ],
       needs: {},
     }))
@@ -272,13 +327,25 @@ async function countReviews(router, c, actor) {
 
 /** Bad-order requests. @param {any} router @param {any} c @param {any} actor */
 async function dispositions(router, c, actor) {
-  const res = await call(router, c, "GET", "/api/v1/inventory/dispositions/requests", { query: { status: "requested" } });
-  const names = await namesByUser(c.db, res.requests.map((/** @type {any} */ d) => d.requestedBy));
+  const res = await call(
+    router,
+    c,
+    "GET",
+    "/api/v1/inventory/dispositions/requests",
+    { query: { status: "requested" } },
+  );
+  const names = await namesByUser(
+    c.db,
+    res.requests.map((/** @type {any} */ d) => d.requestedBy),
+  );
   return /** @type {Item[]} */ (
     res.requests.map((/** @type {any} */ d) => {
       const level = d.approvalLevel === "manager";
       const mine = d.requestedBy === actor.userId;
-      const roleOk = roleHas(actor.role, level ? "inventory.approve" : "inventory.adjustment.approve");
+      const roleOk = roleHas(
+        actor.role,
+        level ? "inventory.approve" : "inventory.adjustment.approve",
+      );
       return {
         id: `disposition:${d.id}`,
         ref: d.id,
@@ -310,7 +377,10 @@ async function dispositions(router, c, actor) {
                 : "Your role cannot approve bad orders.",
         makerChecker: MAKER_CHECKER,
         lines: [
-          { label: "Why", value: [d.reasonCode, d.note].filter(Boolean).join(": ") || "—" },
+          {
+            label: "Why",
+            value: [d.reasonCode, d.note].filter(Boolean).join(": ") || "—",
+          },
           { label: "Photos", value: String(d.photos ?? 0) },
         ],
         needs: {},
@@ -323,9 +393,12 @@ async function dispositions(router, c, actor) {
 async function cashVariances(c, actor) {
   /** @type {Item[]} */ const out = [];
   const scope = await scopeFilterForActor(c.db, actor);
-  const ids = scope.unitIds?.length ? scope.unitIds : ["00000000-0000-0000-0000-000000000000"];
+  const ids = scope.unitIds?.length
+    ? scope.unitIds
+    : ["00000000-0000-0000-0000-000000000000"];
   if (roleHas(actor.role, "van.cash.approve")) {
-    const rows = await c.db`select k.id as closure_id,k.kind,k.variance_centavos,k.declared_centavos,k.expected_centavos,k.closed_at,k.force_reason,k.forced_by,
+    const rows =
+      await c.db`select k.id as closure_id,k.kind,k.variance_centavos,k.declared_centavos,k.expected_centavos,k.closed_at,k.force_reason,k.forced_by,
         s.id as shift_id,s.cashier_id,s.doc_number,r.name as register_name,l.name as store_name,p.name as cashier_name,fb.name as forced_by_name,
         (select tolerance_centavos from store_register_policies q where q.register_id=r.id and q.effective_from<=now() and (q.effective_to is null or q.effective_to>now())) as tolerance
       from store_shift_closures k join store_shifts s on s.id=k.shift_id join store_registers r on r.id=s.register_id join inventory_locations l on l.id=r.location_id
@@ -365,9 +438,17 @@ async function cashVariances(c, actor) {
           ? "Whoever force-closed this session, and the cashier, cannot review it. The system checks that for you."
           : "The cashier who counted this till cannot decide it. A second person must. The system checks that for you.",
         lines: forced
-          ? [{ label: "Count", value: "None was taken: the office closed the session" }]
+          ? [
+              {
+                label: "Count",
+                value: "None was taken: the office closed the session",
+              },
+            ]
           : [
-              { label: "Expected in the drawer", value: peso(k.expected_centavos) },
+              {
+                label: "Expected in the drawer",
+                value: peso(k.expected_centavos),
+              },
               { label: "Counted", value: peso(k.declared_centavos) },
             ],
         needs: {},
@@ -376,7 +457,8 @@ async function cashVariances(c, actor) {
     }
   }
   if (roleHas(actor.role, "van.stock.approve")) {
-    const rows = await c.db`select vc.id,vc.level,vc.variance_centavos,vc.tolerance_basis_points,vc.due_at,vc.sales_centavos,t.id as trip_id,t.trip_number,t.salesperson_profile_id,
+    const rows =
+      await c.db`select vc.id,vc.level,vc.variance_centavos,vc.tolerance_basis_points,vc.due_at,vc.sales_centavos,t.id as trip_id,t.trip_number,t.salesperson_profile_id,
         coalesce(v.name,v.vehicle_code) as truck,p.name as seller_name,st.created_at
       from van_variance_cases vc join van_settlements st on st.id=vc.settlement_id join van_trips t on t.id=st.trip_id join profiles p on p.id=t.salesperson_profile_id
         join vehicles v on v.id=t.vehicle_id
@@ -392,13 +474,17 @@ async function cashVariances(c, actor) {
         documentNumber: k.trip_number,
         askedBy: k.seller_name,
         askedAt: ms(k.created_at),
-        valueCentavos: k.variance_centavos == null ? null : Math.abs(Number(k.variance_centavos)),
+        valueCentavos:
+          k.variance_centavos == null
+            ? null
+            : Math.abs(Number(k.variance_centavos)),
         rule: `Allowed: ${(k.tolerance_basis_points / 100).toFixed(2)}% of sales. Above it the supervisor sends it to the area manager, who records the final answer.`,
         link: `/van-trips?tripId=${k.trip_id}`,
         canDecide: false,
         blockedReason: null,
         openOnly: true,
-        makerChecker: "A different supervisor than the one who settled the trip decides. This one is decided inside the trip, with its evidence.",
+        makerChecker:
+          "A different supervisor than the one who settled the trip decides. This one is decided inside the trip, with its evidence.",
         lines: [{ label: "Sales on the trip", value: peso(k.sales_centavos) }],
         needs: {},
       });
@@ -410,8 +496,11 @@ async function cashVariances(c, actor) {
 async function overrides(c, actor) {
   if (!roleHas(actor.role, "van.cash.approve")) return [];
   const scope = await scopeFilterForActor(c.db, actor);
-  const ids = scope.unitIds?.length ? scope.unitIds : ["00000000-0000-0000-0000-000000000000"];
-  const rows = await c.db`select o.id,o.kind,o.amount_centavos,o.reason,o.captured_at,o.supervisor_profile_id,o.cashier_profile_id,r.name as register_name,l.name as store_name,
+  const ids = scope.unitIds?.length
+    ? scope.unitIds
+    : ["00000000-0000-0000-0000-000000000000"];
+  const rows =
+    await c.db`select o.id,o.kind,o.amount_centavos,o.reason,o.captured_at,o.supervisor_profile_id,o.cashier_profile_id,r.name as register_name,l.name as store_name,
       sp.name as supervisor_name,cp.name as cashier_name,o.ref_id
     from store_overrides o join store_registers r on r.id=o.register_id join inventory_locations l on l.id=r.location_id
       join profiles sp on sp.id=o.supervisor_profile_id left join profiles cp on cp.id=o.cashier_profile_id
@@ -421,7 +510,9 @@ async function overrides(c, actor) {
     order by o.captured_at limit 100`;
   return /** @type {Item[]} */ (
     rows.map((/** @type {any} */ o) => {
-      const involved = [o.supervisor_profile_id, o.cashier_profile_id].includes(actor.profileId);
+      const involved = [o.supervisor_profile_id, o.cashier_profile_id].includes(
+        actor.profileId,
+      );
       return {
         id: `override_review:${o.id}`,
         ref: o.id,
@@ -431,12 +522,16 @@ async function overrides(c, actor) {
         documentNumber: null,
         askedBy: o.cashier_name ?? null,
         askedAt: ms(o.captured_at),
-        valueCentavos: o.amount_centavos == null ? null : Number(o.amount_centavos),
+        valueCentavos:
+          o.amount_centavos == null ? null : Number(o.amount_centavos),
         rule: "A void, refund, price change or discount approved at the till gets a second look from someone who was not there.",
-        makerChecker: "The supervisor who approved it at the till, and the cashier, cannot review it. The system checks that for you.",
+        makerChecker:
+          "The supervisor who approved it at the till, and the cashier, cannot review it. The system checks that for you.",
         link: `/operations/stores-pos/overrides?kind=${encodeURIComponent(o.kind)}&id=${encodeURIComponent(o.id)}`,
         canDecide: !involved,
-        blockedReason: involved ? "You approved this at the till or were the cashier. Someone else must look at it." : null,
+        blockedReason: involved
+          ? "You approved this at the till or were the cashier. Someone else must look at it."
+          : null,
         lines: o.reason ? [{ label: "Reason given", value: o.reason }] : [],
         needs: {},
       };
@@ -449,8 +544,11 @@ async function overrides(c, actor) {
 async function capReviews(c, actor) {
   if (!roleHas(actor.role, "van.cash.approve")) return [];
   const scope = await scopeFilterForActor(c.db, actor);
-  const ids = scope.unitIds?.length ? scope.unitIds : ["00000000-0000-0000-0000-000000000000"];
-  const rows = await c.db`select l.id,l.source_type,l.privilege_type,l.sold_at,l.cap_centavos,l.used_before_centavos,l.applied_gross_centavos,
+  const ids = scope.unitIds?.length
+    ? scope.unitIds
+    : ["00000000-0000-0000-0000-000000000000"];
+  const rows =
+    await c.db`select l.id,l.source_type,l.privilege_type,l.sold_at,l.cap_centavos,l.used_before_centavos,l.applied_gross_centavos,
       l.discount_centavos,l.overage_centavos,l.short_centavos,l.claim_basis,k.holder_name,k.id_number,k.recorded_by,d.document_number,p.name as seller
     from privilege_cap_ledger l
       join sale_discount_claims k on k.source_type=l.source_type and k.source_id=l.source_id
@@ -467,7 +565,8 @@ async function capReviews(c, actor) {
       const involved = r.recorded_by === actor.profileId;
       const label = r.privilege_type === "pwd" ? "PWD" : "Senior citizen";
       const share = over
-        ? (Number(r.overage_centavos) * Number(r.discount_centavos)) / Math.max(1, Number(r.applied_gross_centavos))
+        ? (Number(r.overage_centavos) * Number(r.discount_centavos)) /
+          Math.max(1, Number(r.applied_gross_centavos))
         : null;
       return {
         id: `privilege_cap:${r.id}`,
@@ -480,25 +579,82 @@ async function capReviews(c, actor) {
         documentNumber: r.document_number ?? null,
         askedBy: r.seller ?? null,
         askedAt: ms(r.sold_at),
-        valueCentavos: share === null ? Number(r.short_centavos) : Math.round(share),
+        valueCentavos:
+          share === null ? Number(r.short_centavos) : Math.round(share),
         rule: over
           ? `A senior or PWD discount is limited to ${peso(r.cap_centavos)} of purchases a week per ID. The sale was made on a phone that could not see the other sales this week, so the discount was already given.`
           : "The phone held back part of the discount although the weekly limit still had room.",
-        makerChecker: "The person who made the sale cannot decide it. The system checks that for you.",
+        makerChecker:
+          "The person who made the sale cannot decide it. The system checks that for you.",
         link: "/operations/stores-pos/receipts",
         canDecide: !involved,
-        blockedReason: involved ? "You made this sale. Someone else must look at it." : null,
+        blockedReason: involved
+          ? "You made this sale. Someone else must look at it."
+          : null,
         lines: [
           { label: "ID", value: r.id_number },
-          { label: "Used before this sale", value: peso(r.used_before_centavos) },
-          { label: "Discounted in this sale", value: peso(r.applied_gross_centavos) },
-          ...(over ? [{ label: "Past the limit", value: peso(r.overage_centavos) }] : [{ label: "Left out", value: peso(r.short_centavos) }]),
-          { label: "Phone", value: r.claim_basis === "phone_uncapped" ? "Older app, no limit on the phone" : "Used the limit it knew about" },
+          {
+            label: "Used before this sale",
+            value: peso(r.used_before_centavos),
+          },
+          {
+            label: "Discounted in this sale",
+            value: peso(r.applied_gross_centavos),
+          },
+          ...(over
+            ? [{ label: "Past the limit", value: peso(r.overage_centavos) }]
+            : [{ label: "Left out", value: peso(r.short_centavos) }]),
+          {
+            label: "Phone",
+            value:
+              r.claim_basis === "phone_uncapped"
+                ? "Older app, no limit on the phone"
+                : "Used the limit it knew about",
+          },
         ],
         needs: {},
       };
     })
   );
+}
+
+/** Checked weeks open their signed report; approval remains with its signature/remittance command.
+ * @param {any} c @param {any} actor @returns {Promise<Item[]>} */
+export async function weeklySettlements(c, actor) {
+  if (!roleHas(actor.role, "van.week.lock")) return [];
+  const scope = await scopeFilterForActor(c.db, actor);
+  const rows =
+    await c.db`select w.id,x.checker_id,x.facts,x.created_at from truck_weeks w join lateral (select * from truck_week_checks k where k.week_id=w.id order by k.created_at desc,k.id desc limit 1) x on true where not exists(select 1 from truck_week_locks l where l.week_id=w.id) and (${scope.unitIds === null} or w.org_unit_id=any(${c.db.array(scope.unitIds ?? [], "UUID")}::uuid[])) order by x.created_at,w.id limit 501`;
+  if (rows.length > 500)
+    throw new ApiError(
+      "too_many",
+      409,
+      "Too many weekly settlements. Narrow your area.",
+    );
+  const out = [];
+  for (const r of rows) {
+    await visibleWeek(c, r.id, "van.week.lock");
+    out.push({
+      id: `weekly_settlement:${r.id}`,
+      ref: r.id,
+      kind: /** @type {const} */ ("weekly_settlement"),
+      kindLabel: KINDS.weekly_settlement,
+      title: r.facts.seller,
+      documentNumber: r.facts.weekStart,
+      askedBy: r.facts.checker,
+      askedAt: ms(r.created_at),
+      valueCentavos: Number(r.facts.cashMinor),
+      rule: null,
+      link: `/van-trips?weekId=${r.id}`,
+      canDecide: false,
+      blockedReason: null,
+      makerChecker: "The salesman and checker cannot approve this count.",
+      lines: [],
+      needs: {},
+      openOnly: true,
+    });
+  }
+  return out;
 }
 
 /** @param {any} router @param {any} c @param {any} actor */
@@ -513,6 +669,7 @@ export async function gather(router, c, actor) {
     ["disposition", () => dispositions(router, c, actor)],
     ["cash_variance", () => cashVariances(c, actor)],
     ["override_review", () => overrides(c, actor)],
+    ["weekly_settlement", () => weeklySettlements(c, actor)],
     ["privilege_cap", () => capReviews(c, actor)],
   ];
   const lists = await Promise.all(
@@ -522,12 +679,15 @@ export async function gather(router, c, actor) {
       } catch (e) {
         return {
           items: [],
-          warnings: [{
-            kind,
-            message: e instanceof ApiError && e.status < 500
-              ? e.message
-              : "This list could not be read just now.",
-          }],
+          warnings: [
+            {
+              kind,
+              message:
+                e instanceof ApiError && e.status < 500
+                  ? e.message
+                  : "This list could not be read just now.",
+            },
+          ],
         };
       }
     }),
@@ -556,10 +716,18 @@ async function act(router, c) {
   const actor = await requireCapability(c, "inventory.read");
   const b = c.body;
   if (!b || typeof b !== "object" || Array.isArray(b))
-    throw new ApiError("invalid_request", 400, "Send the decision as an object");
+    throw new ApiError(
+      "invalid_request",
+      400,
+      "Send the decision as an object",
+    );
   const key = b.idempotencyKey;
   if (!isUuid(key))
-    throw new ApiError("invalid_request", 400, "Send an idempotency key so a double tap decides once");
+    throw new ApiError(
+      "invalid_request",
+      400,
+      "Send an idempotency key so a double tap decides once",
+    );
   const verdict = b.verdict;
   if (verdict !== "approve" && verdict !== "reject")
     throw new ApiError("invalid_request", 422, "Choose Approve or Reject");
@@ -574,16 +742,32 @@ async function act(router, c) {
   const [kind, ...rest] = String(b.id ?? "").split(":");
   const ref = rest.join(":");
   if (!(kind in KINDS) || !ref)
-    throw new ApiError("invalid_request", 422, "That is not an item in the inbox");
+    throw new ApiError(
+      "invalid_request",
+      422,
+      "That is not an item in the inbox",
+    );
 
   const { items } = await gather(router, c, actor);
   const item = items.find((i) => i.id === b.id);
   if (!item)
-    throw new ApiError("not_found", 404, "That item is no longer waiting. Someone may have decided it already.");
+    throw new ApiError(
+      "not_found",
+      404,
+      "That item is no longer waiting. Someone may have decided it already.",
+    );
   if (item.openOnly)
-    throw new ApiError("invalid_request", 422, "This one is decided inside its own page. Use Open.");
+    throw new ApiError(
+      "invalid_request",
+      422,
+      "This one is decided inside its own page. Use Open.",
+    );
   if (!item.canDecide)
-    throw new ApiError("forbidden", 403, item.blockedReason ?? "You cannot decide this one.");
+    throw new ApiError(
+      "forbidden",
+      403,
+      item.blockedReason ?? "You cannot decide this one.",
+    );
 
   const note = reason || (verdict === "approve" ? "Approved in Decide" : "");
   /** @type {any} */ let result = null;
@@ -604,48 +788,102 @@ async function act(router, c) {
     case "reload_difference":
     case "load_in_difference":
       if (verdict === "approve") {
-        if (!["dispatch_side", "receive_side", "carrier", "driver"].includes(b.chargeTo))
+        if (
+          !["dispatch_side", "receive_side", "carrier", "driver"].includes(
+            b.chargeTo,
+          )
+        )
           throw new ApiError(
             "invalid_request",
             422,
             "Say who carries the difference: sending side, receiving side, carrier or driver",
           );
-        result = await call(router, c, "POST", "/api/v1/inventory/transfers/resolve-variance", {
-          body: {
-            transferId: item.ref,
-            chargeTo: b.chargeTo,
-            shortReasonCode: typeof b.reasonCode === "string" && b.reasonCode ? b.reasonCode : "SHORT-TRANSIT",
-            overReasonCode: typeof b.reasonCode === "string" && b.reasonCode ? b.reasonCode : "FOUND",
-            note,
-            idempotencyKey: key,
+        result = await call(
+          router,
+          c,
+          "POST",
+          "/api/v1/inventory/transfers/resolve-variance",
+          {
+            body: {
+              transferId: item.ref,
+              chargeTo: b.chargeTo,
+              shortReasonCode:
+                typeof b.reasonCode === "string" && b.reasonCode
+                  ? b.reasonCode
+                  : "SHORT-TRANSIT",
+              overReasonCode:
+                typeof b.reasonCode === "string" && b.reasonCode
+                  ? b.reasonCode
+                  : "FOUND",
+              note,
+              idempotencyKey: key,
+            },
           },
-        });
-      }
-      else
+        );
+      } else
         // IP-INT3: rejecting sends the document back to the receiving side to count again (the history keeps the reason);
         // it leaves this inbox until the receiver's new count brings it back with its own difference, if any.
-        result = await call(router, c, "POST", "/api/v1/inventory/transfers/recount", {
-          body: { transferId: item.ref, reason: note, idempotencyKey: key },
-        });
+        result = await call(
+          router,
+          c,
+          "POST",
+          "/api/v1/inventory/transfers/recount",
+          {
+            body: { transferId: item.ref, reason: note, idempotencyKey: key },
+          },
+        );
       break;
     case "count_review":
       if (verdict === "approve") {
-        result = await call(router, c, "POST", "/api/v1/inventory/counts/approve", {
-          body: { sessionId: item.ref, acceptRemaining: true, idempotencyKey: key },
-        });
+        result = await call(
+          router,
+          c,
+          "POST",
+          "/api/v1/inventory/counts/approve",
+          {
+            body: {
+              sessionId: item.ref,
+              acceptRemaining: true,
+              idempotencyKey: key,
+            },
+          },
+        );
       } else {
-        const lines = await c.db`select id from stock_count_lines where session_id=${item.ref} and counted_base is not null
+        const lines =
+          await c.db`select id from stock_count_lines where session_id=${item.ref} and counted_base is not null
           order by (review_decision is null) desc,abs(coalesce(diff_centavos,0)) desc limit 500`;
-        if (!lines.length) throw new ApiError("invalid_request", 422, "There is nothing counted to recount");
-        result = await call(router, c, "POST", "/api/v1/inventory/counts/request-recount", {
-          body: { sessionId: item.ref, lineIds: lines.map((/** @type {any} */ l) => l.id), note, idempotencyKey: key },
-        });
+        if (!lines.length)
+          throw new ApiError(
+            "invalid_request",
+            422,
+            "There is nothing counted to recount",
+          );
+        result = await call(
+          router,
+          c,
+          "POST",
+          "/api/v1/inventory/counts/request-recount",
+          {
+            body: {
+              sessionId: item.ref,
+              lineIds: lines.map((/** @type {any} */ l) => l.id),
+              note,
+              idempotencyKey: key,
+            },
+          },
+        );
       }
       break;
     case "disposition":
-      result = await call(router, c, "POST", "/api/v1/inventory/dispositions/decide", {
-        body: { dispositionId: item.ref, verdict, note, idempotencyKey: key },
-      });
+      result = await call(
+        router,
+        c,
+        "POST",
+        "/api/v1/inventory/dispositions/decide",
+        {
+          body: { dispositionId: item.ref, verdict, note, idempotencyKey: key },
+        },
+      );
       break;
     case "cash_variance":
       result = await call(router, c, "POST", "/api/v1/storepos/shifts/decide", {
@@ -663,7 +901,9 @@ async function act(router, c) {
   }
 
   const logKind =
-    item.kind === "transfer_variance" || item.kind === "reload_difference" || item.kind === "load_in_difference"
+    item.kind === "transfer_variance" ||
+    item.kind === "reload_difference" ||
+    item.kind === "load_in_difference"
       ? verdict === "reject"
         ? "transfer_send_back"
         : "transfer_resolved"
@@ -678,7 +918,9 @@ async function act(router, c) {
     id: item.id,
     verdict,
     status:
-      item.kind === "transfer_variance" || item.kind === "reload_difference" || item.kind === "load_in_difference"
+      item.kind === "transfer_variance" ||
+      item.kind === "reload_difference" ||
+      item.kind === "load_in_difference"
         ? verdict === "approve"
           ? "Difference written off and closed."
           : "Sent back for a recount."
@@ -695,7 +937,8 @@ async function inbox(router, c) {
   const { items, warnings } = await gather(router, c, actor);
   /** @type {Record<string, number>} */ const counts = {};
   for (const i of items) counts[i.kind] = (counts[i.kind] ?? 0) + 1;
-  const recent = await c.db`select g.kind,g.ref_id,g.verdict,g.reason,g.document_number,g.value_centavos,g.created_at,p.name as who
+  const recent =
+    await c.db`select g.kind,g.ref_id,g.verdict,g.reason,g.document_number,g.value_centavos,g.created_at,p.name as who
     from decide_log g join profiles p on p.id=g.actor_profile_id order by g.created_at desc limit 15`;
   return {
     asOf: c.now,
@@ -722,5 +965,7 @@ export function install(router, _core) {
   router.get("/api/v1/decide/inbox", (c) => inbox(router, c));
   router.post("/api/v1/decide/act", (c) => act(router, c));
   // The web count screen's photo picker (a browser cannot make the phone's device-proved claim).
-  router.post("/api/v1/inventory/counts/photo", uploadCountPhoto, { raw: true });
+  router.post("/api/v1/inventory/counts/photo", uploadCountPhoto, {
+    raw: true,
+  });
 }

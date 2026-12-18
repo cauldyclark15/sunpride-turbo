@@ -27,6 +27,7 @@ fun TruckStockScreen(c: FieldController, modifier: Modifier = Modifier) {
     val conditions = remember(life, data?.optJSONObject("week")?.optString("id")) { mutableStateMapOf<String, String>() }
     var message by remember(life) { mutableStateOf<String?>(null) }
     var saved by remember { mutableStateOf<String?>(null) }
+    var sign by remember(life) { mutableStateOf<JSONObject?>(null) }
     var flagged by remember(life) { mutableStateOf<Set<String>>(emptySet()) }
     val scroll = rememberScrollState()
     LaunchedEffect(life, refresh, c.today.lastSynced) {
@@ -51,6 +52,10 @@ fun TruckStockScreen(c: FieldController, modifier: Modifier = Modifier) {
             if (l.note != null && notes[l.productId] == null) notes[l.productId] = l.note
             l.remainingStock?.forEach { (kind, value) -> if (conditions["${l.productId}:$kind"] == null) conditions["${l.productId}:$kind"] = value.toString() }
         }
+    }
+    if (d?.optBoolean("canCheck") == true) {
+        CheckerCountScreen(c, d, modifier) { refresh++ }
+        return
     }
     Column(modifier.fillMaxSize().verticalScroll(scroll).padding(16.dp).testTag("truck-stock"),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -96,11 +101,15 @@ fun TruckStockScreen(c: FieldController, modifier: Modifier = Modifier) {
         }
         if(!closed)FormDraftControls(draft,JSONObject().put("counts",JSONObject(counts.toMap())).put("reasons",JSONObject(reasons.toMap())).put("notes",JSONObject(notes.toMap())).put("conditions",JSONObject(conditions.toMap())),!c.busy)
         HorizontalDivider(color = Look.hairline)
+        if (!closed) key(week.id) { AuditSignature("Salesman signature") { sign = it } }
         FieldButton({
             message = null; saved = null
             flagged = TruckStock.missingReasons(week, counts, reasons).toSet()
             if (flagged.isNotEmpty()) message = TruckStock.REASON_MISSING
-            val payload = if (flagged.isNotEmpty()) null else try { TruckStock.payload(week, counts, reasons, notes, conditions) } catch (e: IllegalArgumentException) { message = e.message; null }
+            val payload = if (flagged.isNotEmpty()) null else try {
+                require(sign != null) { "Sign in the box" }
+                TruckStock.payload(week, counts, reasons, notes, conditions).put("signature", sign)
+            } catch (e: IllegalArgumentException) { message = e.message; null }
             if (payload == null) scope.launch { scroll.animateScrollTo(0) }
             if (payload != null) scope.launch {
                 c.queueDomain(TruckStock.OP, payload, week.id).join()

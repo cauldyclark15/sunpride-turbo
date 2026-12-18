@@ -6,7 +6,7 @@ import { hooks, unitInScope } from "./hooks.js";
  * Endpoints ask for a CAPABILITY, never a job title or bare role string.
  */
 
-/** @typedef {'super_admin'|'admin'|'operations'|'manager'|'approver'|'sales'|'analyst'|'viewer'|'sales_encoder'} AppRole */
+/** @typedef {'super_admin'|'admin'|'operations'|'manager'|'approver'|'sales'|'analyst'|'viewer'|'checker'|'sales_encoder'} AppRole */
 
 /** @type {readonly AppRole[]} */
 export const ROLES = Object.freeze([
@@ -18,6 +18,7 @@ export const ROLES = Object.freeze([
   "sales",
   "analyst",
   "viewer",
+  "checker",
   "sales_encoder",
 ]);
 /** Roles an administrator may grant. `super_admin` is bootstrap-only. */
@@ -148,6 +149,14 @@ export const CAPABILITIES = Object.freeze({
   ],
   "issues.manage": ["super_admin", "admin"],
   "van.read": ALL,
+  "van.check": ["super_admin", "admin", "operations", "checker"],
+  "van.week.lock": [
+    "super_admin",
+    "admin",
+    "operations",
+    "manager",
+    "approver",
+  ],
   "van.manage": ["super_admin", "admin", "operations"],
   "van.operate": ["super_admin", "manager", "sales"],
   "van.load.approve": ["super_admin", "manager", "approver"],

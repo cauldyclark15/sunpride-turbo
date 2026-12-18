@@ -154,6 +154,7 @@ data class SyncStatus(
             "collections.capture" -> "Collection"
             "remittance.submit" -> "Cash remittance"
             "truckweek.capture" -> "Truck stock count"
+            "truckweek.check" -> "Checker count"
             "jointcall.capture" -> "Work-With"
             "workforce.clockIn" -> "Clock in"
             "workforce.clockOut" -> "Clock out"

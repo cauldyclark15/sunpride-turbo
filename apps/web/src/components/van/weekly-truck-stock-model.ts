@@ -72,6 +72,8 @@ export type TruckWeek = {
   requestRejection?: string | null;
   encoderFacts?: { name: string; at: number; sapOrderReference: string } | null;
   leftoverFacts?: LeftoverFacts | null;
+  salesmanSigned?: boolean;
+  auditLocked?: boolean;
   requestFacts?: {
     vehicleId: string;
     vehicle: string;

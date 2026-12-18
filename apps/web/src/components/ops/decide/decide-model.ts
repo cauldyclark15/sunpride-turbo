@@ -1,6 +1,7 @@
 /** Shapes and pure rules of the Decide inbox (`GET /api/v1/decide/inbox`, `POST /api/v1/decide/act`). */
 
 export type DecideKind =
+  | "weekly_settlement"
   | "load_difference"
   | "transfer_variance"
   | "reload_difference"
@@ -146,6 +147,7 @@ export function filterItems(items: DecideItem[], kind: DecideKind | null) {
 
 /** What the link to the document says, in the words of the kind. */
 export function openLabel(kind: DecideKind, openOnly = false): string {
+  if (kind === "weekly_settlement") return "Open the week";
   if (openOnly) return "Open the trip";
   switch (kind) {
     case "load_difference":

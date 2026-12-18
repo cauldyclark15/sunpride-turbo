@@ -16,6 +16,7 @@ const ROLE_NAMES: Record<string, string> = {
   approver: "Approver",
   analyst: "Analyst",
   viewer: "Viewer",
+  checker: "Checker",
 };
 
 type Unit = { id: string; name: string };

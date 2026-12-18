@@ -102,7 +102,9 @@ describe("module access mirrors apps/api capabilities.js", () => {
 
   it("SP-0317 office readers may inspect pricing without price-maintenance permission", () => {
     expect(sorted(MODULE_ROLES.pricing)).toEqual(
-      union("report.read").filter((role) => role !== "sales"),
+      union("report.read").filter(
+        (role) => !["sales", "checker"].includes(role),
+      ),
     );
     for (const role of ["viewer", "analyst", "manager", "approver"])
       expect(canAccessWebModule("pricing", role)).toBe(true);

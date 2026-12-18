@@ -24,6 +24,8 @@ import {
   remainingStock,
   requestAudit,
 } from "./requests.js";
+import { signature, fieldChecks, installAudit } from "./audit.js";
+import { writeAudit } from "../org/audit.js";
 
 const MAX_LINES = 300;
 const MAX_QTY = 100000000;
@@ -181,6 +183,8 @@ export async function weekDetail(db, week) {
     );
   const [seller] =
     await db`select name from profiles where id=${week.salesperson_profile_id}`;
+  const [auditLock] =
+    await db`select 1 from truck_week_locks where week_id=${week.id}`;
   const cashier = cashierFacts(week, out);
   const [pos] = await db`select
     (select coalesce(sum(s.total_centavos),0)::text from van_sales s where s.trip_id=any(${db.array(tripIds ?? [], "UUID")}::uuid[]) and not exists(select 1 from van_sale_voids v where v.sale_id=s.id)) as "invoicesMinor",
@@ -188,6 +192,8 @@ export async function weekDetail(db, week) {
   return {
     id: week.id,
     loading: await loadingDetail(db, week.id),
+    salesmanSigned: Boolean(week.salesman_signature),
+    auditLocked: Boolean(auditLock),
     requestFacts: week.request_facts,
     requestStatus: week.request_status,
     stockTransferNumber: week.stock_transfer_number,
@@ -232,12 +238,17 @@ function manilaDayOfDate(d) {
 const WEEK_COLS = `*,to_char(updated_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as version`;
 
 /** Read a week the caller may see. @param {any} c @param {string} id @param {string} cap */
-async function visibleWeek(c, id, cap, lock = false) {
+export async function visibleWeek(c, id, cap, lock = false) {
   const [w] = await c.db.unsafe(
     `select ${WEEK_COLS} from truck_weeks where id=$1${lock ? " for update" : ""}`,
     [uuid(id)],
   );
   if (!w) throw forbidden("Stock week not found");
+  if (
+    c.actor.role === "sales" &&
+    w.salesperson_profile_id !== c.actor.profileId
+  )
+    throw forbidden("This is not your stock week");
   await requireCapability(c, cap, w.org_unit_id);
   if (c.actor.role === "sales_encoder" && w.request_status !== "approved")
     throw forbidden("Only approved requests are available.");
@@ -610,6 +621,12 @@ export async function saveWeek(c, b) {
     await c.db`insert into truck_week_lines(week_id,product_id,requested_base,served_base) values(${week.id},${l.productId},${l.requestedBase},${l.servedBase})
       on conflict(week_id,product_id) do update set requested_base=excluded.requested_base,served_base=excluded.served_base,updated_at=now()`;
   await c.db`insert into truck_week_report_events(week_id,actor_profile_id,kind,facts) values(${week.id},${c.actor.profileId},'request_saved',${{ request: facts, lines }})`;
+  await writeAudit(c.db, {
+    actor: c.actor,
+    action: "truckweek.saved",
+    entityType: "truck_weeks",
+    entityId: week.id,
+  });
   await c.change("truckweek.bundle", week.id, `profile:${sellerId}`);
   return { id: week.id };
 }
@@ -617,6 +634,11 @@ export async function saveWeek(c, b) {
 /** Office closes the week after checking the Saturday count. @param {any} c @param {any} b */
 export async function reviewWeek(c, b) {
   const w = await visibleWeek(c, b.id, "van.manage", true);
+  if (
+    w.salesman_signature ||
+    (await c.db`select 1 from truck_week_checks where week_id=${w.id}`).length
+  )
+    throw invalid("Sign and lock the checker report instead.");
   if (w.status !== "counted")
     rule("Review a week after the salesman's Saturday count.");
   if (w.version !== b.baseUpdatedAt)
@@ -641,6 +663,12 @@ export async function reviewWeek(c, b) {
   await c.db`update truck_weeks set status='reviewed',reviewed_at=${new Date(c.now)},reviewed_by=${c.actor.profileId},review_note=${note},closed_report=${frozen},updated_at=now() where id=${w.id}`;
   await requestAudit(c, "review", w.id, { status: "reviewed", note });
   await c.db`insert into truck_week_report_events(week_id,actor_profile_id,kind,facts) values(${w.id},${c.actor.profileId},'reviewed',${frozen})`;
+  await writeAudit(c.db, {
+    actor: c.actor,
+    action: "truckweek.reviewed",
+    entityType: "truck_weeks",
+    entityId: w.id,
+  });
   await c.change(
     "truckweek.bundle",
     w.id,
@@ -660,6 +688,16 @@ export async function reviewWeek(c, b) {
 export async function fieldWeek(c) {
   const day = c.params.serviceDate;
   if (day !== manilaDay(c.now)) throw invalid("Refresh today's truck stock");
+  if (roleHas(c.actor.role, "van.check"))
+    return {
+      profileId: c.actor.profileId,
+      serviceDate: day,
+      weekStart: mondayOf(day),
+      checks: await fieldChecks(c),
+      week: null,
+      reasons: [],
+      canCheck: true,
+    };
   await requireCapability(c, "van.operate", c.actor.orgUnitId ?? null);
   const start = mondayOf(day);
   const [w] = await c.db.unsafe(
@@ -718,12 +756,24 @@ export async function captureCount(c) {
     const w = await visibleWeek(c, p.weekId, "van.operate", true);
     if (w.salesperson_profile_id !== c.actor.profileId)
       throw forbidden("This is not your stock week");
-    if (w.status === "reviewed")
+    if (
+      w.status === "reviewed" ||
+      (await c.db`select 1 from truck_week_locks where week_id=${w.id}`).length
+    )
       throw invalid("The office already closed this week");
     const [loading] =
       await c.db`select status from truck_week_loading where week_id=${w.id}`;
     if (loading && loading.status !== "closed")
       throw invalid("Finish loading before the Saturday count.");
+    const signed =
+      p.signature == null
+        ? null
+        : {
+            ...signature(p.signature),
+            name: c.actor.name,
+            signedAt: c.now,
+            profileId: c.actor.profileId,
+          };
     const lines =
       await c.db`select product_id from truck_week_lines where week_id=${w.id}`;
     const expected = new Set(lines.map((/** @type {any} */ l) => l.product_id));
@@ -751,7 +801,14 @@ export async function captureCount(c) {
       const remaining = remainingStock(l.remainingStock, Number(l.countedBase));
       await c.db`update truck_week_lines set counted_base=${l.countedBase},remaining_stock=${remaining},reason_id=${l.reasonId ?? null},reason_name=${reasonName},count_note=${note},updated_at=now() where week_id=${w.id} and product_id=${l.productId}`;
     }
-    await c.db`update truck_weeks set status='counted',counted_at=${new Date(c.op.clientTime)},counted_client_op_id=${c.op.clientOpId},updated_at=now() where id=${w.id}`;
+    await c.db`update truck_weeks set status='counted',salesman_signature=${signed},counted_at=${new Date(c.op.clientTime)},counted_client_op_id=${c.op.clientOpId},updated_at=now() where id=${w.id}`;
+    await writeAudit(c.db, {
+      actor: c.actor,
+      action: "truckweek.counted",
+      entityType: "truck_weeks",
+      entityId: w.id,
+      details: { clientOpId: c.op.clientOpId, signed: Boolean(signed) },
+    });
     await c.db`insert into truck_week_report_events(week_id,actor_profile_id,kind,facts) values(${w.id},${c.actor.profileId},'counted',${{ lines: p.lines, clientOpId: c.op.clientOpId }})`;
     await loadingAudit(c, w.id, "truckweek.counted", {
       lines: p.lines,
@@ -774,6 +831,7 @@ export async function captureCount(c) {
 /** @param {any} router @param {any} platform */
 export function install(router, platform) {
   installRequests(router, platform, { visibleWeek, weekDetail, weekStart });
+  installAudit(router, platform);
   platform.registerProjection("field.truckweek", {
     params: (/** @type {any} */ p) => ({
       serviceDate: required(p?.serviceDate, "Day", 10),

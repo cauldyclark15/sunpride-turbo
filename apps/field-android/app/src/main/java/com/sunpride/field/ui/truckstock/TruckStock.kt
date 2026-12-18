@@ -26,7 +26,7 @@ object TruckStock {
         val lines = w.getJSONArray("lines")
         require(lines.length() <= 300)
         val reasons = data.optJSONArray("reasons") ?: JSONArray()
-        return Week(w.getString("id"), w.getString("weekStart"), w.getString("status"),
+        return Week(w.getString("id"), w.getString("weekStart"), if (w.optBoolean("auditLocked")) "reviewed" else w.getString("status"),
             (0 until lines.length()).map { lines.getJSONObject(it) }.filter { !it.optBoolean("notLoaded") }.map { l ->
                 Line(l.getString("productId"), l.getString("name"), l.getString("code"), l.optString("uom"),
                     l.getLong("requestedBase"), l.getLong("servedBase"), l.getLong("soldBase"),

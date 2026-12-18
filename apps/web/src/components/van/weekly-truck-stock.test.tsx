@@ -89,6 +89,7 @@ vi.mock("../../lib/api", () => ({
   }),
 }));
 import { WeeklyTruckStock, WeekDetail } from "./weekly-truck-stock";
+vi.mock("./weekly-audit", () => ({ WeeklyAudit: () => null }));
 import { stockReasonSaveBody } from "../spec-masters/reference-masters";
 
 describe("SP-0227 weekly truck stock", () => {

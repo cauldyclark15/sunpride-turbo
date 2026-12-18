@@ -1039,7 +1039,7 @@ class LiveFieldBackend(
         val partition=storedScope()?:error("Sync this account first")
         val life=sapMasterLifetime()?:error("Sign in again")
         val ticket=com.sunpride.field.sync.DomainOutbox.ticket()
-        if(kind in setOf("jointcall.capture","collections.capture","truckweek.capture")) check(domainForms(kind.substringBefore("."),false)!=null) {"Refresh this authorized form before recording"}
+        if(kind in setOf("jointcall.capture","collections.capture","truckweek.capture","truckweek.check")) check(domainForms(kind.substringBefore("."),false)!=null) {"Refresh this authorized form before recording"}
         val row=com.sunpride.field.sync.DomainOutbox.intent(partition,kind,payload,aggregate,dependencies)
         withStore { store->store.enqueueDomain(row,System.currentTimeMillis()) {com.sunpride.field.sync.DomainOutbox.current(ticket)&&sapMasterLifetime()==life&&storedScope()==partition} }
         runCatching{com.sunpride.field.sync.work.SyncWork.enqueue(context)}

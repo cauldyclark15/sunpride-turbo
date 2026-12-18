@@ -22,6 +22,7 @@ const A = [
   "sales",
   "analyst",
   "viewer",
+  "checker",
 ];
 /** Independent copy of backend inventory §3 "Full capability grants" (51 rows). */
 const EXPECTED = {
@@ -134,6 +135,14 @@ const EXPECTED = {
   "van.read": A,
   "van.manage": ["super_admin", "admin", "operations"],
   "van.operate": ["super_admin", "manager", "sales"],
+  "van.check": ["super_admin", "admin", "operations", "checker"],
+  "van.week.lock": [
+    "super_admin",
+    "admin",
+    "operations",
+    "manager",
+    "approver",
+  ],
   "van.load.approve": ["super_admin", "manager", "approver"],
   "van.damage.approve": ["super_admin", "manager", "approver"],
   "van.void.approve": ["super_admin", "manager", "approver"],
@@ -182,8 +191,8 @@ async function outcome(p) {
 }
 
 describe("capability table", () => {
-  test("SP-0374 adds three stock request grants and Sales encoder", () => {
-    expect(Object.keys(CAPABILITIES).length).toBe(75);
+  test("stock request and signed audit grants preserve Sales encoder and Checker", () => {
+    expect(Object.keys(CAPABILITIES).length).toBe(Object.keys(EXPECTED).length);
     expect(/** @type {string[]} */ ([...ROLES])).toEqual([
       ...A,
       "sales_encoder",
@@ -198,7 +207,9 @@ describe("capability table", () => {
   test("retains all 51 frozen baseline grants on the v2 capability gate", () => {
     expect(Object.keys(BASE_CAPABILITIES).length).toBe(51);
     for (const [cap, roles] of Object.entries(BASE_CAPABILITIES))
-      expect(rolesOf(cap).filter((r) => r !== "sales_encoder")).toEqual(roles);
+      expect(
+        rolesOf(cap).filter((r) => r !== "sales_encoder" && r !== "checker"),
+      ).toEqual(roles);
   });
 
   test("analyst holds read capabilities plus tester feedback and messaging", () => {
@@ -225,7 +236,7 @@ describe("requireCapability matrix", () => {
         }).toEqual({ cap, role, got: want });
         checked++;
       }
-    expect(checked).toBe(75 * 9);
+    expect(checked).toBe(Object.keys(EXPECTED).length * ROLES.length);
   });
 
   // Loosened (jc): office roles (admin, operations, manager, approver, viewer) are company-wide
@@ -237,7 +248,7 @@ describe("requireCapability matrix", () => {
         const holds = role === "super_admin" || roles.includes(role);
         const want = !holds
           ? "forbidden"
-          : role !== "sales"
+          : !["sales", "checker"].includes(role)
             ? "ok"
             : "out_of_scope";
         expect({

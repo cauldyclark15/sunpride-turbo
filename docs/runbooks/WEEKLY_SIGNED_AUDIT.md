@@ -1,0 +1,30 @@
+# Signed weekly audit (SP-0376)
+
+## Office and phone flow
+
+1. Setup > People: assign the Checker app role to the person who counts stock at the depot. It grants scoped checking, not selling or approval.
+2. Van trips > Weekly truck stock: prepare the weekly loaded-stock record and link its trips. Coverage planning is not required for this request.
+3. Field Android > More > Truck stock: the salesman records and signs the remaining count. The count and signature use the existing encrypted outbox.
+4. Receive the unload through the existing warehouse receipt flow. Stock still moves only through the inventory posting authority. A signed weekly report never zeroes stock.
+5. Checker’s Field Android > More > Truck stock: choose the salesman, count Unsold, Damaged, Expired, Customer pickups, Empties and Left on van, explain differences, then draw a signature. Save uses the same signed sync/outbox protocol.
+6. Office > Decide > Weekly settlement > Open the week, or Van trips > Weekly truck stock > Open: read the variance and print it.
+7. Field Android > More > Remit cash: record the remittance channel, reference and receipt. Finance confirms it through the existing Cash remittances workflow. A next-day deposit may be linked to the preceding week.
+8. In the weekly report, a different warehouse manager links confirmed remittances, draws a signature (mouse, pen or finger in the browser) and selects Sign and lock.
+
+## Meaning of the report
+
+Loaded (including reloads) − net sold − returned to depot − left on van = variance, separately for each product and its frozen unit/scale. Net sold is the existing sale/void/credited-return projection. Custody-only customer pickups and empties are counted separately; they are not subtracted from loaded stock a second time. A zero variance does not erase a disagreement between the salesman and checker: their independent counts and explanation remain on the report.
+
+The checker’s unsold + damaged + expired count is compared with the posted warehouse receipt; disagreements are retained with a reason, never forced to match the books. A nonzero variance, stock left on the van or disagreement between counters needs a reason. Neither salesman nor checker can approve that count, including after their role is changed. Late sales, counts, cash or reload changes invalidate the checker’s source fingerprint before locking.
+
+## Signed record and SAP
+
+Locking freezes names, units, source quantities, three pen signatures and remittance details. Database triggers protect the signed report, its lines and links. Add correction records a new immutable note and audit event; it does not replace signed quantities. Physical corrections still use the existing inventory correction/approval workflow and their own audited movements.
+
+“Approved - SAP pending” remains until every linked trip’s existing SAP settlement request has both acknowledged status and acknowledgement evidence. The weekly audit does not create a second SAP posting authority or acknowledge transport itself. A sample acknowledgement in a test is not real SAP certification.
+
+## Proof limits and release
+
+The automated proof exercises a registered Checker device through signed HTTP pull/push, duplicate replay, changed-role refusal, independent counts, variance, remittance linking, immutable lock, correction and acknowledgement projection. Load, sale, warehouse-receipt and confirmed-remittance inputs in that proof are explicitly labelled source fixtures. It is not a physical or emulator full-week run and does not prove the pre-existing movement/receipt flows end to end.
+
+Lane instructions prohibit phones and adb, so no emulator was driven. The Field Android build and JVM checks do not prove touch gestures or Room persistence on a device. Only apps/field-android (com.sunpride.field.beta) changes; the separate van-sales-android app remains unchanged. Phone publication belongs to the weekly Sunday release; no publication is performed by this lane.

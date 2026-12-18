@@ -9,6 +9,7 @@ export type Role =
   | "sales"
   | "analyst"
   | "viewer"
+  | "checker"
   | "sales_encoder";
 export type Base = { _id: string; id?: string; _creationTime?: number };
 export type Window = { effectiveFrom: number; effectiveTo?: number };
