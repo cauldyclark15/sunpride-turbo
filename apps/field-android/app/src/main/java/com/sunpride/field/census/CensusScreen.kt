@@ -563,9 +563,12 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
                 val loc = draft.optJSONObject("location")
                 val dupName = if (edit) name else CustomerCapture.storeName(form); val dupPhone = if (edit) phone else form.mobileNo
                 val query = DuplicateRules.Store("", dupName, dupPhone, loc?.getDouble("latitude"), loc?.getDouble("longitude"), draft.optString("placeId").ifEmpty { null })
-                val local = DuplicateRules.find(query, stores.map { DuplicateRules.Store(it.outletId, it.name, null, it.latitude, it.longitude, address = it.address) })
+                val identity = CustomerDuplicateIdentity.forDraft(
+                    keep.customers.saved.firstOrNull { it.id == keep.customers.activeId }, stores)
+                val local = DuplicateRules.find(query, stores.filterNot { identity.matches(it.outletId) }
+                    .map { DuplicateRules.Store(it.outletId, it.name, null, it.latitude, it.longitude, address = it.address) })
                 val server = places?.let { api -> withTimeoutOrNull(5_000) { withContext(Dispatchers.IO) {
-                    api.duplicateCheck(dupName.trim(), dupPhone.trim(), query.latitude, query.longitude, query.placeId) } } }
+                    api.duplicateCheck(dupName.trim(), dupPhone.trim(), query.latitude, query.longitude, query.placeId, identity) } } }
                 val found = DuplicateRules.merge(local, (server as? CensusPlaces.Result.Ok)?.value.orEmpty())
                 busy = false
                 if (found.isEmpty()) queue(draft) else { duplicates = found; pending = draft }

@@ -148,6 +148,108 @@ class MappingSavesTest {
         assertEquals("active", approved.single().customerState)
     }
 
+    private fun captured(payload: JSONObject, state: String, at: Long): Pair<IntentRow, OutboxRow> {
+        val request = payload.getString("captureId")
+        return IntentRow(identity.account, identity.deviceId, identity.fingerprint, request, request, CensusRules.KIND,
+            JSONObject().put("payload", payload).toString(), at) to
+            OutboxRow(identity.account, identity.deviceId, identity.fingerprint, request, at, state)
+    }
+
+    @Test fun savedDraftThenSubmissionCountsOneCustomerWhileWaitingAfterSyncAndAfterOfflineReopen(): Unit = runBlocking {
+        val draft = com.sunpride.field.census.CustomerCapture.Draft(
+            com.sunpride.field.census.CustomerCapture.Form(registeredName = "Precheck Sari Store"), null, null)
+        val first = JSONObject().put("captureId", capture).put("name", "Earlier store name")
+        val book = com.sunpride.field.census.CustomerDrafts().queued(first, draft, false)
+        rows = listOf(captured(first, "done", 100L))
+        assertEquals(MappingHome.Counts(1, 1), MappingHome.counts(load { decisions() }, 1000L))
+        val reopened = com.sunpride.field.census.CustomerDrafts.parse(book.json()).open(book.saved.single().id)
+        val sent = JSONObject().put("captureId", "revision-2").put("name", "Precheck Sari Store")
+        reopened.queued(sent, draft, true)
+        rows = rows + captured(sent, "pending", 200L)
+        val originalHistory = rows.toList()
+        val waiting = load { decisions() }
+        assertEquals(1, waiting.size)
+        assertEquals("Precheck Sari Store", waiting.single().name)
+        assertEquals(capture, waiting.single().captureRequestId)
+        assertEquals(2, waiting.single().revision)
+        assertFalse(waiting.single().incomplete)
+        assertEquals("Waiting to send", MappingHome.stateLabel(waiting.single()))
+        assertEquals(MappingHome.Counts(1, 1), MappingHome.counts(waiting, 1000L))
+        assertEquals(waiting, MappingHome.recent(waiting))
+        assertEquals(waiting, MappingHome.waiting(waiting, ""))
+        assertEquals(originalHistory, store.history()) // Projection never removes or rewrites immutable saves.
+        rows = rows.map { (intent, outbox) -> intent to outbox.copy(state = "done") }
+        val synced = load { decisions(capture to "accepted") }
+        assertEquals(1, synced.size)
+        assertEquals(profile, synced.single().profileId)
+        assertEquals("Sent", MappingHome.stateLabel(synced.single()))
+        assertEquals(true, synced.single().accepted)
+        assertEquals(MappingHome.Counts(1, 1), MappingHome.counts(synced, 1000L))
+        assertEquals(synced, load { throw java.io.IOException("Synthetic no connection") })
+        assertEquals(2, store.history().size)
+    }
+
+    @Test fun sharedSaveAsDraftIsNotAnAddedCustomerAndSubmittingItAppearsExactlyOnce(): Unit = runBlocking {
+        val draft = com.sunpride.field.census.CustomerCapture.Draft(
+            com.sunpride.field.census.CustomerCapture.Form(registeredName = "Precheck Sari Store"), null, null)
+        val saved = com.sunpride.field.census.CustomerDrafts().save(draft)
+        val shared = com.sunpride.field.census.CustomerDraftSharing.changes(identity, null, saved.json(), 100L).single()
+        rows = listOf(shared to OutboxRow(identity.account, identity.deviceId, identity.fingerprint, shared.requestId, 100L, "done"))
+        assertTrue(load { error("Sharing a draft is not a submitted customer") }.isEmpty())
+        val reopened = com.sunpride.field.census.CustomerDrafts.parse(saved.json()).open(saved.saved.single().id)
+        val submitted = JSONObject().put("captureId", capture).put("name", "Precheck Sari Store")
+        reopened.queued(submitted, draft, true)
+        rows = rows + captured(submitted, "pending", 200L)
+        assertEquals(MappingHome.Counts(1, 1), MappingHome.counts(load { error("Not sent yet") }, 1000L))
+        rows = rows.map { (intent, outbox) -> intent to outbox.copy(state = "done") }
+        val sent = load { decisions() }
+        assertEquals(1, MappingHome.recent(sent).size)
+        assertEquals(1, MappingHome.waiting(sent, "").size)
+        assertEquals("Sent", MappingHome.stateLabel(sent.single()))
+        assertEquals(MappingHome.Counts(1, 1), MappingHome.counts(sent, 1000L))
+    }
+
+    @Test fun latestRevisionWinsEvenWithEqualOrReorderedTimestampsAndSameNamedCustomersStaySeparate(): Unit = runBlocking {
+        fun revision(id: String, version: Int, at: Long, state: String = "done") = captured(
+            JSONObject().put("captureId", id).put("name", "Same named store")
+                .put("customerCaptureRequestId", capture).put("customerDraftId", "draft-1").put("draftRevision", version), state, at)
+        rows = listOf(revision("latest", 3, 200L, "pending"), revision("old", 1, 300L), revision("older", 2, 200L),
+            row("another-customer", "Same named store", "done"))
+        val saves = load { decisions() }
+        assertEquals(2, saves.size)
+        val current = saves.single { it.captureRequestId == capture }
+        assertEquals(3, current.revision)
+        assertFalse(current.sent)
+        assertEquals(200L, current.savedAt)
+        assertEquals(MappingHome.Counts(2, 2), MappingHome.counts(saves, 1000L))
+        rows = listOf(revision("earlier-save", 3, 400L), revision("later-save", 3, 401L, "pending"))
+        assertFalse(load { decisions() }.single().sent)
+        assertEquals(401L, load { decisions() }.single().savedAt)
+    }
+
+    @Test fun recentFiveCustomersAreChosenAfterCollapsingAllTheirRevisions(): Unit = runBlocking {
+        rows = (1..6).flatMap { customer -> (1..3).map { version -> captured(
+            JSONObject().put("captureId", "customer-$customer-v$version").put("name", "Store $customer")
+                .put("customerCaptureRequestId", "customer-$customer").put("customerDraftId", "draft-$customer")
+                .put("draftRevision", version), "done", customer * 100L + version)
+        } }.reversed()
+        val saves = load { decisions() }
+        assertEquals(MappingHome.Counts(6, 6), MappingHome.counts(saves, 1000L))
+        assertEquals(listOf("Store 6", "Store 5", "Store 4", "Store 3", "Store 2"), MappingHome.recent(saves).map { it.name })
+        assertTrue(saves.all { it.revision == 3 })
+        assertEquals(18, store.history().size)
+    }
+
+    @Test fun legacyCaptureWithoutDraftMetadataAndItsNewRevisionStillCountOnce(): Unit = runBlocking {
+        val revised = JSONObject().put("captureId", "revision-2").put("name", "Revised legacy store")
+            .put("customerCaptureRequestId", capture).put("draftRevision", 1)
+        rows = rows + captured(revised, "pending", 200L)
+        val saves = load { decisions() }
+        assertEquals(1, saves.size)
+        assertEquals("Revised legacy store", saves.single().name)
+        assertFalse(saves.single().sent)
+    }
+
     @Test fun endedSessionCannotWriteDecisionsOrReturnOldSaves(): Unit = runBlocking {
         var current = true
         try {

@@ -794,7 +794,8 @@ class LiveFieldBackend(
         }
     }
     override fun censusPlaces(): com.sunpride.field.census.CensusPlaces =
-        com.sunpride.field.census.CensusPlaces({ path -> functions.api.get(path) }, { path, body -> functions.api.post(path, body) })
+        com.sunpride.field.census.CensusPlaces({ path -> functions.api.get(path) }, { path, body -> functions.api.post(path, body) },
+            { requestId -> withStore { store -> store.ack(requestId)?.entityId } })
     override fun storeLocationStatus(captureId: String?, outletId: String?): com.sunpride.field.census.StoreLocationTag.Status {
         val epoch = authorizationEpoch
         val partition = storedScope()

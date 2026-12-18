@@ -8,7 +8,8 @@ import java.util.UUID
 
 /** SP-0163 address search and duplicate check through OUR API proxy (/api/v1/places/...). The phone never holds a
  * Google key. Every call degrades: an older server (404), a missing key (503) or no signal never block a capture. */
-class CensusPlaces(private val get: (String) -> JSONObject, private val post: (String, JSONObject) -> JSONObject) {
+class CensusPlaces(private val get: (String) -> JSONObject, private val post: (String, JSONObject) -> JSONObject,
+    private val capturedOutletId: (String) -> String? = { null }) {
     sealed class Result<out T> {
         data class Ok<T>(val value: T) : Result<T>()
         /** No internet: say so in plain words. */
@@ -57,13 +58,19 @@ class CensusPlaces(private val get: (String) -> JSONObject, private val post: (S
         Address(o.getString("formattedAddress"), components(o.optJSONObject("components")))
     }
 
-    fun duplicateCheck(name: String, phone: String?, latitude: Double?, longitude: Double?, placeId: String?): Result<List<DuplicateRules.Candidate>> = call {
+    fun duplicateCheck(name: String, phone: String?, latitude: Double?, longitude: Double?, placeId: String?,
+        identity: CustomerDuplicateIdentity = CustomerDuplicateIdentity()): Result<List<DuplicateRules.Candidate>> = call {
+        // Resolve from the durable acknowledgement too: a background sync may finish
+        // while the open screen still has an older customer snapshot.
+        val outlet = identity.captureId?.let(capturedOutletId)
+        val own = if (outlet == null) identity else identity.copy(outletIds = identity.outletIds + outlet)
         val body = JSONObject().put("name", name)
         if (!phone.isNullOrBlank()) body.put("phone", phone)
         if (latitude != null && longitude != null) body.put("latitude", latitude).put("longitude", longitude)
         if (!placeId.isNullOrBlank()) body.put("placeId", placeId)
+        identity.captureId?.let { body.put("excludeCaptureId", it) }
         val a = post("/api/v1/masters/census/duplicate-check", body).optJSONArray("candidates") ?: JSONArray()
-        (0 until a.length()).map { a.getJSONObject(it) }.map {
+        (0 until a.length()).map { a.getJSONObject(it) }.filterNot { own.matches(it.getString("id")) }.map {
             val reasons = it.optJSONArray("reasons")?.let { r -> (0 until r.length()).map(r::getString) }.orEmpty()
             DuplicateRules.Candidate(it.optString("kind", "outlet"), it.getString("id"), it.optString("name"),
                 it.text("address"), it.num("latitude"), it.num("longitude"), it.num("distanceMeters"), reasons, it.optInt("score"))

@@ -3,6 +3,8 @@ package com.sunpride.field.ui.mapping
 import com.sunpride.field.census.CensusRules
 import com.sunpride.field.census.CustomerCapture
 import com.sunpride.field.storage.FieldStore
+import com.sunpride.field.storage.IntentRow
+import com.sunpride.field.storage.OutboxRow
 import com.sunpride.field.storage.OutboxState
 import com.sunpride.field.ui.customers.SubmittedCustomerProfiles
 import kotlinx.coroutines.CancellationException
@@ -38,7 +40,18 @@ object MappingSaves {
         val lifecycle = response?.optJSONArray("customerStates")?.let { a -> (0 until a.length()).associate { i ->
             val state = a.getJSONObject(i); state.getString("captureId") to state.getString("customerState")
         } }.orEmpty()
-        val newest = rows.sortedByDescending { it.third.createdAt }.take(5).map { it.first }.toSet()
+        // An immutable outbox row is a save revision, not another customer. Keep the
+        // latest revision's details and send state without changing any stored operation.
+        val latest = rows.groupBy { (p, _, intent) ->
+            p.optString("customerCaptureRequestId").ifBlank {
+                p.optString("customerDraftId").ifBlank { intent.requestId }
+            }
+        }.values.map { versions ->
+            versions.maxWith(compareBy<Triple<JSONObject, OutboxRow, IntentRow>> {
+                it.first.optInt("draftRevision")
+            }.thenBy { it.third.createdAt })
+        }
+        val newest = latest.sortedByDescending { it.third.createdAt }.take(5).map { it.first }.toSet()
         val barangays = HashMap<String, Map<String, String>>()
         suspend fun barangay(customer: JSONObject?): String? {
             val province = customer?.optString("provinceCode")?.takeIf { it.isNotBlank() } ?: return null
@@ -53,7 +66,7 @@ object MappingSaves {
         val completionStates = store.localCache("local.customerdraft", "states")?.takeUnless { it.tombstone }?.json
             ?.let { org.json.JSONArray(it) }
         val completion = (0 until (completionStates?.length() ?: 0)).map { completionStates!!.getJSONObject(it) }.associateBy { it.optString("draftId") }
-        val saves = rows.map { (p, outbox, intent) ->
+        val saves = latest.map { (p, outbox, intent) ->
             val root = p.optString("customerCaptureRequestId").ifBlank { intent.requestId }
             val profileId = SubmittedCustomerProfiles.profileId(store, root, outbox.state)
             val draftId = p.optString("customerDraftId").takeIf { it.isNotBlank() }
