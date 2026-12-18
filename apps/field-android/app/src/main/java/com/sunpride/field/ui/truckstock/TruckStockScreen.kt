@@ -27,7 +27,6 @@ fun TruckStockScreen(c: FieldController, modifier: Modifier = Modifier) {
     val conditions = remember(life, data?.optJSONObject("week")?.optString("id")) { mutableStateMapOf<String, String>() }
     var message by remember(life) { mutableStateOf<String?>(null) }
     var saved by remember { mutableStateOf<String?>(null) }
-    var sign by remember(life) { mutableStateOf<JSONObject?>(null) }
     var flagged by remember(life) { mutableStateOf<Set<String>>(emptySet()) }
     val scroll = rememberScrollState()
     LaunchedEffect(life, refresh, c.today.lastSynced) {
@@ -40,6 +39,7 @@ fun TruckStockScreen(c: FieldController, modifier: Modifier = Modifier) {
     val now = System.currentTimeMillis()
     val d = data?.takeIf { it.optLong("authorizationExpiresAt") > now }
     val week = runCatching { TruckStock.decode(d) }.getOrNull()
+    var sign by remember(life, week?.id) { mutableStateOf<JSONObject?>(null) }
     val draft=rememberFormDraft(c,"truck-stock:${week?.id ?: "none"}") { o ->
         fun restore(key:String,target:MutableMap<String,String>){ o.optJSONObject(key)?.let { a->a.keys().forEach { target[it]=a.getString(it) } } }
         restore("counts",counts);restore("notes",notes);restore("conditions",conditions)
@@ -101,7 +101,7 @@ fun TruckStockScreen(c: FieldController, modifier: Modifier = Modifier) {
         }
         if(!closed)FormDraftControls(draft,JSONObject().put("counts",JSONObject(counts.toMap())).put("reasons",JSONObject(reasons.toMap())).put("notes",JSONObject(notes.toMap())).put("conditions",JSONObject(conditions.toMap())),!c.busy)
         HorizontalDivider(color = Look.hairline)
-        if (!closed) key(week.id) { AuditSignature("Salesman signature") { sign = it } }
+        if (!closed) key(week.id) { AuditSignature("Salesman signature") { sign = it; message = null } }
         FieldButton({
             message = null; saved = null
             flagged = TruckStock.missingReasons(week, counts, reasons).toSet()

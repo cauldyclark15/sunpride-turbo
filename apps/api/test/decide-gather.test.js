@@ -29,7 +29,11 @@ const actor = { role: "super_admin", userId: "fixture", profileId: "fixture" };
 /** Stub only the source reads to prove orchestration, not real storage or wall-clock speed.
  * @param {any} db */
 const context = (db) => ({
-  db,
+  // Model the tagged-query client's array binder as well as its query function.
+  // Weekly settlements bind a scoped UUID array even for an unrestricted actor.
+  db: Object.assign(db, {
+    array: (/** @type {any[]} */ values, /** @type {string} */ _type) => values,
+  }),
   actor,
   now: 100,
   url: new URL("http://127.0.0.1:5030/api/v1/decide/inbox"),
@@ -74,6 +78,36 @@ test("all independent sources start before any completes, preserving equal-time 
     "second",
     "third",
     "fourth",
+  ]);
+});
+
+test("a failed weekly settlement read stays visible as a redacted warning", async () => {
+  const router = new Router();
+  for (const path of paths)
+    router.get(path, async () =>
+      path === paths[0]
+        ? { items: [load("kept")] }
+        : { transfers: [], toReview: [], requests: [] },
+    );
+  let weeklyReads = 0;
+  const out = await gather(
+    router,
+    context(async (/** @type {TemplateStringsArray} */ sql) => {
+      if (sql.join("").includes("from truck_weeks w")) {
+        weeklyReads++;
+        throw new Error("Private weekly settlement storage detail");
+      }
+      return [];
+    }),
+    actor,
+  );
+  expect(weeklyReads).toBe(1);
+  expect(out.items.map((i) => i.ref)).toEqual(["kept"]);
+  expect(out.warnings).toEqual([
+    {
+      kind: "weekly_settlement",
+      message: "This list could not be read just now.",
+    },
   ]);
 });
 

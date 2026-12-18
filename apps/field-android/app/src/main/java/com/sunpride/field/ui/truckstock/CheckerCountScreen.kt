@@ -58,7 +58,7 @@ import org.json.JSONObject
                         label = { Text("Reason for difference / stock left") }, modifier = Modifier.fillMaxWidth())
                 }
                 FormDraftControls(draft, JSONObject().put("values", JSONObject(values.toMap())), !c.busy)
-                AuditSignature("Checker signature") { sign = it }
+                AuditSignature("Checker signature") { sign = it; message = null }
                 FieldButton({
                     val payload = try { CheckerCount.payload(a, values, sign) } catch (e: IllegalArgumentException) {
                         message = e.message; null
