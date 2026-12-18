@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * ListPage — the one way to show a list in the office web (owner rule: lists are
- * search + add + filter + table + bulk actions + pages; no charts or KPI cards).
+ * ListPage — shared search, add, filters, selection, export and paging. Callers
+ * may lead with a visual summary and opt into compact rows (SP-0371).
  *
  * URL state is owned by the caller (use `?q`, `?page`, `?filter`-style params) so
  * reload/back/forward work; ListPage only renders and reports changes.
@@ -244,6 +244,7 @@ export function ListPage<T>({
   loading = false,
   range,
   filterPanel,
+  compactRow,
 }: {
   noun: { one: string; many: string };
   rows: T[] | null;
@@ -277,6 +278,8 @@ export function ListPage<T>({
    * "Filters" toggle so the search and the rows stay on the first screen.
    */
   filterPanel?: { node: ReactNode; active: number };
+  /** Presentation only; retain columns for the unchanged selection/export contract. */
+  compactRow?: (row: T) => ReactNode;
 }) {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const keys = (rows ?? []).map(rowKey);
@@ -329,7 +332,7 @@ export function ListPage<T>({
   const subgrid = "sm:col-span-full sm:[grid-template-columns:subgrid]";
 
   return (
-    <div className="grid gap-4 pb-20 sm:pb-0">
+    <div className="grid gap-4 pb-20 text-foreground sm:pb-0">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <SearchBox q={q} placeholder={searchPlaceholder} onSearch={onSearch} />
         {onAdd ? (
@@ -466,7 +469,42 @@ export function ListPage<T>({
         </div>
       ) : null}
 
-      {rows && rows.length ? (
+      {rows?.length && compactRow ? (
+        <section
+          aria-label={noun.many}
+          className="overflow-hidden rounded-xl border border-border bg-surface"
+        >
+          <label className="flex h-9 items-center gap-3 border-b border-separator px-4 text-[12px] text-muted">
+            <input
+              type="checkbox"
+              aria-label={`Select all ${noun.many} on this page`}
+              checked={allPicked}
+              onChange={() => setPicked(allPicked ? new Set() : new Set(keys))}
+              className="size-4"
+            />
+            Select all
+          </label>
+          <ul className="divide-y divide-separator">
+            {rows.map((row) => (
+              <li
+                key={rowKey(row)}
+                className="grid grid-cols-[1.25rem_minmax(0,1fr)] items-start pl-4"
+              >
+                <input
+                  type="checkbox"
+                  aria-label={`Select ${primary.text?.(row) ?? rowKey(row)}`}
+                  checked={picked.has(rowKey(row))}
+                  onChange={() => toggle(rowKey(row))}
+                  className="mt-5 size-4"
+                />
+                {compactRow(row)}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {rows && rows.length && !compactRow ? (
         <div
           className="min-w-0 overflow-x-auto rounded-xl border border-border bg-surface"
           data-testid="list-table"

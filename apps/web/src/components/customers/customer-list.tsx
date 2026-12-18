@@ -6,6 +6,13 @@
  * shared ListPage pager.
  */
 import { useState } from "react";
+import Link from "next/link";
+import {
+  NumberOverview,
+  ShortRow,
+  categoryCounts,
+  rowActionClass,
+} from "../page-visuals";
 import {
   type EnrollmentField,
   visitFrequencySummary,
@@ -404,6 +411,8 @@ export function CustomerListView({
   canExport = false,
   awaitingApproval = false,
   enrollmentFields = [],
+  statusCounts,
+  approvalTotal,
 }: {
   canManageFrequency?: boolean;
   canExport?: boolean;
@@ -418,6 +427,7 @@ export function CustomerListView({
   status: CustomerStatus | null;
   filters: CustomerFilters;
   statusCounts?: StatusCounts | null;
+  approvalTotal?: number;
   loading?: boolean;
   canAdd: boolean;
   onSearch: (q: string) => void;
@@ -456,6 +466,36 @@ export function CustomerListView({
   ];
   return (
     <div className="grid gap-4">
+      <NumberOverview
+        label="Customer summary"
+        tiles={[
+          {
+            label: awaitingApproval ? "Prospects" : "Customers",
+            value: total?.toLocaleString("en-PH") ?? "—",
+            detail: "Current filters",
+          },
+          {
+            label: "Active",
+            value: statusCounts?.active.toLocaleString("en-PH") ?? "—",
+          },
+          {
+            label: "Awaiting approval",
+            value: approvalTotal?.toLocaleString("en-PH") ?? "—",
+            detail: "All prospects",
+          },
+          {
+            label: "Inactive",
+            value: statusCounts?.inactive.toLocaleString("en-PH") ?? "—",
+          },
+        ]}
+        chart={{
+          label: `Channels · this page (${rows?.length ?? 0} of ${total ?? "—"})`,
+          data: categoryCounts(
+            rows ?? [],
+            (r) => r.distributionChannelName || "Not set",
+          ),
+        }}
+      />
       {canExport ? (
         <CustomerExport
           query={customerListQuery(q, status, filters, awaitingApproval)}
@@ -508,6 +548,48 @@ export function CustomerListView({
         columns={columns}
         rowKey={(r) => r.id}
         rowHref={customerHref}
+        compactRow={(r) => (
+          <ShortRow
+            name={r.registeredName || r.customerName || "Unnamed customer"}
+            meta={[r.distributionChannelName, r.municipalityName]
+              .filter(Boolean)
+              .join(" · ")}
+            amount={r.addedAt ? formatDate(manilaDay(r.addedAt)) : "—"}
+            status={
+              awaitsApproval(r)
+                ? "Waiting"
+                : r.status === "active"
+                  ? "Active"
+                  : r.status === "inactive"
+                    ? "Inactive"
+                    : "Prospect"
+            }
+          >
+            <dl className="grid gap-3 sm:grid-cols-3">
+              {columns.map((c) => (
+                <div key={c.key}>
+                  <dt className="text-muted">{c.label}</dt>
+                  <dd className="break-words">{c.render(r)}</dd>
+                </div>
+              ))}
+            </dl>
+            <div className="flex flex-wrap gap-2">
+              <Link href={customerHref(r)} className={rowActionClass}>
+                Open customer
+              </Link>
+              {onEdit && (
+                <button
+                  type="button"
+                  className={rowActionClass}
+                  aria-label={`${awaitsApproval(r) ? "Complete" : "Edit"} ${r.customerName || r.code}`}
+                  onClick={() => onEdit(r)}
+                >
+                  {awaitsApproval(r) ? "Complete" : "Edit"}
+                </button>
+              )}
+            </div>
+          </ShortRow>
+        )}
         // Main tabs select the lifecycle; no second All/Prospect/Active/Inactive strip.
         exportName="customers"
         bulkActions={

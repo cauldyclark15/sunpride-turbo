@@ -1,5 +1,8 @@
 "use client";
-import { Card, WorkspaceIcon } from "@sunpride/ui";
+import { Card, CompactQueueRow, WorkspaceIcon } from "@sunpride/ui";
+import { NumberOverview, PlanDoneChart, rowActionClass } from "./page-visuals";
+import { apiFetch, useApi, useLive } from "../lib/api";
+import type { CoverageResponse } from "./cockpit/types";
 import { api, type Summary, type Review } from "./coverage-model";
 import { useCoverageQuery } from "./coverage-data";
 import { coverageStatusLabel } from "../lib/coverage-view-model";
@@ -45,8 +48,10 @@ export function CoveragePlansListView({
   onPage,
   onOpen,
   onAdd,
+  progress,
 }: {
   data: Summary;
+  progress?: CoverageResponse;
   canPlan?: boolean;
   q: string;
   status: string | null;
@@ -63,72 +68,126 @@ export function CoveragePlansListView({
       (!status || r.status === status) &&
       (!needle || r.name.toLowerCase().includes(needle)),
   );
-  if (!data.rows.length)
-    return (
-      <p className="text-sm text-muted">
-        No field people assigned yet. Assign people in Setup.
-      </p>
-    );
   return (
-    <ListPage<Person>
-      noun={{ one: "plan", many: "plans" }}
-      rows={hits.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)}
-      total={hits.length}
-      page={page}
-      onPage={onPage}
-      q={q}
-      onSearch={onSearch}
-      searchPlaceholder="Search by person"
-      onAdd={canPlan && onAdd ? () => onAdd() : undefined}
-      filters={Object.entries(data.counts).map(([id, count]) => ({
-        id,
-        label: planStatus({ status: id }),
-        count,
-      }))}
-      filter={status}
-      onFilter={onFilter}
-      rowKey={(r) => `${r.name}·${data.rows.indexOf(r)}`}
-      columns={[
-        {
-          key: "name",
-          label: "Person",
-          primary: true,
-          render: (r) => r.name,
-          text: (r) => r.name,
-        },
-        {
-          key: "status",
-          label: "Plan",
-          render: (r) =>
-            `${planStatus(r)}${r.version ? ` · v${r.version}` : ""}`,
-          text: (r) => planStatus(r),
-        },
-        {
-          key: "deadline",
-          label: "Deadline",
-          render: (r) =>
-            `${deadlineStateLabel(r.state).label}${r.submittedLate ? " · late" : ""}`,
-          text: (r) => deadlineStateLabel(r.state).label,
-        },
-        {
-          key: "action",
-          label: "",
-          align: "right",
-          render: (r) => {
-            const label = planAction(r, canPlan);
-            return label ? (
-              <button
-                type="button"
-                className="h-10 rounded-[10px] border border-border px-3 text-sm font-medium"
-                onClick={() => onOpen(r)}
-              >
-                {label}
-              </button>
-            ) : null;
+    <div className="grid gap-4">
+      {!data.rows.length && (
+        <p className="text-sm text-muted">Assign people in Setup</p>
+      )}
+      <NumberOverview
+        label="Plan summary"
+        tiles={[
+          {
+            label: "People",
+            value: String(data.target),
+            detail: monthLabel(data.month),
           },
-        },
-      ]}
-    />
+          {
+            label: "Ready",
+            value: String(data.ready),
+            detail: `${data.ready - data.priorReady > 0 ? "+" : ""}${data.ready - data.priorReady} vs prior month`,
+          },
+          { label: "Waiting on me", value: String(data.awaitingMine) },
+          { label: "Overdue", value: String(data.lateCount) },
+        ]}
+        chart={{
+          label: "Plans by status · whole month",
+          data: Object.entries(data.counts).map(([status, value]) => ({
+            label: planStatus({ status }),
+            value,
+          })),
+        }}
+      >
+        {progress && <PlanDoneChart rows={progress.rows} flat />}
+      </NumberOverview>
+      <ListPage<Person>
+        noun={{ one: "plan", many: "plans" }}
+        rows={hits.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)}
+        total={hits.length}
+        page={page}
+        onPage={onPage}
+        q={q}
+        onSearch={onSearch}
+        searchPlaceholder="Search by person"
+        onAdd={canPlan && onAdd ? () => onAdd() : undefined}
+        filters={Object.entries(data.counts).map(([id, count]) => ({
+          id,
+          label: planStatus({ status: id }),
+          count,
+        }))}
+        filter={status}
+        onFilter={onFilter}
+        rowKey={(r) => `${r.name}·${data.rows.indexOf(r)}`}
+        compactRow={(r) => {
+          const calls = progress?.rows.find((p) => p.key === r.profileId);
+          const action = planAction(r, canPlan);
+          return (
+            <div className="min-w-0">
+              <CompactQueueRow
+                name={r.name}
+                meta={deadlineStateLabel(r.state).label}
+                amount={
+                  calls ? `${calls.visited} / ${calls.planned} visits` : "—"
+                }
+                age={planStatus(r)}
+                action={
+                  action ? (
+                    <button
+                      type="button"
+                      className={rowActionClass}
+                      onClick={() => onOpen(r)}
+                    >
+                      {action}
+                    </button>
+                  ) : (
+                    <span className="text-[12px] text-muted">No plan</span>
+                  )
+                }
+              />
+            </div>
+          );
+        }}
+        columns={[
+          {
+            key: "name",
+            label: "Person",
+            primary: true,
+            render: (r) => r.name,
+            text: (r) => r.name,
+          },
+          {
+            key: "status",
+            label: "Plan",
+            render: (r) =>
+              `${planStatus(r)}${r.version ? ` · v${r.version}` : ""}`,
+            text: (r) => planStatus(r),
+          },
+          {
+            key: "deadline",
+            label: "Deadline",
+            render: (r) =>
+              `${deadlineStateLabel(r.state).label}${r.submittedLate ? " · late" : ""}`,
+            text: (r) => deadlineStateLabel(r.state).label,
+          },
+          {
+            key: "action",
+            label: "",
+            align: "right",
+            render: (r) => {
+              const label = planAction(r, canPlan);
+              return label ? (
+                <button
+                  type="button"
+                  className="h-10 rounded-[10px] border border-border px-3 text-sm font-medium"
+                  onClick={() => onOpen(r)}
+                >
+                  {label}
+                </button>
+              ) : null;
+            },
+          },
+        ]}
+      />
+    </div>
   );
 }
 
@@ -139,13 +198,27 @@ export function CoveragePlansList({
   month: string;
 }) {
   const result = useCoverageQuery(api.coverage.summary, { month });
+  const to = new Date(
+    Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0),
+  )
+    .toISOString()
+    .slice(0, 10);
+  const query = { from: `${month}-01`, to, groupBy: "agent" };
   const permissions = useCoverageQuery(
     api.lib.capabilities.currentPermissions,
     {},
   );
+  const progress = useApi<CoverageResponse>(
+    result && permissions?.capabilities.includes("report.read")
+      ? ["coverage-progress", query]
+      : null,
+    ({ signal }) => apiFetch("/api/v1/analytics/coverage", { query, signal }),
+  );
+  useLive("analytics", [["coverage-progress"]]);
   return result ? (
     <CoveragePlansListView
       data={result}
+      progress={progress.error ? undefined : progress.data}
       canPlan={permissions?.capabilities.includes("mcp.plan") ?? false}
       {...rest}
     />

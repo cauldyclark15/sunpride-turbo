@@ -202,6 +202,8 @@ describe("Customers label (customer = store)", () => {
         index={index}
         rows={[row]}
         total={1}
+        approvalTotal={7}
+        statusCounts={{ all: 1, active: 0, inactive: 0, prospect: 1 }}
         page={1}
         q=""
         status={null}
@@ -232,6 +234,12 @@ describe("Customers label (customer = store)", () => {
     expect(html).toContain("Waiting for approval");
     expect(html).toContain('href="/customers/customer?storeId=o1"');
     expect(html).toContain(">Complete<");
+    expect(html).toContain("Channels · this page (1 of 1)");
+    expect(html).toMatch(/Awaiting approval<\/dt><dd[^>]*>7<\/dd>/);
+    const summary = html.match(/<summary[^>]*>([\s\S]*?)<\/summary>/)![1]!;
+    expect(summary).toContain("Rosa Dela Cruz");
+    expect(summary).not.toContain("Customer Code");
+    expect(summary).not.toContain(">Complete<");
     expect(html).not.toMatch(/>Stores?</);
     // Filters: Sales Office narrowed to the chosen Sales Organization.
     expect(html).toContain("SFI Cebu (100)");

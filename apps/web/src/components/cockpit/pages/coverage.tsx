@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { NumberTile } from "@sunpride/ui";
+import { PlanDoneChart, ShortRow, rowActionClass } from "../../page-visuals";
 import { useEffect } from "react";
 import { AvailabilityPanel, PolicyPanel } from "./tower";
 import dynamic from "next/dynamic";
@@ -10,6 +12,7 @@ const PjpAdherencePanel = dynamic(() =>
 import { csvHref, useAnalytics } from "../api";
 import {
   formatCount,
+  formatKpiValue,
   formatDate,
   formatMinutes,
   formatPct,
@@ -152,7 +155,7 @@ export function coverageColumns(
       sort: (r) => r.strikeRatePct,
     },
     {
-      key: "productive",
+      key: "productiveCall",
       label: "Productive calls",
       align: "right",
       render: (r) => formatPct(r.productiveCallPct ?? null),
@@ -243,34 +246,59 @@ export function CoverageView({
   const day = data.period.to > manilaToday() ? manilaToday() : data.period.to;
   return (
     <div className="grid gap-4">
-      <KpiGrid kpis={data.kpis} />
-      {data.availability && <AvailabilityCoverage data={data.availability} />}
-      {data.productivityTrend ? (
-        <Panel
-          title="Conversion and productive calls"
-          question="Ordering is one outcome; useful non-selling work is a separate measure."
-        >
-          <TrendChart
-            label="Weekly call productivity"
-            unit="pct"
-            dates={data.productivityTrend.map((r) => r.date)}
-            series={[
-              {
-                key: "strike",
-                label: "Order conversion",
-                kind: "line",
-                values: data.productivityTrend.map((r) => r.strikeRatePct),
-              },
-              {
-                key: "productive",
-                label: "Productive calls",
-                kind: "prior",
-                values: data.productivityTrend.map((r) => r.productiveCallPct),
-              },
-            ]}
+      <dl
+        aria-label="Coverage numbers"
+        className="grid grid-cols-2 divide-x divide-separator rounded-2xl border border-border bg-surface sm:grid-cols-4"
+      >
+        {data.kpis.slice(0, 4).map((kpi) => (
+          <NumberTile
+            key={kpi.key}
+            label={kpi.label}
+            value={formatKpiValue(kpi)}
+            detail={
+              kpi.deltaPct === null
+                ? undefined
+                : `${kpi.deltaPct > 0 ? "+" : ""}${kpi.deltaPct.toFixed(1)}% vs prior`
+            }
           />
-        </Panel>
-      ) : null}
+        ))}
+      </dl>
+      <PlanDoneChart rows={data.rows} />
+      <details className="rounded-xl border border-border p-4">
+        <summary className="cursor-pointer text-[13px] font-medium">
+          More measures
+        </summary>
+        <KpiGrid kpis={data.kpis} />
+        {data.availability && <AvailabilityCoverage data={data.availability} />}
+        {data.productivityTrend ? (
+          <Panel
+            title="Conversion and productive calls"
+            question="Ordering is one outcome; useful non-selling work is a separate measure."
+          >
+            <TrendChart
+              label="Weekly call productivity"
+              unit="pct"
+              dates={data.productivityTrend.map((r) => r.date)}
+              series={[
+                {
+                  key: "strike",
+                  label: "Order conversion",
+                  kind: "line",
+                  values: data.productivityTrend.map((r) => r.strikeRatePct),
+                },
+                {
+                  key: "productive",
+                  label: "Productive calls",
+                  kind: "prior",
+                  values: data.productivityTrend.map(
+                    (r) => r.productiveCallPct,
+                  ),
+                },
+              ]}
+            />
+          </Panel>
+        ) : null}
+      </details>
       <Panel
         csvHref={csv}
         title={
@@ -278,7 +306,7 @@ export function CoverageView({
             ? "Each person against the plan"
             : "Each territory against the plan"
         }
-        question="Lowest compliance first. Click a person to see their day."
+        question="Plan vs done"
         flush
         actions={
           <Segmented
@@ -292,46 +320,96 @@ export function CoverageView({
           />
         }
       >
-        <DrillTable
-          label="MCP compliance"
-          columns={coverageColumns(data, groupBy)}
-          rows={data.rows}
-          rowKey={(r) => r.key}
-          rowHref={
-            groupBy === "agent"
-              ? (r) =>
-                  link(
-                    `/coverage-people/agent?profileId=${encodeURIComponent(r.key)}&date=${day}`,
-                  )
-              : undefined
-          }
-          initialSort={{ key: "compliance", dir: "asc" }}
-          empty={
-            <EmptyState
-              variant="setup"
-              title="No approved MCP in this period"
-              action={{
-                label: "Open coverage plans",
-                href: link("/sales-force"),
-              }}
-            >
-              Compliance is measured against an approved monthly coverage plan.
-            </EmptyState>
-          }
-        />
-        <p className="px-4 pb-3 pt-2 text-[12px] text-muted sm:px-5">
-          Weeks:{" "}
-          <span className="inline-block size-2.5 rounded-[2px] bg-[#18181b]" />{" "}
-          90% and up ·{" "}
-          <span className="inline-block size-2.5 rounded-[2px] bg-[#52525b]" />{" "}
-          80–89% ·{" "}
-          <span className="inline-block size-2.5 rounded-[2px] bg-[#d97706]" />{" "}
-          70–79% ·{" "}
-          <span className="inline-block size-2.5 rounded-[2px] bg-[#c8102e]" />{" "}
-          under 70% ·{" "}
-          <span className="inline-block size-2.5 rounded-[2px] border border-dashed border-[#a1a1aa]" />{" "}
-          no plan
-        </p>
+        <ul className="divide-y divide-separator">
+          {[...data.rows]
+            .sort((a, b) => (a.compliancePct ?? -1) - (b.compliancePct ?? -1))
+            .map((r) => (
+              <li key={r.key}>
+                <ShortRow
+                  name={r.label}
+                  meta={`${formatCount(r.missed)} missed · ${formatCount(r.offPlan)} off plan`}
+                  amount={`${formatCount(r.visited)} / ${formatCount(r.planned)} visits`}
+                  status={
+                    r.status === "ok"
+                      ? "On track"
+                      : r.status === "unknown"
+                        ? "Unknown"
+                        : r.status === "behind"
+                          ? "Behind"
+                          : "Watch"
+                  }
+                >
+                  <dl className="grid gap-3 sm:grid-cols-3">
+                    {coverageColumns(data, groupBy).map((c, i) => (
+                      <div key={`${c.key}-${i}`}>
+                        <dt className="text-muted">{c.label}</dt>
+                        <dd>{c.render(r)}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                  {groupBy === "agent" && (
+                    <Link
+                      className={`${rowActionClass} w-fit`}
+                      href={link(
+                        `/coverage-people/agent?profileId=${encodeURIComponent(r.key)}&date=${day}`,
+                      )}
+                    >
+                      Open day
+                    </Link>
+                  )}
+                </ShortRow>
+              </li>
+            ))}
+        </ul>
+        {!data.rows.length && (
+          <p className="p-4 text-sm text-muted">No visits planned yet</p>
+        )}
+        <details className="p-4">
+          <summary className="cursor-pointer text-[13px] font-medium">
+            All figures
+          </summary>
+          <DrillTable
+            label="MCP compliance"
+            columns={coverageColumns(data, groupBy)}
+            rows={data.rows}
+            rowKey={(r) => r.key}
+            rowHref={
+              groupBy === "agent"
+                ? (r) =>
+                    link(
+                      `/coverage-people/agent?profileId=${encodeURIComponent(r.key)}&date=${day}`,
+                    )
+                : undefined
+            }
+            initialSort={{ key: "compliance", dir: "asc" }}
+            empty={
+              <EmptyState
+                variant="setup"
+                title="No approved MCP in this period"
+                action={{
+                  label: "Open coverage plans",
+                  href: link("/sales-force"),
+                }}
+              >
+                Compliance is measured against an approved monthly coverage
+                plan.
+              </EmptyState>
+            }
+          />
+          <p className="px-4 pb-3 pt-2 text-[12px] text-muted sm:px-5">
+            Weeks:{" "}
+            <span className="inline-block size-2.5 rounded-[2px] bg-[#18181b]" />{" "}
+            90% and up ·{" "}
+            <span className="inline-block size-2.5 rounded-[2px] bg-[#52525b]" />{" "}
+            80–89% ·{" "}
+            <span className="inline-block size-2.5 rounded-[2px] bg-[#d97706]" />{" "}
+            70–79% ·{" "}
+            <span className="inline-block size-2.5 rounded-[2px] bg-[#c8102e]" />{" "}
+            under 70% ·{" "}
+            <span className="inline-block size-2.5 rounded-[2px] border border-dashed border-[#a1a1aa]" />{" "}
+            no plan
+          </p>
+        </details>
       </Panel>
     </div>
   );
@@ -352,31 +430,42 @@ export function CoveragePage() {
   }, [defaulting, set]);
   const result = useAnalytics("coverage", defaulting ? null : full);
   return (
-    <CockpitPage
-      title="Coverage & people"
-      question="Did my people do the plan?"
-      header={result.data}
-      bar={<PeriodScopeBar scopeLabel={result.data?.scope.label} />}
-    >
-      <PjpAdherencePanel
-        asOf={query.to}
-        unitId={query.unitId}
-        channel={query.channel}
-      />
-      <PageData result={result} label="coverage figures">
-        {(data) => (
-          <CoverageView
-            data={data}
-            groupBy={groupBy}
-            csv={csvHref("coverage", full)}
-            link={link}
-            onGroupBy={(g) => set({ groupBy: g === "agent" ? null : g })}
+    <div className="text-foreground">
+      <CockpitPage
+        title="Coverage & people"
+        question="Did my people do the plan?"
+        header={result.data}
+        bar={
+          <div className="[&_input]:text-foreground [&_select]:text-foreground">
+            <PeriodScopeBar scopeLabel={result.data?.scope.label} />
+          </div>
+        }
+      >
+        <PageData result={result} label="coverage figures">
+          {(data) => (
+            <CoverageView
+              data={data}
+              groupBy={groupBy}
+              csv={csvHref("coverage", full)}
+              link={link}
+              onGroupBy={(g) => set({ groupBy: g === "agent" ? null : g })}
+            />
+          )}
+        </PageData>
+        <details className="rounded-xl border border-border p-4">
+          <summary className="cursor-pointer text-[13px] font-medium">
+            Journey plans & availability
+          </summary>
+          <PjpAdherencePanel
+            asOf={query.to}
+            unitId={query.unitId}
+            channel={query.channel}
           />
-        )}
-      </PageData>
-      <AvailabilityPanel query={query} />
-      <PolicyPanel unitId={result.data?.scope.unitId ?? null} />
-    </CockpitPage>
+          <AvailabilityPanel query={query} />
+          <PolicyPanel unitId={result.data?.scope.unitId ?? null} />
+        </details>
+      </CockpitPage>
+    </div>
   );
 }
 

@@ -6,6 +6,7 @@ import { usePermissions } from "../lib/auth";
 import { useVanCommand } from "./van/use-command";
 import type { DamageRow } from "./van/model";
 import { Card, Notice, StatusPill, WorkspaceIcon } from "@sunpride/ui";
+import { ShortRow } from "./page-visuals";
 
 import { useState } from "react";
 import { useUrlParam } from "../lib/use-url-tab";
@@ -106,9 +107,12 @@ export function VanDamageApprovals() {
       ) : null}
       <section aria-label="Truck damage waiting" className="grid gap-2">
         {results.map((row) => (
-          <div
+          <ShortRow
             key={row.damageId}
-            className="grid gap-2 border-b border-separator px-4 pb-3 last:border-b-0"
+            name={row.productName}
+            meta={`${row.sellerName} · ${damageReasonLabel(row.reason)}`}
+            amount={`${formatDamageQuantity(BigInt(row.quantityBase), BigInt(row.quantityScale))} ${row.uomCode}`}
+            status="Waiting"
           >
             <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
               <div>
@@ -184,7 +188,7 @@ export function VanDamageApprovals() {
                 Another supervisor decides this one
               </small>
             )}
-          </div>
+          </ShortRow>
         ))}
         {results.length === 0 && status !== "loading" && !error ? (
           <p className="text-[13px] text-muted">No truck damage waiting</p>
@@ -228,13 +232,19 @@ export function DecidedDamage() {
   );
   const rows = items ?? [];
   return (
-    <section aria-label="Truck damage decided" className="grid gap-2 border-t border-separator pt-3">
+    <section
+      aria-label="Truck damage decided"
+      className="grid gap-2 border-t border-separator pt-3"
+    >
       <h3 className="px-4 text-sm font-medium">Decided</h3>
       {error ? <Notice title={error.message} tone="danger" /> : null}
       {rows.map((row) => (
-        <div
+        <ShortRow
           key={row.damageId}
-          className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 border-b border-separator px-4 pb-3 last:border-b-0"
+          name={row.productName}
+          meta={row.sellerName}
+          amount={`${formatDamageQuantity(BigInt(row.quantityBase), BigInt(row.quantityScale))} ${row.uomCode}`}
+          status={row.status === "approved" ? "Approved" : "Rejected"}
         >
           <div>
             <strong className="text-sm font-medium">
@@ -248,8 +258,8 @@ export function DecidedDamage() {
                 BigInt(row.quantityBase),
                 BigInt(row.quantityScale),
               )}{" "}
-              {row.uomCode} · {damageReasonLabel(row.reason)} ·{" "}
-              {row.sellerName} · {row.tripNumber}
+              {row.uomCode} · {damageReasonLabel(row.reason)} · {row.sellerName}{" "}
+              · {row.tripNumber}
             </small>
             <small className="block text-[13px]">
               {row.status === "approved" ? "Approved" : "Rejected"} by{" "}
@@ -261,10 +271,12 @@ export function DecidedDamage() {
           <StatusPill tone={row.status === "approved" ? "success" : "danger"}>
             {row.status === "approved" ? "Approved" : "Rejected"}
           </StatusPill>
-        </div>
+        </ShortRow>
       ))}
       {rows.length === 0 && status !== "loading" && !error ? (
-        <p className="px-4 text-[13px] text-muted">No decided truck damage yet</p>
+        <p className="px-4 text-[13px] text-muted">
+          No decided truck damage yet
+        </p>
       ) : null}
       {status === "canLoadMore" ? (
         <Button

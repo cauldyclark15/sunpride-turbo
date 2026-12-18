@@ -49,6 +49,27 @@ const html = (el: React.ReactElement) =>
   renderToStaticMarkup(el).replaceAll("&amp;", "&");
 
 describe("ListPage", () => {
+  it("keeps selection, filters, paging and complete CSV columns with compact rows", () => {
+    const rows = [{ id: "a", name: "Alpha", note: "Evidence" }];
+    const out = html(
+      <ListPage
+        {...base}
+        rows={rows}
+        total={120}
+        compactRow={(r) => <span>{r.name}</span>}
+        onAdd={() => {}}
+        filters={[{ id: "open", label: "Open", count: 4 }]}
+      />,
+    );
+    expect(out).toContain("Select all things on this page");
+    expect(out).toContain("Select Alpha");
+    expect(out).toContain("Search things");
+    expect(out).toContain("Add thing");
+    expect(out).toContain("Showing 1–50 of 120 things");
+    expect(out).toContain('data-testid="list-pages"');
+    expect(out).not.toContain('data-testid="list-table"');
+    expect(toCsv(columns, rows)).toBe("Name,Note\nAlpha,Evidence");
+  });
   it("renders search, Add, filter chips, rows with checkboxes and pages", () => {
     const out = html(
       <ListPage

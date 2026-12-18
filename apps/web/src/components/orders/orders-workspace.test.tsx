@@ -105,7 +105,7 @@ describe("commercial control workspace", () => {
   it("shows exceptions, prior comparison, target action, trend and named drill rows", () => {
     const html = renderToStaticMarkup(createElement(OrdersWorkspace));
     for (const text of [
-      "Move booked orders forward",
+      "Order numbers",
       "Waiting for my approval",
       "Today",
       "Over credit",
@@ -116,10 +116,16 @@ describe("commercial control workspace", () => {
       "Daily booked value",
       "Market Store",
       "Ana Reyes",
-      "North Cebu",
       "Export CSV",
     ])
       expect(html).toContain(text);
+    expect(html).not.toContain("North Cebu");
+    expect(
+      renderToStaticMarkup(
+        createElement(OrderDrawer, { id: "raw-order-id", onClose: vi.fn() }),
+      ),
+    ).toContain("North Cebu");
+    expect(html).toContain("data-compact-queue-row");
     expect(html).not.toContain("raw-order-id");
     expect(html).not.toContain("raw-person");
     expect(html).not.toContain("pending_approval</td>");
@@ -213,16 +219,23 @@ describe("commercial control workspace", () => {
     expect(html).not.toContain("Market Store");
   });
   it("r6: a /orders?status=…&view=… link applies its filters on load", () => {
-    const f = filtersFromSearch("?status=pending_approval&view=waiting&bogus=1");
+    const f = filtersFromSearch(
+      "?status=pending_approval&view=waiting&bogus=1",
+    );
     expect(f.status).toBe("pending_approval");
     expect(f.view).toBe("waiting");
     expect("bogus" in f).toBe(false);
     // Missing from/to keep the default month window.
     expect(f.from).toMatch(/^\d{4}-\d{2}-01$/);
-    expect(filtersFromSearch("?from=2026-11-01&to=2026-11-13").to).toBe("2026-11-13");
+    expect(filtersFromSearch("?from=2026-11-01&to=2026-11-13").to).toBe(
+      "2026-11-13",
+    );
   });
   it("r6: the page reads the URL on first render", () => {
-    vi.stubGlobal("window", { location: { search: "?status=rejected", pathname: "/orders" }, history: { replaceState: vi.fn() } });
+    vi.stubGlobal("window", {
+      location: { search: "?status=rejected", pathname: "/orders" },
+      history: { replaceState: vi.fn() },
+    });
     try {
       const html = renderToStaticMarkup(createElement(OrdersWorkspace));
       expect(html).toMatch(/<option value="rejected" selected=""/);

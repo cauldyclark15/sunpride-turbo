@@ -3,7 +3,19 @@ import { formatDateTime } from "../../lib/format";
 
 import { Button } from "@heroui/react";
 import Link from "next/link";
-import { Card, FormField, Pager, WorkspaceIcon } from "@sunpride/ui";
+import {
+  Card,
+  CompactQueueRow,
+  FormField,
+  Pager,
+  WorkspaceIcon,
+} from "@sunpride/ui";
+import {
+  NumberOverview,
+  ShortRow,
+  categoryCounts,
+  rowActionClass,
+} from "../page-visuals";
 import {
   useCallback,
   useEffect,
@@ -205,22 +217,47 @@ export function OrdersWorkspace({
     apply(next);
   }
   return (
-    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5 text-foreground [&_input]:text-foreground [&_select]:text-foreground">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-xs uppercase tracking-widest text-muted">
-            Commercial control
-          </p>
-          <h2 className="text-xl font-semibold">Move booked orders forward</h2>
-          <p className="text-sm text-muted">
-            Approval holds and missing prices first. Captured orders are not
-            invoiced revenue.
-          </p>
+          <h2 className="text-xl font-semibold">Orders</h2>
         </div>
         <Link className="text-sm underline" href="/outside-calls">
           Encode an outside-call PO
         </Link>
       </header>
+      {!list.error && (
+        <NumberOverview
+          label="Order numbers"
+          tiles={[
+            {
+              label: "Booked value",
+              value: summary ? money(summary.totalCentavos) : "—",
+              detail:
+                summary?.totalCentavos != null && summary.priorCentavos != null
+                  ? `${money(summary.totalCentavos - summary.priorCentavos)} vs prior`
+                  : "Prior comparison unavailable",
+            },
+            {
+              label: "Orders",
+              value: summary?.count.toLocaleString("en-PH") ?? "—",
+              detail: "Selected period & filters",
+            },
+            {
+              label: "Waiting for approval",
+              value: summary?.waiting.toLocaleString("en-PH") ?? "—",
+            },
+            {
+              label: "Missing prices",
+              value: summary?.unpriced.toLocaleString("en-PH") ?? "—",
+            },
+          ]}
+          chart={{
+            label: `Status · this page (${data?.rows.length ?? 0} of ${summary?.count ?? "—"})`,
+            data: categoryCounts(data?.rows ?? [], (r) => stage(r.status)),
+          }}
+        />
+      )}
       {(review.error || options.error || retryError) && (
         <p role="alert">
           {retryError || review.error?.message || options.error?.message}
@@ -232,31 +269,35 @@ export function OrdersWorkspace({
           className="rounded-xl border border-border p-4"
         >
           <h3 className="font-medium">
-            {fieldReviewHeading(review.data.total)}
+            {review.data.total} phone orders to review
           </h3>
           <ul className="mt-2 grid gap-2">
             {review.data.rows.map((r) => (
-              <li
-                key={r.id}
-                className="flex flex-wrap justify-between gap-2 text-sm"
-              >
-                <div>
-                  <p>
-                    {r.storeName} · {r.salespersonName} ·{" "}
-                    {formatDate(r.serviceDate)}
-                  </p>
-                  <p className="text-xs text-muted">{r.reason}</p>
-                </div>
-                {r.status === "review" && can("order.encode") && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    isDisabled={!!retryBusy}
-                    onPress={() => void retryField(r.id)}
-                  >
-                    Retry after setup
-                  </Button>
-                )}
+              <li key={r.id}>
+                <ShortRow
+                  name={r.storeName}
+                  meta={r.salespersonName}
+                  amount="Unknown"
+                  status="Review"
+                >
+                  <div>
+                    <p>
+                      {r.storeName} · {r.salespersonName} ·{" "}
+                      {formatDate(r.serviceDate)}
+                    </p>
+                    <p className="text-xs text-muted">{r.reason}</p>
+                  </div>
+                  {r.status === "review" && can("order.encode") && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      isDisabled={!!retryBusy}
+                      onPress={() => void retryField(r.id)}
+                    >
+                      Retry after setup
+                    </Button>
+                  )}
+                </ShortRow>
               </li>
             ))}
           </ul>
@@ -330,7 +371,7 @@ export function OrdersWorkspace({
             <input
               name="q"
               defaultValue={filters.q}
-              placeholder="Order, account or person"
+              placeholder="Name or order"
             />
           </FormField>
           {(
@@ -352,7 +393,7 @@ export function OrdersWorkspace({
               </select>
             </FormField>
           ))}
-          <div className="flex items-end gap-2">
+          <div className="flex flex-wrap items-end gap-2 sm:col-span-2">
             <Button type="submit">Apply filters</Button>
             <a
               className="text-sm underline"
@@ -362,63 +403,40 @@ export function OrdersWorkspace({
             </a>
           </div>
         </form>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr>
-                {[
-                  "Order / date",
-                  "Customer",
-                  "Salesperson / area",
-                  "Stage",
-                  "Booked value",
-                  "Credit",
-                ].map((s) => (
-                  <th
-                    key={s}
-                    className="border-y border-border p-3 font-medium"
-                  >
-                    {s}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {!list.error &&
-                data?.rows.map((r) => (
-                  <tr key={r.id} className="border-b border-border">
-                    <td className="p-3">
-                      <button
-                        className="underline"
-                        onClick={() => setSelected(r.id)}
-                      >
-                        {r.orderNumber}
-                      </button>
-                      <p className="text-xs text-muted">
-                        {formatDate(r.serviceDate)}
-                      </p>
-                    </td>
-                    <td className="p-3">
-                      {r.customerName}
-                      <p className="text-xs text-muted">{r.customerCode}</p>
-                    </td>
-                    <td className="p-3">
-                      {r.salespersonName}
-                      <p className="text-xs text-muted">
-                        {r.territoryName ?? "Area needs setup"} ·{" "}
-                        {r.channel ?? "Channel needs setup"}
-                      </p>
-                    </td>
-                    <td className="p-3">{stage(r.status)}</td>
-                    <td className="p-3 tabular-nums">
-                      {money(r.totalCentavos)}
-                    </td>
-                    <td className="p-3">{creditLabel(r.creditStatus)}</td>
-                  </tr>
-                ))}
-            </tbody>
-          </table>
-        </div>
+        <ul
+          className="divide-y divide-separator border-t border-separator"
+          aria-label="Order rows"
+        >
+          {!list.error &&
+            data?.rows.map((r) => (
+              <li key={r.id}>
+                <CompactQueueRow
+                  name={r.customerName}
+                  meta={`${r.salespersonName} · ${formatDate(r.serviceDate)}`}
+                  amount={money(r.totalCentavos)}
+                  age={
+                    r.status === "pending_approval"
+                      ? "Waiting"
+                      : r.status === "sent_to_sap"
+                        ? "Sent"
+                        : stage(r.status) === "Needs review"
+                          ? "Review"
+                          : stage(r.status)
+                  }
+                  action={
+                    <button
+                      type="button"
+                      className={rowActionClass}
+                      aria-label={`Open ${r.customerName} order`}
+                      onClick={() => setSelected(r.id)}
+                    >
+                      Open
+                    </button>
+                  }
+                />
+              </li>
+            ))}
+        </ul>
         {!data && !list.error && (
           <p className="p-4 text-sm text-muted">Loading orders…</p>
         )}
@@ -440,7 +458,16 @@ export function OrdersWorkspace({
       </Card>
       {/* L1: a list page leads with the list; the summary follows it. */}
       {!list.error ? (
-        <section aria-label="Order summary" className="grid gap-3">
+        <details
+          aria-label="Order summary"
+          className="rounded-xl border border-border p-4"
+        >
+          <summary className="cursor-pointer text-[13px] font-medium">
+            Targets & booked trend
+          </summary>
+          <p className="my-3 text-[13px] text-muted">
+            Captured orders are not invoiced revenue.
+          </p>
           <div
             className="grid gap-3 sm:grid-cols-4"
             aria-label="Order control summary"
@@ -524,7 +551,7 @@ export function OrdersWorkspace({
               )}
             </div>
           )}
-        </section>
+        </details>
       ) : null}
       {selected && <OrderDrawer id={selected} onClose={closeDrawer} />}
     </div>
@@ -652,6 +679,10 @@ export function OrderDrawer({
               </p>
               <p className="text-sm text-muted">
                 {formatDate(d.serviceDate)} · {stage(d.status)} · {d.source}
+              </p>
+              <p className="text-sm text-muted">
+                {d.customerCode} · {d.territoryName ?? "Area needs setup"} ·{" "}
+                {d.channel ?? "Channel needs setup"}
               </p>
               <p className="mt-3 text-2xl font-semibold">
                 {money(d.totalCentavos)}

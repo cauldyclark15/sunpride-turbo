@@ -61,7 +61,10 @@ vi.mock("@heroui/react", () => ({
   Input: (props: Record<string, unknown>) =>
     createElement("input", { "aria-label": props["aria-label"] }),
 }));
-vi.mock("@sunpride/ui", () => ({
+vi.mock("@sunpride/ui", async () => ({
+  CompactQueueRow: (
+    await import("../../../../packages/ui/src/components/queue-summary")
+  ).CompactQueueRow,
   Card: ({ label, children }: { label: string; children: React.ReactNode }) =>
     createElement("section", null, createElement("h2", null, label), children),
   Notice: ({ title }: { title: string }) => createElement("p", null, title),
@@ -184,8 +187,22 @@ describe("truck damage approvals (VAN-020)", () => {
     state.buttons = [];
     state.paginated = [];
     state.rows = [
-      row({ damageId: "d2", status: "approved", canDecide: false, decidedByName: "Maria Manager", decidedAt: Date.parse("2026-10-06T03:00:00Z"), decisionNote: "Seen on photo" }),
-      row({ damageId: "d3", status: "rejected", canDecide: false, decidedByName: "Maria Manager", decidedAt: Date.parse("2026-10-06T04:00:00Z"), decisionNote: "Good stock" }),
+      row({
+        damageId: "d2",
+        status: "approved",
+        canDecide: false,
+        decidedByName: "Maria Manager",
+        decidedAt: Date.parse("2026-10-06T03:00:00Z"),
+        decisionNote: "Seen on photo",
+      }),
+      row({
+        damageId: "d3",
+        status: "rejected",
+        canDecide: false,
+        decidedByName: "Maria Manager",
+        decidedAt: Date.parse("2026-10-06T04:00:00Z"),
+        decisionNote: "Good stock",
+      }),
     ];
     const decided = renderToStaticMarkup(createElement(DecidedDamage));
     expect(state.paginated).toEqual([{ key: ["van", "damage", "decided"] }]);

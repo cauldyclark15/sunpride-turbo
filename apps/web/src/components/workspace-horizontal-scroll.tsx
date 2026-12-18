@@ -242,7 +242,7 @@ export function WorkspaceHorizontalScroll({
         role="group"
         data-workspace-horizontal-scroll=""
         aria-label="Horizontal scrolling"
-        className="fixed bottom-0 z-30 flex min-h-12 items-center gap-2 border-t border-border bg-surface px-3 pb-[env(safe-area-inset-bottom)] max-lg:bottom-[calc(var(--phone-tabbar-height,0px)+1px)] print:hidden"
+        className="fixed bottom-0 z-30 flex min-h-12 items-center gap-2 border-t border-border bg-surface px-3 pb-[env(safe-area-inset-bottom)] text-foreground [&_select]:text-foreground max-lg:bottom-[calc(var(--phone-tabbar-height,0px)+1px)] print:hidden"
         style={{ left: state.left, width: state.width }}
       >
         {state.sources.length > 1 ? (

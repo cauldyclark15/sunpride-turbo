@@ -374,7 +374,7 @@ export function SalesForcePanels() {
       : []),
   ];
   return (
-    <div className="grid gap-4">
+    <div className="grid gap-4 text-foreground [&_input]:text-foreground [&_select]:text-foreground">
       {canRead && (
         <>
           <UnderlineTabs

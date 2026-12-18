@@ -12,6 +12,8 @@ import {
 } from "../config/navigation";
 import { OperationsTabs } from "./ops/operations-workspace";
 import { useSession } from "../lib/auth/session";
+import { usePermissions } from "../lib/auth";
+import { ShortRow } from "./page-visuals";
 import { canAccessWebModule } from "../lib/module-access";
 import { ActivityReportsWorkspace } from "./activity-reports/activity-reports-workspace";
 import { PlanActualWorkspace } from "./plan-actual/workspace";
@@ -153,7 +155,7 @@ function AllowedModuleWorkspace({
     canAccessWebModule(tab.href.slice(1), role),
   );
   return (
-    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 text-foreground">
       {/* Inventory and the rebuilt Orders workspace draw their own header. */}
       {module === "inventory" ||
       module === "orders" ||
@@ -199,6 +201,52 @@ export function WorkflowOrders() {
   );
 }
 
+function TruckApprovalTools() {
+  const { can } = usePermissions();
+  const tools = [
+    {
+      capability: "van.void.approve",
+      name: "Sale void",
+      content: <VanVoidApproval />,
+    },
+    {
+      capability: "van.refund.approve",
+      name: "Item refund",
+      content: <VanRefundApproval />,
+    },
+    {
+      capability: "van.cash.approve",
+      name: "Cash count",
+      content: <VanCashApproval />,
+    },
+    {
+      capability: "van.stock.approve",
+      name: "Stock count",
+      content: <VanStockApproval />,
+    },
+  ];
+  return (
+    <section
+      aria-label="Truck approval codes"
+      className="divide-y divide-separator rounded-xl border border-border bg-surface"
+    >
+      {tools
+        .filter((t) => can(t.capability))
+        .map((t) => (
+          <ShortRow
+            key={t.name}
+            name={t.name}
+            meta="Supervisor code"
+            amount=""
+            status="Code"
+          >
+            {t.content}
+          </ShortRow>
+        ))}
+    </section>
+  );
+}
+
 function ModuleContent({ module }: { module: WebModuleSlug }): ReactNode {
   switch (module) {
     case "orders":
@@ -216,10 +264,7 @@ function ModuleContent({ module }: { module: WebModuleSlug }): ReactNode {
           <PanelErrorBoundary label="Truck damage">
             <VanDamageApprovals />
           </PanelErrorBoundary>
-          <VanVoidApproval />
-          <VanRefundApproval />
-          <VanCashApproval />
-          <VanStockApproval />
+          <TruckApprovalTools />
           <CensusReview />
         </>
       );

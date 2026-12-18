@@ -298,6 +298,7 @@ export function StoresPage() {
       />
       {tab === "list" ? (
         <CustomersListTab
+          approvalTotal={waiting}
           params={params}
           set={set}
           link={link}
@@ -315,6 +316,7 @@ export function StoresPage() {
               )}
             </h2>
             <CustomersListTab
+              approvalTotal={waiting}
               params={params}
               set={set}
               link={link}
@@ -327,6 +329,7 @@ export function StoresPage() {
         </div>
       ) : tab === "not_approved" ? (
         <CustomersListTab
+          approvalTotal={waiting}
           params={params}
           set={set}
           link={link}
@@ -392,11 +395,13 @@ function CustomersListTab({
   onEdit,
   awaitingApproval = false,
   section = "approved",
+  approvalTotal,
 }: {
   params: URLSearchParams;
   set: ReturnType<typeof usePageQuery>["set"];
   link: (href: string) => string;
   canAdd: boolean;
+  approvalTotal?: number;
   onAdd: (name: string) => void;
   onEdit?: (customerId: string) => void;
   /** The approval queue: prospects and provisional field captures, whatever their status. */
@@ -429,6 +434,7 @@ function CustomersListTab({
       canManageFrequency={can("outlet.frequency.manage")}
       canExport={can("masterdata.manage")}
       awaitingApproval={awaitingApproval}
+      approvalTotal={approvalTotal}
       adders={result.data?.adders ?? []}
       total={
         result.data ? (result.data.total ?? result.data.rows.length) : null
