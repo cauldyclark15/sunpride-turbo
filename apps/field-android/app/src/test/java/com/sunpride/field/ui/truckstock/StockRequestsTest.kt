@@ -28,6 +28,32 @@ class StockRequestsTest {
         assertEquals("r:2",StockRequests.decisionKey(rejected))
         assertNull(StockRequests.decisionKey(JSONObject().put("status","submitted")))
     }
+    @Test fun concurrentScreenBadgeAndSyncProjectionReadsDoNotRetireEachOther() {
+        val pool=java.util.concurrent.Executors.newFixedThreadPool(2)
+        val entered=java.util.concurrent.CountDownLatch(1)
+        val release=java.util.concurrent.CountDownLatch(1)
+        val secondEntered=java.util.concurrent.CountDownLatch(1)
+        val grants=java.util.concurrent.ConcurrentHashMap<String,String>()
+        fun grant()=com.sunpride.field.auth.ProjectionGrant("sample", "forms:truckweek", grants::get,
+            {key,value->grants[key]=value;true}).also{it.begin("2026-12-20")}
+        val packet=StockRequests.withProjection{checkNotNull(grant().wrap("sample stock request"))}
+        try {
+            val first=pool.submit<String> { StockRequests.withProjection {
+                val ticket=grant()
+                entered.countDown()
+                check(release.await(5,java.util.concurrent.TimeUnit.SECONDS))
+                checkNotNull(ticket.read(packet))
+            } }
+            assertTrue(entered.await(5,java.util.concurrent.TimeUnit.SECONDS))
+            val second=pool.submit<String> { StockRequests.withProjection {
+                val ticket=grant();secondEntered.countDown();checkNotNull(ticket.read(packet))
+            } }
+            assertFalse(secondEntered.await(100,java.util.concurrent.TimeUnit.MILLISECONDS))
+            release.countDown()
+            assertEquals("sample stock request",first.get(5,java.util.concurrent.TimeUnit.SECONDS))
+            assertEquals("sample stock request",second.get(5,java.util.concurrent.TimeUnit.SECONDS))
+        } finally { release.countDown();pool.shutdownNow() }
+    }
     @Test fun quantitiesRejectNegativeFractionalAndEmptyRequests() {
         for(q in listOf("-1","1.5","100000001",""))assertTrue(runCatching { StockRequests.payload("r",0,"2026-12-14","truck",mapOf("p" to q),true) }.isFailure)
     }

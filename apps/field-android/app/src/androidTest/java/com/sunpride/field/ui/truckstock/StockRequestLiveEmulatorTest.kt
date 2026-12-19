@@ -29,7 +29,8 @@ import java.net.InetSocketAddress
 import java.net.Socket
 
 /** Opt-in, sample-only proof. The host drives the two real CDM website decisions.
- * Never used by a physical-device suite: requires the emulator and a private lane file. */
+ * Historical class name retained. USB runs require the SP-0373 argument and private lane file;
+ * launch only through the shared phone lock, against the DEV app and local lane origin. */
 class StockRequestLiveEmulatorTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
     private val context get() = rule.activity.applicationContext
@@ -46,11 +47,35 @@ class StockRequestLiveEmulatorTest {
         File(rule.activity.getExternalFilesDir(null),"sp373-$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG,100,it) }
         bitmap.recycle()
     }
+    private fun allowNotifications() {
+        if (android.os.Build.VERSION.SDK_INT < 33) return
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        automation.serviceInfo = automation.serviceInfo.apply {
+            flags = flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
+        }
+        rule.waitUntil(30_000) {
+            if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED) true
+            else {
+                automation.rootInActiveWindow?.findAccessibilityNodeInfosByViewId("com.android.permissioncontroller:id/permission_allow_button")
+                    ?.firstOrNull()?.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)
+                false
+            }
+        }
+    }
+    private fun activeText(): String {
+        fun text(node: android.view.accessibility.AccessibilityNodeInfo): String = buildString {
+            append(node.text?.toString().orEmpty()); append(' '); append(node.contentDescription?.toString().orEmpty()); append('\n')
+            for (i in 0 until node.childCount) node.getChild(i)?.let { append(text(it)) }
+        }
+        return InstrumentationRegistry.getInstrumentation().uiAutomation.rootInActiveWindow?.let(::text).orEmpty()
+    }
     @Test fun offlineRequestRejectionRevisionApprovalAndNotificationAfterOneSync() {
         val input=File(context.filesDir,"sp373-proof.json")
         assumeTrue("Opt-in lane file absent",input.exists())
-        check(BuildConfig.DEBUG && android.os.Build.HARDWARE=="ranchu") { "Emulator only" }
+        check(BuildConfig.DEBUG && BuildConfig.APPLICATION_ID == "com.sunpride.field.dev") { "DEV debug only" }
         val f=JSONObject(input.readText()); input.delete()
+        val usbProof = InstrumentationRegistry.getArguments().getString("sp373UsbProof") == "SP-0373" && f.optBoolean("usbProof")
+        check(android.os.Build.HARDWARE == "ranchu" || usbProof) { "Explicit SP-0373 USB proof required" }
         val environment=AppEnvironment(f.getString("origin"))
         check(environment.apiOrigin=="http://127.0.0.1:5000")
         val backend=LiveFieldBackend(environment,SessionVaults.app(context),context) { KeystoreDeviceKey.loadOrCreate(context) }
@@ -74,6 +99,7 @@ class StockRequestLiveEmulatorTest {
             rule.onNodeWithTag("request-qty-SAMPLE-STOCK").performScrollTo().performTextInput("12")
             androidx.test.espresso.Espresso.closeSoftKeyboard()
             rule.onNodeWithTag("stock-request-submit").performScrollTo().performClick()
+            allowNotifications()
             waitTag("stock-request-pending")
             rule.onNodeWithTag("stock-request-pending").assertTextEquals("1 waiting to send")
             val queued=StockRequests.objects(checkNotNull(backend.domainForms("truckweek",false)).optJSONArray("localOperations")).last { it.getString("kind")==StockRequests.OP }
@@ -113,7 +139,45 @@ class StockRequestLiveEmulatorTest {
             waitTag("stock-request-badge");shot("approved-badge")
             File(rule.activity.getExternalFilesDir(null),"sp373-result.json").writeText(JSONObject().put("id",id).put("approved",approved).put("notification",true).put("singleSyncAfterEachDecision",true).toString())
             notification().notification.contentIntent.send()
+            var openedText = ""
+            try {
+                rule.waitUntil(60_000) {
+                    openedText = activeText()
+                    openedText.contains(approved.getString("number")) && openedText.contains("Requested 10 · Approved 8 · Served 0 · Counted —")
+                }
+            } finally {
+                shot("notification-open-observed")
+                File(rule.activity.getExternalFilesDir(null),"sp373-open-observed.json").writeText(JSONObject().put("id",id).put("text",openedText).toString())
+            }
+            shot("notification-opened")
+            File(rule.activity.getExternalFilesDir(null),"sp373-opened-detail.json").writeText(JSONObject().put("id",id).put("text",openedText).put("notificationOpened",true).toString())
             gate("opened",JSONObject().put("id",id))
         } finally { scope.cancel() }
+    }
+    @Test fun existingRequestDeepLinkShowsTheRequestedDocument() {
+        val input=File(context.filesDir,"sp373-open-proof.json")
+        assumeTrue("Opt-in existing-request lane file absent",input.exists())
+        check(BuildConfig.DEBUG && BuildConfig.APPLICATION_ID == "com.sunpride.field.dev")
+        check(InstrumentationRegistry.getArguments().getString("sp373UsbProof") == "SP-0373")
+        val f=JSONObject(input.readText());input.delete()
+        val environment=AppEnvironment(f.getString("origin"))
+        check(environment.apiOrigin=="http://127.0.0.1:5000")
+        val backend=LiveFieldBackend(environment,SessionVaults.app(context),context) {KeystoreDeviceKey.loadOrCreate(context)}
+        backend.signIn(f.getString("email"),f.getString("password"))
+        val ready=backend.refreshEnrollment(backend.loadSigner()) as EnrollmentState.Ready
+        backend.today(ready.deviceId,backend.loadSigner(),true)
+        val request=StockRequests.objects(checkNotNull(backend.domainForms("truckweek",true)).getJSONArray("requests")).single{it.getString("id")==f.getString("id")}
+        rule.activity.startActivity(android.content.Intent(context,com.sunpride.field.MainActivity::class.java)
+            .putExtra(StockRequestNotifications.OPEN,request.getString("id")))
+        var observed=""
+        try {
+            rule.waitUntil(30_000) {
+                observed=activeText()
+                observed.contains(request.getString("number")) && observed.contains("Requested 10 · Approved 8 · Served 0 · Counted —")
+            }
+        } finally {
+            shot("focused-deep-link")
+            File(rule.activity.getExternalFilesDir(null),"sp373-focused-deep-link.json").writeText(JSONObject().put("id",request.getString("id")).put("text",observed).toString())
+        }
     }
 }

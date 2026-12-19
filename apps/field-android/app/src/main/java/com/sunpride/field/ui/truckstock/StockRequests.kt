@@ -6,6 +6,10 @@ import org.json.JSONObject
 /** Pure wire and inbox rules, shared by sync, the screen and JVM tests. */
 object StockRequests {
     const val OP = "truckweek.request"
+    // The screen, unread badge and sync share one ProjectionGrant sequence. A concurrent
+    // cache read must not retire another reader (or the verified response being saved).
+    private val projectionLock = Any()
+    fun <T> withProjection(block: () -> T): T = synchronized(projectionLock) { block() }
     val editable = setOf("draft", "rejected", "revised")
     fun objects(a: JSONArray?): List<JSONObject> = if (a == null) emptyList() else (0 until a.length()).map(a::getJSONObject)
     fun decisionKey(r: JSONObject): String? = if (r.optString("status") in setOf("approved", "rejected")) "${r.getString("id")}:${r.getInt("revision")}" else null

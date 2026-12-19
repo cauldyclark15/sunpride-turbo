@@ -1047,7 +1047,10 @@ class LiveFieldBackend(
         return row.requestId
     }
     /** F-223/F-613 independently granted finite snapshots in the existing encrypted partition. */
-    override fun domainForms(kind:String,refresh:Boolean):JSONObject? {
+    override fun domainForms(kind:String,refresh:Boolean):JSONObject? =
+        if (kind == "truckweek") com.sunpride.field.ui.truckstock.StockRequests.withProjection { readDomainForms(kind,refresh) }
+        else readDomainForms(kind,refresh)
+    private fun readDomainForms(kind:String,refresh:Boolean):JSONObject? {
         require(kind in setOf("jointcall","collections","truckweek"))
         val partition=storedScope()?:return null
         val day=LocalDate.now(ZoneId.of("Asia/Manila")).toString()
