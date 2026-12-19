@@ -114,7 +114,9 @@ class WeeklyAuditScreenTest {
                 shapes = SunprideTokens.shapes, typography = SunprideTokens.typography) {
                 LaunchedEffect(Unit) { controller.refresh() }
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) { TruckStockScreen(controller) }
+                    Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+                        if (checker) StockRequestScreen(controller) else TruckStockScreen(controller)
+                    }
                 }
             } }
             rule.waitUntil(10_000) { controller.state is EnrollmentState.Ready &&

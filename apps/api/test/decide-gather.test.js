@@ -100,8 +100,10 @@ test("a failed weekly settlement read stays visible as a redacted warning", asyn
   for (const path of paths)
     router.get(path, async () =>
       path === paths[0]
-        ? { items: [load("kept")] }
-        : { transfers: [], toReview: [], requests: [] },
+        ? { rows: [] }
+        : path === paths[1]
+          ? { items: [load("kept")] }
+          : { transfers: [], toReview: [], requests: [] },
     );
   let weeklyReads = 0;
   const out = await gather(

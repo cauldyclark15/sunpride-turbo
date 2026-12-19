@@ -35,6 +35,10 @@ fun StockRequestScreen(c: FieldController, modifier: Modifier = Modifier, initia
             catch(e:Exception) { if(e is kotlinx.coroutines.CancellationException)throw e;null }
         if (life == c.sapMasterLifetime()) data = next
     }
+    if (data?.optBoolean("canCheck") == true) {
+        TruckStockScreen(c, modifier)
+        return
+    }
     if (counts) {
         Column(modifier) { SecondaryButton("Stock requests", { counts = false }); TruckStockScreen(c,Modifier.weight(1f)) }
         return

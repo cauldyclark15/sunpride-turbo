@@ -15,6 +15,7 @@
 - SRQ identifies the phone request. Approval issues the existing STR stock-transfer request number once; the existing encoder, SAP SO reference and A4 print workflow remain available. Neither approval nor requesting stock posts an inventory balance.
 - Local notifications and read markers use the encrypted account/device/scope partition. No paid push service or FCM is required. Denying notification permission leaves the in-app badge and request available. Decisions arrive on the next successful stock projection refresh; background scheduling is best effort.
 - Only apps/field-android changes (published beta ID com.sunpride.field.beta). Its embedded sell/ route-sales implementation is the shipped Field code. apps/van-sales-android is the separate POS application and is unchanged. iOS is unchanged.
+- More > Truck stock keeps the checker's existing signed-count queue as the direct destination. The salesman gets requests and can open Truck count; both request and checker-count operations remain registered in the same outbox.
 
 ## Verification
 

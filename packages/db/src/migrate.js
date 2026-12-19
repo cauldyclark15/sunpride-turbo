@@ -20,17 +20,11 @@ export async function migrate(db, dir = MIGRATIONS_DIR) {
     applied_at timestamptz not null default now()
   )`;
   const names = (await readdir(dir)).filter((n) => n.endsWith(".sql")).sort();
-  // A prepared lane clone has hundreds of applied files. Read that set once;
-  // retain the locked recheck below for concurrent runners and every pending file.
-  const existing = new Set(
-    (await db`select name from schema_migrations`).map(
-      (/** @type {{name:string}} */ r) => r.name,
-    ),
-  );
   /** @type {string[]} */
   const applied = [];
   for (const name of names) {
-    if (existing.has(name)) continue;
+    const done = await db`select 1 from schema_migrations where name = ${name}`;
+    if (done.length) continue;
     const sql = await Bun.file(join(dir, name)).text();
     await db.begin(async (t) => {
       // Serialize concurrent runners; re-check inside the lock.
