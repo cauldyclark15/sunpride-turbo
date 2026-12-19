@@ -123,8 +123,10 @@ class SellAreaDeviceTest {
         rule.waitUntil(10_000) { c.load?.confirmPending == true && !c.busy }
         runBlocking { c.repository.syncNow() }; rule.waitUntil(10_000) { c.trip?.status == "loaded" }
         rule.runOnUiThread { c.open(Page.START) }; rule.waitForIdle()
-        rule.onNodeWithTag("confirm-truck").performClick(); rule.onNodeWithTag("confirm-route").performClick()
-        "2000".forEach { rule.onNodeWithTag("float-key-$it").performScrollTo().performClick() }
+        rule.onNodeWithTag("confirm-truck").performClick()
+        rule.onNodeWithTag("opening-cash").performTextReplacement("2000")
+        rule.onNodeWithTag("skip-No-meter").performClick()
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
         shot("05-sell-start-trip")
         rule.onNodeWithTag("start-trip").performClick()
         rule.waitUntil(10_000) { c.trip?.startPending == true && !c.busy }

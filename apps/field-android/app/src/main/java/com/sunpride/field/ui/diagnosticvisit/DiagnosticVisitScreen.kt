@@ -141,19 +141,7 @@ fun DiagnosticVisitScreen(visit: VisitDisplay, controller: FieldController, loca
                     }
                 }
             }
-            // FLD-084: the unplanned visit's own Reason comes first, before any other reason field or the purposes.
-            if (!checkedIn && visit.plannedVisitId == null) SectionCard("Start") {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Unplanned visit", style = MaterialTheme.typography.bodyMedium)
-                        Switch(checked = true, onCheckedChange = null,
-                            enabled = false, modifier = Modifier.testTag("unplanned-toggle"))
-                    }
-                    LabeledField("Reason", reason, { reason = it },
-                        Modifier.fillMaxWidth().testTag("unplanned-reason"))
-                }
-            }
+            // Wave 1: no extra reason is needed to choose a customer.
             flow?.let { configured ->
                 SectionCard(configured.getJSONObject("definition").getString("label")) {
                     com.sunpride.callflow.CallFlowEngine.objects(configured.getJSONObject("definition").getJSONArray("steps")).forEach { step ->
@@ -465,7 +453,7 @@ fun DiagnosticVisitScreen(visit: VisitDisplay, controller: FieldController, loca
         }
         if (!checkedIn) PrimaryBottomButton(if (capturing) "Getting location…" else "Start", { record("visit.checkIn") }, Modifier.testTag("diagnostic-checkin"),
             !controller.busy && !capturing && (startFailure == null || canDeviate && sequenceReason.isNotBlank()) &&
-                (visit.plannedVisitId != null || (reason.isNotBlank() && intents.isNotEmpty())))
+                (visit.plannedVisitId != null || intents.isNotEmpty()))
         else if (!checkedOut && review != null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             com.sunpride.field.ui.SecondaryButton("Back", { controller.cancelEnd() },
                 Modifier.weight(1f).testTag("end-review-back"), enabled = !controller.busy && !capturing)

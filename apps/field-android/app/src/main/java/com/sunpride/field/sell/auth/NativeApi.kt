@@ -91,7 +91,7 @@ class NativeApi(private val access: SellAccess, private val http: OkHttpClient =
         return o.getString("nonce") to now
     }
     companion object {
-        val ALLOWED = setOf("/api/me", "/api/devices/challenge", "/api/v1/callflow/geofence/request", "/api/v1/fiscal/overrides/request",
+        val ALLOWED = setOf("/api/v1/van/day/open", "/api/me", "/api/devices/challenge", "/api/v1/callflow/geofence/request", "/api/v1/fiscal/overrides/request",
             "/api/v1/fiscal/overrides/status", "/api/v1/credit/check", "/api/v1/fiscal/discount-claims/preview")
     }
 }

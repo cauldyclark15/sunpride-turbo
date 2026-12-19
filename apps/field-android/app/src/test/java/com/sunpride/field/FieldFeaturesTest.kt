@@ -8,7 +8,7 @@ class FieldFeaturesTest {
         val beta = FieldFeatures.forBuild("beta", debug = false)
         assertTrue(FieldFeature.VISITS in beta)
         assertTrue(FieldFeature.TEAM in beta)
-        assertFalse(FieldFeature.UNPLANNED_VISITS in beta)
+        assertTrue(FieldFeature.UNPLANNED_VISITS in beta)
         assertFalse(FieldFeature.PHONE_KEY_DETAILS in beta)
         assertFalse(FieldFeature.DEVELOPER_TOOLS in beta)
         assertEquals(FieldFeature.entries.toSet() - FieldFeatures.HIDDEN_IN_BETA - FieldFeatures.DEVELOPER_ONLY, beta.enabled)
@@ -24,12 +24,12 @@ class FieldFeaturesTest {
         assertFalse(FieldFeature.VISITS in FieldFeatures.HIDDEN_IN_BETA)
         assertFalse(FieldFeature.TEAM in FieldFeatures.HIDDEN_IN_BETA)
     }
-    @Test fun perfBuildIsTheBetaListPlusUnplannedVisits() {
+    @Test fun perfBuildKeepsTheBetaProductFeatures() {
         val perf = FieldFeatures.forBuild("dev", debug = false, perf = true)
-        assertEquals(FieldFeatures.forBuild("dev", debug = false).enabled + FieldFeature.UNPLANNED_VISITS, perf.enabled)
+        assertEquals(FieldFeatures.forBuild("dev", debug = false).enabled, perf.enabled)
         assertFalse(FieldFeature.DEVELOPER_TOOLS in perf)
         assertFalse(FieldFeature.PHONE_KEY_DETAILS in perf)
-        assertFalse(FieldFeature.UNPLANNED_VISITS in FieldFeatures.forBuild("beta", debug = false))
+        assertTrue(FieldFeature.UNPLANNED_VISITS in FieldFeatures.forBuild("beta", debug = false))
     }
     @Test fun issueLinkIsNotPartOfEitherFeatureModel() {
         for (type in listOf(FieldFeatures::class.java, com.sunpride.field.sell.VanFeatures::class.java)) {

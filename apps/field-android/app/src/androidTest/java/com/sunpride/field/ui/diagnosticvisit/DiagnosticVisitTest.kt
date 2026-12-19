@@ -620,8 +620,7 @@ class DiagnosticVisitTest {
             dark = false, debug = true, backend = backend, visitLocation = location) }
         rule.waitUntil(10_000) { rule.onAllNodesWithTag("unplanned-open").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("unplanned-open").performScrollTo().performClick()
-        rule.onNodeWithTag("unplanned-reason").performScrollTo().performTextInput("Buyer called")
-        androidx.test.espresso.Espresso.closeSoftKeyboard()
+        rule.onNodeWithTag("unplanned-reason").assertDoesNotExist()
         rule.onNodeWithTag("diagnostic-checkin").assertIsNotEnabled() // no purpose chosen yet
         rule.onNodeWithTag("intent-merchandise").performScrollTo().performClick()
         rule.onNodeWithTag("intent-complaint").performScrollTo().performClick()
@@ -868,14 +867,10 @@ class DiagnosticVisitTest {
     @Test fun unplannedConfiguredVisitStartsInsideRadius() {
         val backend = FlowBackend()
         openUnplanned(backend, flowLocation(backend) { 0.0 })
-        // Before any refusal there is only one reason field on the screen: the unplanned visit's own.
+        // Wave 1: choosing Sell is enough; no planning explanation is asked.
         rule.onNodeWithTag("geofence-reason").assertDoesNotExist()
         rule.onNodeWithTag("geofence-request").assertDoesNotExist()
-        val reasonTop = rule.onNodeWithTag("unplanned-reason").fetchSemanticsNode().positionInRoot.y
-        val purposeTop = rule.onNodeWithTag("intent-sell").fetchSemanticsNode().positionInRoot.y
-        org.junit.Assert.assertTrue("Reason sits above the purposes", reasonTop < purposeTop)
-        rule.onNodeWithContentDescription("Reason").performScrollTo().performTextInput("Owner asked for a delivery check")
-        androidx.test.espresso.Espresso.closeSoftKeyboard()
+        rule.onNodeWithTag("unplanned-reason").assertDoesNotExist()
         rule.onNodeWithTag("intent-sell").performScrollTo().performClick()
         rule.waitUntil(10_000) { runCatching { rule.onNodeWithTag("diagnostic-checkin").assertIsEnabled() }.isSuccess }
         rule.onNodeWithTag("diagnostic-checkin").performClick()
@@ -884,15 +879,14 @@ class DiagnosticVisitTest {
         rule.onNodeWithTag("queue-error").assertDoesNotExist()
         val start = JSONObject(backend.visitStates().single().first.serializedOperation).getJSONObject("payload")
         assertEquals(JSONObject.NULL, start.opt("plannedVisitId"))
-        assertEquals("Owner asked for a delivery check", start.getString("unplannedReason"))
+        org.junit.Assert.assertFalse(start.has("unplannedReason"))
         rule.waitUntil(10_000) { runCatching { rule.onNodeWithTag("diagnostic-title").assertTextContains("Unplanned · In progress") }.isSuccess }
     }
     /** FLD-084/FLD-086 F-106: outside the radius Start is refused, the agent asks the supervisor, and starts once approved. */
     @Test fun unplannedConfiguredVisitOutsideRadiusStartsAfterSupervisorApproval() {
         val backend = FlowBackend()
         openUnplanned(backend, flowLocation(backend) { 0.01 }) // about 1.1 km from the pin
-        rule.onNodeWithTag("unplanned-reason").performScrollTo().performTextInput("Owner asked for a delivery check")
-        androidx.test.espresso.Espresso.closeSoftKeyboard()
+        rule.onNodeWithTag("unplanned-reason").assertDoesNotExist()
         rule.onNodeWithTag("intent-sell").performScrollTo().performClick()
         rule.waitUntil(10_000) { runCatching { rule.onNodeWithTag("diagnostic-checkin").assertIsEnabled() }.isSuccess }
         rule.onNodeWithTag("diagnostic-checkin").performClick()

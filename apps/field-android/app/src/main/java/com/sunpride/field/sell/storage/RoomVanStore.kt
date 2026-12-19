@@ -184,9 +184,8 @@ class RoomVanStore(val db: VanDatabase, override val scope: StoreScope, private 
         check(t.status == "loaded") { "Load must be posted before starting" }
         check(dao.outboxRows(s,d).none { it.tripId == t.tripId && it.kind == "trip.start" && it.status in setOf("pending","sending","done") }) { "Trip already starting" }
         require(odometerKm == null || odometerKm.isFinite() && odometerKm in 0.0..10_000_000.0)
-        if (RouteOpsStore(this).version()==1) {
-            require(odometerKm!=null) { "Opening odometer is required" }
-            RouteOpsStore(this).requireTemperature("load_out")
+        if (RouteOpsStore(this).version() == 1 && odometerKm == null) {
+            require(!note.isNullOrBlank()) { "Choose why checks were skipped" }
         }
         val p = JSONObject().put("tripId",t.tripId).put("vehicleConfirmed",true).put("routeConfirmed",true).put("deviceTime",clock())
         text(driverName,80)?.let { p.put("driverName",it) }; text(helperName,80)?.let { p.put("helperName",it) }
@@ -334,7 +333,7 @@ class RoomVanStore(val db: VanDatabase, override val scope: StoreScope, private 
         if (quote.totalMinor != expectedTotalMinor) throw CheckoutRefused(listOf(CheckoutIssue(CheckoutProblem.PRICES_CHANGED)))
         val t = writable()
         val customer = context.customers.single { it.outletId == request.customerId }
-        RouteOpsStore(this).requireTemperature("delivery",customer.outletId)
+        // Wave 1 Route Sales records checks when available; missing readings never stop a sale.
         val batchAllocations=quote.lines.associate { it.product.productId to com.sunpride.field.sell.ledger.BatchLedger(this).allocations(it.product.productId,it.quantityBase,context.now) }
         val fiscal = if (s.startsWith("v2|")) com.sunpride.field.sell.fiscal.FiscalNumbers.issue(db,scope,JSONObject(dao.meta(s,d)!!.policyJson!!),"sales_invoice",context.now) else null
         val id = fiscal?.let { com.sunpride.field.sell.ids.TransactionIdentity(it.number,UUID.randomUUID().toString()) }

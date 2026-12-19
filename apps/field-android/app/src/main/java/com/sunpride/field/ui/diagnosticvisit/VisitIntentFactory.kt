@@ -21,12 +21,12 @@ object VisitIntentFactory {
         val visit = clientVisitId ?: uuid().lowercase()
         val payload = JSONObject()
         if (kind == "visit.checkIn") {
-            require(outletId.isNotBlank() && (plannedVisitId != null || !unplannedReason.isNullOrBlank()))
+            require(outletId.isNotBlank())
             payload.put("clientVisitId", visit).put("plannedVisitId", plannedVisitId ?: JSONObject.NULL)
                 .put("outletId", outletId).put("serviceDate", Instant.ofEpochMilli(at).atZone(ZoneId.of("Asia/Manila")).toLocalDate().toString())
                 .put("deviceTime", at).put("location", location ?: JSONObject.NULL)
                 .put("intents", JSONArray(intents))
-            if (plannedVisitId == null) payload.put("unplannedReason", unplannedReason!!.trim().take(500))
+            if (plannedVisitId == null && !unplannedReason.isNullOrBlank()) payload.put("unplannedReason", unplannedReason.trim().take(500))
         } else {
             require(!checkInRequestId.isNullOrBlank() && !previousRequestId.isNullOrBlank())
             // This value is a LOCAL template reference, never transmitted as a server visitId.

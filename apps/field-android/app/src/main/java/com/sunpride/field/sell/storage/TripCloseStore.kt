@@ -74,12 +74,8 @@ class TripCloseStore(private val store: RoomVanStore) {
             throw TripCloseRefused(CloseProblem.ALREADY_CLOSED)
         }
         val policy = TripCloseRules.policy(policy())
-        if (RouteOpsStore(store).version()==1) {
-            RouteOpsStore(store).requireTemperature("interval")
-            require(request.endOdometerKm!=null) { "Closing odometer is required" }
-            check(RouteOpsStore(store).observations().any { it.getString("kind")=="unload" }) { "Save the unload manifest first" }
-            check(RouteOpsStore(store).openStop()==null) { "Record departure from the current stop first" }
-        }
+        // Route Sales ends on the phone. Unloading is posted atomically with the close;
+        // cash handover and office review remain separate, later records.
         val checklist = TripCloseRules.checklist(facts(t), policy)
         val reviewed = TripCloseRules.authorize(checklist, policy, request, startOdometer(t.tripId))
         val key = UUID.randomUUID().toString()

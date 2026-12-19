@@ -224,7 +224,11 @@ test("FLD-080 a Start and End with NO location fix are recorded for supervisor r
   const evidence =
     await h.db`select event,result,review_status from visit_location_evidence where visit_id=${id} order by event`;
   expect(
-    evidence.map((/** @type {any} */ r) => [r.event, r.result, r.review_status]),
+    evidence.map((/** @type {any} */ r) => [
+      r.event,
+      r.result,
+      r.review_status,
+    ]),
   ).toEqual([
     ["check_in", "unavailable", "pending_review"],
     ["check_out", "unavailable", "pending_review"],
@@ -299,7 +303,8 @@ test("FLD-176 a call whose order the office rejected still ends; a supervisor ca
       status,
       status === "draft" ? "rejected" : "applied",
     ]);
-    const [c] = await h.db`select id,state from call_executions where visit_id=${id}`;
+    const [c] =
+      await h.db`select id,state from call_executions where visit_id=${id}`;
     expect(c.state).toBe(status === "draft" ? "open" : "closed");
     if (status !== "draft") continue;
     // The stuck draft call: a supervisor closes it (never their own), audited; a second close is refused.
@@ -308,18 +313,31 @@ test("FLD-176 a call whose order the office rejected still ends; a supervisor ca
     const close = (who, body) =>
       h.fetch("/api/v1/callflow/calls/close-stuck", {
         method: "POST",
-        headers: { authorization: `Bearer ${who.access}`, "content-type": "application/json" },
+        headers: {
+          authorization: `Bearer ${who.access}`,
+          "content-type": "application/json",
+        },
         body: JSON.stringify(body),
       });
-    expect((await close(f.d, { callId: c.id, reason: "Stuck" })).status).toBe(403);
-    const ok = await close(boss, { callId: c.id, reason: "End refused after the office rejected the order" });
+    expect((await close(f.d, { callId: c.id, reason: "Stuck" })).status).toBe(
+      403,
+    );
+    const ok = await close(boss, {
+      callId: c.id,
+      reason: "End refused after the office rejected the order",
+    });
     expect(ok.status).toBe(200);
-    const [after] = await h.db`select state from call_executions where id=${c.id}`;
+    const [after] =
+      await h.db`select state from call_executions where id=${c.id}`;
     expect(after.state).toBe("interrupted");
     expect(
-      (await h.db`select 1 from audit_logs where action='callflow.call.closed_by_supervisor' and entity_id=${c.id}`).length,
+      (
+        await h.db`select 1 from audit_logs where action='callflow.call.closed_by_supervisor' and entity_id=${c.id}`
+      ).length,
     ).toBe(1);
-    expect((await close(boss, { callId: c.id, reason: "again" })).status).toBe(409);
+    expect((await close(boss, { callId: c.id, reason: "again" })).status).toBe(
+      409,
+    );
   }
 });
 // agent1 SMP-C0293: a merchandiser call is execution-only (no order, no no-order reason list to pick from), so its
@@ -377,11 +395,11 @@ test("F-204 sequence deviation keeps the original planned stop and creates a sep
   expect(c.planned_sequence).toBe(2);
   expect(c.deviation_reason).toBe("Buyer appointment first");
 });
-test("F-205 unplanned source remains separate and needs a reason", async () => {
+test("SP-0380 unplanned source needs no reason or coverage link", async () => {
   const f = await fixture();
   const s = await start(f, {
     plannedVisitId: null,
-    unplannedReason: "Requested by supervisor",
+    unplannedReason: undefined,
   });
   expect(s.result.status).toBe("applied");
   const [c] =
@@ -700,7 +718,12 @@ test("SP-0191 a Field app phone with Selling on runs van calls on the Van call f
   await h.db`update van_trips set route_id=${route} where id=${trip}`;
   await h.db`update outlet_assignments set route_id=${route},sequence=1 where outlet_id=${f.outlet}`;
   await h.db`update profiles set selling=true where id=${f.d.profile.id}`;
-  const vanFlow = await configuration(h.db, "van_selling", { id: f.outlet }, f.now);
+  const vanFlow = await configuration(
+    h.db,
+    "van_selling",
+    { id: f.outlet },
+    f.now,
+  );
   const fieldFlow = await config(f);
   if (!vanFlow || !fieldFlow) throw new Error("missing flows");
   expect(vanFlow.definition.id).not.toBe(fieldFlow.definition.id);
@@ -1147,11 +1170,10 @@ test("F-006 F-107 nationwide flow masters: loosened (jc), a branch administrator
       await h.db`select id from call_flow_definitions where channel_profile=${key}`
     ).length,
   ).toBe(1); // loosened (jc): every administrator is company-wide
-  const saved = await webCall(
-    national,
-    "/api/v1/callflow/definition/publish",
-    { ...definition, channelProfile: `${key}_n` },
-  );
+  const saved = await webCall(national, "/api/v1/callflow/definition/publish", {
+    ...definition,
+    channelProfile: `${key}_n`,
+  });
   expect(saved.status).toBe(200);
   expect(
     (await h.db`select id from call_flow_definitions where id=${saved.body.id}`)

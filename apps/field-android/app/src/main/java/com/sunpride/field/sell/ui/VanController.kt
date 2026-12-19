@@ -289,10 +289,11 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
             try {
                 val fix=if (callLocationSource != null) callLocationSource.invoke() else com.sunpride.field.sell.location.VanCallLocation.capture(context)
                 repository.recordCall(kind,selected.outletId,fix,options)
-                refreshCall(); message="Call saved on this phone. Sync sends it to the office."
+                refreshCall(); message="Visit saved"
+                if (kind == "call.close") page = Page.CUSTOMERS
             } catch(e: CancellationException) { throw e }
               catch(e: com.sunpride.callflow.CallFlowRefused) { message=UserMessages.forFailure(e,UserMessages.DEFAULT,passLocal=true) }
-              catch(_: Exception) { message="Could not save call. Check the required fields and sync for access." }
+              catch(_: Exception) { message="Could not save visit. Check details and try again." }
             finally { busy=false }
         }
     }
@@ -325,6 +326,9 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
     fun dismissGenericMessage() { if (UserMessages.isGeneric(message)) message = null }
     fun syncNow() = command("Sync finished.",failure = { rememberSyncFailure(syncMessage(it)) }) { repository.syncNow() }
     // Pending state is read from the store (VanRules.status), never from a stale one-off message.
+    fun openRouteDay() = command(failure = { "Could not open day. Check Stock request and retry." }) {
+        repository.openRouteDay(); page = Page.START
+    }
     fun confirmLoad(lines: List<LoadActual>) = command { repository.confirmLoad(lines) }
     fun startTrip(truck: Boolean, route: Boolean, driver: String, helper: String, odometer: Double?, note: String, openingFloatCentavos: Long = 0L) {
         val start: suspend () -> Unit = {
@@ -972,7 +976,7 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
         try {
             repository.closeTrip(TripCloseRequest(draft.closeId,summary.checklist.reviewCode.takeIf { draft.reviewed },km,draft.note.takeIf { it.isNotBlank() }))
             closeSummary = repository.closeSummary()
-            message = "Trip closed on this phone. Hand the cash and truck to the office. The office confirms the cash, then the trip closes there."
+            message = "Day ended"
         } catch (e: TripCloseRefused) {
             message = VanRules.closeMessage(e.problem)
             if (e.problem == CloseProblem.EXCEPTIONS_CHANGED) closeDraft = draft.copy(reviewed = false)

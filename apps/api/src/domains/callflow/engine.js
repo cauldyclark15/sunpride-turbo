@@ -371,9 +371,8 @@ export async function beginCall(ctx, input) {
   )
     refuse("mcp_order");
   if (
-    !input.planned &&
+    ctx.payload.unplannedReason != null &&
     (typeof ctx.payload.unplannedReason !== "string" ||
-      !ctx.payload.unplannedReason.trim() ||
       ctx.payload.unplannedReason.length > 500)
   )
     refuse();
@@ -387,10 +386,15 @@ export async function beginCall(ctx, input) {
   if (grant)
     await ctx.db`update call_flow_reviews set consumed_by=${call.id} where id=${grant}`;
   await advance(ctx, call, "check_in", input.visitId ?? call.id);
-  await reviewMissingLocation(ctx, call, "geofence_start", ctx.payload.location);
+  await reviewMissingLocation(
+    ctx,
+    call,
+    "geofence_start",
+    ctx.payload.location,
+  );
   if (input.deviated)
     await review(ctx, call, "sequence", ctx.payload.sequenceReason);
-  if (!input.planned)
+  if (!input.planned && ctx.payload.unplannedReason?.trim())
     await review(ctx, call, "unplanned", ctx.payload.unplannedReason);
   ctx.publish("callflow");
   return call;

@@ -327,7 +327,8 @@ export async function bundle(ctx, env) {
         : modeFacts;
     // VAN-034: the weekly limit for a van-only handheld (no POS mode, so no `storePos`); the codec strips it before the frozen v1 check.
     const vanCap =
-      ctx.params.vanPrivilegeCap === true && !(modeFacts && ctx.params.privilegeCap === true)
+      ctx.params.vanPrivilegeCap === true &&
+      !(modeFacts && ctx.params.privilegeCap === true)
         ? { privilegeCap: await capBundle(db, Date.now(), env) }
         : {};
     let trips =
@@ -473,7 +474,7 @@ export async function bundle(ctx, env) {
         left join territory_ownerships own on own.territory_id=a.territory_id and own.effective_from<=now() and (own.effective_to is null or own.effective_to>now()) and own.deleted_at is null
         where o.status='active' and o.deleted_at is null and
         (a.route_id=${trip.route_id} or (a.route_id is null and o.custodian_org_unit_id=${trip.org_unit_id}) or
-          (${configured} and (case when a.id is null then o.custodian_org_unit_id else own.org_unit_id end)=${trip.org_unit_id}))
+          ((${configured} or ${device.app === "field-android"}) and (case when a.id is null then o.custodian_org_unit_id else own.org_unit_id end)=${trip.org_unit_id}))
         order by case when a.route_id=${trip.route_id} then 0 else 1 end,a.sequence nulls last,o.code limit 601`,
       600,
     );
@@ -673,7 +674,7 @@ export async function bundle(ctx, env) {
     const customerChannels = customers.length
       ? await db`select id,channel from outlets where id in ${db(customers.map((c) => c.outletId))}`
       : [];
-    if (routeOps) {
+    if (routeOps || device.app === "field-android") {
       tripPolicy.tripClose = {
         ...tripPolicy.tripClose,
         requireUploadsSent: false,

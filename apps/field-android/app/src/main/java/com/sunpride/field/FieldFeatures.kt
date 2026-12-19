@@ -27,7 +27,7 @@ data class FieldFeatures(val enabled: Set<FieldFeature>) {
 
     companion object {
         /** Switched off in the beta build. Remove an entry (and rebuild) to switch it back on. */
-        val HIDDEN_IN_BETA: Set<FieldFeature> = setOf(FieldFeature.UNPLANNED_VISITS, FieldFeature.PHONE_KEY_DETAILS)
+        val HIDDEN_IN_BETA: Set<FieldFeature> = setOf(FieldFeature.PHONE_KEY_DETAILS)
 
         /** Only a debuggable DEV build carries these, whatever the beta list says. */
         val DEVELOPER_ONLY: Set<FieldFeature> = setOf(FieldFeature.DEVELOPER_TOOLS)
@@ -38,7 +38,7 @@ data class FieldFeatures(val enabled: Set<FieldFeature>) {
         /** Visits and their screens hidden: the old non-DEV behaviour, kept for existing tests. */
         val READ_ONLY = FieldFeatures(setOf(FieldFeature.TEAM, FieldFeature.PHONE_KEY_DETAILS))
 
-        /** What this build shows. Perf builds include unplanned visits for the release smoke. */
+        /** Unplanned visits are part of the beta and performance builds. */
         fun forBuild(flavor: String, debug: Boolean, perf: Boolean = false): FieldFeatures {
             val developer = debug && flavor == "dev"
             val enabled = if (developer) FieldFeature.entries.toSet()

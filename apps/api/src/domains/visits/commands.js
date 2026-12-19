@@ -90,7 +90,11 @@ export async function checkIn(ctx) {
     and s.effective_from<=${new Date(ctx.now)} and (s.effective_to is null or s.effective_to>${new Date(ctx.now)})`;
   if (
     assignments.length !== 1 &&
-    !(draftCustomer && assignments.length === 0 && p.plannedVisitId == null)
+    !(
+      assignments.length === 0 &&
+      p.plannedVisitId == null &&
+      (draftCustomer || (ctx.app === "field-android" && !ctx[DSR_ACCESS]))
+    )
   )
     reject("out_of_scope");
   const assignment = assignments[0] ?? { route_id: null };
@@ -107,6 +111,8 @@ export async function checkIn(ctx) {
   const same =
     await ctx.db`select 1 from visit_executions where organization_id=${ORGANIZATION} and client_visit_id=${p.clientVisitId}`;
   if (same.length) reject("idempotency_conflict");
+  if (p.unplannedReason != null && typeof p.unplannedReason !== "string")
+    reject();
   let planned = null;
   let deviated = false;
   if (p.plannedVisitId != null) {
@@ -170,7 +176,7 @@ export async function checkIn(ctx) {
     )
       reject("mcp_order");
     planned = row;
-  } else text(p.unplannedReason, 500);
+  } else if (p.unplannedReason?.trim()) text(p.unplannedReason, 500);
   const links =
     await ctx.db`select customer_id from outlet_customer_links where outlet_id=${p.outletId} and deleted_at is null
     and effective_from<=${new Date(ctx.now)} and (effective_to is null or effective_to>${new Date(ctx.now)})`;
@@ -189,7 +195,7 @@ export async function checkIn(ctx) {
     last_server_time,checked_in_at,started_at,recording_device_id,activity_rules_snapshot,productive_policy_snapshot)
     values (${ORGANIZATION},${p.clientVisitId},${p.plannedVisitId ?? null},${planned?.plan_id ?? null},${planned?.plan_slot_id ?? null},${planned?.plan_version ?? null},
       ${ctx.actor.profileId},${p.outletId},${recordingUnit},${assignment.route_id},${links[0]?.customer_id ?? null},${p.serviceDate},${planned ? "planned" : "unplanned"},
-      array(select jsonb_array_elements_text(${{ values: p.intents }}::jsonb->'values')),'checked-in',${planned ? null : text(p.unplannedReason, 500)},'pending',${RULE_VERSION},${new Date(ctx.now)},${new Date(ctx.now)},${new Date(p.deviceTime)},${ctx.device.id},${{ rules }}::jsonb->'rules',${productivePolicy}) returning *`;
+      array(select jsonb_array_elements_text(${{ values: p.intents }}::jsonb->'values')),'checked-in',${planned || !p.unplannedReason?.trim() ? null : text(p.unplannedReason, 500)},'pending',${RULE_VERSION},${new Date(ctx.now)},${new Date(ctx.now)},${new Date(p.deviceTime)},${ctx.device.id},${{ rules }}::jsonb->'rules',${productivePolicy}) returning *`;
   // A just-captured customer has no verified pin/configuration on the phone yet.
   // Preserve genuine visit evidence for review instead of pretending a configured flow was downloaded.
   if (!draftCustomer)

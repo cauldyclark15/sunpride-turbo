@@ -1,4 +1,5 @@
 import { tx } from "@sunpride/db/client";
+import { openRouteDay } from "./route-day.js";
 import { setRoutePolicy } from "./route-policy.js";
 import { planningChoices } from "./planning.js";
 import { decideObservation } from "./route-evidence.js";
@@ -98,6 +99,7 @@ export function install(router, ctx) {
       { kind: "van", date: job.payload.date, unitId: job.payload.unitId },
     ),
   );
+  router.post("/api/v1/van/day/open", openRouteDay);
   router.get("/api/v1/van/trips", async (/** @type {any} */ request) => {
     const data = await tripsForDay(request);
     if (request.url.searchParams.get("format") === "csv")
@@ -192,7 +194,11 @@ export function install(router, ctx) {
   );
   router.get("/api/v1/van/crew", (/** @type {any} */ c) =>
     tx(c.db, async (db) =>
-      tripCrewDetail(db, await currentActor(db, c.actor), c.url.searchParams.get("tripId")),
+      tripCrewDetail(
+        db,
+        await currentActor(db, c.actor),
+        c.url.searchParams.get("tripId"),
+      ),
     ),
   );
   installNightly(ctx);
@@ -267,19 +273,26 @@ export function install(router, ctx) {
     ["loads/recount", "inventory.write", recountLoad],
   ];
   // IP-VANDAY: the person on the phone takes over with their own PIN. The PIN is checked on the pool before the command's transaction.
-  router.post("/api/v1/van/crew-sessions", async (/** @type {any} */ request) => {
-    const body = request.body ?? {};
-    const needsPin = body.office !== true;
-    await requireCapability(request, "van.read"); // never let a stranger spend someone's PIN tries
-    if (needsPin) {
-      // IP-INT3FIX: own phone and the trip's phone first, so a wrong PIN from a stranger is never counted.
-      await crewPinPrecheck(request.db, request.actor, body);
-      await verifyCrewPinOnline(request.db, uuid(body.toProfileId), body.pin);
-    }
-    return command(request, ctx, "crew-sessions", "van.read", (db, actor, p) =>
-      crewSessionCommand(db, actor, p, needsPin),
-    );
-  });
+  router.post(
+    "/api/v1/van/crew-sessions",
+    async (/** @type {any} */ request) => {
+      const body = request.body ?? {};
+      const needsPin = body.office !== true;
+      await requireCapability(request, "van.read"); // never let a stranger spend someone's PIN tries
+      if (needsPin) {
+        // IP-INT3FIX: own phone and the trip's phone first, so a wrong PIN from a stranger is never counted.
+        await crewPinPrecheck(request.db, request.actor, body);
+        await verifyCrewPinOnline(request.db, uuid(body.toProfileId), body.pin);
+      }
+      return command(
+        request,
+        ctx,
+        "crew-sessions",
+        "van.read",
+        (db, actor, p) => crewSessionCommand(db, actor, p, needsPin),
+      );
+    },
+  );
   for (const [action, cap, fn] of commands) {
     router.post(`/api/v1/van/${action}`, (/** @type {any} */ request) =>
       command(request, ctx, action, cap, fn),

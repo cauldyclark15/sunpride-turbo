@@ -157,8 +157,7 @@ export async function reviewRows(ctx) {
         durationMs: row.duration_ms === null ? null : Number(row.duration_ms),
         plannedSequence: row.planned_sequence,
         createdAt: +new Date(row.created_at),
-        canDecide:
-          roleHas(ctx.actor.role, "visit.locationException.approve"),
+        canDecide: roleHas(ctx.actor.role, "visit.locationException.approve"),
       });
     } catch (e) {
       if (/** @type {any} */ (e).status !== 403) throw e;
@@ -196,6 +195,7 @@ async function vanCall(ctx) {
       await ctx.db`select outlet_id from call_executions where trip_id=${trip.id} and state='closed' and source<>'unplanned'`;
     const completed = new Set(done.map((/** @type {any} */ c) => c.outlet_id));
     const deviated =
+      ctx.device.app !== "field-android" &&
       target &&
       assignment.some(
         (/** @type {any} */ a) =>
@@ -527,7 +527,8 @@ export function install(router, installCtx) {
         );
         if (call.profile_id === ctx.actor.profileId)
           throw forbidden("You cannot close your own call");
-        if (call.state !== "open") throw conflict("This call is already closed");
+        if (call.state !== "open")
+          throw conflict("This call is already closed");
         await db`update call_executions set state='interrupted',interrupted_at=${new Date(ctx.now)} where id=${call.id}`;
         await db`insert into call_step_events(call_id,step_key,adapter,operation_key,entity_id,facts,device_time,actor_subject)
           values (${call.id},'supervisor_close','supervisor_close',${crypto.randomUUID()},${call.id},${{ source: "supervisor", checkoutReceived: false, reason }},${new Date(ctx.now)},${ctx.actor.subject})`;
@@ -536,7 +537,11 @@ export function install(router, installCtx) {
           action: "callflow.call.closed_by_supervisor",
           entityType: "callflow",
           entityId: call.id,
-          details: { reason, profileId: call.profile_id, outletId: call.outlet_id },
+          details: {
+            reason,
+            profileId: call.profile_id,
+            outletId: call.outlet_id,
+          },
         });
         return { id: call.id, state: "interrupted" };
       });

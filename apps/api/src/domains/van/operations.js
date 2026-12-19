@@ -81,7 +81,11 @@ import {
   recordRouteEvidence,
   requireTemperature,
 } from "./route-evidence.js";
-import { submitSettlement, manifestGap } from "./settlement.js";
+import {
+  submitSettlement,
+  manifestGap,
+  tripOperationIds,
+} from "./settlement.js";
 import { vanRefund } from "./refunds.js";
 import { saleLots } from "./lots.js";
 import { validateReturnEvidence } from "./return-evidence.js";
@@ -296,6 +300,7 @@ async function dispatchOperation(ctx, env) {
   if ((await modeAt(db, device.id))?.mode === "store")
     refuse("Switch this handheld to Van mode before van operations");
   await db`select set_config('sunpride.actor',${actor.userId},true)`;
+  const routeSales = device.app === "field-android";
   const trip = await tripFor(db, actor, uuid(p.tripId), "van.operate", true);
   if (
     trip.salesperson_profile_id !== actor.profileId ||
@@ -388,18 +393,26 @@ async function dispatchOperation(ctx, env) {
           await db`select 1 from truck_week_loading where trip_id=${trip.id} and status='closed'`;
         if (
           trip.status !== "loaded" ||
-          (load?.status !== "posted" && !weeklyLoad)
+          (load?.status !== "posted" && !weeklyLoad && !routeSales)
         )
           refuse("Post the load before departure", "load_not_posted");
         if (p.vehicleConfirmed !== true || p.routeConfirmed !== true)
           refuse("Confirm the truck and route", "invalid_request");
         if (
-          (p.settlementVersion === 1 || p.odometerKm !== undefined) &&
+          ((!routeSales && p.settlementVersion === 1) ||
+            p.odometerKm !== undefined) &&
           (!Number.isFinite(p.odometerKm) || p.odometerKm < 0)
         )
           refuse("Invalid odometer", "invalid_request");
-        if (p.settlementVersion === 1)
+        if (p.settlementVersion === 1 && !routeSales)
           await requireTemperature(db, trip, p.deviceTime, "load_out");
+        if (
+          routeSales &&
+          p.settlementVersion === 1 &&
+          p.odometerKm == null &&
+          !text(p.note)
+        )
+          refuse("Choose why checks were skipped", "invalid_request");
         const openingFloatCentavos = openingFloat(p, "openingFloatCentavos");
         await db`update van_trips set status='active',opening_float_centavos=${String(openingFloatCentavos)},started_at=now(),started_device_id=${device.id},driver_name=coalesce(${text(p.driverName, 80)},driver_name),helper_name=coalesce(${text(p.helperName, 80)},helper_name),start_odometer_km=${p.odometerKm ?? null},start_note=${text(p.note)},updated_at=now() where id=${trip.id}`;
         result = { entityId: trip.id };
@@ -526,7 +539,7 @@ async function dispatchOperation(ctx, env) {
         break;
       }
       case "sale.record":
-        result = await sale(db, trip, actor, p, op.clientOpId, env);
+        result = await sale(db, trip, actor, p, op.clientOpId, env, routeSales);
         break;
       case "sale.void":
         result = await voidSale(db, trip, actor, env, p, op.clientOpId);
@@ -620,7 +633,7 @@ async function dispatchOperation(ctx, env) {
         result = await countStock(db, trip, actor, env, p, op.clientOpId);
         break;
       case "trip.close":
-        result = await closeTrip(db, trip, actor, p, op.clientOpId);
+        result = await closeTrip(db, trip, actor, p, op.clientOpId, routeSales);
         break;
       default:
         refuse("Unsupported operation", "unsupported_operation");
@@ -641,7 +654,7 @@ async function dispatchOperation(ctx, env) {
   return result;
 }
 /** @param {any} db @param {any} trip @param {any} actor @param {any} p @param {string} opId @param {any} env */
-async function sale(db, trip, actor, p, opId, env) {
+async function sale(db, trip, actor, p, opId, env, routeSales = false) {
   if (p.authorityVersion !== undefined && p.authorityVersion !== 2)
     refuse("Unsupported discount authority version");
   await assertNotCounted(db, trip.id);
@@ -674,7 +687,7 @@ async function sale(db, trip, actor, p, opId, env) {
       "invalid_request",
     );
   const customer = await outletFor(db, actor, p.customer.outletId);
-  if (p.settlementVersion === 1)
+  if (p.settlementVersion === 1 && !routeSales)
     await requireTemperature(db, trip, p.deviceTime, "delivery", customer.id);
   await requireAvailability(
     db,
@@ -1597,8 +1610,9 @@ async function countStock(db, trip, actor, env, p, opId) {
   return { entityId: id, movementId };
 }
 /** @param {any} db @param {any} trip @param {any} actor @param {any} p @param {string} opId */
-async function closeTrip(db, trip, actor, p, opId) {
-  if (p.settlementVersion === 1) return submitSettlement(db, trip, actor, p);
+async function closeTrip(db, trip, actor, p, opId, routeSales = false) {
+  if (p.settlementVersion === 1 && !routeSales)
+    return submitSettlement(db, trip, actor, p);
   uuid(p.closeId);
   const [cash] =
     await db`select * from van_cash_counts where trip_id=${trip.id}`;
@@ -1606,6 +1620,7 @@ async function closeTrip(db, trip, actor, p, opId) {
     await db`select * from van_stock_counts where trip_id=${trip.id}`;
   if (!cash || !stock) refuse("Count cash and stock before closing");
   if (
+    !routeSales &&
     !(await db`select 1 from van_cash_remittances where trip_id=${trip.id}`)
       .length
   )
@@ -1632,8 +1647,7 @@ async function closeTrip(db, trip, actor, p, opId) {
     refuse("Review the cash and stock differences");
   if (!Array.isArray(p.operations) || p.operations.length > 5000)
     refuse("Include the trip operation manifest", "invalid_request");
-  const known =
-    await db`select details->>'clientOpId' as id from van_audit_events where trip_id=${trip.id} and details ? 'clientOpId'`;
+  const known = await tripOperationIds(db, trip.id);
   // SP-0191b: operations an earlier phone of a handed-over trip delivered need not be on the new phone's list.
   const gap = await manifestGap(db, trip, p.operations, known);
   if (gap === "incomplete")

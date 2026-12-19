@@ -83,13 +83,8 @@ class VanCallStore(private val store: RoomVanStore) {
                 val approval = CallFlowEngine.approval(config,"geofence_start",at,rows().map { payload(it).optString("geofenceApprovalId") }.toSet())
                 if(CallFlowEngine.location(config,fix,at,approval != null))
                     approval?.let { payload.put("geofenceApprovalId",it) }
-                val customers = dao.customerRows(s,d)
-                val customer = customers.single { it.outletId == outletId }
-                val closed = rows().filter { it.kind == "call.close" }.map { payload(it).getString("outletId") }.toSet() +
-                    (JSONObject(trip.json).optJSONArray("_serverCalls")?.let(CallFlowEngine::objects)?.filter { it.getString("state") == "closed" }?.map { it.getString("outletId") } ?: emptyList())
-                if (customer.source != "route" && payload.optString("unplannedReason").isBlank()) throw CallFlowRefused("Give a reason for this unplanned store.")
-                if (customer.source == "route" && customers.any { it.source == "route" && (it.sequence ?: Int.MAX_VALUE) < (customer.sequence ?: Int.MAX_VALUE) && it.outletId !in closed } && payload.optString("sequenceReason").isBlank())
-                    throw CallFlowRefused("An earlier planned store is still open. Give a sequence deviation reason.")
+                dao.customerRows(s,d).single { it.outletId == outletId }
+                // Wave 1: choose any customer, in any order.
                 payload.put("clientCallId",UUID.randomUUID().toString()).put("flowDefinitionId",config.getJSONObject("definition").getString("id"))
                     .put("callFlowSnapshot",config).put("location",fix)
             }

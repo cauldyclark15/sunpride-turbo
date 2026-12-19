@@ -1,0 +1,250 @@
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import {
+  startHarness,
+  profileStore,
+  boundDevice,
+  signedPost,
+} from "./harness.js";
+import { install } from "../src/domains/van/index.js";
+import { today } from "../src/domains/van/model.js";
+import { stockCountCode } from "../src/domains/van/approvals.js";
+const accepted = /** @type {string[]} */ ([]);
+const manifest = /** @type {{clientRequestId:string,kind:string}[]} */ ([]);
+
+/** @type {any} */ let h;
+/** @type {any} */ let seller;
+let week = "",
+  vehicle = "",
+  truck = "",
+  depot = "",
+  product = "",
+  unit = "";
+beforeAll(async () => {
+  h = await startHarness({ installers: [install] });
+  const profiles = profileStore(h);
+  unit = crypto.randomUUID();
+  truck = crypto.randomUUID();
+  depot = crypto.randomUUID();
+  product = crypto.randomUUID();
+  vehicle = crypto.randomUUID();
+  week = crypto.randomUUID();
+  await h.db`insert into org_units(id,organization_id,code,name,type_code,status,effective_from)
+    values(${unit},'sunpride','SP380','Sample route sales','national','active',now()-interval '1 day')`;
+  seller = await boundDevice(h, profiles, {
+    app: "field-android",
+    orgUnitId: unit,
+  });
+  const p = seller.profile;
+  await h.db`insert into profiles(id,user_id,auth_subject,name,email,role,status,org_unit_id,selling,app_mode,app_modes)
+    values(${p.id},${seller.userId},${seller.userId},'Sample route salesman',${seller.email},'sales','active',${unit},true,'selling',array['selling'])`;
+  await h.db`insert into employee_assignments(profile_id,org_unit_id,role,effective_from,actor_subject,reason)
+    values(${p.id},${unit},'sales',now()-interval '1 day','fixture','Sample fixture')`;
+  const uom = crypto.randomUUID();
+  await h.db`insert into units_of_measure(id,organization_id,code,name,dimension,decimal_places,active) values(${uom},'sunpride','PC','Piece','count',0,true)`;
+  await h.db`insert into products(id,organization_id,code,name,category,uom,unit_price,active,base_uom_id,quantity_scale)
+    values(${product},'sunpride','SAMPLE380','Sample product','Sample','PC',0,true,${uom},1)`;
+  for (const [id, code, type] of [
+    [depot, "SAMPLE380-DEPOT", "warehouse"],
+    [truck, "SAMPLE380-VAN", "truck"],
+  ])
+    await h.db`insert into inventory_locations(id,organization_id,org_unit_id,site_code,code,name,type,active,allows_picking,allows_receiving,allows_sale,allows_production)
+      values(${id},'sunpride',${unit},'SAMPLE380',${code},${code},${type},true,true,true,true,false)`;
+  await h.db`insert into vehicles(id,organization_id,org_unit_id,vehicle_code,plate_number,truck_location_id,home_location_id,status,created_by)
+    values(${vehicle},'sunpride',${unit},'SAMPLE380','TEST-380',${truck},${depot},'active','fixture')`;
+  await h.db`insert into inventory_balances(product_code,warehouse_code,on_hand,reserved,available,as_of,organization_id,product_id,location_id,physical_base,available_base,available_stock_base,damaged_base,weighted_average_cost_minor)
+    values('SAMPLE380','SAMPLE380-VAN',20,0,20,now(),'sunpride',${product},${truck},20,20,20,0,100)`;
+  const day = today(),
+    d = new Date(day + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  await h.db`insert into truck_weeks(id,week_start,salesperson_profile_id,org_unit_id,status,created_by,updated_by,request_facts)
+    values(${week},${d.toISOString().slice(0, 10)},${p.id},${unit},'open',${p.id},${p.id},${{ vehicleId: vehicle, truckLocationId: truck, depotId: depot, trips: [] }})`;
+  await h.db`insert into truck_week_lines(week_id,product_id,requested_base,served_base) values(${week},${product},20,20)`;
+}, 30000);
+afterAll(async () => {
+  await h?.close();
+});
+async function open() {
+  const res = await h.fetch("/api/v1/van/day/open", {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${seller.access}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ deviceId: seller.deviceId }),
+  });
+  return { status: res.status, body: await res.json() };
+}
+
+test("SP-0380 phone opens loaded stock without any coverage plan or trip; repeat does not reload", async () => {
+  const [a, b] = await Promise.all([open(), open()]);
+  expect(a.status).toBe(200);
+  expect(b.status).toBe(200);
+  expect(a.body.tripId).toBe(b.body.tripId);
+  const [trip] = await h.db`select * from van_trips where id=${a.body.tripId}`;
+  expect(trip.status).toBe("loaded");
+  expect(trip.route_id).toBeNull();
+  expect((await h.db`select id from coverage_plans`).length).toBe(0);
+  expect((await h.db`select id from inventory_movements`).length).toBe(0);
+  expect(
+    (
+      await h.db`select physical_base from inventory_balances where location_id=${truck}`
+    )[0].physical_base,
+  ).toBe("20");
+  expect(
+    (
+      await h.db`select sum(delta_base)::int as n from van_stock_events where trip_id=${trip.id}`
+    )[0].n,
+  ).toBe(20);
+  expect(
+    (await h.db`select trip_id from truck_week_trips where week_id=${week}`)
+      .length,
+  ).toBe(1);
+});
+
+test("SP-0380 starts with a recorded skip reason and no load document or readings", async () => {
+  const opened = await open();
+  expect(opened.status).toBe(200);
+  const at = Date.now(),
+    key = crypto.randomUUID();
+  const response = await signedPost(h, seller, "/api/sync/push", {
+    version: 2,
+    app: "field-android",
+    deviceId: seller.deviceId,
+    scopeId: unit,
+    operations: [
+      {
+        clientOpId: key,
+        opType: "trip.start",
+        clientTime: at,
+        dependsOn: [],
+        payload: {
+          tripId: opened.body.tripId,
+          vehicleConfirmed: true,
+          routeConfirmed: true,
+          openingFloatCentavos: 0,
+          note: "Checks skipped: No meter",
+          deviceTime: at,
+        },
+      },
+    ],
+  });
+  expect(response.res.status).toBe(200);
+  const body = response.body;
+  expect(body.results[0].status).toBe("applied");
+  accepted.push(key);
+  manifest.push({ clientRequestId: key, kind: "trip.start" });
+  const [trip] =
+    await h.db`select * from van_trips where id=${opened.body.tripId}`;
+  expect(trip.status).toBe("active");
+  expect(trip.started_device_id).toBe(seller.deviceId);
+  expect(trip.start_odometer_km).toBeNull();
+  expect(trip.start_note).toBe("Checks skipped: No meter");
+});
+
+test("SP-0380 selling withdrawal cannot open or reuse the day", async () => {
+  await h.db`update profiles set selling=false where id=${seller.profile.id}`;
+  expect((await open()).status).toBe(422);
+  await h.db`update profiles set selling=true where id=${seller.profile.id}`;
+});
+
+test("SP-0380 counts and unloads through the inventory authority without an office cash receipt", async () => {
+  const opened = await open();
+  expect(opened.status).toBe(200);
+  const tripId = opened.body.tripId;
+  async function apply(/** @type {string} */ kind, /** @type {any} */ facts) {
+    const key = crypto.randomUUID(),
+      at = Date.now();
+    const op = {
+      clientOpId: key,
+      opType: kind,
+      clientTime: at,
+      dependsOn: [...accepted],
+      payload: { tripId, deviceTime: at, ...facts },
+    };
+    const r = await signedPost(h, seller, "/api/sync/push", {
+      version: 2,
+      app: "field-android",
+      deviceId: seller.deviceId,
+      scopeId: unit,
+      operations: [op],
+    });
+    expect(r.res.status).toBe(200);
+    expect(r.body.results[0]).toMatchObject({ status: "applied" });
+    accepted.push(key);
+    manifest.push({ clientRequestId: key, kind });
+    return op;
+  }
+  await apply("cash.reconcile", {
+    currency: "PHP",
+    reconciliationId: crypto.randomUUID(),
+    expectedMinor: "0",
+    declaredMinor: "0",
+    varianceMinor: "0",
+    counts: [],
+  });
+  const id = crypto.randomUUID();
+  const lines = [
+    {
+      productId: product,
+      status: "available",
+      expectedBase: "20",
+      countedBase: "20",
+      reasonCode: null,
+    },
+    {
+      productId: product,
+      status: "damaged",
+      expectedBase: "0",
+      countedBase: "0",
+      reasonCode: null,
+    },
+  ];
+  await apply("stock.reconcile", {
+    reconciliationId: id,
+    countCode: stockCountCode(tripId, id, lines),
+    lines,
+    varianceLines: 0,
+    shortBase: "0",
+    overBase: "0",
+  });
+  const closed = await apply("trip.close", {
+    closeId: crypto.randomUUID(),
+    operations: [...manifest],
+    exceptionsReviewed: false,
+  });
+  expect(
+    (await h.db`select status from van_trips where id=${tripId}`)[0].status,
+  ).toBe("closed");
+  expect(
+    (await h.db`select id from van_cash_remittances where trip_id=${tripId}`)
+      .length,
+  ).toBe(0);
+  expect(
+    (
+      await h.db`select physical_base from inventory_balances where location_id=${truck}`
+    )[0].physical_base,
+  ).toBe("0");
+  expect(
+    (
+      await h.db`select physical_base from inventory_balances where location_id=${depot}`
+    )[0].physical_base,
+  ).toBe("20");
+  expect(
+    (
+      await h.db`select id from inventory_movements where source_document_id=${tripId}`
+    ).length,
+  ).toBe(1);
+  const replay = await signedPost(h, seller, "/api/sync/push", {
+    version: 2,
+    app: "field-android",
+    deviceId: seller.deviceId,
+    scopeId: unit,
+    operations: [closed],
+  });
+  expect(replay.body.results[0].status).toBe("duplicate");
+  expect(
+    (
+      await h.db`select physical_base from inventory_balances where location_id=${depot}`
+    )[0].physical_base,
+  ).toBe("20");
+});

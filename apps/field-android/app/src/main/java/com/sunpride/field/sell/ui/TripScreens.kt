@@ -20,7 +20,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-@Composable fun HomeScreen(c: VanController) {
+@Composable fun LegacyHomeScreen(c: VanController) {
     val last = c.sync.lastSyncTime?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("MMM d, h:mm a")) } ?: "Not yet"
     // VAN-025: phone, office and SAP stay on separate lines; details on the Sync & posting screen.
     val status = com.sunpride.field.sell.sync.SyncHealth.footer(c.sync,last)
@@ -162,7 +162,7 @@ private data class LoadDraft(val quantity: String, val reason: String?)
         }
     }
 }
-@Composable fun StartTripScreen(c: VanController) {
+@Composable fun LegacyStartTripScreen(c: VanController) {
     val trip = c.trip
     var truck by remember(trip?.tripId) { mutableStateOf(false) }
     var route by remember(trip?.tripId) { mutableStateOf(false) }

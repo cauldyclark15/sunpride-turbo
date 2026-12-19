@@ -12,7 +12,7 @@ and tests stay, and one list switches it back on.
 | ------------------- | ---------------------------------------------------------------------------- | -------- | ----------------------------------------------------- |
 | `VISITS`            | Start / End call, activities, call sheet, New order, review and send, photos | **On**   | (already on)                                          |
 | `TEAM`              | Team page for supervisors (shown only to supervisors)                        | **On**   | (already on)                                          |
-| `UNPLANNED_VISITS`  | "Unplanned visit" list on Today and the visit button on an off-plan outlet   | Hidden   | Remove it from `HIDDEN_IN_BETA`                       |
+| `UNPLANNED_VISITS`  | Visit any available customer without a coverage plan                         | **On**   | (already on)                                          |
 | `PHONE_KEY_DETAILS` | Key storage and fingerprint rows on Account (technical)                      | Hidden   | Remove it from `HIDDEN_IN_BETA`                       |
 | `DEVELOPER_TOOLS`   | Writes the phone's public key to a file for `adb pull`                       | Dev only | Never in a release build (`DEVELOPER_ONLY`)           |
 | Live location       | Work-day card (Start / End day), consent, location sharing (SP-0136)         | **On**   | (always on; `docs/LIVE_LOCATION.md`)                  |
@@ -23,9 +23,8 @@ To switch a hidden feature back on: delete its entry from `FieldFeatures.HIDDEN_
 
 Why these are hidden:
 
-- **Unplanned visits:** the client's rule (2 Oct 2026 call) is that a call is a store on the day's route
-  plan, and new stores go through pre-enrolment and office approval, which the app does not do yet.
-  Testers would otherwise record visits the office has no rule for.
+- **Unplanned visits are on:** the 18 Dec 2026 agreement supersedes the earlier planning restriction.
+  Wave 1 Route Sales needs no coverage plan or reason for choosing a store.
 - **Phone key details:** codes and ids testers can't act on. The phone code the admin needs is still on
   the "Register phone" screen and in Support info.
 
@@ -43,7 +42,7 @@ so every release build lost the visit flow. Each gate now:
 | `FieldApp`: visit screen, activity forms, call sheet, order draft and review, photo capture behind `debug` | Product feature → `VISITS`, on in the beta release             |
 | Today: tap a stop / Next store to open the visit (`diagnosticEnabled = debug`)                             | Product feature → `VISITS`                                     |
 | Route and Customers: "Open visit" (`visitEnabled = debug`)                                                 | Product feature → `VISITS`                                     |
-| Today "Unplanned visit" list (`diagnosticEnabled`)                                                         | `UNPLANNED_VISITS`, hidden in the beta (see above)             |
+| Today "Unplanned visit" list (`diagnosticEnabled`)                                                         | `UNPLANNED_VISITS`, on in the beta (see above)                 |
 | `MainActivity.exportPublicKeyForDev` (public-key file)                                                     | Developer tool → `DEVELOPER_TOOLS`, debuggable DEV builds only |
 | `SafeLog` Logcat events (`BuildConfig.DEBUG`)                                                              | Developer tool, unchanged: debug builds only                   |
 | Photo screen "Test camera" (injected fake camera)                                                          | Test-only, unchanged: never set by the app                     |
