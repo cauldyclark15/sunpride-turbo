@@ -53,13 +53,15 @@ fun StockRequestScreen(c: FieldController, modifier: Modifier = Modifier, initia
         if (unread > 0) Text("$unread new decisions",Modifier.testTag("stock-request-badge"))
         if (pending.isNotEmpty()) Text("${pending.size} waiting to send",Modifier.testTag("stock-request-pending"))
         pending.forEach { p -> Text("${StockRequests.label(if(p.getJSONObject("payload").optBoolean("submit"))"submitted" else "draft")} · Saved on phone") }
-        for (r in rows) {
-            SecondaryButton("${r.optString("number")} · ${StockRequests.label(r.getString("status"))}${if(r.optBoolean("unread"))" · New" else ""}", {
-                selected=r.getString("id")
-                scope.launch { withContext(Dispatchers.IO) { c.markStockRequestSeen(r.getString("id"),r.getInt("revision")) }; refresh++ }
-            },Modifier.fillMaxWidth().testTag("stock-request-${r.getString("id")}"))
-        }
-        SecondaryButton("Add request", { selected="new";message=null },Modifier.fillMaxWidth().testTag("stock-request-new"))
+        if (selected == null || (current == null && selected != "new")) {
+            for (r in rows) {
+                SecondaryButton("${r.optString("number")} · ${StockRequests.label(r.getString("status"))}${if(r.optBoolean("unread"))" · New" else ""}", {
+                    selected=r.getString("id")
+                    scope.launch { withContext(Dispatchers.IO) { c.markStockRequestSeen(r.getString("id"),r.getInt("revision")) }; refresh++ }
+                },Modifier.fillMaxWidth().testTag("stock-request-${r.getString("id")}"))
+            }
+            SecondaryButton("Add request", { selected="new";message=null },Modifier.fillMaxWidth().testTag("stock-request-new"))
+        } else SecondaryButton("All requests", { selected=null },Modifier.fillMaxWidth())
         if (selected != null && (current != null || selected=="new")) key(selected, current?.optInt("revision")) {
             var id by remember { mutableStateOf(current?.getString("id") ?: UUID.randomUUID().toString()) }
             val revision = current?.optInt("revision") ?: 0
@@ -75,6 +77,7 @@ fun StockRequestScreen(c: FieldController, modifier: Modifier = Modifier, initia
             val editable = current == null || current.optString("status") in StockRequests.editable
             val queued = pending.any { it.optString("aggregateId")==id }
             if (current != null) {
+                Text(current.optString("number"),style=MaterialTheme.typography.titleMedium)
                 Text(StockRequests.label(current.getString("status")),style=MaterialTheme.typography.titleMedium)
                 current.optString("rejectionReason").takeIf { it.isNotBlank() && it != "null" }?.let { Text(it,Modifier.testTag("stock-request-reason")) }
                 StockRequests.objects(current.optJSONArray("lines")).forEach { l ->
