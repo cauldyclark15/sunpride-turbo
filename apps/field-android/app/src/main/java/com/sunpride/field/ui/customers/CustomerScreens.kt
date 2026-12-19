@@ -278,7 +278,7 @@ fun CustomerDetailScreen(record: CustomerRecord, data: TodayData, onNavigate: (S
             Fact("Address", record.address ?: account?.address ?: "No address yet")
             Fact("Location", when {
                 record.latitude != null -> "Verified pin"
-                navigation != null -> "Address only, no verified pin"
+                navigation != null -> "Address only"
                 else -> "No pin or address yet"
             })
             val (accountRows, accountNote) = CustomerDirectory.accountFacts(record)
@@ -287,11 +287,11 @@ fun CustomerDetailScreen(record: CustomerRecord, data: TodayData, onNavigate: (S
         }
 
         SectionCard("Route", Modifier.semantics(mergeDescendants = true) {}.testTag("customer-route")) {
-            Fact("Route", record.routeCode ?: if (record.routeId == null) "Not on a route" else "Another route")
+            Fact("Route", record.routeCode ?: if (record.routeId == null) "No route" else "Another route")
             if (stop != null) {
                 Fact("Today", "Stop ${stop.number} of ${data.visits.size} · ${stop.state.label}")
                 stop.visit.timeSpent?.let { Fact("Time spent", it) }
-            } else Fact("Today", "Not on today's plan")
+            } else Fact("Today", "No planned visit")
         }
 
         SectionCard("Planned visits", Modifier.semantics(mergeDescendants = true) {}.testTag("customer-planned")) {

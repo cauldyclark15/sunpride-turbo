@@ -33,15 +33,15 @@ class FormDraftState(private val read: () -> String?, private val write: (String
     suspend fun load(restore: (JSONObject) -> Unit) {
         try { val json = withContext(Dispatchers.IO) { read() }; json?.let { restore(JSONObject(it)) }; loaded = true }
         catch (e: kotlinx.coroutines.CancellationException) { throw e }
-        catch (_: Exception) { message = "Could not open the saved draft. Reopen this form to try again." }
+        catch (_: Exception) { message = "Draft unavailable. Tap Back, then reopen this form." }
     }
     suspend fun save(value: JSONObject) = save { value }
     suspend fun save(value: () -> JSONObject) {
         if (!loaded || busy) return
         busy = true
-        try { withContext(Dispatchers.IO) { write(FieldFormDrafts.encode(value())) }; message = "Draft saved on this phone. Reopen this form to continue." }
+        try { withContext(Dispatchers.IO) { write(FieldFormDrafts.encode(value())) }; message = "Draft saved" }
         catch (e: kotlinx.coroutines.CancellationException) { throw e }
-        catch (_: Exception) { message = "Could not save the draft. Your entries are still here; try again." }
+        catch (_: Exception) { message = "Draft not saved. Tap Save as draft to retry." }
         finally { busy = false }
     }
     suspend fun clear() { withContext(Dispatchers.IO) { write(null) }; message = null }

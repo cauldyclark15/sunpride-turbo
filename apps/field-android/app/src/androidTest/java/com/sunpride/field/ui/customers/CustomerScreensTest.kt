@@ -121,9 +121,9 @@ class CustomerScreensTest {
         }
         rule.onNodeWithTag("customer-navigate").assertIsNotEnabled()
         rule.onNodeWithTag("customer-call").assertIsNotEnabled()
-        rule.onNodeWithTag("customer-summary").assertTextContains("No account sheet", substring = true)
+        rule.onNodeWithTag("customer-summary").assertTextContains("No account details", substring = true)
         rule.onNodeWithTag("customer-route").performScrollTo().assertTextContains("Another route", substring = true)
-            .assertTextContains("Not on today's plan", substring = true)
+            .assertTextContains("No planned visit", substring = true)
         rule.onNodeWithTag("customer-visit").performScrollTo().assertTextContains("Unplanned visit").performClick()
         assertEquals(VisitDisplay("Sto. Niño Grocery", "Unplanned", "Reason required", "o2"), visits.single())
     }

@@ -136,7 +136,7 @@ object TeamText {
         val planned = s.people.sumOf { it.planned }
         val done = s.people.sumOf { it.plannedDone }
         val people = if (s.people.size == 1) "1 person" else "${s.people.size} people"
-        return "$people · $done of $planned planned calls done · ${s.openExceptions} to review"
+        return "$people · $done/$planned visits · ${s.openExceptions} to review"
     }
 
     fun status(p: TeamPerson, now: Long, dayCloseAt: Long): String = when {
@@ -157,12 +157,12 @@ object TeamText {
         p.openExceptions.takeIf { it > 0 }?.let { "$it to review" },
         p.outOfSequence.takeIf { it > 0 }?.let { "$it out of order" },
         p.nonproductive.takeIf { it > 0 }?.let { "$it nonproductive" },
-        p.lateSync.takeIf { it > 0 }?.let { "$it late sync" },
+        p.lateSync.takeIf { it > 0 }?.let { "$it sent late" },
     ).joinToString(" · ")
 
     fun kind(e: TeamException, now: Long, dayCloseAt: Long): String = when (e.kind) {
-        "location" -> if (e.result == "unreliable") "Location unreliable" else "Outside the customer radius"
-        "out_of_sequence" -> "Out of MCP order"
+        "location" -> if (e.result == "unreliable") "Location unclear" else "Outside store area"
+        "out_of_sequence" -> "Visit order changed"
         "unplanned" -> "Unplanned call"
         "nonproductive" -> "Nonproductive call"
         "rescheduled" -> "Rescheduled"

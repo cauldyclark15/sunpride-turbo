@@ -52,7 +52,7 @@ fun ChangePasswordScreen(busy: Boolean, message: String?, changed: Boolean,
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text("New password", style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("change-password-title"))
             if (!changed) {
-                Text("At least 8 characters.",
+                Text("8+ characters; other devices sign out.",
                     style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("change-password-intro"))
                 for ((id, label, value) in listOf(Triple("current", if (forced) "Temporary password" else "Current password", current),
                     Triple("new", "New password", next), Triple("confirm", "Confirm new password", confirm))) {

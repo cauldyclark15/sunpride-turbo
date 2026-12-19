@@ -54,7 +54,7 @@ class FieldFormDraftsTest {
         state.save(JSONObject().put("text","first"));val before=disk
         failWrite=true
         state.save(JSONObject().put("text","second"))
-        assertEquals(before,disk);assertTrue(state.message!!.startsWith("Could not save"))
+        assertEquals(before,disk);assertTrue(state.message!!.startsWith("Draft not saved"))
         failWrite=false;state.save(JSONObject().put("text","second"))
         assertEquals("second",JSONObject(disk!!).getString("text"))
         Unit
@@ -67,7 +67,7 @@ class FieldFormDraftsTest {
         state.save { throw java.io.IOException("Sample photo is temporarily unreadable") }
         assertEquals(previous, disk)
         assertFalse(state.busy)
-        assertTrue(state.message!!.startsWith("Could not save"))
+        assertTrue(state.message!!.startsWith("Draft not saved"))
         state.save { JSONObject().put("note", "retry sample") }
         assertEquals("retry sample", JSONObject(disk!!).getString("note"))
         Unit

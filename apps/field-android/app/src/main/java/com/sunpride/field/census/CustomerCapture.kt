@@ -250,7 +250,7 @@ object CustomerCapture {
     const val CONTACT_PERSON_HELP = "Delivery contact"
     const val CONTACT_PERSON_REQUIRED = "Contact missing. Enter Contact Person or tap Use customer name."
     const val CONTACT_PERSON_MAX = 150 // Also sent as ownerName in the capture envelope.
-    const val CUSTOMER_MOBILE_REQUIRED = "Customer number missing. Fill Mobile No. under General Information."
+    const val CUSTOMER_MOBILE_REQUIRED = "Mobile number missing. Fill Mobile No. under General Information."
     const val DELIVERY_MOBILE_REQUIRED = "Delivery number missing. Fill Mobile No. under Delivery Arrangement."
 
     /** The sheet repeats Mobile No.; explain which answer is missing without changing its label. */
@@ -404,7 +404,7 @@ object CustomerCapture {
         f.salesOrgCode.isBlank() -> "Choose Sales Organization first."
         detailOptions("deliveringPlantCode", s, f).isEmpty() ->
             "List missing. Connect, then reopen Add customer."
-        else -> "Tap the supplying plant."
+        else -> "Choose a site."
     }
     /** Rule 6: whether Customer Grp 1 / Grp 2 apply to the chosen chain (null = choose the channel first). */
     fun applicability(s: Setup, f: Form) = CustomerMaster.applicability(s.index, f.salesOrgCode, f.distributionChannelCode,
@@ -541,7 +541,13 @@ object CustomerCapture {
             .filter { it.code == "too_long" }
 
     fun label(key: String): String = when (key) {
-        "contactPerson", "shipToParty", "shipToAddress" -> CustomerMaster.shipToField(key).label
+        "coordinates" -> "Location"
+        "roomStallNo" -> "Room / stall"
+        "typeOfBusiness" -> "Business type"
+        "deliveringPlantCode" -> "Supply site"
+        "shipToParty" -> "Delivery name"
+        "shipToAddress" -> "Delivery address"
+        "contactPerson" -> CustomerMaster.shipToField(key).label
         "shipToMobileNo" -> CustomerMaster.shipToField("mobileNo").label
         "shipToEmail" -> CustomerMaster.shipToField("email").label
         else -> CustomerMaster.field(key).label
@@ -588,8 +594,22 @@ object CustomerCapture {
                 "shipTos[0].email" -> if (f.sameAsCustomer) "email" else "shipToEmail"
                 else -> error.field.removePrefix("shipTos[0].")
             }
-            error.copy(field = key)
+            error.copy(field = key, message = errorText(error))
         }.distinctBy { it.field }
+    }
+
+    /** Screen wording only. Keep every original validation code, field and rule. */
+    fun errorText(error: CustomerMaster.Error): String = when (error.code) {
+        "invalid_tin" -> "Invalid TIN. Use 9 digits; optional branch: 3–5 digits."
+        "invalid_mobile" -> "Invalid number. Enter a mobile number starting with 09."
+        "invalid_email" -> "Invalid email. Enter it as name@example.com."
+        "invalid_credit_limit" -> "Invalid amount. Enter zero or more."
+        "too_long" -> "${error.label} too long. Shorten it, then retry."
+        "required" -> "${error.label} missing. Fill it, then retry."
+        "invalid_option" -> "${error.label} unavailable. Choose again."
+        "choose_parent_first", "not_for_sales_org", "not_for_channel", "not_for_group1", "not_applicable", "geography_mismatch" ->
+            "Choices don't match. Choose the earlier fields again."
+        else -> "Check ${error.label}, then retry."
     }
 
     /** The contract's `customer` object: the agent's fields with the Customer Address built from Street 1 and the location. */
@@ -656,13 +676,13 @@ object CustomerCapture {
         val location = p.optJSONObject("location")
         input["latitude"] = location?.getDouble("latitude"); input["longitude"] = location?.getDouble("longitude")
         val nameErrors = if (CustomerMaster.NAME_FIELDS.any { c.has(it.key) }) CustomerMaster.nameErrors(input, required = !incomplete) else emptyList()
-        require(nameErrors.isEmpty()) { nameErrors.first().message }
+        require(nameErrors.isEmpty()) { errorText(nameErrors.first()) }
         val errors = CustomerMaster.validate(input, if (incomplete) "draft" else "field", CustomerMaster.ReferenceIndex(emptyList()), null).errors
             // Reference lists are unavailable here; full submission and the office check them.
             .filter { if (incomplete) it.code == "too_long" else
                 (it.field == "postalCode" || it.code !in setOf("invalid_option", "not_for_sales_org", "not_for_channel", "not_for_group1", "not_applicable", "choose_parent_first")) &&
                 !(it.code == "required" && it.field in setOf("coordinates", "customerGroup1Code", "customerGroup2Code")) }
-        require(errors.isEmpty()) { errors.first().message }
+        require(errors.isEmpty()) { errorText(errors.first()) }
         require(p.optString("locationSource", "gps") == "gps")
         require(!p.has("location") || p.isNull("location") || CustomerLocation.usable(location, p.getLong("deviceTime"))) {
             "Try Use my location again, or save without a location."

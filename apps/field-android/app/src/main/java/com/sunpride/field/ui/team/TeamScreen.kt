@@ -56,7 +56,7 @@ fun TeamScreen(view: TeamView, directOnly: Boolean, loading: Boolean, now: Long,
             if (summary != null) {
                 SectionCard("People · ${summary.people.size}") {
                     if (summary.people.isEmpty()) Text(if (summary.directOnly)
-                        "No direct reports are assigned to you. Try Whole area." else "No field people in your area.",
+                        "No direct reports. Try Whole area." else "No people in area.",
                         Modifier.padding(16.dp).testTag("team-empty"))
                     summary.people.forEachIndexed { index, person ->
                         if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
@@ -71,12 +71,12 @@ fun TeamScreen(view: TeamView, directOnly: Boolean, loading: Boolean, now: Long,
                         ExceptionRow(item, TeamText.kind(item, now, summary.dayCloseAt))
                     }
                     if (summary.totalExceptions > summary.exceptions.size) Text(
-                        "Showing ${summary.exceptions.size} of ${summary.totalExceptions}. See the rest on the web.",
+                        "${summary.exceptions.size}/${summary.totalExceptions} shown · more in office app",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(16.dp).testTag("team-more"))
                 }
                 if (summary.truncated && summary.totalExceptions <= summary.exceptions.size) Text(
-                    "Your area is large; some people are not shown. Use the web to narrow by unit or channel.",
+                    "Some people hidden · check office app",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.testTag("team-truncated"))
             }

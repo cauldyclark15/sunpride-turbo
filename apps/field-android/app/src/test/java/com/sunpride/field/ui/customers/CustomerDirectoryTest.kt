@@ -170,7 +170,7 @@ class CustomerDirectoryTest {
         val (rows, note) = CustomerDirectory.accountFacts(CustomerRecord("o1", "Sample Luz Sari-sari", account = bare))
         assertTrue(rows.isEmpty())
         assertEquals("No account details yet", note)
-        assertEquals("No account sheet yet", CustomerDirectory.accountFacts(CustomerRecord("o1", "S")).second)
+        assertEquals("No account details", CustomerDirectory.accountFacts(CustomerRecord("o1", "S")).second)
         val (full, none) = CustomerDirectory.accountFacts(CustomerRecord("o1", "Store", account = header, ownerName = "Lito"))
         assertEquals(listOf("Account", "Owner", "Contact", "Account in charge", "Distributor", "Delivery schedule"), full.map { it.first })
         assertNull(none)

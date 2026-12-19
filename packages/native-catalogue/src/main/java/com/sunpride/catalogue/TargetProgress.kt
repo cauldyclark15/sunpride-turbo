@@ -93,6 +93,14 @@ object TargetProgressText {
     fun fraction(row:TargetMeasure):Float?{val t=row.target?:return null;if(t.signum()==0)return 1f
         return ((row.actual?:BigDecimal.ZERO).toDouble()/t.toDouble()).toFloat().coerceIn(0f,1f)}
     fun updated(date:String)=runCatching{"Updated "+java.time.LocalDate.parse(date).format(java.time.format.DateTimeFormatter.ofPattern("MMM d",Locale.ENGLISH))}.getOrDefault("Updated $date")
+    fun fieldMessage(message:String?,hasData:Boolean=false):String?=when(message){
+        null->null
+        "Refresh authorization to see targets","Authorization changed; refresh targets"->"Access changed. Tap Send now."
+        "Targets are unavailable for the current account","Targets are not available for this account"->"Targets unavailable. Ask the office."
+        "Sync to see published month targets"->"Refresh for targets"
+        "Offline · saved office actuals"->if(hasData)"Saved figures" else "No signal. Tap Send now when connected."
+        else->"Targets unavailable. Tap Send now."
+    }
     const val MISSING_NOTE="Targets not set yet — ask your supervisor"
     const val SHOWN=4
 }
@@ -119,7 +127,7 @@ object TargetProgressText {
         TargetProgressText.lastMonth(row)?.let{Text(it,style=MaterialTheme.typography.bodySmall,color=muted)}
     }
 }
-@Composable fun TargetProgressCard(view:TargetProgressView,modifier:Modifier=Modifier){
+@Composable fun TargetProgressCard(view:TargetProgressView,modifier:Modifier=Modifier,simpleWords:Boolean=false){
     var expired by remember(view.data?.expiresAt){mutableStateOf(false)}
     var all by remember(view.data?.profileId,view.data?.month){mutableStateOf(false)}
     var details by remember{mutableStateOf(false)}
@@ -131,8 +139,9 @@ object TargetProgressText {
             Text("This month",Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
             data?.let{Text(TargetProgressText.updated(it.date),style=MaterialTheme.typography.bodySmall,color=muted)}
         }
-        if(data==null){Text(view.message?:"Sync to see current targets",color=muted);return@Column}
-        view.message?.let{Text(it,style=MaterialTheme.typography.bodySmall,color=muted)}
+        val message=if(simpleWords)TargetProgressText.fieldMessage(view.message,data!=null)else view.message
+        if(data==null){Text(message?:if(simpleWords)"Refresh for targets" else "Sync to see current targets",color=muted);return@Column}
+        message?.let{Text(it,style=MaterialTheme.typography.bodySmall,color=muted)}
         val rows=if(all)data.rows else data.rows.take(TargetProgressText.SHOWN)
         rows.forEachIndexed{i,row->if(i>0)HorizontalDivider();TargetRow(row)}
         if(data.rows.size>TargetProgressText.SHOWN)TextButton({all=!all},Modifier.testTag("targets-show-all"),contentPadding=PaddingValues(0.dp)){Text(if(all)"Show less" else "Show all (${data.rows.size})")}

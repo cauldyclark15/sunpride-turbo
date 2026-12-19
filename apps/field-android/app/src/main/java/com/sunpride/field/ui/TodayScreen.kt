@@ -87,7 +87,7 @@ fun TodayScreen(data: TodayData, busy: Boolean, onSync: () -> Unit, onSignOut: (
             }
             SalesCard(data.sales)
             com.sunpride.catalogue.TargetProgressCard(data.targets,
-                Modifier.border(1.dp, Look.hairline, MaterialTheme.shapes.medium))
+                Modifier.border(1.dp, Look.hairline, MaterialTheme.shapes.medium), simpleWords = true)
             if (diagnosticEnabled && unplannedEnabled && data.unplannedOutlets.isNotEmpty()) SectionCard("Other customers") {
                 data.unplannedOutlets.forEach { outlet -> ListRow(outlet.outlet, "Unplanned visit", "store",
                     Modifier.testTag("unplanned-open"), onClick = { onVisit(outlet) }) }
@@ -115,7 +115,7 @@ private fun FindStoreRow(data: TodayData, onOpen: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text("Find a customer", style = MaterialTheme.typography.bodyLarge)
                 Text(if (data.customers.isEmpty()) "No customers yet"
-                    else "${data.customers.size} customers",
+                    else if (data.customers.size == 1) "1 customer" else "${data.customers.size} customers",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Glyph(GlyphKind.CHEVRON, MaterialTheme.colorScheme.onSurfaceVariant, 20.dp)

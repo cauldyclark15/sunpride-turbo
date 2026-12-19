@@ -22,7 +22,7 @@ fun EarnedStatementsScreen(backend: FieldBackend?, onBack: () -> Unit, modifier:
     var resumed by remember { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
     var refresh by remember { mutableIntStateOf(0) }
     var rows by remember { mutableStateOf<List<EarnedStatement>>(emptyList()) }
-    var message by remember { mutableStateOf("Connect to view your current earned statements.") }
+    var message by remember { mutableStateOf("Connect, then tap Refresh.") }
     val epoch = backend?.authorizationEpoch
     DisposableEffect(lifecycle) {
         val observer = LifecycleEventObserver { _, event ->
@@ -35,19 +35,19 @@ fun EarnedStatementsScreen(backend: FieldBackend?, onBack: () -> Unit, modifier:
     LaunchedEffect(backend, epoch, resumed, refresh) {
         rows = emptyList()
         if (!resumed || backend == null) return@LaunchedEffect
-        message = "Loading your current statements…"
+        message = "Loading…"
         val result = withContext(Dispatchers.IO) { runCatching { backend.earnedStatements() } }
         if (backend.authorizationEpoch != epoch || !backend.isSignedIn) {
-            message = "Your access changed. Sign in and refresh."
+            message = "Access changed. Sign in, then tap Refresh."
             return@LaunchedEffect
         }
         rows = result.getOrDefault(emptyList())
-        message = if (result.isFailure) "Connect and refresh. If access was removed, ask your manager."
-            else if (rows.isEmpty()) "No earned statements yet." else ""
+        message = if (result.isFailure) "Unavailable. Tap Refresh or ask the office."
+            else if (rows.isEmpty()) "No earnings yet" else ""
     }
     Column(modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Your results", style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("earned-statements"))
-        Text("Your own results only. Calculated or approved earnings are not proof of payment; SAP remains the payout authority.")
+        Text("My earnings", style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("earned-statements"))
+        Text("Not payment proof; ask the office.")
         if (message.isNotEmpty()) Text(message)
         rows.forEach { row ->
             Card(Modifier.fillMaxWidth()) {
@@ -62,7 +62,7 @@ fun EarnedStatementsScreen(backend: FieldBackend?, onBack: () -> Unit, modifier:
                 }
             }
         }
-        OutlinedButton(onClick = { refresh++ }, modifier = Modifier.fillMaxWidth().testTag("earned-refresh")) { Text("Refresh online") }
+        OutlinedButton(onClick = { refresh++ }, modifier = Modifier.fillMaxWidth().testTag("earned-refresh")) { Text("Refresh") }
         Spacer(Modifier.height(16.dp))
     }
 }

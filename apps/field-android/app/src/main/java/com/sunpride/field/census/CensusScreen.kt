@@ -175,7 +175,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
         if (granted) runCatching { CustomerDraftReminders.update(context, keep.savedCount, announce = true) }
     }
     val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        Telemetry.permission(context, Manifest.permission.CAMERA, it); camera = it; if (!it) message = "Camera access was not granted. You can save without a photo." }
+        Telemetry.permission(context, Manifest.permission.CAMERA, it); camera = it; if (!it) message = "Camera off. Allow camera in Settings, or skip photo." }
     val locationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         Telemetry.permissions(context, it)
         message = "Tap Use my location again after allowing precise location."
@@ -729,13 +729,13 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
             }
         }
         ActionBar {
-            if (showDrafts && !edit) PrimaryBottomButton("Add another customer", {
+            if (showDrafts && !edit) PrimaryBottomButton("Add customer", {
                 reset(keepLocation = false); showDrafts = false
             }, Modifier.fillMaxWidth().testTag("customer-drafts-new"), !busy)
             else {
             if (!edit && draftLoaded && (!CustomerCapture.Draft(form, fix, jpeg).isEmpty() || keep.customers.activeId != null))
                 TextButton({ discardDraft() },
-                    Modifier.fillMaxWidth().testTag("census-discard"), enabled = !busy) { Text("Discard and start again") }
+                    Modifier.fillMaxWidth().testTag("census-discard"), enabled = !busy) { Text("Discard draft") }
             val note = saveNote ?: if (marked.isNotEmpty()) CensusRules.missingSummary(marked.size)
                 else if (customerMarks.size == 1) customerMarks.values.single()
                 else if (customerMarks.isNotEmpty()) CensusRules.missingSummary(customerMarks.size) else null
@@ -758,7 +758,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
             text = { Text(text, modifier = Modifier.testTag("census-saved-notice")) }, modifier = Modifier.testTag("census-saved-dialog"))
     }
     if (pending != null && duplicates.isNotEmpty()) SafeBottomSheet(onDismissRequest = { pending = null; duplicates = emptyList() }, Modifier.testTag("census-duplicates")) {
-            Text("This might already be in the list", style = MaterialTheme.typography.titleMedium)
+            Text("Already listed?", style = MaterialTheme.typography.titleMedium)
             duplicates.take(5).forEach { d ->
                 Column(Modifier.fillMaxWidth().testTag("census-duplicate")) {
                     Text(d.name, style = MaterialTheme.typography.bodyLarge)
@@ -771,7 +771,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
                 val outlet = duplicates.firstOrNull { d -> d.kind == "outlet" && stores.any { it.outletId == d.id } }
                 discardDraft { outlet?.let { o -> onOpenStore?.invoke(o.id) } }
             }, Modifier.fillMaxWidth().testTag("census-dup-same"))
-            SecondaryButton("It's a different customer", {
+            SecondaryButton("Different customer", {
                 val ids = duplicates.map { it.id }; pending?.let { queue(build(ids)) }
                 pending = null; duplicates = emptyList()
             }, Modifier.fillMaxWidth().testTag("census-dup-different"))
@@ -844,7 +844,7 @@ internal fun CensusPicker(label: String, choices: List<Pair<String, String>>, va
     }
 }
 internal const val SEARCH_PICKER_MIN = 12
-internal fun pickerBlankLabel(requiredForSubmission: Boolean) = if (requiredForSubmission) "Blank for draft" else "Leave blank"
+internal fun pickerBlankLabel(requiredForSubmission: Boolean) = if (requiredForSubmission) "Skip for draft" else "Leave blank"
 /** Searching alone is not a selection. Offer an explicit confirmation only for one unambiguous match. */
 internal fun pickerConfirmation(choices: List<Pair<String, String>>, query: String): Pair<String, String>? =
     if (query.isBlank()) null else choices.filter { pickerMatches(it, query) }.distinctBy { it.first }.singleOrNull()
@@ -961,6 +961,7 @@ private fun CmMobile(key: String, form: CustomerCapture.Form, onChange: (Custome
         CmText(key, value, { onChange(if (customer) form.copy(mobileNo = it) else form.copy(shipToMobileNo = it)) },
             marks, requester, null, androidx.compose.ui.text.input.KeyboardType.Phone,
             hint = "0917 555 0101", enabled = !copied)
+        if (copied) Text("Uncheck above to edit.", style = MaterialTheme.typography.bodySmall)
         CustomerCapture.mobileCopySource(form, key)?.let { source ->
             Text(source, style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.testTag("customer-$key-copy-source"))
@@ -1046,7 +1047,7 @@ private fun CustomerSections(setup: CustomerCapture.Setup?, geography: CustomerC
     geoNote: String?, fix: JSONObject?, busy: Boolean, locating: Boolean, useMyLocation: () -> Unit, locationNote: String?, searchedName: String?) {
     val pad = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
     val phone = androidx.compose.ui.text.input.KeyboardType.Phone
-    Text("* Required · Drafts keep unfinished details.",
+    Text("* Required · drafts allowed",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.testTag("customer-required-help"))
     SectionCard(CustomerMaster.GENERAL) {
@@ -1123,7 +1124,7 @@ private fun CustomerSections(setup: CustomerCapture.Setup?, geography: CustomerC
             }
         }
     }
-    SectionCard(CustomerMaster.PAYMENT) {
+    SectionCard("Payment") {
         Column(pad, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             CustomerDetailFields(CustomerMaster.CUSTOMER_FIELDS.filter { it.section == CustomerMaster.PAYMENT }.map { it.key },
                 setup, form, onChange, marks, requester)
@@ -1136,7 +1137,7 @@ private fun CustomerSections(setup: CustomerCapture.Setup?, geography: CustomerC
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 androidx.compose.material3.Checkbox(form.sameAsCustomer, { onChange(form.copy(sameAsCustomer = it)) },
                     modifier = Modifier.testTag("customer-sameAsCustomer"))
-                Text("Same delivery details", style = MaterialTheme.typography.bodyMedium)
+                Text("Same as customer", style = MaterialTheme.typography.bodyMedium)
             }
             val ship = CustomerCapture.shipTo(form, geography)
             CmText("shipToParty", if (form.sameAsCustomer) ship["shipToParty"] as String else form.shipToParty,

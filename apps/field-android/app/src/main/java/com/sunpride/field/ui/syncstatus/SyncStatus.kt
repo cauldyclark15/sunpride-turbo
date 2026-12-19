@@ -93,7 +93,7 @@ data class SyncStatus(
             "mock_location_refused" -> "Location unclear. Open Location settings, then retry."
             "place_mismatch" -> "Wrong location. Return to the store, then retry."
             "work_with_incomplete" -> "Work-With incomplete. Open it and finish the fields."
-            "device_revoked" -> "Phone removed. Ask the office to reconnect it."
+            "device_revoked" -> "Phone removed. Ask the office for help."
             "unauthorized" -> "Access ended. Tap Sign in."
             else -> "Not accepted. Ask the office for help."
         }

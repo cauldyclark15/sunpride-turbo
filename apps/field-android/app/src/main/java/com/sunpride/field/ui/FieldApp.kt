@@ -869,7 +869,7 @@ fun EnrollmentScreen(state: EnrollmentState, key: DeviceKeyInfo?, busy: Boolean,
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(if (state == EnrollmentState.Removed) "Phone removed" else "Register phone",
                     style = MaterialTheme.typography.headlineMedium, modifier = Modifier.testTag("enrollment-title"))
-                Text(if (state == EnrollmentState.Removed) "Ask the office to reconnect it."
+                Text(if (state == EnrollmentState.Removed) "Ask the office for help."
                     else "Share this code with the office.", style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

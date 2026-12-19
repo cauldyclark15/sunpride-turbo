@@ -52,7 +52,7 @@ class RemitCashTest {
         refused("Enter the reference number from the receipt") { form(ref = "  ") }
         refused("Take a photo of the receipt") { form(photo = null) }
         refused("Retake the receipt photo") { form(photo = byteArrayOf(1, 2, 3, 4)) }
-        refused("The remittance time cannot be in the future") { form(at = "2026-11-18 09:00") }
+        refused("Remittance time is ahead. Check Date / time.") { form(at = "2026-11-18 09:00") }
         refused("Record remittances from the last 30 days only") { form(at = "2026-09-01 09:00") }
         assertThrows(IllegalArgumentException::class.java) { form(at = "17/11/2026") }
     }

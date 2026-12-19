@@ -175,8 +175,7 @@ private fun StopCard(stop: RouteStop, expanded: Boolean, onToggle: () -> Unit, o
                     if (agenda.objectives.isEmpty()) Text("No objectives set", style = MaterialTheme.typography.bodySmall)
                     agenda.objectives.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
                     Text("Last visit: ${agenda.lastVisit ?: "None"}", style = MaterialTheme.typography.bodySmall)
-                    Text("Balance: ${agenda.arLabel}", style = MaterialTheme.typography.bodySmall)
-                    Text(agenda.arSource, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Balance: ${agenda.arLabel.replace("Not supplied by SAP", "Not available")}", style = MaterialTheme.typography.bodySmall)
                     Text("Missing products", style = MaterialTheme.typography.labelLarge)
                     if (!agenda.mslKnown) Text("Must-stock list needs setup", style = MaterialTheme.typography.bodySmall)
                     else {
@@ -186,7 +185,7 @@ private fun StopCard(stop: RouteStop, expanded: Boolean, onToggle: () -> Unit, o
                     }
                 }
                 if (stop.navigationUri == null) Fact("Location", "No pin or address yet")
-                else if (visit.latitude == null) Fact("Location", "Address only, no verified pin")
+                else if (visit.latitude == null) Fact("Location", "Address only")
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TonalButton("Navigate", { stop.navigationUri?.let(onNavigate) },

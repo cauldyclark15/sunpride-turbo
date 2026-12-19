@@ -47,10 +47,10 @@ fun SyncDetails(status: SyncStatus, onDismiss: () -> Unit, onSync: () -> Unit = 
     Column(modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp)) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SectionCard("Status") {
+            com.sunpride.field.ui.LookCard {
                 Text(status.label(now), Modifier.padding(horizontal = 16.dp, vertical = 12.dp).testTag("sync-state"),
                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                ValueRow("Last sent", manilaTime(status.lastSuccess), Modifier.testTag("sync-last-sent"))
+                ValueRow("Sent", manilaTime(status.lastSuccess), Modifier.testTag("sync-last-sent"))
             }
             if (status.notAccepted.isNotEmpty()) SectionCard("Needs attention") {
                 Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -66,7 +66,7 @@ fun SyncDetails(status: SyncStatus, onDismiss: () -> Unit, onSync: () -> Unit = 
                 Text(feedback, style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.testTag("sync-feedback").semantics { liveRegion = LiveRegionMode.Polite })
             }
-            if (!status.nothingWaiting) Text("Saved here until sent.",
+            if (!status.nothingWaiting) Text(if (busy) "Saved here · sending now." else "Saved here · sends when connected.",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.testTag("sync-note"))
         }

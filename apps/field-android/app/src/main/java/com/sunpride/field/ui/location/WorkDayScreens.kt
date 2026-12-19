@@ -96,6 +96,7 @@ fun LocationConsentScreen(onAgree: () -> Unit, onDecline: () -> Unit, modifier: 
             }
             SectionCard("Your privacy") {
                 ValueRow("Visible to", "Sunpride office + area managers")
+                ValueRow("Office", "View only")
                 ValueRow("Outside Sunpride", "Never shared")
                 ValueRow("Kept for", "90 days · then deleted")
                 ValueRow("Your choice", "App works without sharing")

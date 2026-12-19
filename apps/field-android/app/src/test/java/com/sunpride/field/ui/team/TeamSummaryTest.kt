@@ -110,7 +110,7 @@ class TeamSummaryTest {
     @Test fun wordsCoverageStatusAndExceptions() {
         val s = TeamCodec.decode(summary())
         val ana = s.people.single()
-        assertEquals("1 person · 2 of 3 planned calls done · 1 to review", TeamText.headline(s))
+        assertEquals("1 person · 2/3 visits · 1 to review", TeamText.headline(s))
         assertEquals("In a call", TeamText.status(ana, now, close))
         assertEquals("Route done", TeamText.status(ana.copy(inProgress = false, plannedDone = 3), now, close))
         val idle = ana.copy(inProgress = false, done = 0, plannedDone = 0, firstCheckInAt = null)
@@ -118,14 +118,14 @@ class TeamSummaryTest {
         assertEquals("No calls", TeamText.status(idle, close, close))
         assertEquals("Between calls", TeamText.status(ana.copy(inProgress = false), now, close))
         assertEquals("2 of 3 planned · 1 productive · 1 unplanned", TeamText.coverage(ana))
-        assertEquals("2 to review · 1 out of order · 1 nonproductive · 1 late sync", TeamText.flags(ana))
+        assertEquals("2 to review · 1 out of order · 1 nonproductive · 1 sent late", TeamText.flags(ana))
         assertEquals("", TeamText.flags(ana.copy(openExceptions = 0, outOfSequence = 0, nonproductive = 0, lateSync = 0)))
         val (location, order) = s.exceptions
-        assertEquals("Outside the customer radius", TeamText.kind(location, now, close))
+        assertEquals("Outside store area", TeamText.kind(location, now, close))
         assertEquals("Ana · Outlet 1 · 320 m away · Needs review on the web", TeamText.detail(location))
-        assertEquals("Out of MCP order", TeamText.kind(order, now, close))
+        assertEquals("Visit order changed", TeamText.kind(order, now, close))
         assertEquals("Ana · Outlet 1 · stop 1 after 2", TeamText.detail(order))
-        assertEquals("Location unreliable", TeamText.kind(location.copy(result = "unreliable"), now, close))
+        assertEquals("Location unclear", TeamText.kind(location.copy(result = "unreliable"), now, close))
         assertEquals("Ana · Outlet 1 · 320 m away · Approved",
             TeamText.detail(location.copy(open = false, decisionStatus = "approved_exception")))
         val missed = order.copy(kind = "not_visited", sequence = null)

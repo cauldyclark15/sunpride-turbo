@@ -86,24 +86,24 @@ fun RemitCashScreen(c: FieldController, modifier: Modifier = Modifier) {
         NoticeCard(RemitCash.GUIDANCE)
         saved?.let { NoticeCard(it, tone = Look.Tone.GOOD, glyph = GlyphKind.CHECK, modifier = Modifier.testTag("remit-saved")) }
         FieldTextField(amount, { amount = it.take(20); saved = null }, Modifier.fillMaxWidth().testTag("remit-amount"),
-            label = { Text("Amount remitted (₱)") }, placeholder = { Text("e.g. 50000") }, singleLine = true,
+            label = { Text("Amount (₱)") }, placeholder = { Text("e.g. 50000") }, singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
         Text("Sent through", style = MaterialTheme.typography.titleSmall)
         for ((code, label) in RemitCash.CHANNELS)
             ChoiceRow(label, channel == code, { channel = code; saved = null }, Modifier.testTag("remit-channel-$code"), enabled = !busy)
         if (channel == "other")
             FieldTextField(other, { other = it.take(80) }, Modifier.fillMaxWidth().testTag("remit-other"),
-                label = { Text("Name of the remittance center") }, singleLine = true)
+                label = { Text("Remittance center") }, singleLine = true)
         FieldTextField(reference, { reference = it.take(80) }, Modifier.fillMaxWidth().testTag("remit-reference"),
             label = { Text("Reference number") }, placeholder = { Text("As printed on the receipt") }, singleLine = true)
         FieldTextField(at, { at = it.take(16) }, Modifier.fillMaxWidth().testTag("remit-when"),
-            label = { Text("Date and time remitted · YYYY-MM-DD HH:MM") }, singleLine = true)
+            label = { Text("Date / time") }, placeholder = { Text("YYYY-MM-DD HH:MM") }, singleLine = true)
         SectionCard("Receipt photo") {
             Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (camera) {
                     CameraPreview({ capture = it }, { error = "Camera unavailable." },
                         Modifier.fillMaxWidth().height(320.dp).clip(RoundedCornerShape(20.dp)))
-                    PrimaryBottomButton("Take receipt photo", {
+                    PrimaryBottomButton("Take photo", {
                         val still = capture ?: return@PrimaryBottomButton
                         val output = ByteArrayOutputStream(); busy = true
                         still.takePicture(ImageCapture.OutputFileOptions.Builder(output).build(), ContextCompat.getMainExecutor(context),
@@ -118,7 +118,7 @@ fun RemitCashScreen(c: FieldController, modifier: Modifier = Modifier) {
                                 override fun onError(exception: ImageCaptureException) { busy = false; error = "Could not take the photo. Try again." }
                             })
                     }, Modifier.fillMaxWidth().testTag("remit-shutter"), !busy)
-                } else TonalButton(if (jpeg == null) "Open camera for the receipt" else "Retake receipt photo", {
+                } else TonalButton(if (jpeg == null) "Open camera" else "Retake photo", {
                     if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) camera = true
                     else permission.launch(Manifest.permission.CAMERA)
                 }, Modifier.fillMaxWidth().testTag("remit-camera"), !busy, glyph = GlyphKind.CAMERA)
@@ -148,8 +148,6 @@ fun RemitCashScreen(c: FieldController, modifier: Modifier = Modifier) {
                 }
             }
         }, Modifier.fillMaxWidth().testTag("remit-save"), enabled = !busy && !c.busy, primary = true) { Text("Save remittance") }
-        Text("Finance sees the remittance with your receipt and confirms it. Keep the paper receipt.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(24.dp))
     }
 }

@@ -33,8 +33,8 @@ object RemitCash {
         "other" to "Other",
     )
 
-    const val SAVED = "Saved on this phone. It sends by itself when there is signal; Finance then checks the receipt."
-    const val GUIDANCE = "Remit the cash the same day or the next day, then record it here with the receipt."
+    const val SAVED = "Saved · waiting to send"
+    const val GUIDANCE = "Remit cash same/next day. Add the receipt."
 
     /** "2026-11-17 14:05" for now in Manila (the form's starting value). */
     fun nowText(now: Long = System.currentTimeMillis()): String =
@@ -45,7 +45,7 @@ object RemitCash {
         val clean = text.trim().replace(",", "")
         require(clean.isNotEmpty()) { "Enter the amount you remitted" }
         val n = try { BigDecimal(clean).movePointRight(2).longValueExact() }
-        catch (_: Exception) { throw IllegalArgumentException("Enter the amount in pesos, with at most two decimals (e.g. 50000 or 1250.50)") }
+        catch (_: Exception) { throw IllegalArgumentException("Enter pesos using up to two decimal places.") }
         require(n in 1..99_999_999_999L) { "Enter an amount more than ₱0" }
         return n
     }
@@ -53,8 +53,8 @@ object RemitCash {
     /** "YYYY-MM-DD HH:MM" in Manila → epoch ms; not in the future and within the last 30 days. */
     fun remittedAt(text: String, now: Long = System.currentTimeMillis()): Long {
         val at = try { LocalDateTime.parse(text.trim(), WHEN).atZone(ZONE).toInstant().toEpochMilli() }
-        catch (_: DateTimeParseException) { throw IllegalArgumentException("Enter the date and time as YYYY-MM-DD HH:MM (e.g. 2026-11-17 14:05)") }
-        require(at <= now + 10 * 60_000L) { "The remittance time cannot be in the future" }
+        catch (_: DateTimeParseException) { throw IllegalArgumentException("Enter date / time as YYYY-MM-DD HH:MM.") }
+        require(at <= now + 10 * 60_000L) { "Remittance time is ahead. Check Date / time." }
         require(at >= now - 30L * 86_400_000L) { "Record remittances from the last 30 days only" }
         return at
     }

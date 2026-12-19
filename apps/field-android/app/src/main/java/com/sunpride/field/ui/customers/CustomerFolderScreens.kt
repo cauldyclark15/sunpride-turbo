@@ -88,7 +88,7 @@ fun CustomerFolderListScreen(entries: List<CustomerFolders.Entry>, folder: Custo
                 }
             }
             item(key = "count") {
-                Text(listOfNotNull(if (query.isBlank() && !onlyToday) "${all.size} customers" else "${results.size} of ${all.size} customers",
+                Text(listOfNotNull(if (query.isBlank() && !onlyToday) "${all.size} ${if (all.size == 1) "customer" else "customers"}" else "${results.size} of ${all.size} customers",
                     "Saved here".takeIf { offline }).joinToString(" · "),
                     Modifier.padding(start = 4.dp, bottom = 8.dp).testTag("customer-count"),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -51,7 +51,7 @@ internal fun DeliveringPlantField(setup: CustomerCapture.Setup?, form: CustomerC
             modifier = Modifier.testTag(tag))
         Text(CustomerCapture.deliveringPlantHelp(setup, form), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("$tag-help"))
-        Text(choices.selected?.let { "Selected: ${it.label}" } ?: "No plant selected",
+        Text(choices.selected?.let { "Selected: ${it.label}" } ?: "No site selected",
             style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("$tag-selected"))
         if (choices.value.isNotEmpty() && choices.selected == null)
             Text("Saved: ${form.detail(key)} · choose again",

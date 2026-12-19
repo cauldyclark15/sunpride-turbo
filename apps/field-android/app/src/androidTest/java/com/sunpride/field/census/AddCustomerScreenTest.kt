@@ -277,7 +277,7 @@ class AddCustomerScreenTest {
         rule.onNodeWithTag(tag).performScrollTo().performClick()
         waitTag("$tag-search") // A single option is searchable but never chosen automatically.
         rule.onNodeWithTag("$tag-required-help").assertTextContains("Choose an answer", substring = true)
-        rule.onNodeWithTag("$tag-blank").assertTextContains("Blank for draft")
+        rule.onNodeWithTag("$tag-blank").assertTextContains("Skip for draft")
         rule.onNodeWithTag("$tag-search").performTextInput("not a municipality")
         rule.onNodeWithTag("$tag-no-match").assertExists()
         rule.onNodeWithTag("$tag-use-typed").assertDoesNotExist()
@@ -588,9 +588,9 @@ class AddCustomerScreenTest {
         val backend = Backend(config, geography); val holder = CustomerDraftHolder(); show(backend, holder)
         waitTag("customer-firstName")
         val tag = "customer-deliveringPlantCode"
-        rule.onNodeWithTag("$tag-help").performScrollTo().assertTextContains("Tap the supplying plant", substring = true)
+        rule.onNodeWithTag("$tag-help").performScrollTo().assertTextContains("Choose a site", substring = true)
         // A single option is visible without opening a dialog, but is never chosen automatically.
-        rule.onNodeWithTag("$tag-selected").assertTextContains("No plant selected")
+        rule.onNodeWithTag("$tag-selected").assertTextContains("No site selected")
         rule.onNodeWithTag("$tag-option-1000").assertExists()
         rule.onNodeWithTag("$tag-clear-draft").assertDoesNotExist()
         rule.onNodeWithTag("$tag-search").performScrollTo().performTextInput("1000")
@@ -622,7 +622,7 @@ class AddCustomerScreenTest {
         val backend = Backend(cfg, geography); show(backend, holder); waitTag("customer-firstName")
         rule.onNodeWithTag("customer-deliveringPlantCode-help").performScrollTo()
             .assertTextContains("reopen Add customer", substring = true)
-        rule.onNodeWithTag("customer-deliveringPlantCode-selected").assertTextContains("No plant selected")
+        rule.onNodeWithTag("customer-deliveringPlantCode-selected").assertTextContains("No site selected")
         rule.onNodeWithTag("customer-deliveringPlantCode-search").assertDoesNotExist()
         rule.onNodeWithTag("customer-deliveringPlantCode-manual").assertDoesNotExist()
         rule.runOnIdle { assertEquals("", holder.draft!!.form.detail("deliveringPlantCode")) }
@@ -639,7 +639,7 @@ class AddCustomerScreenTest {
         choose("customer-salesOrgCode", "ARI (2000)")
         rule.onNodeWithTag("customer-deliveringPlantCode-help").performScrollTo()
         rule.onNodeWithTag("customer-deliveringPlantCode-option-1000").assertDoesNotExist()
-        rule.onNodeWithTag("customer-deliveringPlantCode-selected").assertTextContains("No plant selected")
+        rule.onNodeWithTag("customer-deliveringPlantCode-selected").assertTextContains("No site selected")
         rule.runOnIdle { assertEquals("", holder.draft!!.form.detail("deliveringPlantCode")) }
     }
 
@@ -657,7 +657,7 @@ class AddCustomerScreenTest {
         rule.onNodeWithTag("customer-paymentTermsCode").performClick()
         rule.onNodeWithTag("customer-paymentTermsCode-search").performTextInput("7 days")
         rule.onNodeWithTag("customer-paymentTermsCode-required-help").assertTextContains("Choose an answer", substring = true)
-        rule.onNodeWithTag("customer-paymentTermsCode-blank").assertTextContains("Blank for draft")
+        rule.onNodeWithTag("customer-paymentTermsCode-blank").assertTextContains("Skip for draft")
         rule.onNodeWithTag("customer-paymentTermsCode-confirm").assertTextContains("Use Due in 7 days (0003)")
         rule.runOnIdle { assertEquals("", holder.draft!!.form.detail("paymentTermsCode")) }
         rule.onNodeWithTag("customer-paymentTermsCode-confirm").performClick()

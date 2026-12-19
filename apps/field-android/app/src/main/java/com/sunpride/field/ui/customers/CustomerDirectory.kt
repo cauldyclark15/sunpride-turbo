@@ -91,7 +91,7 @@ object CustomerDirectory {
         )
         // r4: a sheet holding only the store's name (the sample sheets) used to leave Summary silent about the account.
         val note = when {
-            account == null -> "No account sheet yet"
+            account == null -> "No account details"
             facts.isEmpty() -> "No account details yet"
             else -> null
         }

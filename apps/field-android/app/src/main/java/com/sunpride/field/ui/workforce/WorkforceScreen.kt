@@ -99,7 +99,7 @@ fun WorkforceScreen(controller: FieldController,location: VisitLocation,modifier
                     TonalButton("Add prospect",{choose("workforce.prospect")},Modifier.fillMaxWidth().testTag("workforce-prospect"),policy?.let { it.valid(System.currentTimeMillis())&&it.canProspect }==true&&!controller.busy,glyph=GlyphKind.PLUS)
                 }
             }
-            if(policy==null)NoticeCard("Forms missing. Connect, then tap Send now.",tone=Look.Tone.WARN,textTag="workforce-policy-missing")
+            if(policy==null)NoticeCard("Forms missing. Open More → Send work.",tone=Look.Tone.WARN,textTag="workforce-policy-missing")
             if(mode!=null&&policy!=null) {
                 SectionCard(if(mode=="workforce.prospect")"Add prospect" else if(mode=="workforce.clockIn")"Clock in" else "Clock out") {
                     Column(Modifier.padding(start=16.dp,end=16.dp,bottom=16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {

@@ -1011,8 +1011,9 @@ class CustomerCaptureTest {
         assertEquals(emptyList<Any>(), CustomerCapture.draftErrors(complete(), setup, geography, 10.33, 123.9))
         val bad = complete().copy(mobileNo = "12345", tin = "12-3", email = "x")
         assertEquals(listOf("email", "mobileNo", "tin"), CustomerCapture.draftErrors(bad, setup, geography, 10.33, 123.9).map { it.field })
-        assertEquals("Mobile No. must be a Philippine mobile number: 09XXXXXXXXX, 9XXXXXXXXX, 639XXXXXXXXX or +639XXXXXXXXX.",
+        assertEquals("Invalid number. Enter a mobile number starting with 09.",
             CustomerCapture.draftErrors(bad, setup, geography, 10.33, 123.9).first { it.field == "mobileNo" }.message)
+        assertEquals("invalid_mobile", CustomerCapture.draftErrors(bad, setup, geography, 10.33, 123.9).first { it.field == "mobileNo" }.code)
         assertTrue(CustomerCapture.draftErrors(complete().copy(postalCode = "6014"), setup, geography, 10.33, 123.9).isEmpty())
     }
 
@@ -1188,7 +1189,7 @@ class CustomerCaptureTest {
         val noPlants = setup.copy(index = CustomerMaster.ReferenceIndex(setup.index.all("sales_organization")))
         assertTrue(CustomerCapture.detailOptions("deliveringPlantCode", noPlants, f).isEmpty())
         assertTrue(CustomerCapture.deliveringPlantHelp(noPlants, f).contains("reopen Add customer"))
-        assertTrue(CustomerCapture.deliveringPlantHelp(setup, f).contains("Tap the supplying plant"))
+        assertTrue(CustomerCapture.deliveringPlantHelp(setup, f).contains("Choose a site"))
     }
 
     @Test fun missingDeliveringPlantCanBeKeptInDraftThenEveryListedPlantSubmitsUnchanged() {
