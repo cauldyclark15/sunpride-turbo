@@ -5,7 +5,32 @@ import type { TruckWeek } from "./weekly-truck-stock-model";
 vi.mock("../../lib/api", () => ({
   mutate: vi.fn(),
   useLive: vi.fn(),
-  useApi: () => ({ data: undefined }),
+  useApi: () => ({
+    data: {
+      id: "w1",
+      number: "SAMPLE request",
+      seller: "SAMPLE salesman",
+      vehicle: "SAMPLE van",
+      weekStart: "2026-12-21",
+      status: "submitted",
+      revision: 1,
+      rejectionReason: null,
+      canDecide: true,
+      lines: [
+        {
+          productId: "p1",
+          name: "SAMPLE beef",
+          code: "A",
+          uom: "PC",
+          quantityScale: "1",
+          requestedBase: 80,
+          approvedBase: null,
+          servedBase: 0,
+          countedBase: null,
+        },
+      ],
+    },
+  }),
 }));
 import { RequestEditor, LeftoverTable } from "./stock-requests";
 const week: TruckWeek = {
@@ -120,8 +145,9 @@ describe("SP-0374 stock request", () => {
         permissions={{ canEncode: true, canApprove: true, canManage: true }}
       />,
     );
-    expect(html).toContain("Approve request");
-    expect(html).toContain("Return reason");
+    expect(html).toContain(">Approve</button>");
+    expect(html).toContain("Rejection reason");
+    expect(html).toContain("Approve SAMPLE beef");
     expect(html).not.toContain("Save number");
   });
   it("does not invent condition splits for older unclassified counts", () => {

@@ -10,7 +10,12 @@ import { currentActor, locationFor, tripFor } from "../van/access.js";
 import { scopeFilterForActor } from "../org/scope.js";
 import { required, rule, uuid } from "../org/model.js";
 import { requestFacts, cashierFacts, printReport } from "./reports.js";
-import { installPhoneRequests, requestList, requestChoices, requestAccess } from "./phone-requests.js";
+import {
+  installPhoneRequests,
+  requestList,
+  requestChoices,
+  requestAccess,
+} from "./phone-requests.js";
 import {
   approveLoading,
   loadWeek,
@@ -246,11 +251,7 @@ export async function visibleWeek(c, id, cap, lock = false) {
     [uuid(id)],
   );
   if (!w) throw forbidden("Stock week not found");
-  if (
-    c.actor.role === "sales" &&
-    w.salesperson_profile_id !== c.actor.profileId
-  )
-    throw forbidden("This is not your stock week");
+  await requestAccess(c, w);
   await requireCapability(c, cap, w.org_unit_id);
   if (c.actor.role === "sales_encoder" && w.request_status !== "approved")
     throw forbidden("Only approved requests are available.");
@@ -496,9 +497,10 @@ export async function saveWeek(c, b) {
   if (found.length !== seen.size) rule("Choose existing products.");
   await c.db`select pg_advisory_xact_lock(hashtextextended(${"truckweek:" + sellerId + ":" + start},0))`;
   let [week] = await c.db.unsafe(
-    `select ${WEEK_COLS} from truck_weeks where salesperson_profile_id=$1 and week_start=$2 for update`,
-    [sellerId, start],
+    `select ${WEEK_COLS} from truck_weeks where salesperson_profile_id=$1 and week_start=$2 and ${b.id ? "id=$3" : "request_origin='office'"} for update`,
+    b.id ? [sellerId, start, uuid(b.id)] : [sellerId, start],
   );
+  if (b.id && !week) rule("Stock request changed. Reload before saving.");
   if (week) {
     await visibleWeek(c, week.id, "van.manage");
     const [loading] =
@@ -705,7 +707,7 @@ export async function fieldWeek(c) {
   await requireCapability(c, "van.operate", c.actor.orgUnitId ?? null);
   const start = mondayOf(day);
   const [w] = await c.db.unsafe(
-    `select ${WEEK_COLS} from truck_weeks where salesperson_profile_id=$1 and week_start=$2`,
+    `select ${WEEK_COLS} from truck_weeks where salesperson_profile_id=$1 and week_start=$2 order by (request_origin='office') desc,created_at desc,id limit 1`,
     [c.actor.profileId, start],
   );
   if (w) await requireCapability(c, "van.operate", w.org_unit_id);
@@ -716,6 +718,8 @@ export async function fieldWeek(c) {
     serviceDate: day,
     weekStart: start,
     week: w ? await weekDetail(c.db, w) : null,
+    requests: await requestList(c, true),
+    ...(await requestChoices(c)),
     reasons,
   };
 }
@@ -838,6 +842,7 @@ export async function captureCount(c) {
 export function install(router, platform) {
   installRequests(router, platform, { visibleWeek, weekDetail, weekStart });
   installAudit(router, platform);
+  installPhoneRequests(router, platform);
   platform.registerProjection("field.truckweek", {
     params: (/** @type {any} */ p) => ({
       serviceDate: required(p?.serviceDate, "Day", 10),

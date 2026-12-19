@@ -1,5 +1,5 @@
 -- SP-0373: extend the existing request/loading record, not a second stock authority.
--- This file precedes 0866_truck_week_loading and the later encoder convergence migrations.
+-- Applied after the loading and encoder migrations; preserve their request and transfer numbers.
 alter table document_sequences drop constraint document_sequences_doc_type_check;
 alter table document_sequences add constraint document_sequences_doc_type_check
   check (doc_type in ('STR','TRF','LOAD','RLD','LIN','RCV','CNT','ADJ','DSP','REM','SHF','TILL','Z','SRQ'));

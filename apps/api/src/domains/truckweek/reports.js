@@ -8,8 +8,15 @@ import { resolvePrice } from "../orders/pricing.js";
 import { extend } from "../van/model.js";
 
 /** Persist the request's plan, vehicle, units and governed prices, never a product-master price.
- * @param {any} c @param {any} b @param {string} start @param {any} seller @param {any[]} lines */
-export async function requestFacts(c, b, start, seller, lines, capability = "van.manage") {
+ * @param {any} c @param {any} b @param {string} start @param {any} seller @param {any[]} lines @param {string} [capability] */
+export async function requestFacts(
+  c,
+  b,
+  start,
+  seller,
+  lines,
+  capability = "van.manage",
+) {
   const at = Date.parse(`${start}T00:00:00+08:00`);
   // Wave 1 starts at the stock request, not coverage planning.
   const plans = /** @type {any[]} */ ([]);
@@ -59,10 +66,10 @@ export async function requestFacts(c, b, start, seller, lines, capability = "van
       trip.status === "cancelled" ||
       trip.deleted_at ||
       day < start ||
-      Date.parse(day) >= Date.parse(start) + 6 * 86400000
+      Date.parse(day) >= Date.parse(start) + 7 * 86400000
     )
       throw invalid(
-        "Use this salesman's trips for Monday–Saturday, on the chosen truck and from its issuing depot.",
+        "Use this salesman's trips for this week, on the chosen truck and from its issuing depot.",
       );
     trips.push({ id: trip.id, number: trip.trip_number });
   }

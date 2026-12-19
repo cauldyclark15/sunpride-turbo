@@ -668,7 +668,12 @@ export async function gather(router, c, actor) {
       "stock_request",
       async () => {
         if (!roleHas(actor.role, "stock.request.approve")) return [];
-        const { rows: requests } = await call(router, c, "GET", "/api/v1/stock-requests/review");
+        const { rows: requests } = await call(
+          router,
+          c,
+          "GET",
+          "/api/v1/stock-requests/review",
+        );
         return requests
           .filter((/** @type {any} */ r) => r.status === "submitted")
           .map((/** @type {any} */ r) => ({
@@ -682,10 +687,14 @@ export async function gather(router, c, actor) {
             askedAt: r.submittedAt,
             valueCentavos: null,
             rule: null,
-            link: `/van-trips?stockRequest=${r.id}`,
+            link: `/stock-requests?stockRequest=${r.id}`,
             canDecide: r.canDecide,
-            blockedReason: r.canDecide ? null : "A different manager must decide.",
-            makerChecker: "A different territory manager must decide.",
+            blockedReason: r.canDecide
+              ? null
+              : "A different manager must decide.",
+            makerChecker: r.canDecide
+              ? "Ready for your decision."
+              : "Another manager must decide.",
             lines: r.lines.map((/** @type {any} */ l) => ({
               label: l.name,
               value: `${l.requestedBase} / ${l.quantityScale} ${l.uom}`,
@@ -817,7 +826,12 @@ async function act(router, c) {
       });
       // This writer already audits the decision transactionally. Do not copy
       // scoped seller details into the legacy, company-wide recent-decisions list.
-      return { id: item.id, verdict, status: verdict === "approve" ? "Approved." : "Rejected.", result };
+      return {
+        id: item.id,
+        verdict,
+        status: verdict === "approve" ? "Approved." : "Rejected.",
+        result,
+      };
     case "load_difference":
       result = await call(router, c, "POST", "/api/v1/van/loads/approve", {
         body: {

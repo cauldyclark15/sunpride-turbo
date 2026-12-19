@@ -426,6 +426,7 @@ function WeekForm({
         "/api/v1/truck-weeks/save",
         {
           ...built.body,
+          ...(current ? { id: current.id } : {}),
           vehicleId: vehicle,
           priceChannel,
           sapOrderReference,

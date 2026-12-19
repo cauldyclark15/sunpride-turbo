@@ -1,25 +1,25 @@
 # Stock requests (SP-0373)
 
-## Office question
-
-Which stock requests are waiting for my decision, and how much should I approve?
-
 ## Try it
 
-- Field Android: More > Truck stock > Add request. Choose the truck and quantities. Save as draft to keep unfinished entries, or Submit request to queue it. The same menu reopens the saved new draft. The outbox sends the immutable submitted request on the next sync.
-- Website: Decide > Stock request > Open, or Operations > Van day > Trips > Stock requests. Adjust Approved per product and Approve, or give a reason and Reject.
-- Field Android: Sync. The decision appears in Truck stock with a new-decision badge; Android also shows a notification when notification permission is granted. Tap it to open that request. A rejected request can be edited and resubmitted.
+- Field Android: More > Truck stock > Add request. Choose the truck and quantities. Save as draft keeps unfinished entries on the phone, including across a restart. Submit request queues the immutable request in the existing encrypted outbox.
+- Website: Decide > Stock request > Open, or Work > Stock requests > Open. Adjust Approved per product and choose Approve. To reject, enter Reason if rejected, then Reject.
+- Field Android: Sync. The decision appears in Truck stock with a new-decision badge. Android also shows a notification if notification permission is granted; tapping it opens that request. Open a rejected request, change its quantities and Resubmit.
 
 ## Boundaries
 
-- Any day of the week, including Sunday and midweek. Multiple requests may refer to the same Monday-start stock week. No coverage plan or trip is required.
-- Salesmen read their own requests only. CDM uses the manager app role and the seller's current organizational subtree. This is intentionally narrower than the other office screens' company-wide manager grant. Own approval is refused, including for a manager or owner using the phone.
-- Draft/revised edits and submit/approve/reject changes have transactional audit rows. Replay and expected revisions protect double taps and stale decisions.
-- SRQ numbers use the shared document counter. The provisional scope is company-wide SUNPRIDE; changing the final printed request form/encoder workflow belongs to its own issue.
-- Requested and approved quantities are not physical stock. Approval never writes an inventory balance or posts a movement. Served/count fields are separate and initially 0 / not counted; the existing weekly truck count remains available under Truck count. Linking picking/receiving and counts to each request is follow-on stock-in work, not permission to invent served quantities from an approval.
-- Notification and seen markers use the existing encrypted account/device/scope partition. No paid push service or FCM was introduced. Permission denial leaves the in-app decision and badge available. A decision reaches the phone on its next successful stock projection refresh; Android background scheduling is best effort.
-- Only apps/field-android (beta application ID com.sunpride.field.beta) changes. apps/van-sales-android is a separate POS app and is not changed.
+- Any day, including Sunday and midweek. Several requests may belong to the same Monday-start week. No approved coverage plan or trip is required to request stock.
+- Salesmen see only their own requests. A CDM uses the manager role and the current organizational subtree of both the stored request and the salesman. The maker, submitter and salesman cannot approve or reject their own request.
+- Draft/revised saves, submission and decisions write transactional audit rows. Outbox replay, request revisions and office command receipts prevent duplicate or stale decisions.
+- Phone requests extend the existing truck-week record and lines. Requested, approved, actually served and counted quantities remain distinct. The office can add trip membership to that same approved request when preparing its load. Loading uses adjusted approved quantities; physical stock still changes only through the existing loading/postMovement flow.
+- SRQ identifies the phone request. Approval issues the existing STR stock-transfer request number once; the existing encoder, SAP SO reference and A4 print workflow remain available. Neither approval nor requesting stock posts an inventory balance.
+- Local notifications and read markers use the encrypted account/device/scope partition. No paid push service or FCM is required. Denying notification permission leaves the in-app badge and request available. Decisions arrive on the next successful stock projection refresh; background scheduling is best effort.
+- Only apps/field-android changes (published beta ID com.sunpride.field.beta). Its embedded sell/ route-sales implementation is the shipped Field code. apps/van-sales-android is the separate POS application and is unchanged. iOS is unchanged.
 
-## Verification boundary
+## Verification
 
-The signed API regression exercises PostgreSQL and actual HTTP push/pull with invented data and no plan. JVM tests cover the outbox payload, revision and unread decision rules. These are not a live phone or emulator acceptance proof. See the issue report for executed gates and the no-adb restriction.
+The signed API regression exercises real PostgreSQL and HTTP push/pull, rejection, revision, adjusted approval, scope withdrawal, audit/replay, multiple requests and the handoff to the existing loading record, without a coverage plan. JVM tests cover the outbox payload and notification/badge rules. Web tests cover both review surfaces and line adjustments.
+
+The opt-in StockRequestLiveEmulatorTest uses the real Field backend and encrypted store, creates through the Compose request screen, and pauses for CDM website decisions. It requires an owned emulator, private sample fixture file and host-controlled offline/online steps. Removing adb reverse alone is not an offline proof: an existing pooled HTTP connection may remain open. Verify connection refusal and unchanged office rows before continuing.
+
+See the issue report for executed checks and the separate acceptance verdict. A built instrumentation APK or a signed API test is not a completed emulator loop. No publication or physical-phone acceptance is implied.

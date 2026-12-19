@@ -6,6 +6,7 @@ import { Card, FormField, Notice, Pager } from "@sunpride/ui";
 import { mutate, useApi, useLive } from "../../lib/api";
 import { formatDate, formatDateTime } from "../../lib/format";
 import type { TruckWeek, LeftoverFacts } from "./weekly-truck-stock-model";
+import { RequestDecision } from "./stock-request-review";
 
 const button =
   "h-10 rounded-[10px] border border-border px-3 text-sm disabled:opacity-50";
@@ -85,7 +86,11 @@ export function StockRequests() {
     ["stock-requests", cursor ?? "first"],
     `/api/v1/stock-requests${cursor ? `?before=${encodeURIComponent(cursor)}` : ""}`,
   );
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(() =>
+    typeof window === "undefined"
+      ? null
+      : new URLSearchParams(window.location.search).get("stockRequest"),
+  );
   useLive(["van"], [["stock-requests"], ["truck-weeks"]]);
   if (queue.error)
     return <Notice title={queue.error.userMessage} tone="danger" />;
@@ -181,7 +186,7 @@ export function RequestEditor({
       w.requestFacts?.sapOrderReference ??
       "",
   );
-  const [reason, setReason] = useState("");
+  const [reason] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   async function act(action: string) {
@@ -281,6 +286,7 @@ export function RequestEditor({
               </button>
             </div>
           )}
+        {p.canApprove && w.requestStatus && <RequestDecision id={w.id} />}
         <div className="flex flex-wrap gap-2">
           {p.canManage &&
             ["draft", "rejected"].includes(w.requestStatus ?? "draft") && (
@@ -292,32 +298,6 @@ export function RequestEditor({
                 Submit request
               </button>
             )}
-          {p.canApprove && w.requestStatus === "submitted" && (
-            <>
-              <button
-                className={button}
-                disabled={busy}
-                onClick={() => act("approve")}
-              >
-                Approve request
-              </button>
-              <FormField label="Return reason">
-                <input
-                  aria-label="Return reason"
-                  maxLength={300}
-                  value={reason}
-                  onChange={(e) => setReason(e.target.value)}
-                />
-              </FormField>
-              <button
-                className={button}
-                disabled={busy || !reason.trim()}
-                onClick={() => act("reject")}
-              >
-                Return request
-              </button>
-            </>
-          )}
           <a
             className={button + " inline-flex items-center"}
             href={`/api/v1/truck-weeks?id=${w.id}&format=print&report=request`}

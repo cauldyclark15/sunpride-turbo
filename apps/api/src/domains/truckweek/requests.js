@@ -4,7 +4,6 @@ import { nextDocNumber } from "../../core/docnum.js";
 import { invalid, conflict, forbidden } from "../../core/errors.js";
 import { canonicalJson, isPlainObject } from "../../core/util.js";
 import { currentActor } from "../van/access.js";
-import { scopeFilterForActor } from "../org/scope.js";
 import { required, uuid } from "../org/model.js";
 import { requestAccess, requestUnits, requestWire } from "./phone-requests.js";
 
@@ -89,8 +88,8 @@ export function suggestedAdditional(target, leftover) {
 
 /** Shared by early request approval and the existing loading approval command.
  * The caller holds the week lock and its transaction; never issue a second request number.
- * @param {any} c @param {any} w */
-export async function approveRequest(c, w) {
+ * @param {any} c @param {any} w @param {any} [quantities] */
+export async function approveRequest(c, w, quantities = null) {
   await requireCapability(c, "stock.request.approve", w.org_unit_id);
   await requestAccess(c, w);
   if (w.request_status === "approved") return w.stock_transfer_number;
@@ -105,6 +104,30 @@ export async function approveRequest(c, w) {
   )
     throw forbidden("Another person must approve this request.");
   const db = c.db;
+  const stored =
+    await db`select product_id,requested_base from truck_week_lines where week_id=${w.id}`;
+  const approved =
+    quantities ??
+    stored.map((/** @type {any} */ l) => ({
+      productId: l.product_id,
+      approvedBase: Number(l.requested_base),
+    }));
+  if (
+    !Array.isArray(approved) ||
+    approved.length !== stored.length ||
+    new Set(approved.map((l) => l.productId)).size !== stored.length
+  )
+    throw invalid("Approve every product once");
+  for (const l of approved) {
+    if (
+      !stored.some((/** @type {any} */ r) => r.product_id === l.productId) ||
+      !Number.isSafeInteger(l.approvedBase) ||
+      l.approvedBase < 0 ||
+      l.approvedBase > 100000000
+    )
+      throw invalid("Enter each approved quantity from 0");
+    await db`update truck_week_lines set approved_base=${l.approvedBase} where week_id=${w.id} and product_id=${l.productId}`;
+  }
   await db`select pg_advisory_xact_lock(hashtextextended('stock-request-series:sunpride',0))`;
   const [setting] =
     await db`select series_scope from stock_request_settings where organization_id='sunpride'`;
@@ -133,8 +156,9 @@ export async function approveRequest(c, w) {
     name: c.actor.name,
     at: c.now,
   };
-  await db`update truck_weeks set request_status='approved',stock_transfer_number=${number},request_approval=${approval},updated_at=now() where id=${w.id}`;
+  await db`update truck_weeks set request_status='approved',stock_transfer_number=${number},request_approval=${approval},request_revision=request_revision+1,updated_at=now() where id=${w.id}`;
   await requestAudit(c, "approve", w.id, {
+    approved,
     before: { status: w.request_status },
     after: {
       request_status: "approved",
@@ -192,9 +216,21 @@ export function installRequests(
     tx(ctx.db, async (db) => {
       const actor = await currentActor(db, ctx.actor),
         c = { ...ctx, db, actor };
-      await requireCapability(c, "stock.request.read");
-      const scope = await scopeFilterForActor(db, actor);
-      const units = scope.unitIds ? `{${scope.unitIds.join(",")}}` : null;
+      if (actor.role !== "sales")
+        await requireCapability(c, "stock.request.read");
+      if (ctx.url.searchParams.has("id")) {
+        const [w] =
+          await db`select * from truck_weeks where id=${uuid(ctx.url.searchParams.get("id"))}`;
+        if (actor.role === "sales_encoder" && w?.request_status !== "approved")
+          throw forbidden("Only approved requests are available.");
+        return requestWire(c, w);
+      }
+      if (actor.role === "sales") {
+        const { requestList } = await import("./phone-requests.js");
+        return { rows: await requestList(c, true) };
+      }
+      const scopeUnits = await requestUnits(c);
+      const units = scopeUnits ? `{${scopeUnits.join(",")}}` : null;
       const before = ctx.url.searchParams.get("before")?.split("|");
       if (before && before.length !== 2)
         throw invalid("Reload the request list.");
@@ -205,7 +241,7 @@ export function installRequests(
         throw invalid("Choose up to 50 requests per page.");
       const weeks = await db.unsafe(
         `select id,week_start::text as day from truck_weeks where request_facts is not null
-      and ($1::uuid[] is null or org_unit_id=any($1::uuid[]))
+      and ($1::uuid[] is null or (org_unit_id=any($1::uuid[]) and salesperson_profile_id in (select id from profiles where status='active' and deleted_at is null and org_unit_id=any($1::uuid[]))))
       and ($2::boolean=false or request_status='approved')
       and ($3::date is null or (week_start,id)<($3::date,$4::uuid))
       order by week_start desc,id desc limit $5::int`,
@@ -229,7 +265,7 @@ export function installRequests(
       const [totals] = await db.unsafe(
         `select count(*) filter(where request_status='submitted')::int as waiting,
       count(*) filter(where request_status='approved' and encoder_facts is null)::int as preparing from truck_weeks
-      where request_facts is not null and ($1::uuid[] is null or org_unit_id=any($1::uuid[]))
+      where request_facts is not null and ($1::uuid[] is null or (org_unit_id=any($1::uuid[]) and salesperson_profile_id in (select id from profiles where status='active' and deleted_at is null and org_unit_id=any($1::uuid[]))))
       and ($2::boolean=false or request_status='approved')`,
         [units, actor.role === "sales_encoder"],
       );
@@ -305,8 +341,21 @@ export function installRequests(
             const w = await visibleWeek(c, b.id, cap, true);
             if (!w.request_facts)
               throw invalid("Save the stock request first.");
-            if (w.version !== b.baseUpdatedAt)
+            if (
+              b.expectedRevision !== undefined
+                ? w.request_revision !== b.expectedRevision
+                : w.version !== b.baseUpdatedAt
+            )
               throw conflict("Request changed. Reload and try again.");
+            if (
+              ["approve", "reject"].includes(action) &&
+              [
+                w.created_by,
+                w.salesperson_profile_id,
+                w.request_submission?.profileId,
+              ].includes(actor.profileId)
+            )
+              throw forbidden("Another person must decide this request.");
             const before = {
               status: w.request_status,
               encoder: w.encoder_facts,
@@ -322,11 +371,11 @@ export function installRequests(
             } else if (action === "approve") {
               if (w.request_status !== "submitted")
                 throw invalid("Open a submitted request.");
-              await approveRequest(c, w);
+              await approveRequest(c, w, b.lines ?? null);
             } else if (action === "reject") {
               if (w.request_status !== "submitted")
                 throw invalid("Open a submitted request.");
-              await db`update truck_weeks set request_status='rejected',request_rejection=${required(b.reason, "Reason", 300)},updated_at=now() where id=${w.id}`;
+              await db`update truck_weeks set request_status='rejected',request_rejection=${required(b.reason, "Reason", 300)},request_revision=request_revision+1,updated_at=now() where id=${w.id}`;
             } else {
               if (w.request_status !== "approved" || w.status === "reviewed")
                 throw invalid("Open an approved, unclosed request.");

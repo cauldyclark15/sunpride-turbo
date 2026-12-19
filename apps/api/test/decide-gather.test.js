@@ -11,7 +11,7 @@ function gate() {
   return { promise, release };
 }
 const paths = [
-  "/api/v1/stock-requests",
+  "/api/v1/stock-requests/review",
   "/api/v1/van/load-differences",
   "/api/v1/inventory/transfers/list",
   "/api/v1/inventory/counts/mine",

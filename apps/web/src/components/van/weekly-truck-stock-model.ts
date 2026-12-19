@@ -28,6 +28,7 @@ export type TruckWeekLine = {
   name: string;
   uom: string;
   requestedBase: number;
+  approvedBase?: number | null;
   servedBase: number;
   shortfallBase: number;
   soldBase: number;
@@ -66,7 +67,7 @@ export type TruckWeek = {
   reviewedAt: number | null;
   reviewNote: string | null;
   updatedAt: string;
-  requestStatus?: "draft" | "submitted" | "approved" | "rejected";
+  requestStatus?: "draft" | "submitted" | "approved" | "rejected" | "revised";
   stockTransferNumber?: string | null;
   requestApproval?: { name: string; at: number } | null;
   requestRejection?: string | null;

@@ -89,13 +89,13 @@ export async function approveLoading(c, b) {
   });
   await c.db`insert into truck_week_loading(week_id,number,status,approved_by,trip_id,facts) values(${w.id},${number},'approved',${c.actor.profileId},${trip.id},${f})`;
   for (const l of lines)
-    await c.db`insert into truck_week_loaded_lines(week_id,product_id,approved_base) values(${w.id},${l.product_id},${l.requested_base})`;
+    await c.db`insert into truck_week_loaded_lines(week_id,product_id,approved_base) values(${w.id},${l.product_id},${l.approved_base ?? l.requested_base})`;
   await loadingAudit(c, w.id, "truckweek.loading.approved", {
     number,
     tripId: trip.id,
     lines: lines.map((/** @type {any} */ l) => ({
       productId: l.product_id,
-      approvedBase: Number(l.requested_base),
+      approvedBase: Number(l.approved_base ?? l.requested_base),
     })),
   });
   await c.change(
