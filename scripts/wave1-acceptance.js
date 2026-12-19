@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-/** SP-0377: prerequisite inventory + actual server sample proofs, NOT an emulator verdict. */
+/** SP-0377: prerequisite inventory + actual server sample proofs, NOT a device verdict. */
 import { resolve, join } from "node:path";
 import { mkdir } from "node:fs/promises";
 import { createDb } from "../packages/db/src/client.js";
@@ -221,10 +221,10 @@ export async function run(args = process.argv.slice(2)) {
       status: "not_run",
       reason:
         missing.find((m) => m.step === step)?.reason ??
-        "Requires the complete Field emulator journey; server sample tests do not prove this step offline.",
+        "Requires the complete Field device journey; server sample tests do not prove this step offline.",
     })),
     remaining: [
-      "Emulator with networking disabled for the whole trip",
+      "Authorized DEV device with networking disabled for the whole loaded trip",
       "Three or more stores visited without a coverage plan",
       "Week-long local persistence and automatic reconnect",
       "Web screenshots reviewed with vision",

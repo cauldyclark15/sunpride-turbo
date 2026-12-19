@@ -2,16 +2,16 @@
 
 ## Current result and scope
 
-This packet includes a server preflight, an additive live-lane sample fixture, and opt-in Field emulator instrumentation. It is not a passed full-week acceptance.
+This packet includes a server preflight, an additive live-lane sample fixture, and opt-in Field device instrumentation. It is not a passed full-week acceptance.
 Run it again on the combined candidate after SP-0373 (stock requests), SP-0374 (request form/number),
 SP-0375 (loading) and SP-0376 (checker/count/signature/settlement) land.
-Never call skipped, not-built or not-run steps a pass. The 20 December continuation reached real online office request approval and vision-checked web/print views, but the owned emulator repeatedly exited with SIGSEGV and no device phase ran.
+Never call skipped, not-built or not-run steps a pass. The earlier 20 December attempt reached real online office request approval and vision-checked web/print views, but its emulator crashed before device execution. JC's current 20 December rule prohibits starting emulators on this host and authorizes the locked USB DEV workflow below instead.
 
 The target is Field Android: `apps/field-android/app/build.gradle.kts` sets
 `applicationId = "com.sunpride.field"` and beta adds `.beta`.
 Its selling code is `apps/field-android/app/src/main/java/com/sunpride/field/sell/`.
 The separate `apps/van-sales-android` also implements selling; it is not a substitute for proving
-`com.sunpride.field.beta`. Dev is the emulator build of that Field source, not the Play release artifact.
+`com.sunpride.field.beta`. DEV is the separate test flavor of that Field source, not the Play release artifact.
 Only opt-in Android instrumentation is added; no production Android behavior, separate Van app source or iOS source is changed by SP-0377.
 
 ## Automated preparation
@@ -45,25 +45,25 @@ The existing route sample uses `van-android`, one store and an approved-plan fix
 regression coverage, but does NOT prove Field Android, three unplanned stores, disabled networking,
 a week of durable local data, printing hardware, SAP or client acceptance.
 
-## Authorized emulator preparation and opt-in phases
+## Authorized USB DEV preparation and opt-in phases
 
-JC explicitly allowed the lane's own headless emulator on 19 December. Do not use any physical device or another operator's emulator. Start the lane-owned `sunpride-test` AVD at port 5556 with the brief's command and address only `emulator-5556`. The Wed/Sat precheck uses its own emulator and ports in its separate task brief.
+Do not start an emulator on this Ubuntu host. The older emulator runner is historical and must not be used here. JC's 20 December lane rule authorizes the two designated USB phones only, with the entire device session inside `/home/jc/.hermes/scripts/sunpride-ops/phone.sh`. The wrapper waits for a free phone and exports `PHONE`. Install only `com.sunpride.field.dev` and its test package; never clear, replace or uninstall `com.sunpride.field.beta`.
 
 Set the documented lane environment, then run:
 
     bun scripts/wave1-emulator-fixture.js <private-evidence-directory>
 
-This starts the real service on the explicit lane port with no scheduler. It adds one clearly marked sample product, 12 depot units through `postMovement`, one seller, a separate office user and approver, a van, a route, four stores, governed sample prices and fiscal settings. It creates no coverage plan and reads the persisted zero-plan count back. It prepares a same-day load through ordinary office commands; this is not the missing phone-origin stock request. Keep its random private credentials at mode 0600 and never print or commit them.
+The historical fixture filename is retained. It starts the real service on the explicit lane port with no scheduler. It adds one clearly marked sample product, 12 depot units through `postMovement`, one seller, a separate office user and approver, a van, a route, four stores, governed sample prices and fiscal settings. It creates no coverage plan and reads the persisted zero-plan count back. It prepares a same-day load through ordinary office commands; this is not the missing phone-origin stock request. Keep its random private credentials at mode 0600 and never print or commit them.
 
-Build Field dev and its instrumentation APK against API 5010 using the installed Linux JDK 17 and `/work/android-sdk` (the Mac paths in older briefs are not usable on this host). Then, once the owned emulator is booted:
+Build Field dev and its instrumentation APK against API 5010 using the installed Linux JDK 17 and `/work/android-sdk` (the Mac paths in older briefs are not usable on this host). Hold `flock /tmp/sp-gradle.lock` for the complete Gradle command; never clean. Then run:
 
-    SP_LANE=sp377 python scripts/wave1-emulator-run.py <private-evidence-directory>
+    SP_LANE=sp377 /home/jc/.hermes/scripts/sunpride-ops/phone.sh bash -c 'python3 scripts/wave1-phone-run.py <private-evidence-directory>'
 
-The runner executes `Wave1OfflineAcceptanceTest` as four separate process launches: `prepareOnline`, `captureOffline`, `reopenOffline`, `syncAfterReconnect`. A final positional phase name retries only that phase while preserving earlier logs. It removes the lane's reverse tunnel and disables Wi-Fi and mobile data for both offline phases. The instrumentation independently checks actual HTTP unreachability. It preserves pending operation bytes, compares the reopened encrypted journal, and uses only the ordinary sender after reconnect. A skip, missing pass code, nonzero exit or failed assertion is a failure, not a pass.
+The runner requires the wrapper's inherited phone lock before its first adb command. It addresses only `adb -s "$PHONE"`, and executes `Wave1OfflineAcceptanceTest` as four separate process launches: `prepareOnline`, `captureOffline`, `reopenOffline`, `syncAfterReconnect`. A final positional phase name retries only that phase while preserving earlier logs. It removes only the lane reverse tunnel and disables Wi-Fi and mobile data for both offline phases; the instrumentation independently checks actual HTTP unreachability. It preserves pending operation bytes, compares the reopened encrypted journal, and uses only the ordinary sender after reconnect. A skip, missing pass code, nonzero exit or failed assertion is a failure, not a pass. On success or failure it stops DEV, restores the original Wi-Fi/data settings, verifies them, and compares the installed beta version/update facts before and after. No app data is cleared.
 
 The scripted offline sample attempts C → A → B sales/collections, frozen receipt formatting to an explicitly simulated printer, a retained return and evidence, a fourth store with a controlled zero-sale reason, unloading, stock/cash counts and local close. It mounts the real selling views for screenshots. GPS coordinates and paper are explicit adapters; this does not prove physical paper, real GPS integrity, independent weekly signatures, office remittance or a full week. The seven-day check must respect the existing grant rather than extending it in a fixture. Every device phase remains NOT RUN until its actual instrumentation log proves otherwise.
 
-For the Wed/Sat run, use `SP_LANE=precheck`, that task's own `SP_EMULATOR_SERIAL`, and API 5080; never reuse another operator's emulator. Do not treat the four phase names or a compiled test APK as completed acceptance.
+For the Wed/Sat run, use `SP_LANE=precheck`, API 5080 and the same phone wrapper, never a running emulator. The runner accepts only the matching precheck origin. Do not treat four phase names, mocked runner unit tests or a compiled APK as completed acceptance. The phone wrapper releases its lock after a run: a later phase must acquire it again.
 
 ## Full-week checklist after the prerequisite features land
 
@@ -72,13 +72,13 @@ a checker, one product with two lots, three buying stores plus one zero-sale sto
 coverage plan may be created or seeded. Keep sample quantities small and all stock writes through
 `postMovement`. Never replace a failed business step with SQL edits or direct balance writes.
 
-Record the app source revision, Field package/build, own emulator ID, fixture IDs, Manila dates,
+Address the current lane's authorized DEV target, not the Play package. Record the source revision, package/build, wrapper-selected USB ID, fixture IDs, Manila dates,
 network transitions, screenshots, operation IDs, acknowledgements and before/after quantities.
 Store passwords/cookies only in private temporary files, not in the evidence ledger.
 
-1. Online setup: sign in, bind/approve the Field emulator and download masters, prices, stock,
+1. Online setup: sign in, bind/approve the Field DEV device and download masters, prices, stock,
    receipt series and permissions. Prove that no approved coverage plan exists.
-2. Request: turn the emulator network off and prepare/submit the stock request in Field > Sell > Stock.
+2. Request: turn the DEV device network off and prepare/submit the stock request in Field > Sell > Stock.
    Reopen it after killing the app. Office approval cannot reach an entirely disconnected device:
    record the pending state, not an invented approved state.
 3. Approval/loading: the office rejects once, the salesman revises, the office approves, the encoder
@@ -87,8 +87,8 @@ Store passwords/cookies only in private temporary files, not in the evidence led
    requirement versus the required remote approval. Do not silently restore connectivity and call it
    a whole-trip-offline run. Save both additional-stock and carry-over values.
 4. Once the authorized boundary is agreed, disconnect for the whole loaded trip. Prove the API is
-   unreachable from the emulator (airplane mode alone does not cut an adb reverse tunnel).
-   Do not stop the API if the office must still use it; isolate the emulator transport instead.
+   unreachable from the device (airplane mode alone does not cut an adb reverse tunnel).
+   Do not stop the API if the office must still use it; isolate only the test device transport instead.
 5. Visit stores in an order different from their displayed route order (for example C, A, B).
    At all three, sell, inspect/print the frozen receipt, and collect payment. Record exact product,
    lot, quantity, receipt, VAT and payment references. Kill/reopen the app between two stores.

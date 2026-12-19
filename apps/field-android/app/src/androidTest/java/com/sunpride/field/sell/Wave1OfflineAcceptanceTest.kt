@@ -36,7 +36,7 @@ import java.util.UUID
 /** SP-0377 opt-in lane proof. Run each phase in a NEW process, with host-side transport isolation between them.
  * Real password sign-in, binding, signed HTTP, SQLCipher, production selling and immutable outbox/ack writers.
  * Only GPS and physical paper are explicit sample adapters. This is NOT a six-day acceptance verdict.
- * Missing opt-in setup is a failure, never an assumption skip. No USB or production target is permitted.
+ * Missing opt-in setup is a failure, never an assumption skip. Only the locked DEV target and private lane are permitted.
  */
 class Wave1OfflineAcceptanceTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
