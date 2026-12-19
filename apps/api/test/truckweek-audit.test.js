@@ -216,6 +216,23 @@ test("SP-0376 signed checker outbox, variance, remittance, immutable lock and SA
     });
     expect(loaded.status, JSON.stringify(loaded.body)).toBe(200);
     expect(loaded.body.status).toBe("closed");
+    // Actual loading requires a signature even on the first weekly count.
+    await expect(
+      tx(db, (t) =>
+        captureCount({
+          db: t,
+          actor: people.seller,
+          now: Date.now(),
+          op: { clientTime: Date.now(), clientOpId: crypto.randomUUID() },
+          payload: {
+            weekId,
+            lines: [{ productId: product.id, countedBase: 100 }],
+          },
+          change: () => {},
+          publish: () => {},
+        }),
+      ),
+    ).rejects.toThrow();
     // Sale, warehouse receipt and confirmed remittance remain explicit source fixtures.
     // They are not a live route, SAP, photo upload or full-week business-flow proof.
     await db`update van_trips set status='closed' where id=${trip}`;
@@ -265,6 +282,33 @@ test("SP-0376 signed checker outbox, variance, remittance, immutable lock and SA
         publish: () => {},
       }),
     );
+    // A legacy unsigned upload must not erase a signed count and reopen the old close path.
+    await expect(
+      tx(db, (t) =>
+        captureCount({
+          db: t,
+          actor: people.seller,
+          now: Date.now(),
+          op: { clientTime: Date.now(), clientOpId: crypto.randomUUID() },
+          payload: {
+            weekId,
+            lines: [{ productId: product.id, countedBase: 31 }],
+          },
+          change: () => {},
+          publish: () => {},
+        }),
+      ),
+    ).rejects.toThrow();
+    const signedWeek = (await request("manager", `?id=${weekId}`)).body;
+    expect(signedWeek.salesmanSigned).toBe(true);
+    expect(
+      (
+        await request("manager", "review", {
+          id: weekId,
+          baseUpdatedAt: signedWeek.updatedAt,
+        })
+      ).status,
+    ).toBe(400);
     const a = (await request("manager", `audit?id=${weekId}`)).body;
     expect(a.basis.lines[0]).toMatchObject({
       loadedBase: 100,

@@ -636,6 +636,8 @@ export async function reviewWeek(c, b) {
   const w = await visibleWeek(c, b.id, "van.manage", true);
   if (
     w.salesman_signature ||
+    (await c.db`select 1 from truck_week_loading where week_id=${w.id}`)
+      .length ||
     (await c.db`select 1 from truck_week_checks where week_id=${w.id}`).length
   )
     throw invalid("Sign and lock the checker report instead.");
@@ -765,6 +767,8 @@ export async function captureCount(c) {
       await c.db`select status from truck_week_loading where week_id=${w.id}`;
     if (loading && loading.status !== "closed")
       throw invalid("Finish loading before the Saturday count.");
+    if (p.signature == null && (loading || w.salesman_signature))
+      throw invalid("Sign the stock count before saving.");
     const signed =
       p.signature == null
         ? null

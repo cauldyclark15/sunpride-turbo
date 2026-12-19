@@ -35,6 +35,13 @@ type Facts = {
   salesmanSignature?: Pen;
   checkerSignature?: Pen;
   managerSignature?: Pen;
+  remittances?: {
+    id: string;
+    amount_minor: string;
+    channel: string;
+    channel_other: string | null;
+    reference_number: string;
+  }[];
 };
 export type WeekAudit = {
   weekId: string;
@@ -265,6 +272,23 @@ export function VarianceFacts({ audit }: { audit: WeekAudit }) {
           </table>
         </div>
       </details>
+      {audit.locked && (
+        <section
+          className="grid gap-2 text-sm"
+          aria-label="Signed cash remittances"
+        >
+          <h4 className="font-medium">Cash remittance</h4>
+          <p>Cash collected · {f.cashMinor} centavos</p>
+          {f.remittances?.map((r) => (
+            <p key={r.id}>
+              {r.channel_other || r.channel} · {r.reference_number} ·{" "}
+              {r.amount_minor} centavos
+            </p>
+          ))}
+          {!f.remittances && <p>Remittance details not recorded</p>}
+          {f.remittances?.length === 0 && <p>No cash remittances linked</p>}
+        </section>
+      )}
       <div className="flex flex-wrap gap-8">
         <DrawnSignature
           sign={f.salesmanSignature}

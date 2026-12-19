@@ -84,6 +84,46 @@ it("shows independent counts, server variance, signatures and immutable state wi
   expect(html).toContain("31");
   expect(html).toContain("30");
 });
+it("keeps the signed cash details visible after locking, not later remittance choices", () => {
+  const html = renderToStaticMarkup(
+    <VarianceFacts
+      audit={{
+        ...sample,
+        remittances: [
+          {
+            id: "later",
+            amountMinor: "9999",
+            channel: "gcash",
+            reference: "LATER-REFERENCE",
+          },
+        ],
+        facts: {
+          ...sample.facts!,
+          remittances: [
+            {
+              id: "signed",
+              amount_minor: "7000",
+              channel: "other",
+              channel_other: "SAMPLE centre",
+              reference_number: "SIGNED-REFERENCE",
+            },
+          ],
+        },
+      }}
+    />,
+  );
+  expect(html).toContain("Signed cash remittances");
+  expect(html).toContain("Cash collected · 7000 centavos");
+  expect(html).toContain("SAMPLE centre");
+  expect(html).toContain("SIGNED-REFERENCE");
+  expect(html).not.toContain("LATER-REFERENCE");
+  expect(html).not.toContain("<input");
+});
+it("does not invent remittance details for a retained signed report", () => {
+  const html = renderToStaticMarkup(<VarianceFacts audit={sample} />);
+  expect(html).toContain("Remittance details not recorded");
+  expect(html).not.toContain("No cash remittances linked");
+});
 it("leaves missing count and signature unknown", () => {
   const f = {
     ...sample.facts!,

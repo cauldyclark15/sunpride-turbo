@@ -44,7 +44,7 @@ class WeeklyAuditScreenTest {
             out.toByteArray()
         }
         bitmap.recycle()
-        Socket("10.0.2.2", 5003).use { socket ->
+        Socket("10.0.2.2", 5044).use { socket ->
             socket.getOutputStream().write("PNG $name ${bytes.size}\n".toByteArray())
             socket.getOutputStream().write(bytes)
         }
