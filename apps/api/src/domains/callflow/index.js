@@ -28,6 +28,7 @@ import {
   definitionDto,
   ownedCall,
   PROFILE_VAN,
+  PROFILE_ROUTE,
   profileAt,
   validateSteps,
 } from "./engine.js";
@@ -207,6 +208,7 @@ async function vanCall(ctx) {
       { ...ctx, actor, app: VAN_APP },
       {
         channelProfile: PROFILE_VAN,
+        routeSales: ctx.device.app === "field-android" && p.routeSales === 1,
         clientCallId: uuid(p.clientCallId),
         outlet,
         unitId: trip.org_unit_id,
@@ -281,11 +283,14 @@ export async function vanAdapter(ctx, trip, entityId) {
     const [outlet] = sourceOutlet
       ? await ctx.db`select id,channel,classification from outlets where id=${sourceOutlet}`
       : [];
-    const profile = outlet
-      ? // SP-0191: a van sale/return/payment is a van-path op on every selling phone (Van app or Field app with
-        // Selling on), so it resolves the Van app's call-flow profile.
-        await profileAt(ctx.db, VAN_APP, outlet, p.deviceTime)
-      : PROFILE_VAN;
+    const profile =
+      ctx.device.app === "field-android" && p.routeSales === 1
+        ? PROFILE_ROUTE
+        : outlet
+          ? // SP-0191: a van sale/return/payment is a van-path op on every selling phone (Van app or Field app with
+            // Selling on), so it resolves the Van app's call-flow profile.
+            await profileAt(ctx.db, VAN_APP, outlet, p.deviceTime)
+          : PROFILE_VAN;
     if (await definitionAt(ctx.db, profile, p.deviceTime))
       ctx.reject("invalid_transition");
     return;

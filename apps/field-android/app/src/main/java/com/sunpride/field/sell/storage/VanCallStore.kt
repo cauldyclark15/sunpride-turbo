@@ -3,6 +3,7 @@ package com.sunpride.field.sell.storage
 import androidx.room.withTransaction
 import com.sunpride.callflow.CallFlowEngine
 import com.sunpride.callflow.CallFlowRefused
+import com.sunpride.field.sell.callflow.RouteCallRules
 import org.json.JSONObject
 import java.util.UUID
 
@@ -14,7 +15,7 @@ class VanCallStore(private val store: RoomVanStore) {
     private val d = store.scope.deviceId
     private val usable = setOf("pending","sending","done")
     private fun payload(row: OutboxRow) = JSONObject(row.operationJson).getJSONObject("payload")
-    private suspend fun trip() = checkNotNull(dao.trip(s,d)) { "No trip assigned" }
+    private suspend fun trip() = checkNotNull(dao.trip(s,d)) { "Tap Start day." }
     suspend fun deliveries(): List<JSONObject> {
         val journal=rows()
         return CallFlowEngine.objects(JSONObject(trip().json).optJSONArray("_deliveries") ?: org.json.JSONArray()).map { original ->
@@ -61,27 +62,29 @@ class VanCallStore(private val store: RoomVanStore) {
     /** Called inside the existing checkout/return transaction, after validation and before outbox insertion. */
     suspend fun bindAdapter(payload: JSONObject, outletId: String, adapters: List<String>) {
         if (config(outletId) == null) return
-        val start = current() ?: throw CallFlowRefused("Check in to this store before selling or recording returns.")
-        if (start.getString("outletId") != outletId) throw CallFlowRefused("Finish the open call before changing store.")
+        val start = current() ?: throw CallFlowRefused("Tap Start visit first.")
+        if (start.getString("outletId") != outletId) throw CallFlowRefused("Finish this visit first.")
         val config = start.getJSONObject("callFlowSnapshot"); val done = done(start)
         adapters.forEach { adapter -> CallFlowEngine.keyFor(config,adapter)?.let { key ->
             CallFlowEngine.advance(config,done,adapter,adapters.contains("order_build") || hasOrder(start)); done.add(key)
         } }
         payload.put("clientCallId",start.getString("clientCallId"))
+        if (RouteCallRules.isRoute(config)) payload.put("routeSales",1)
     }
     suspend fun record(kind: String, outletId: String, fix: JSONObject?, options: JSONObject): String = db.withTransaction {
-        check(store.canSync()) { "Sync to verify access first" }
+        check(store.canSync()) { "Connect and try again." }
         val trip = trip(); check(trip.status == "active" || rows().any { it.kind == "trip.start" }) { "Start the trip first" }
         check(dao.tripClose(s,d,trip.tripId) == null && dao.stockReconciliation(s,d,trip.tripId) == null) { "Trip is closing" }
         val at = if(kind == "delivery.confirm") options.getLong("deviceTime") else store.now()
         val payload = JSONObject().put("tripId",trip.tripId).put("outletId",outletId).put("deviceTime",at)
+        if (config(outletId)?.let(RouteCallRules::isRoute) == true) payload.put("routeSales",1)
         options.keys().asSequence().forEach { key -> if (key in setOf("sequenceReason","unplannedReason","zeroSaleReason","shortCallReason","adapter","observation","note","geofenceApprovalId","photoSha256","dropId","signature","receiverName","lines","watermark","stage","reason")) payload.put(key,options.get(key)) }
         when(kind) {
             "call.start" -> {
-                if (current() != null) throw CallFlowRefused("Finish the open call first.")
-                val config = config(outletId) ?: throw CallFlowRefused("Sync a published call flow for this store.")
+                if (current() != null) throw CallFlowRefused("Finish this visit first.")
+                val config = config(outletId) ?: throw CallFlowRefused("Connect and try again.")
                 val approval = CallFlowEngine.approval(config,"geofence_start",at,rows().map { payload(it).optString("geofenceApprovalId") }.toSet())
-                if(CallFlowEngine.location(config,fix,at,approval != null))
+                if(RouteCallRules.location(config,fix,at,approval != null))
                     approval?.let { payload.put("geofenceApprovalId",it) }
                 dao.customerRows(s,d).single { it.outletId == outletId }
                 // Wave 1: choose any customer, in any order.
@@ -107,7 +110,7 @@ class VanCallStore(private val store: RoomVanStore) {
                     com.sunpride.field.sell.delivery.DeliveryProofRules.validateTiming(drop,payload.getString("stage"),at,payload.optString("reason"))
                 } else if (kind == "call.close") {
                     val approval = CallFlowEngine.approval(config(outletId) ?: config,"geofence_end",at,rows().map { payload(it).optString("geofenceApprovalId") }.toSet(),config.getJSONObject("policy").optString("id"))
-                    if(CallFlowEngine.location(config,fix,at,approval != null))
+                    if(RouteCallRules.location(config,fix,at,approval != null))
                         approval?.let { payload.put("geofenceApprovalId",it) }
                     payload.put("location",fix)
                     CallFlowEngine.close(config,done(start),hasOrder(start),start.getLong("deviceTime"),payload)

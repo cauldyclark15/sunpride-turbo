@@ -10,6 +10,28 @@ const refuse = (/** @type {string} */ code = "invalid_transition") => {
 };
 export const PROFILE_FIELD = "field_selling";
 export const PROFILE_VAN = "van_selling";
+export const PROFILE_ROUTE = "route_sales";
+// Wave 1 defaults: a no-sale explanation is one tap, not a planning exception.
+const ROUTE_REASONS = [
+  {
+    id: "f0380000-0000-4000-8000-000000000001",
+    code: "closed",
+    label: "Store closed",
+    version: 1,
+  },
+  {
+    id: "f0380000-0000-4000-8000-000000000002",
+    code: "no_cash",
+    label: "No cash",
+    version: 1,
+  },
+  {
+    id: "f0380000-0000-4000-8000-000000000003",
+    code: "no_order",
+    label: "No order",
+    version: 1,
+  },
+];
 /** F-301 F-310 F-407: stable taxonomy keys select a configured profile in either native shell.
  * Channel-specific outranks class-only, then wildcard; no title/role strings enter this decision.
  * @param {any[]} bindings @param {any} outlet @param {string} fallback */
@@ -212,7 +234,7 @@ export async function configurations(db, profile, outlets, at, binding = null) {
       definition: definitionDto(def),
       policy: policyDto(policy),
       pin: matches.length === 1 ? matches[0] : null,
-      reasons,
+      reasons: profile === PROFILE_ROUTE ? ROUTE_REASONS : reasons,
       geofenceApprovals: grants
         .filter((/** @type {any} */ g) => g.outlet_id === outlet.id)
         .map((/** @type {any} */ g) => ({
@@ -277,6 +299,16 @@ export function locationMissing(ctx, fix) {
 }
 /** @param {any} ctx @param {any} config @param {string} outletId @param {string} kind @param {any} fix @param {number} at */
 async function gateLocation(ctx, config, outletId, kind, fix, at) {
+  // Route Sales captures location evidence but never needs an office-approved pin.
+  // Device integrity and explicit mock-location refusals still apply.
+  if (config?.definition?.channelProfile === PROFILE_ROUTE) {
+    if (
+      ctx.device?.integrity_blocked === true ||
+      (fix != null && integrityBlocked(ctx, fix))
+    )
+      refuse("evidence_pending_review");
+    return null;
+  }
   if (!config?.pin) refuse("evidence_pending_review");
   if (locationMissing(ctx, fix)) return null;
   const result = locationResult(config, fix, at, integrityBlocked(ctx, fix));
@@ -313,15 +345,17 @@ async function reviewMissingLocation(ctx, call, kind, fix) {
 export async function beginCall(ctx, input) {
   const config = await configuration(
     ctx.db,
-    ctx[DSR_ACCESS]
-      ? "distributor_rep"
-      : await profileAt(
-          ctx.db,
-          ctx.app,
-          input.outlet,
-          ctx.payload.deviceTime,
-          ctx.actor.profileId,
-        ),
+    input.routeSales === true
+      ? PROFILE_ROUTE
+      : ctx[DSR_ACCESS]
+        ? "distributor_rep"
+        : await profileAt(
+            ctx.db,
+            ctx.app,
+            input.outlet,
+            ctx.payload.deviceTime,
+            ctx.actor.profileId,
+          ),
     input.outlet,
     ctx.payload.deviceTime,
   );

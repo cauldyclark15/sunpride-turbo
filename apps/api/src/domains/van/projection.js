@@ -4,6 +4,8 @@ import { tx } from "@sunpride/db/client";
 import { deliveryBundle } from "../presell/driver.js";
 import {
   configurationsForApp,
+  configurations,
+  PROFILE_ROUTE,
   hasConfiguredFlowsForApp,
 } from "../callflow/engine.js";
 import { tenderPolicy } from "../fiscal/tenders.js";
@@ -237,6 +239,7 @@ export function vanProjection(env) {
         );
       return {
         serviceDate: date(p.serviceDate),
+        ...(p.routeSales === true ? { routeSales: true } : {}),
         ...(p.catalogue === true ? { catalogue: true } : {}),
         ...(p.schemeEngine === 1 ? { schemeEngine: 1 } : {}),
         ...(p.posMode === true ? { posMode: true } : {}),
@@ -621,13 +624,14 @@ export async function bundle(ctx, env) {
     const flowOutlets = customers.length
       ? await db`select id,classification,channel from outlets where id in ${db(customers.map((c) => c.outletId))}`
       : [];
-    const flowConfigs = await configurationsForApp(
-      db,
-      VAN_APP,
-      flowOutlets,
-      ctx.now,
-      { profileId: actor.profileId, deviceId: device.id },
-    );
+    const routeSales =
+      device.app === "field-android" && ctx.params.routeSales === true;
+    const flowConfigs = routeSales
+      ? await configurations(db, PROFILE_ROUTE, flowOutlets, ctx.now)
+      : await configurationsForApp(db, VAN_APP, flowOutlets, ctx.now, {
+          profileId: actor.profileId,
+          deviceId: device.id,
+        });
     for (const customer of customers)
       if (flowConfigs.has(customer.outletId))
         customer.callFlow = flowConfigs.get(customer.outletId);

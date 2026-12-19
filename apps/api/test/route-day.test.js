@@ -6,6 +6,11 @@ import {
   signedPost,
 } from "./harness.js";
 import { install } from "../src/domains/van/index.js";
+import { install as callflow } from "../src/domains/callflow/index.js";
+import {
+  configuration,
+  PROFILE_ROUTE,
+} from "../src/domains/callflow/engine.js";
 import { today } from "../src/domains/van/model.js";
 import { stockCountCode } from "../src/domains/van/approvals.js";
 const accepted = /** @type {string[]} */ ([]);
@@ -20,7 +25,7 @@ let week = "",
   product = "",
   unit = "";
 beforeAll(async () => {
-  h = await startHarness({ installers: [install] });
+  h = await startHarness({ installers: [install, callflow] });
   const profiles = profileStore(h);
   unit = crypto.randomUUID();
   truck = crypto.randomUUID();
@@ -145,6 +150,91 @@ test("SP-0380 selling withdrawal cannot open or reuse the day", async () => {
   await h.db`update profiles set selling=false where id=${seller.profile.id}`;
   expect((await open()).status).toBe(422);
   await h.db`update profiles set selling=true where id=${seller.profile.id}`;
+});
+
+test("SP-0380 a fresh salesman starts and finishes a no-sale visit without office configuration or a pin", async () => {
+  const tripId = (await open()).body.tripId;
+  const outletId = crypto.randomUUID();
+  await h.db`insert into outlets(organization_id,id,code,name,status,custodian_org_unit_id,created_by)
+    values('sunpride',${outletId},'SAMPLE380-STORE','Sample store','active',${unit},'fixture')`;
+  const [customer] =
+    await h.db`insert into customers(code,name,channel,territory,credit_limit,active)
+    values('SAMPLE380-ACCOUNT','Sample account','GT','Sample',0,true) returning id`;
+  await h.db`insert into outlet_customer_links(outlet_id,customer_id,source,effective_from,actor_subject,reason)
+    values(${outletId},${customer.id},'fixture',now()-interval '1 day','fixture','Sample fixture')`;
+  const pulled = await signedPost(h, seller, "/api/sync/pull", {
+    version: 2,
+    app: "field-android",
+    deviceId: seller.deviceId,
+    since: null,
+    pageCursor: null,
+    limit: 100,
+    scopes: [
+      {
+        scopeId: unit,
+        projection: "van.bundle",
+        params: { serviceDate: today(), routeSales: true },
+      },
+    ],
+  });
+  expect(pulled.res.status).toBe(200);
+  const store = pulled.body.bundles[0].data.customers.find(
+    (/** @type {any} */ c) => c.outletId === outletId,
+  );
+  expect(store.callFlow.definition.channelProfile).toBe(PROFILE_ROUTE);
+  const [outlet] = await h.db`select * from outlets where id=${outletId}`;
+  const config = await configuration(h.db, PROFILE_ROUTE, outlet, Date.now());
+  expect(config.pin).toBeNull();
+  expect(config.policy.minDwellMs).toBe(0);
+  expect(config.reasons.map((/** @type {any} */ r) => r.label)).toEqual([
+    "Store closed",
+    "No cash",
+    "No order",
+  ]);
+  const callId = crypto.randomUUID();
+  const actions = /** @type {[string, any][]} */ ([
+    ["call.start", { flowDefinitionId: config.definition.id }],
+    ["call.close", { zeroSaleReason: "closed" }],
+  ]);
+  for (const [kind, facts] of actions) {
+    const key = crypto.randomUUID(),
+      at = Date.now();
+    const r = await signedPost(h, seller, "/api/sync/push", {
+      version: 2,
+      app: "field-android",
+      deviceId: seller.deviceId,
+      scopeId: unit,
+      operations: [
+        {
+          clientOpId: key,
+          opType: kind,
+          clientTime: at,
+          dependsOn: [...accepted],
+          payload: {
+            tripId,
+            outletId,
+            clientCallId: callId,
+            routeSales: 1,
+            deviceTime: at,
+            ...facts,
+          },
+        },
+      ],
+    });
+    expect(r.res.status).toBe(200);
+    expect(r.body.results[0]).toMatchObject({ status: "applied" });
+    accepted.push(key);
+    manifest.push({ clientRequestId: key, kind });
+  }
+  expect(
+    (
+      await h.db`select state,zero_sale_reason from call_executions where client_call_id=${callId}`
+    )[0],
+  ).toMatchObject({
+    state: "closed",
+    zero_sale_reason: { code: "closed", label: "Store closed" },
+  });
+  expect((await h.db`select id from coverage_plans`).length).toBe(0);
 });
 
 test("SP-0380 counts and unloads through the inventory authority without an office cash receipt", async () => {
