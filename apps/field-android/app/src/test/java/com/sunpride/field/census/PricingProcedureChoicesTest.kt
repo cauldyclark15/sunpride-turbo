@@ -91,7 +91,7 @@ class PricingProcedureChoicesTest {
         val edited = restored.form.withSalesOrg("2000").withChannel("50").withGroup1("other")
         assertEquals("2", edited.detail("pricingProcedureCode"))
         assertEquals("2", CustomerCapture.parseDraft(CustomerCapture.draftJson(restored.copy(form = edited)))!!.form.detail("pricingProcedureCode"))
-        assertTrue(choices.guidance("2").startsWith("Selected: Standard Inclusive Tax (2)."))
+        assertTrue(choices.guidance("2").startsWith("Standard Inclusive Tax (2)"))
     }
 
     @Test fun blankOrUnavailableProcedureKeepsDraftsWithoutWeakeningSubmission() {
@@ -108,8 +108,8 @@ class PricingProcedureChoicesTest {
             } else assertTrue(CustomerCapture.draftErrors(restored, setup, null, null, null)
                 .any { it.field == "pricingProcedureCode" && it.code == "invalid_option" })
         }
-        assertTrue(choices.guidance("").contains("Save as draft"))
-        assertTrue(choices.guidance("older-value").contains("not in the current list"))
+        assertTrue(choices.guidance("").contains("Tap a pricing procedure"))
+        assertTrue(choices.guidance("older-value").contains("Choice changed"))
         assertTrue(PricingProcedureChoices(emptyList()).guidance("").contains("reopen Add customer"))
     }
 }

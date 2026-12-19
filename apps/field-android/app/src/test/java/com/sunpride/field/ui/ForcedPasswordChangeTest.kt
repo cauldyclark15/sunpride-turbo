@@ -105,7 +105,7 @@ class ForcedPasswordChangeTest {
     }
 
     @Test fun expiredTemporaryPasswordStaysOnSignInWithPlainWords() = run { c, _ ->
-        assertEquals("This temporary password has expired. Ask your admin for a new one.",
+        assertEquals("Temporary password expired. Ask the office for another.",
             FieldController.userMessage(AuthFailure(AuthFailure.Kind.TEMPORARY_PASSWORD_EXPIRED)))
         assertEquals(EnrollmentState.SignedOut, c.state)
     }

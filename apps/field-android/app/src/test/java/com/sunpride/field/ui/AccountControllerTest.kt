@@ -45,7 +45,7 @@ class AccountControllerTest {
         b.read = { throw IllegalStateException("Sample failure") }
         c.loadAccount().join()
         assertNull(c.accountProfile)
-        assertEquals("Couldn't load your account details. Try again.", c.accountMessage)
+        assertEquals("Account didn't load. Tap Try again.", c.accountMessage)
         assertFalse(c.accountLoading)
     }
 

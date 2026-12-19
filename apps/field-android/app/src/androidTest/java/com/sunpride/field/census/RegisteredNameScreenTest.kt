@@ -52,7 +52,7 @@ class RegisteredNameScreenTest {
             }
         }
         waitTag("customer-use-searched-name")
-        rule.onNodeWithTag("customer-registeredName-help").assertTextContains("not the person's name", substring = true)
+        rule.onNodeWithTag("customer-registeredName").assertTextContains("Registered Name", substring = true)
         rule.onNodeWithTag("customer-registeredName-search").assertTextContains("Sample Store Inc.", substring = true)
         assertEquals("", rule.onNodeWithTag("customer-registeredName").fetchSemanticsNode().config[
             androidx.compose.ui.semantics.SemanticsProperties.EditableText].text)

@@ -64,8 +64,8 @@ object JointCallDraft {
  }
  /** FLD-159: the one sentence shown when "Save and finish" is pressed with parts missing. */
  fun finishBlocked(gaps:List<String>):String?=if(gaps.isEmpty())null else "Not finished yet. "+gaps.joinToString("; ")+"."
- const val SAVED_DRAFT="Draft saved on this phone. Sync sends it to the office."
- const val SAVED_FINISH="Finished on this phone. Sync sends it to the office for the final check."
+ const val SAVED_DRAFT="Draft saved · waiting to send"
+ const val SAVED_FINISH="Saved · awaiting office check"
 }
 
 /** "2026-11-09" -> "Nov 9"; anything unparseable is shown as given. */
@@ -84,12 +84,12 @@ internal fun shortDay(iso:String):String=runCatching{java.time.LocalDate.parse(i
  val canAdd=data?.takeIf{it.optLong("authorizationExpiresAt")>now}?.optBoolean("canStart")==true
  Box(modifier.fillMaxSize()){
  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start=16.dp,end=16.dp,top=16.dp,bottom=AddFabListPadding).testTag("joint-call-form"),verticalArrangement=Arrangement.spacedBy(10.dp)){
-  NoticeCard("Works offline. Sync sends it to the office.")
+
   FieldButton({refresh++},Modifier.fillMaxWidth(),enabled=!loading&&!c.busy){Text(if(loading)"Refreshing…"else"Refresh")}
   c.error?.let{NoticeCard(it,tone=Look.Tone.BAD)}
   notice?.let{NoticeCard(it,tone=if(it.startsWith("Not finished"))Look.Tone.BAD else Look.Tone.GOOD)}
   val d=data?.takeIf{it.optLong("authorizationExpiresAt")>now}
-  if(d==null){NoticeCard("Connect to verify today's supervisor assignment before recording. Held or expired forms cannot be edited.",tone=Look.Tone.WARN,glyph=GlyphKind.LOCK);return@Column}
+  if(d==null){NoticeCard("Assignment unavailable. Connect, then tap Refresh.",tone=Look.Tone.WARN,glyph=GlyphKind.LOCK);return@Column}
   val sessions=rows(d.optJSONArray("sessions"));val locals=rows(d.optJSONArray("localOperations"))
   for(x in sessions)ChoiceRow("Edit · ${x.getString("traineeName")} · ${shortDay(x.getJSONObject("session").getString("serviceDate"))}",selection==x.getJSONObject("session").getString("id"),{selection=x.getJSONObject("session").getString("id")})
   Text("${locals.count{it.getString("state") in setOf("pending","sending","held")}} waiting to send",style=MaterialTheme.typography.titleSmall)
@@ -99,7 +99,7 @@ internal fun shortDay(iso:String):String=runCatching{java.time.LocalDate.parse(i
   val retained=latestLocal.firstOrNull{"local:"+it.getString("requestId")==chosen}
   val detail=sessions.firstOrNull{it.getJSONObject("session").getString("id")==chosen}
   if(chosen!="new"&&detail==null&&retained==null){Text("Refresh before reopening this session.");return@Column}
-  if(chosen!="new"&&locals.any{it.getString("aggregateId")==chosen&&it.getString("state") in setOf("pending","sending")}){Text("This form is retained on the phone. Sync before editing again to avoid overwriting it.");return@Column}
+  if(chosen!="new"&&locals.any{it.getString("aggregateId")==chosen&&it.getString("state") in setOf("pending","sending")}){Text("Form waiting. Tap Send now before editing.");return@Column}
   var text by remember(life,chosen,detail?.optString("revision")){mutableStateOf(retained?.getJSONObject("payload")?.toString()?:JointCallDraft.create(d.getString("serviceDate"),detail).toString())}
   val draft=rememberFormDraft(c,"jointcall:$chosen") { o -> text=o.getJSONObject("form").toString() }
   FormDraftControls(draft,JSONObject().put("form",JSONObject(text)),!c.busy)
@@ -111,7 +111,7 @@ internal fun shortDay(iso:String):String=runCatching{java.time.LocalDate.parse(i
   Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){for(value in listOf("booking","truck"))FieldButton({change{it.put("mode",value)}},enabled=detail==null&&retained==null){Text((if(a.getString("mode")==value)"✓ "else"")+value)}}
   if(a.getString("mode")=="truck"){field("Truck reference",a.optString("truckReference")){v->change{it.put("truckReference",v)}};Row{Checkbox(a.getBoolean("rodeWithTruck"),{v->change{it.put("rodeWithTruck",v)}});Text("I rode the named truck")}}
   HorizontalDivider(color=Look.hairline)
-  Text("Observed call procedure & selling",style=MaterialTheme.typography.titleMedium)
+  Text("Call observations",style=MaterialTheme.typography.titleMedium)
   for((i,o) in rows(a.getJSONArray("observations")).withIndex()){
    Text(if(o.getString("area")=="bcp")"Basic Call Procedure"else"Persuasive Selling Format")
    field("Observed item",o.optString("item")){v->change{it.getJSONArray("observations").getJSONObject(i).put("item",v)}}
@@ -142,7 +142,7 @@ internal fun shortDay(iso:String):String=runCatching{java.time.LocalDate.parse(i
   }
   HorizontalDivider(color=Look.hairline)
   Text("Agreed next actions",style=MaterialTheme.typography.titleMedium)
-  if(!a.has("actions"))Text("Previously reviewed actions are locked. Agree new actions in the next session.")else{
+  if(!a.has("actions"))Text("Earlier actions locked")else{
    for((i,x) in rows(a.getJSONArray("actions")).withIndex()){
     field("Agreement",x.optString("agreement")){v->change{it.getJSONArray("actions").getJSONObject(i).put("agreement",v)}}
     field("Due day · YYYY-MM-DD",x.optString("dueOn")){v->change{it.getJSONArray("actions").getJSONObject(i).put("dueOn",v)}}
@@ -152,9 +152,9 @@ internal fun shortDay(iso:String):String=runCatching{java.time.LocalDate.parse(i
    FieldButton({change{it.getJSONArray("actions").put(JSONObject().put("agreement","").put("owner","trainee").put("dueOn",a.getString("serviceDate")))}},enabled=a.getJSONArray("actions").length()<10){Text("Add agreement")}
   }
   detail?.optJSONArray("gaps")?.let{for(g in rows(it))Text(g.getString("label"),style=MaterialTheme.typography.bodySmall)}
-  Text("Completion is checked again by the office, including actual MCP execution and earlier agreements. It is not complete until acknowledged.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+  Text("The office checks finished forms.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
   for(complete in listOf(false,true))FieldButton({notice=null;if(complete)JointCallDraft.finishBlocked(JointCallDraft.gaps(a))?.let{notice=it;return@FieldButton};val payload=JointCallDraft.payload(a,complete);val dependencies=retained?.let{listOf(it.getString("requestId"))}.orEmpty();if(retained!=null){payload.put("previousRequestId",retained.getString("requestId")).remove("expectedRevision");if(!payload.has("sessionId")&&!payload.has("localSessionRequestId"))payload.put("localSessionRequestId",retained.getString("requestId"))};scope.launch{c.queueDomain("jointcall.capture",payload,retained?.getString("aggregateId")?:if(chosen=="new")UUID.randomUUID().toString()else chosen,dependencies).join();if(c.error==null){notice=if(complete)JointCallDraft.SAVED_FINISH else JointCallDraft.SAVED_DRAFT;selection=null;text=JointCallDraft.create(d.getString("serviceDate"),null).toString()};data=withContext(Dispatchers.IO){c.domainForms("jointcall",false)}}},modifier=Modifier.fillMaxWidth(),enabled=!c.busy&&a.optString("traineeProfileId").isNotBlank(),primary=complete){Text(if(complete)"Save and finish"else"Save draft")}
-  FieldButton(c::syncNow,enabled=!c.busy){Text("Sync")}
+  FieldButton(c::syncNow,enabled=!c.busy){Text("Send now")}
   Spacer(Modifier.height(24.dp))
  }
  if(canAdd&&selection==null)AddFab("Add joint call",{selection="new"},tag="joint-call-add")

@@ -37,7 +37,7 @@ class SalesOfficeSelectionTest {
         assertEquals(1, state.options.size)
         assertNull(state.selected)
         assertEquals("", form.detail("salesOfficeCode"))
-        assertTrue(state.guidance.contains("tap a result"))
+        assertTrue(state.guidance.contains("Tap a sales office"))
         assertTrue(CustomerCapture.missing(form, setup, null, false, false).any { it.key == "salesOfficeCode" })
         assertTrue(CustomerCapture.requiredForCompletion("salesOfficeCode", setup, form))
     }
@@ -49,11 +49,11 @@ class SalesOfficeSelectionTest {
         val missing = SalesOfficeSelection.state(missingLists, form)
         assertTrue(missing.options.isEmpty())
         assertTrue(missing.guidance.contains("reopen Add customer"))
-        assertTrue(missing.guidance.contains("Save as draft"))
+        assertTrue(missing.guidance.contains("List missing"))
         assertTrue(SalesOfficeSelection.state(null, form).options.isEmpty())
         val unknown = SalesOfficeSelection.state(setup, form)
         assertNull(unknown.selected)
-        assertTrue(unknown.guidance.contains("Your saved answer is kept"))
+        assertTrue(unknown.guidance.contains("Office changed"))
         assertTrue(CustomerCapture.saveMissing(form).isEmpty())
         assertTrue(CustomerCapture.saveErrors(form, missingLists, null).isEmpty())
         val reopened = CustomerCapture.parseDraft(CustomerCapture.draftJson(CustomerCapture.Draft(form, null, null)))!!.form
@@ -76,7 +76,7 @@ class SalesOfficeSelectionTest {
         assertTrue(CustomerCapture.missing(restored, setup, null, false, false).any { it.key == "salesOfficeCode" })
         val changed = reopened.withSalesOrg("2000")
         assertEquals("", changed.detail("salesOfficeCode"))
-        assertTrue(SalesOfficeSelection.state(setup, changed).guidance.contains("tap a result"))
+        assertTrue(SalesOfficeSelection.state(setup, changed).guidance.contains("Tap a sales office"))
         assertNull(SalesOfficeSelection.state(setup, changed.withDetail("salesOfficeCode", "001")).selected)
     }
 }

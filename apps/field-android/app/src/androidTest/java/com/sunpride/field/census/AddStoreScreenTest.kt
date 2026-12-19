@@ -150,7 +150,7 @@ class AddStoreScreenTest {
         rule.onNodeWithTag("census-phone").performScrollTo().assertTextContains("0917 555 0101")
         rule.onNodeWithTag("census-current-address").performScrollTo().assertTextContains("5 Rizal St", substring = true)
         rule.onNodeWithTag("customer-street1").performScrollTo().assertTextContains("Rizal St")
-        rule.onNodeWithTag("census-edit-note").assertTextContains("The office checks your changes first.")
+        rule.onNodeWithTag("census-edit-note").assertTextContains("Changes need approval.")
     }
 
     private val target = UUID.randomUUID().toString()

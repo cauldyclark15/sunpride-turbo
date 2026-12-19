@@ -57,8 +57,8 @@ class CustomerLocationCaptureTest {
         assertNull(result.fix)
         assertEquals("abandoned", result.status)
         assertEquals("no_fix", result.errorCode) // the missing reading remains visible in telemetry
-        assertTrue(result.note.contains("save this customer"))
-        assertTrue(result.note.contains("while at the store"))
+        assertTrue(result.note.contains("save for later"))
+        assertTrue(result.note.contains("Try outside"))
     }
 
     @Test fun earlierGoodReadingWinsOverMissingWeakerAndInvalidRetries() = runBlocking {
@@ -85,8 +85,8 @@ class CustomerLocationCaptureTest {
 
     @Test fun permissionLocationOffAndUnexpectedFailuresStayActionableAndVisible() = runBlocking {
         for ((reason, code, instruction) in listOf(
-            Triple(UnavailableReason.PERMISSION_DENIED, "permission_off", "Allow precise location"),
-            Triple(UnavailableReason.LOCATION_OFF, "location_off", "Turn on the phone's Location"))) {
+            Triple(UnavailableReason.PERMISSION_DENIED, "permission_off", "Location denied."),
+            Triple(UnavailableReason.LOCATION_OFF, "location_off", "Location off."))) {
             val result = capture(LocationCapture.Unavailable(reason))
             assertEquals("failed", result.status)
             assertEquals(code, result.errorCode)

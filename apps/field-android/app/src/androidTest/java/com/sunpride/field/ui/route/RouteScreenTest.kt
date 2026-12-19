@@ -115,7 +115,7 @@ class RouteScreenTest {
             }
         }
         rule.onNodeWithTag("route-summary").assertTextContains("No stops today")
-        rule.onNodeWithTag("route-empty").assertTextContains("Sync to download today's plan")
+        rule.onNodeWithTag("route-empty").assertTextContains("No visits yet")
     }
 
     @Test fun addVisitFabOpensStoresAndNeverCoversTheLastStop() {

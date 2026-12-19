@@ -17,6 +17,7 @@ import org.json.JSONObject
 @Composable fun CompanySignIn(origin: String, app: String, enabled: Boolean,
     key: () -> JSONObject, sign: (String) -> String,
     onWaiting: (Boolean) -> Unit, onCredentials: (JSONObject) -> Unit) {
+    fun words(full: String, short: String) = if (app == "field-android") short else full
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val client = remember(origin,app) { CompanySignInClient(origin,app,key,sign) }
@@ -42,7 +43,7 @@ import org.json.JSONObject
                 }
                 message="Company sign-in expired. Start again."
             } catch(e: CancellationException) { throw e }
-            catch(_: Exception) { message="Company sign-in could not finish. Check your connection and try again." }
+            catch(_: Exception) { message=words("Company sign-in could not finish. Check your connection and try again.", "Sign-in failed. Check signal, then tap Company sign-in.") }
             finally { waiting=false; currentWaiting(false) }
         }
     }
@@ -52,15 +53,15 @@ import org.json.JSONObject
                 waiting=true; currentWaiting(true); message=null
                 try {
                     providers=withContext(Dispatchers.IO) { client.providers() }
-                    if(providers.isEmpty()) message="Company sign-in is not configured. Use your password or ask the office to configure it."
-                } catch(_: Exception) { message="Company sign-in needs an internet connection. Password sign-in stays available." }
+                    if(providers.isEmpty()) message=words("Company sign-in is not configured. Use your password or ask the office to configure it.", "Not set up. Tap Sign in to use your password.")
+                } catch(_: Exception) { message=words("Company sign-in needs an internet connection. Password sign-in stays available.", "No signal. Connect, then tap Company sign-in.") }
                 finally { waiting=false; currentWaiting(false) }
             }
         }, enabled=enabled && !waiting, modifier=Modifier.fillMaxWidth().testTag("company-sign-in")) { Text("Company sign-in") }
         if(!waiting) providers.forEach { provider ->
             OutlinedButton(onClick={start(provider)},enabled=enabled,modifier=Modifier.fillMaxWidth()) { Text(provider.label) }
         }
-        if(waiting) OutlinedButton(onClick={job?.cancel();providers=emptyList();message="Company sign-in cancelled."},modifier=Modifier.fillMaxWidth()) { Text("Cancel company sign-in") }
+        if(waiting) OutlinedButton(onClick={job?.cancel();providers=emptyList();message="Company sign-in cancelled."},modifier=Modifier.fillMaxWidth()) { Text(words("Cancel company sign-in", "Cancel")) }
         message?.let { Text(it,modifier=Modifier.testTag("company-sign-in-status")) }
     }
 }

@@ -106,7 +106,7 @@ class AddStoreSmoothTest {
         assertEquals(choices[2], pickerConfirmation(choices, "1060 BACOLOD"))
         assertEquals("0010", pickerConfirmation(choices, "0010")!!.first)
         for (query in listOf("", "  ", "Cebu", "9999")) assertNull(query, pickerConfirmation(choices, query))
-        assertEquals("Leave blank for draft", pickerBlankLabel(true))
+        assertEquals("Blank for draft", pickerBlankLabel(true))
         assertEquals("Leave blank", pickerBlankLabel(false))
     }
 

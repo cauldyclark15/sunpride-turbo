@@ -41,7 +41,6 @@ fun CustomerFoldersScreen(entries: List<CustomerFolders.Entry>, onSelect: (Custo
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp,
                 bottom = if (onAdd != null) AddFabListPadding else 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item { Text("Choose a customer status", style = MaterialTheme.typography.bodyLarge) }
             items(CustomerFolder.primary, key = { it.key }) { folder ->
                 LookCard {
                     val count = counts[folder] ?: 0
@@ -55,8 +54,6 @@ fun CustomerFoldersScreen(entries: List<CustomerFolders.Entry>, onSelect: (Custo
                     Text("Not Approved (${counts[CustomerFolder.NOT_APPROVED]})")
                 }
             }
-            item { Text("Customers available to you on this phone. Sync for the latest approval status.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
         if (onAdd != null) AddFab("Add customer", onAdd, tag = "customer-add-store-fab")
     }
@@ -80,31 +77,31 @@ fun CustomerFolderListScreen(entries: List<CustomerFolders.Entry>, folder: Custo
                 bottom = if (onAdd != null) AddFabListPadding else 24.dp)) {
             item(key = "search") {
                 if (selection.active) com.sunpride.field.ui.SelectBar(selection.count, emptyList(), onClear = selection::clear)
-                else SearchField(query, { query = it.take(80) }, "Search name, code or address",
+                else SearchField(query, { query = it.take(80) }, "Name, code, address",
                     Modifier.padding(bottom = 8.dp).testTag("customer-search"),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search))
             }
             if (folder == CustomerFolder.APPROVED && todayCount > 0) item(key = "filters") {
                 Row(Modifier.padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterPill("All", !onlyToday, { onlyToday = false }, count = all.size)
-                    FilterPill("On today's route", onlyToday, { onlyToday = true }, count = todayCount)
+                    FilterPill("Today", onlyToday, { onlyToday = true }, count = todayCount)
                 }
             }
             item(key = "count") {
                 Text(listOfNotNull(if (query.isBlank() && !onlyToday) "${all.size} customers" else "${results.size} of ${all.size} customers",
-                    "Saved on this phone".takeIf { offline }).joinToString(" · "),
+                    "Saved here".takeIf { offline }).joinToString(" · "),
                     Modifier.padding(start = 4.dp, bottom = 8.dp).testTag("customer-count"),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (results.isEmpty()) item(key = "empty") {
                 Column(Modifier.fillMaxWidth().padding(4.dp)) {
                     Text(if (all.isEmpty()) when (folder) {
-                        CustomerFolder.WAITING -> "No customers waiting for approval."
-                        CustomerFolder.DRAFTS -> "No customer drafts yet."
-                        CustomerFolder.APPROVED -> "No approved customers on this phone yet."
-                        CustomerFolder.NOT_APPROVED -> "No customers marked Not Approved."
-                    } else if (query.isNotBlank()) "No customer matches \"${query.trim()}\"."
-                    else "No customers on today's route. Choose All.", Modifier.testTag("customer-folder-empty"))
+                        CustomerFolder.WAITING -> "None awaiting approval"
+                        CustomerFolder.DRAFTS -> "No drafts yet"
+                        CustomerFolder.APPROVED -> "No approved customers"
+                        CustomerFolder.NOT_APPROVED -> "No declined customers"
+                    } else if (query.isNotBlank()) "No matches"
+                    else "None today. Tap All.", Modifier.testTag("customer-folder-empty"))
                     if (onAdd != null && query.isNotBlank()) com.sunpride.field.ui.TonalButton("Add customer",
                         { onAdd(query.trim()) }, Modifier.fillMaxWidth().padding(top = 8.dp).testTag("customer-add-store"))
                 }
@@ -115,7 +112,7 @@ fun CustomerFolderListScreen(entries: List<CustomerFolders.Entry>, folder: Custo
                         Modifier.selectableRow(selection, entry.record.outletId) { onOpen(entry) }, mapping)
                 } else {
                     val meta = when (entry.folder) {
-                        CustomerFolder.DRAFTS -> "Draft · Continue customer details"
+                        CustomerFolder.DRAFTS -> "Draft · Continue"
                         CustomerFolder.APPROVED -> "Approved"
                         CustomerFolder.NOT_APPROVED -> "Not Approved"
                         CustomerFolder.WAITING -> entry.save?.let(MappingHome::waitingLabel) ?: "Waiting for approval"

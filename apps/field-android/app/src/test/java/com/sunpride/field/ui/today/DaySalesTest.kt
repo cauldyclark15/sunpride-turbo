@@ -76,7 +76,7 @@ class DaySalesTest {
         assertNull(refused.sales); assertEquals("Not available for your account", refused.message)
         val wrongDay = DaySalesRepository.load(day, Cache(), 2L) { report(date = "2026-10-04") }
         assertNull(wrongDay.sales)
-        assertEquals("Sync to see sales", DaySalesRepository.load(day, Cache(), 2L, null).message)
+        assertEquals("Tap Send now for sales", DaySalesRepository.load(day, Cache(), 2L, null).message)
         assertNull(DaySalesRepository.load("2026-10-06", cache, 2L, null).sales)
     }
 }

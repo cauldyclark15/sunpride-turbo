@@ -92,7 +92,7 @@ fun CustomerSearchScreen(data: TodayData, onOpen: (String) -> Unit, modifier: Mo
         item(key = "search") {
             if (selection.active) com.sunpride.field.ui.SelectBar(selection.count, emptyList(), onClear = selection::clear,
                 Modifier.padding(bottom = 4.dp))
-            else SearchField(query, { query = it.take(80) }, "Search name, code or address",
+            else SearchField(query, { query = it.take(80) }, "Name, code, address",
                 Modifier.padding(bottom = 4.dp).testTag("customer-search"),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search))
         }
@@ -102,7 +102,7 @@ fun CustomerSearchScreen(data: TodayData, onOpen: (String) -> Unit, modifier: Mo
         if (todayCount > 0) item(key = "filters") {
             androidx.compose.foundation.layout.Row(Modifier.padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterPill("All", !onlyToday, { onlyToday = false }, count = approvedCustomers.size)
-                FilterPill("On today's route", onlyToday, { onlyToday = true }, count = todayCount)
+                FilterPill("Today", onlyToday, { onlyToday = true }, count = todayCount)
             }
         }
         // SP-0196: a mapper finds the stores they just added here, before the office approves them.
@@ -128,15 +128,13 @@ fun CustomerSearchScreen(data: TodayData, onOpen: (String) -> Unit, modifier: Mo
                     query.isBlank() -> "${approvedCustomers.size} customers"
                     else -> "${found.size} of ${approvedCustomers.size} customers"
                 },
-                "Saved on this phone".takeIf { offline || data.stale },
+                "Saved here".takeIf { offline || data.stale },
             ).joinToString(" · "), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp, top = 4.dp).testTag("customer-count"))
         }
         when {
             approvedCustomers.isEmpty() -> item(key = "empty") {
-                EmptyState(if (data.lastSynced != null) "No customers on your plan for the next three days"
-                    else "Sync to download the customers on your plan",
-                    "They stay searchable with no signal.", GlyphKind.STORE,
+                EmptyState("No customers yet", "", GlyphKind.STORE,
                     Modifier.testTag("customer-empty"))
             }
             results.isEmpty() -> item(key = "no-match") {
@@ -241,7 +239,7 @@ fun CustomerDetailScreen(record: CustomerRecord, data: TodayData, onNavigate: (S
         Column(Modifier.semantics(mergeDescendants = true) {}.testTag("customer-header"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(record.name, style = MaterialTheme.typography.headlineSmall)
             Text(listOfNotNull(record.outletCode, record.customerCode?.takeIf { it != record.outletCode },
-                "Saved on this phone".takeIf { data.stale }).joinToString(" · "),
+                "Saved here".takeIf { data.stale }).joinToString(" · "),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         // SP-0124: an outlet that is not on today's plan offers a visit only when unplanned visits are on.
@@ -259,10 +257,10 @@ fun CustomerDetailScreen(record: CustomerRecord, data: TodayData, onNavigate: (S
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TonalButton("Navigate", {
-                navigation?.let { actionError = if (onNavigate(it)) null else "No maps app on this phone" }
+                navigation?.let { actionError = if (onNavigate(it)) null else "No map. Install a maps app, then tap Navigate." }
             }, Modifier.weight(1f).testTag("customer-navigate"), enabled = navigation != null, glyph = GlyphKind.NAVIGATE)
             TonalButton("Call", {
-                dial?.let { actionError = if (onDial(it)) null else "No phone app on this device" }
+                dial?.let { actionError = if (onDial(it)) null else "Can't call. Open the phone app to dial." }
             }, Modifier.weight(1f).testTag("customer-call"), enabled = dial != null, glyph = GlyphKind.PHONE)
         }
         if (record.latitude == null && backend != null) SectionCard("Store location") {
@@ -297,7 +295,7 @@ fun CustomerDetailScreen(record: CustomerRecord, data: TodayData, onNavigate: (S
         }
 
         SectionCard("Planned visits", Modifier.semantics(mergeDescendants = true) {}.testTag("customer-planned")) {
-            if (record.planned.isEmpty()) Note("No planned visits in the next days")
+            if (record.planned.isEmpty()) Note("No visits scheduled")
             record.planned.forEach { plan ->
                 Fact(CustomerDirectory.dayLabel(plan.serviceDate, now),
                     plan.intents.joinToString(", ") { CustomerDirectory.kindLabel(it) }.ifEmpty { "Visit" })
@@ -310,11 +308,11 @@ fun CustomerDetailScreen(record: CustomerRecord, data: TodayData, onNavigate: (S
             data.tasks.forEach { task ->
                 Fact(CustomerDirectory.kindLabel(task.kind), if (task.required) "Required · your day" else "Your day")
             }
-            if (todays.isEmpty() && data.tasks.isEmpty()) Note("No tasks for this customer today")
+            if (todays.isEmpty() && data.tasks.isEmpty()) Note("No tasks today")
         }
 
         SectionCard("Recent history", Modifier.semantics(mergeDescendants = true) {}.testTag("customer-history")) {
-            if (record.history.isEmpty()) Note("Nothing recorded here from this phone yet")
+            if (record.history.isEmpty()) Note("No history yet")
             record.history.forEach { entry ->
                 Fact(entry.label, "${CustomerDirectory.timeLabel(entry.at, now)} · ${entry.state}")
             }

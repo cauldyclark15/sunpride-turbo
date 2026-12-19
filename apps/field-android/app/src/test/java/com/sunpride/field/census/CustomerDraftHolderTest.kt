@@ -59,8 +59,8 @@ class CustomerDraftHolderTest {
     }
 
     @Test fun savedWordingSaysCustomer() {
-        assertEquals("Customer saved. Sent to the office for approval.", SAVED_ONLINE)
-        assertEquals("Saved. It will send when you have signal.", SAVED_OFFLINE)
-        assertFalse(DRAFT_KEPT.contains("store"))
+        assertEquals("Sent · awaiting approval", SAVED_ONLINE)
+        assertEquals("Saved · waiting for signal", SAVED_OFFLINE)
+        assertFalse(Regex("\\bstore\\b", RegexOption.IGNORE_CASE).containsMatchIn(DRAFT_KEPT))
     }
 }

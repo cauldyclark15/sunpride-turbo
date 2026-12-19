@@ -72,25 +72,25 @@ object CustomerLocation {
             catch (_: Exception) {
                 currentCoroutineContext().ensureActive()
                 return Attempt(best(current, null, clock()), "failed", "capture_error",
-                    "Could not read the phone's location. Your customer details are kept. Try again, or save and tag the location later.")
+                    "Location unavailable. Try outside or save for later.")
             }
         currentCoroutineContext().ensureActive()
         val kept = best(current, result.wire, clock())
         if (kept != null) return Attempt(kept, "completed", null, KEPT)
         return when (result) {
             is LocationCapture.Captured -> Attempt(null, "failed", "invalid_fix",
-                "This reading cannot tag the store. Try again outside, or save and tag the location later.")
+                "Location unclear. Try outside or save for later.")
             is LocationCapture.Unavailable -> when (result.reason) {
                 UnavailableReason.NO_FIX -> Attempt(null, "abandoned", "no_fix", UNCONFIRMED)
                 UnavailableReason.PERMISSION_DENIED -> Attempt(null, "failed", "permission_off",
-                    "Allow precise location for Sunpride Field, then try again. You can still save this customer without a location.")
+                    "Location denied. Allow precise location in Settings, then retry.")
                 UnavailableReason.LOCATION_OFF -> Attempt(null, "failed", "location_off",
-                    "Turn on the phone's Location, then try again. You can still save this customer without a location.")
+                    "Location off. Turn on Location, then retry.")
             }
         }
     }
 
-    const val SEARCHING = "Looking for GPS for up to one minute. Stay at the store, outside or near the door. You can keep filling in the form or save without a location."
-    const val KEPT = "Best available location kept. You can save this customer."
-    const val UNCONFIRMED = "Location not tagged yet. You can still save this customer and tag it later while at the store. Go outside or near the door; GPS works without signal but needs a clear sky."
+    const val SEARCHING = "Finding location · up to 1 minute"
+    const val KEPT = "Location saved"
+    const val UNCONFIRMED = "Location missing. Try outside or save for later."
 }

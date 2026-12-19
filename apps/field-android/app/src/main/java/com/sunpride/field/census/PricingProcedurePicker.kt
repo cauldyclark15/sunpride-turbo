@@ -17,10 +17,10 @@ internal class PricingProcedureChoices(val options: List<CustomerCapture.Option>
     fun selected(code: String): CustomerCapture.Option? = options.singleOrNull { it.code == code }
 
     fun guidance(value: String): String = when {
-        options.isEmpty() -> "The pricing procedure list is not saved on this phone. Save as draft, connect to the internet, then reopen Add customer to download the list."
-        value.isNotBlank() && selected(value) == null -> "The saved pricing procedure is not in the current list. Choose a listed procedure before submitting, or Save as draft to keep it for later."
-        selected(value) != null -> "Selected: ${selected(value)!!.label}. Tap another procedure to change it."
-        else -> "Tap the customer's pricing procedure below to select it. If you are unsure, Save as draft and confirm it later."
+        options.isEmpty() -> "List missing. Connect, then reopen Add customer."
+        value.isNotBlank() && selected(value) == null -> "Choice changed. Tap a listed procedure."
+        selected(value) != null -> "${selected(value)!!.label}"
+        else -> "Tap a pricing procedure."
     }
 }
 

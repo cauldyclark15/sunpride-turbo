@@ -23,7 +23,7 @@ class CustomerGeographyNoteTest {
     private val geography = CustomerCapture.Geography.parse(pack)
     private val selected = CustomerCapture.Form(regionCode = region, provinceCode = cebu,
         municipalityCode = municipality, barangayCode = barangay)
-    private val missingPack = "Connect once to download the Region, Province and Municipality lists."
+    private val missingPack = "Lists missing. Connect, then reopen Add customer."
 
     @Test fun missingListsStillExplainTheDownload() {
         for (form in listOf(CustomerCapture.Form(), selected)) {
@@ -57,11 +57,11 @@ class CustomerGeographyNoteTest {
     @Test fun missingBarangaysExplainOnlyThatListAndClearWhenItArrives() {
         val base = CustomerCapture.Geography.parse(JSONObject(pack.toString()).put("barangaysComplete", false))
         val addNote = CustomerCapture.geographyNote(selected, base)!!
-        assertTrue(addNote.startsWith("The Barangay list for this province is not on the phone yet."))
-        assertTrue(addNote.contains("Save as draft"))
+        assertTrue(addNote.startsWith("Barangays missing."))
+        assertTrue(addNote.contains("reopen Add customer"))
         assertFalse(addNote.contains("Region, Province and Municipality"))
         val editNote = CustomerCapture.geographyNote(selected, base, edit = true)!!
-        assertTrue(editNote.contains("type the place for the office to check"))
+        assertTrue(editNote.contains("type the place"))
         val loaded = base.withBarangays(cebu, geography.barangaysByProvince.getValue(cebu))
         assertNull(CustomerCapture.geographyNote(selected, loaded))
         assertNull(CustomerCapture.geographyNote(selected, loaded, edit = true))

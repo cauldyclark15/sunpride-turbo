@@ -63,7 +63,7 @@ class DeliveringPlantChoicesTest {
             assertNull(choices.selected)
         }
         assertTrue(CustomerCapture.deliveringPlantHelp(setup, form().withSalesOrg("")).contains("Choose Sales Organization first"))
-        assertTrue(CustomerCapture.deliveringPlantHelp(null, form()).contains("Save as draft"))
+        assertTrue(CustomerCapture.deliveringPlantHelp(null, form()).contains("reopen Add customer"))
     }
 
     @Test fun unknownOrOldDisplayAnswersArePreservedButNotClaimedAsSelected() {

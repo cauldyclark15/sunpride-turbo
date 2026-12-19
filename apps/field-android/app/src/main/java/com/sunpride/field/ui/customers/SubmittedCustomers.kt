@@ -75,7 +75,7 @@ fun SubmittedCustomersScreen(backend: FieldBackend?, onBack: () -> Unit, modifie
     fun run(action: suspend () -> Unit) { if (!busy) scope.launch {
         busy = true; message = null
         try { check(stillCurrent()); action() }
-        catch (_: Exception) { if (stillCurrent()) message = "Could not complete this request. Check your connection and reopen the profile if it changed. Your entries are still here." }
+        catch (_: Exception) { if (stillCurrent()) message = "Couldn't open profile. Check signal, then tap Search / refresh." }
         finally { busy = false }
     } }
     fun loadList(more: Boolean = false) = run {
@@ -127,7 +127,6 @@ fun SubmittedCustomersScreen(backend: FieldBackend?, onBack: () -> Unit, modifie
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SecondaryButton("Back", { back() }, enabled = !busy)
             Text(if (selected == null) "Customer profiles" else customer?.optString("customerName") ?: "Customer profile", style = MaterialTheme.typography.headlineSmall)
-            Text("Keep unfinished profiles in Drafts. Submitted profiles stay editable until approval; approved customers are read only.", style = MaterialTheme.typography.bodySmall)
             message?.let { Text(it, Modifier.testTag("profile-message")) }
             if (selected == null) {
                 FieldTextField(query, { query = it }, label = { Text("Search customer") }, modifier = Modifier.fillMaxWidth(), field = null)
@@ -138,7 +137,7 @@ fun SubmittedCustomersScreen(backend: FieldBackend?, onBack: () -> Unit, modifie
                     }
                 }
                 if (waitingOnly) queuedSubmissions.filter { it.name.contains(query, ignoreCase = true) }.forEach { entry ->
-                    Text("${entry.name} · Submitted for Approval — waiting to sync", Modifier.testTag("profile-queued-submission"))
+                    Text("${entry.name} · Waiting to send", Modifier.testTag("profile-queued-submission"))
                 }
                 SecondaryButton("Search / refresh", { loadList() }, enabled = !busy)
                 rows.forEach { row -> SecondaryButton("${row.optString("registeredName").takeUnless { it == "null" || it.isBlank() } ?: row.optString("customerName")} · ${SubmittedCustomerEdits.stateLabel(row)}", { open(row.getString("id")) }, Modifier.fillMaxWidth(), enabled = !busy) }
@@ -146,7 +145,7 @@ fun SubmittedCustomersScreen(backend: FieldBackend?, onBack: () -> Unit, modifie
                 if (cursor != null) SecondaryButton("Load more", { loadList(true) }, enabled = !busy)
             } else if (customer != null) {
                 Text(SubmittedCustomerEdits.stateLabel(customer), Modifier.testTag("profile-status"))
-                if (!editable) Text("Read only. After approval only admins can edit.")
+                if (!editable) Text("Read only")
                 SubmittedCustomerEdits.items(response!!, "missingFields").takeIf { it.isNotEmpty() }?.let { missing ->
                     Text("Still to complete: " + missing.map { it.getString("label") }.distinct().joinToString(", "), color = MaterialTheme.colorScheme.error)
                 }
@@ -184,7 +183,7 @@ fun SubmittedCustomersScreen(backend: FieldBackend?, onBack: () -> Unit, modifie
                 com.sunpride.field.telemetry.Telemetry.formSubmit("customer_profile_edit", "success") // SP-0277
                 if (stillCurrent()) {
                     response = null; edits = emptyMap()
-                    message = "Changes saved on this phone. Sync, then reopen this customer to check them."
+                    message = "Saved · reopen after sending"
                 }
             }
         }, Modifier.padding(16.dp).navigationBarsPadding(), enabled = !busy && !draft.busy && draft.loaded && edits.isNotEmpty())

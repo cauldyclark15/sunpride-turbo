@@ -60,10 +60,10 @@ fun WorkforceScreen(controller: FieldController,location: VisitLocation,modifier
     var cameraGranted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context,Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED) }
     fun getFix() { val request=++generation;scope.launch {
         locating=true;message=null
-        try { val fix=location.captureOrUnavailable().wire;if(request==generation){geo=fix;if(fix==null)message="No location yet. Check location access and try again."} }
+        try { val fix=location.captureOrUnavailable().wire;if(request==generation){geo=fix;if(fix==null)message="No location. Tap Refresh location outside."} }
         finally { if(request==generation)locating=false }
     } }
-    val locationPermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result->com.sunpride.field.telemetry.Telemetry.permissions(context,result);locationGranted=result.values.any { it };if(locationGranted)getFix() else message="Location is needed for this capture. This does not enable tracking." }
+    val locationPermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result->com.sunpride.field.telemetry.Telemetry.permissions(context,result);locationGranted=result.values.any { it };if(locationGranted)getFix() else message="Location needed. Tap Allow location to record this photo." }
     val cameraPermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { com.sunpride.field.telemetry.Telemetry.permission(context,android.Manifest.permission.CAMERA,it);cameraGranted=it }
     LaunchedEffect(Unit) { while(true) { kotlinx.coroutines.delay(3000);controller.reloadWorkforce() } }
     LaunchedEffect(mode,locationGranted) { if(mode!=null&&mode!="workforce.clockOut"&&locationGranted)getFix() }
@@ -74,7 +74,7 @@ fun WorkforceScreen(controller: FieldController,location: VisitLocation,modifier
         val output=ByteArrayOutputStream();val at=System.currentTimeMillis();taking=true
         image.takePicture(ImageCapture.OutputFileOptions.Builder(output).build(),ContextCompat.getMainExecutor(context),object:ImageCapture.OnImageSavedCallback {
             override fun onImageSaved(result: ImageCapture.OutputFileResults) {taking=false;if(chosen==mode&&request==generation){jpeg=output.toByteArray();photoAt=at} }
-            override fun onError(exception: ImageCaptureException) {taking=false;message="Could not take the photo. Try again."}
+            override fun onError(exception: ImageCaptureException) {taking=false;message="Photo failed. Tap Take photo again."}
         })
     }
     fun time(at: Long?)=at?.let { DateTimeFormatter.ofPattern("d MMM, HH:mm").format(Instant.ofEpochMilli(it).atZone(ZoneId.of("Asia/Manila"))) }?:"Not recorded"
@@ -86,7 +86,7 @@ fun WorkforceScreen(controller: FieldController,location: VisitLocation,modifier
                         AttendanceTile("Clock in",time(view.clockInAt),view.clockInAt!=null,Modifier.weight(1f).testTag("workforce-clock-in-state"))
                         AttendanceTile("Clock out",time(view.clockOutAt),view.clockOutAt!=null,Modifier.weight(1f))
                     }
-                    Text("This captures one location and photo. It does not turn on location sharing.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    if(mode==null)Text("One photo and location, not live tracking.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                         TonalButton("Clock in",{choose("workforce.clockIn")},Modifier.weight(1f).testTag("workforce-clock-in"),view.canClockIn(System.currentTimeMillis())&&!controller.busy,glyph=GlyphKind.CLOCK)
                         TonalButton("Clock out",{choose("workforce.clockOut")},Modifier.weight(1f).testTag("workforce-clock-out"),view.canClockOut(System.currentTimeMillis())&&!controller.busy,glyph=GlyphKind.CLOCK)
@@ -95,14 +95,13 @@ fun WorkforceScreen(controller: FieldController,location: VisitLocation,modifier
             }
             SectionCard("Prospects") {
                 Column(Modifier.padding(start=16.dp,end=16.dp,bottom=16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                    Text("Storefront photo, location and details. The office checks it.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+
                     TonalButton("Add prospect",{choose("workforce.prospect")},Modifier.fillMaxWidth().testTag("workforce-prospect"),policy?.let { it.valid(System.currentTimeMillis())&&it.canProspect }==true&&!controller.busy,glyph=GlyphKind.PLUS)
                 }
             }
-            if(policy==null)NoticeCard("Connect and refresh today's field forms. The office may need to configure this team.",tone=Look.Tone.WARN,textTag="workforce-policy-missing")
-            else Text("${policy.label} · version ${policy.version}\n${policy.source}",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.padding(horizontal=4.dp))
+            if(policy==null)NoticeCard("Forms missing. Connect, then tap Send now.",tone=Look.Tone.WARN,textTag="workforce-policy-missing")
             if(mode!=null&&policy!=null) {
-                SectionCard(if(mode=="workforce.prospect")"Add prospect" else if(mode=="workforce.clockIn")"Clock-in evidence" else "Close attendance day") {
+                SectionCard(if(mode=="workforce.prospect")"Add prospect" else if(mode=="workforce.clockIn")"Clock in" else "Clock out") {
                     Column(Modifier.padding(start=16.dp,end=16.dp,bottom=16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
                         if(mode=="workforce.prospect") {
                             FieldTextField(name,{name=it.take(200)},label={Text("Prospect name")},singleLine=true,modifier=Modifier.fillMaxWidth().testTag("workforce-name"))
@@ -117,25 +116,25 @@ fun WorkforceScreen(controller: FieldController,location: VisitLocation,modifier
                             }
                         }
                         if(mode!="workforce.clockOut") {
-                            StatusChip(when { locating->"Finding location…";geo!=null->"Location captured · accuracy ${geo!!.optDouble("accuracyMeters").toInt()} m";else->"Location not captured" },if(geo!=null)Look.Tone.GOOD else if(locating)Look.Tone.NEUTRAL else Look.Tone.WARN,textTag="workforce-location")
+                            StatusChip(when { locating->"Finding location…";geo!=null->"Location · ±${geo!!.optDouble("accuracyMeters").toInt()} m";else->"Location needed" },if(geo!=null)Look.Tone.GOOD else if(locating)Look.Tone.NEUTRAL else Look.Tone.WARN,textTag="workforce-location")
                             TonalButton(if(locationGranted)"Refresh location" else "Allow location",{if(locationGranted)getFix() else locationPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION))},Modifier.fillMaxWidth().testTag("workforce-locate"),!locating&&!controller.busy,glyph=GlyphKind.PIN)
                             if(jpeg!=null) {
-                                StatusChip("Photo captured and ready to save.",Look.Tone.GOOD,textTag="workforce-photo-ready")
+                                StatusChip("Photo ready",Look.Tone.GOOD,textTag="workforce-photo-ready")
                                 SecondaryButton("Retake photo",{jpeg=null},Modifier.fillMaxWidth(),enabled=!controller.busy)
                             } else if(cameraGranted) {
-                                CameraPreview({camera=it},{message="Camera unavailable. Try allowing camera access in Settings."},Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(20.dp)),front=mode=="workforce.clockIn")
+                                CameraPreview({camera=it},{message="Camera unavailable. Open Settings and allow camera."},Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(20.dp)),front=mode=="workforce.clockIn")
                                 TonalButton(if(taking)"Taking photo…" else "Take photo",::shoot,Modifier.fillMaxWidth().testTag("workforce-take-photo"),camera!=null&&!taking&&!controller.busy,glyph=GlyphKind.CAMERA)
                             } else TonalButton("Allow camera",{cameraPermission.launch(Manifest.permission.CAMERA)},Modifier.fillMaxWidth().testTag("workforce-allow-camera"),glyph=GlyphKind.CAMERA)
-                        } else Text("Clock-out records the end time. It does not stop separately consented location sharing.",style=MaterialTheme.typography.bodyMedium)
+                        } else Text("Clocking out doesn't stop live location sharing.",style=MaterialTheme.typography.bodyMedium)
                     }
                 }
             }
-            if(saved)NoticeCard("Saved on this phone. Sync will send it when connected.",tone=Look.Tone.GOOD,glyph=GlyphKind.CHECK,textTag="workforce-saved")
+            if(saved)NoticeCard("Saved · waiting to send",tone=Look.Tone.GOOD,glyph=GlyphKind.CHECK,textTag="workforce-saved")
             (message?:controller.error)?.let { NoticeCard(it,tone=Look.Tone.BAD) }
             if(view.entries.isNotEmpty())SectionCard("Saved forms") {
                 Column(Modifier.padding(start=16.dp,end=16.dp,bottom=14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
                     view.entries.take(20).forEach { e->Text("${e.title}\n${time(e.at)} · "+when(e.state){"done"->if(e.kind=="workforce.prospect")"Sent to office" else "Sent";"review","office"->com.sunpride.field.ui.syncstatus.SyncStatus.itemState(e.state);"held"->"Waiting to send";"sending"->"Sending";else->"Saved on this phone"},Modifier.testTag("workforce-entry"),style=MaterialTheme.typography.bodyMedium) }
-                    if(view.entries.size>20)Text("Showing the latest 20 of ${view.entries.size} saved forms.")
+                    if(view.entries.size>20)Text("Latest 20 / ${view.entries.size}")
                 }
             }
         }

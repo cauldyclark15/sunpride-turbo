@@ -12,24 +12,21 @@ class AuthFailure(val kind: Kind, val retryAfterMs: Long? = null, val removed: B
      */
     val text: String get() = if (removed) PHONE_REMOVED else text(kind, retryAfterMs)
     enum class Kind(val message: String) {
-        INVALID_CREDENTIALS("Incorrect email or password."),
-        REFUSED("Sign-in was refused for this account. Ask your administrator."),
-        // Sign-in allows 10 tries per 5 minutes (server SIGNIN_POLICY); without a server wait, never understate it.
-        RATE_LIMITED("Too many attempts. Wait up to 5 minutes and try again."),
-        OFFLINE("You're offline. Check your connection and try again."),
-        SESSION_EXPIRED("Your session has ended. Sign in again."),
-        SERVER("The server couldn't complete the request. Try again shortly."),
-        NOT_CONFIGURED("This build has no server configured."),
-        // SP-0186: an admin reset the password; the temporary one has run out.
-        TEMPORARY_PASSWORD_EXPIRED("This temporary password has expired. Ask your admin for a new one."),
-        // SP-0186: the account must choose its own password before any work or sync.
-        PASSWORD_CHANGE_REQUIRED("Set a new password before you continue.")
+        INVALID_CREDENTIALS("Wrong email or password. Check them, then tap Sign in."),
+        REFUSED("Account unavailable. Ask the office for help."),
+        // Keep the actual server retry policy; only its wording changes.
+        RATE_LIMITED("Too many tries. Wait 5 minutes, then tap Sign in."),
+        OFFLINE("No signal. Connect, then tap Sign in."),
+        SESSION_EXPIRED("Sign-in ended. Tap Sign in again."),
+        SERVER("Couldn't connect. Tap Sign in to retry."),
+        NOT_CONFIGURED("Setup missing. Ask the office for help."),
+        TEMPORARY_PASSWORD_EXPIRED("Temporary password expired. Ask the office for another."),
+        PASSWORD_CHANGE_REQUIRED("Password reset. Tap Set new password.")
     }
     override fun toString(): String = "AuthFailure($kind)"
     companion object {
         /** FLD-014: unsent work is never deleted; it stays encrypted on the phone for the office's recovery/handover. */
-        const val PHONE_REMOVED = "This phone was removed by the office. Your unsent work is kept on this phone. " +
-            "Give the phone to your supervisor so the office can recover it."
+        const val PHONE_REMOVED = "Phone removed. Give it to the office; work stays here."
         /** Server codes on a refused refresh that mean the office removed or paused this phone. */
         val REMOVED_CODES = setOf("device_revoked", "device_suspended")
         fun text(kind: Kind, retryAfterMs: Long?): String {

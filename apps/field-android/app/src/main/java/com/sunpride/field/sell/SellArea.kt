@@ -39,7 +39,7 @@ class SellHost private constructor(val repository: VanRepository, val controller
             // VAN-017: one printer for the Sell area's lifetime: the H10's built-in printer, a chosen Bluetooth one, or none.
             val selected = printer ?: com.sunpride.field.sell.printing.PrinterRegistry.select(app)
             val controller = VanController(repository, AppEnvironment(access.siteUrl), fixtureMode = stub, printer = selected,
-                features = VanFeatures.forBuild(com.sunpride.field.BuildConfig.DEBUG, ""))
+                features = VanFeatures.forBuild(com.sunpride.field.BuildConfig.DEBUG))
             return SellHost(repository, controller, selected, scanner ?: ScannerInput(app))
         }
         /** The Activity forwards keys here while a Sell host exists (keyboard-wedge scans on the selling grid only). */

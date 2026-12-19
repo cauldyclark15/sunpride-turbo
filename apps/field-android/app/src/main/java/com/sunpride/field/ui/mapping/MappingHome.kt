@@ -109,7 +109,7 @@ fun MappingHomeScreen(saves: List<MappingSave>, now: Long, onAddCustomer: () -> 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SectionTitle("Last saved")
             LookCard {
-                if (recent.isEmpty()) Text("Customers you add show here.", style = MaterialTheme.typography.bodyMedium,
+                if (recent.isEmpty()) Text("No customers yet", style = MaterialTheme.typography.bodyMedium,
                     color = Look.muted, modifier = Modifier.padding(16.dp).testTag("mapping-recent-empty"))
                 recent.forEachIndexed { i, save ->
                     if (i > 0) HorizontalDivider(Modifier.padding(start = 16.dp), color = Look.hairline.copy(alpha = 0.7f))

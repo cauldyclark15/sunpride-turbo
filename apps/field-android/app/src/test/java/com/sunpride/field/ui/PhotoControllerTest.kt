@@ -80,7 +80,7 @@ class PhotoControllerTest {
         c.openPhotoCapture().join()
         assertTrue(c.photoCaptureOpen)
         c.savePhoto("selfie", jpeg, 90).join()
-        assertEquals("Could not save this photo. Try again.", c.diagnosticError)
+        assertEquals("Couldn't save photo. Tap Take photo again.", c.diagnosticError)
         assertTrue(store.photos.isEmpty())
         var saved = false
         c.savePhoto("shelf_display", jpeg, 90) { saved = true }.join()

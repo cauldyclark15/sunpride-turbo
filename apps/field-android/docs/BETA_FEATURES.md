@@ -15,7 +15,6 @@ and tests stay, and one list switches it back on.
 | `UNPLANNED_VISITS`  | "Unplanned visit" list on Today and the visit button on an off-plan outlet   | Hidden   | Remove it from `HIDDEN_IN_BETA`                       |
 | `PHONE_KEY_DETAILS` | Key storage and fingerprint rows on Account (technical)                      | Hidden   | Remove it from `HIDDEN_IN_BETA`                       |
 | `DEVELOPER_TOOLS`   | Writes the phone's public key to a file for `adb pull`                       | Dev only | Never in a release build (`DEVELOPER_ONLY`)           |
-| "Report an issue"   | Account → opens the web tracker at `<web>/issues/new`                        | On       | Set `SUNPRIDE_BETA_WEB_URL`; hidden while it is empty |
 | Live location       | Work-day card (Start / End day), consent, location sharing (SP-0136)         | **On**   | (always on; `docs/LIVE_LOCATION.md`)                  |
 
 To switch a hidden feature back on: delete its entry from `FieldFeatures.HIDDEN_IN_BETA`, rebuild with
@@ -78,7 +77,6 @@ Settings (Gradle property, environment variable or `apps/field-android/local.pro
 | Setting                            | Meaning                                                                         |
 | ---------------------------------- | ------------------------------------------------------------------------------- |
 | `SUNPRIDE_BETA_API_ORIGIN`         | Sunpride server origin. Empty → `https://sunpride.cauldnclark.com`              |
-| `SUNPRIDE_BETA_WEB_URL`            | Web app address for "Report an issue" (`/issues/new` is added). Empty → hidden  |
 | `SUNPRIDE_BETA_BUILD`              | Build number N: version `1.0.0-beta.N`, version code N. Bump for every hand-out |
 | `SUNPRIDE_BETA_SIGNING_PROPERTIES` | Path to the signing properties file (default `~/.sunpride-keys/...`)            |
 

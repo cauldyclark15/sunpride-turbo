@@ -115,7 +115,7 @@ object DaySalesRepository {
         val hit = runCatching { cache.read(serviceDate) }.getOrNull()
         val sales = hit?.let { runCatching { DaySalesCodec.decode(it.first) }.getOrNull() }
             ?.takeIf { it.serviceDate == serviceDate }
-            ?: return DaySalesView(message = reason?.let { "$it · sync to see sales" } ?: "Sync to see sales")
+            ?: return DaySalesView(message = reason?.let { "$it · tap Send now" } ?: "Tap Send now for sales")
         return DaySalesView(sales, savedAt = hit.second)
     }
 }

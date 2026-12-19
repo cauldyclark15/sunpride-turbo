@@ -4,8 +4,6 @@
 # SUNPRIDE_STAGING_API_ORIGIN=
 # SUNPRIDE_PROD_API_ORIGIN=
 # SUNPRIDE_BETA_API_ORIGIN=
-# Web app for Account > Report an issue (opens <url>/issues/new); hidden when empty.
-SUNPRIDE_BETA_WEB_URL=
 SUNPRIDE_BETA_BUILD=1
 # Signing key lives outside the repo; created by scripts/create-beta-keystore.sh.
 # SUNPRIDE_BETA_SIGNING_PROPERTIES=~/.sunpride-keys/field-beta.properties

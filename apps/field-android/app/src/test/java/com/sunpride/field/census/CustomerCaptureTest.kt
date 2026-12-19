@@ -223,7 +223,7 @@ class CustomerCaptureTest {
             assertEquals("contactPerson", missing.key)
             assertEquals(CustomerCapture.CONTACT_PERSON_REQUIRED, missing.message)
             assertTrue(missing.message.contains("Use customer name"))
-            assertTrue(missing.message.contains("Save as draft"))
+            assertTrue(missing.message.split(Regex("\\s+")).size < 12)
             assertTrue(reopened.contactPerson.isBlank())
             assertFalse(CustomerCapture.isComplete(reopened, setup, geography, fix))
             val payload = CustomerCapture.payload(UUID.randomUUID().toString(), reopened, geography, 5000L, fix, null)
@@ -479,14 +479,14 @@ class CustomerCaptureTest {
     @Test fun municipalityGuidanceDistinguishesParentsMissingListsAndUnrecognizedSavedAnswers() {
         val empty = CustomerCapture.Form()
         assertTrue(CustomerCapture.municipalityHelp(empty, null).contains("reopen Add customer"))
-        assertTrue(CustomerCapture.municipalityHelp(empty, geography).contains("Choose Region and Province first"))
-        assertTrue(CustomerCapture.municipalityHelp(empty.copy(regionCode = "0700000000"), geography).contains("Choose a Province"))
-        assertTrue(CustomerCapture.municipalityHelp(complete().copy(regionCode = "1300000000"), geography).contains("Choose a Province"))
+        assertTrue(CustomerCapture.municipalityHelp(empty, geography).contains("Choose Region first"))
+        assertTrue(CustomerCapture.municipalityHelp(empty.copy(regionCode = "0700000000"), geography).contains("Choose Province"))
+        assertTrue(CustomerCapture.municipalityHelp(complete().copy(regionCode = "1300000000"), geography).contains("Choose Province"))
         val noMunicipalities = CustomerCapture.Geography(geography.regions, geography.provinces, emptyList(), emptyMap())
-        assertTrue(CustomerCapture.municipalityHelp(complete(), noMunicipalities).contains("municipality list for this Province"))
-        assertTrue(CustomerCapture.municipalityHelp(complete().copy(municipalityCode = "Unknown town"), geography).contains("saved Municipality is not in"))
-        assertTrue(CustomerCapture.municipalityHelp(complete(), geography).contains("Search text alone does not select a place"))
-        assertTrue(CustomerCapture.municipalityHelp(complete(), geography).contains("Changing Province clears Municipality"))
+        assertTrue(CustomerCapture.municipalityHelp(complete(), noMunicipalities).contains("List missing"))
+        assertTrue(CustomerCapture.municipalityHelp(complete().copy(municipalityCode = "Unknown town"), geography).contains("Municipality changed"))
+        assertTrue(CustomerCapture.municipalityHelp(complete(), geography).contains("Tap a municipality"))
+        assertTrue(CustomerCapture.municipalityHelp(complete(), geography).split(Regex("\\s+")).size <= 6)
     }
 
     @Test fun municipalitySearchAndReplacementPreserveParentsAndClearOnlyItsChildren() {
@@ -603,10 +603,10 @@ class CustomerCaptureTest {
         assertTrue(CustomerCapture.provinceHelp(empty.copy(regionCode = "unknown"), geography).contains("Choose Region first"))
         assertTrue(CustomerCapture.provinceHelp(complete(), null).contains("reopen Add customer"))
         val noProvinces = CustomerCapture.Geography(geography.regions, emptyList(), emptyList(), emptyMap())
-        assertTrue(CustomerCapture.provinceHelp(complete(), noProvinces).contains("province list for this Region"))
-        assertTrue(CustomerCapture.provinceHelp(complete(), geography).contains("Search only filters the list"))
+        assertTrue(CustomerCapture.provinceHelp(complete(), noProvinces).contains("List missing"))
+        assertTrue(CustomerCapture.provinceHelp(complete(), geography).contains("Tap a province"))
         val old = complete().copy(provinceCode = "unlisted province")
-        assertTrue(CustomerCapture.provinceHelp(old, geography).contains("saved Province is not in"))
+        assertTrue(CustomerCapture.provinceHelp(old, geography).contains("Province changed"))
         assertEquals("unlisted province", CustomerCapture.parseDraft(CustomerCapture.draftJson(CustomerCapture.Draft(old, null, null)))!!.form.provinceCode)
         assertTrue(CustomerCapture.draftErrors(old, setup, geography, 10.3312, 123.9056).any { it.field == "provinceCode" })
     }
@@ -780,10 +780,10 @@ class CustomerCaptureTest {
         assertTrue(CustomerCapture.barangayHelp(CustomerCapture.Form(), geography).contains("Choose Region"))
         assertTrue(CustomerCapture.barangayHelp(complete().copy(provinceCode = ""), geography).contains("Choose Province"))
         assertTrue(CustomerCapture.barangayHelp(complete().copy(municipalityCode = ""), geography).contains("Choose Municipality"))
-        assertTrue(CustomerCapture.barangayHelp(complete(), CustomerCapture.Geography.parse(pack)).contains("download it"))
-        assertTrue(CustomerCapture.barangayHelp(complete(), geography.withBarangays("0702200000", emptyList())).contains("Save as draft"))
-        assertTrue(CustomerCapture.barangayHelp(complete().copy(barangayCode = "unlisted"), geography).contains("saved Barangay is not in"))
-        assertTrue(CustomerCapture.barangayHelp(complete(), geography).contains("Search text alone does not select"))
+        assertTrue(CustomerCapture.barangayHelp(complete(), CustomerCapture.Geography.parse(pack)).contains("reopen Add customer"))
+        assertTrue(CustomerCapture.barangayHelp(complete(), geography.withBarangays("0702200000", emptyList())).contains("List missing"))
+        assertTrue(CustomerCapture.barangayHelp(complete().copy(barangayCode = "unlisted"), geography).contains("Barangay changed"))
+        assertTrue(CustomerCapture.barangayHelp(complete(), geography).contains("Tap a barangay"))
         assertFalse(CustomerCapture.barangayHelp(complete(), geography).contains("for the office"))
     }
 
@@ -1115,7 +1115,7 @@ class CustomerCaptureTest {
             val missing = CustomerCapture.missing(reopened, setup, geography, true, false).single()
             assertEquals(key, missing.key)
             assertEquals(CustomerCapture.TAX_CLASSIFICATION_REQUIRED, missing.message)
-            assertTrue(CustomerCapture.taxClassificationHelp(setup).contains("even if TIN is blank"))
+            assertTrue(CustomerCapture.taxClassificationHelp(setup).contains("Tap a tax choice"))
             assertTrue(CustomerCapture.saveErrors(reopened, setup, geography).isEmpty())
             val premature = CustomerCapture.payload(UUID.randomUUID().toString(), reopened, geography, 5000L, fix, null)
             assertThrows(IllegalArgumentException::class.java) { CensusRules.validate(premature) }
@@ -1139,9 +1139,7 @@ class CustomerCaptureTest {
         for (s in listOf(null, noTax)) {
             val missing = CustomerCapture.missing(complete().withDetail("taxClassificationCode", ""), s, geography, true, false)
                 .single { it.key == "taxClassificationCode" }
-            assertTrue(missing.message.contains("not saved on this phone"))
-            assertTrue(missing.message.contains("Connect to the internet, reopen Add customer"))
-            assertTrue(missing.message.contains("Save as draft"))
+            assertEquals("List missing. Connect, then reopen Add customer.", missing.message)
             assertFalse(missing.message.contains("Tap the circle"))
             assertEquals("", CustomerCapture.start(s).detail("taxClassificationCode"))
         }
@@ -1189,8 +1187,8 @@ class CustomerCaptureTest {
         assertTrue(CustomerCapture.deliveringPlantHelp(setup, f.withSalesOrg("")).contains("Choose Sales Organization first"))
         val noPlants = setup.copy(index = CustomerMaster.ReferenceIndex(setup.index.all("sales_organization")))
         assertTrue(CustomerCapture.detailOptions("deliveringPlantCode", noPlants, f).isEmpty())
-        assertTrue(CustomerCapture.deliveringPlantHelp(noPlants, f).contains("connect and refresh"))
-        assertTrue(CustomerCapture.deliveringPlantHelp(setup, f).contains("Search by name or number"))
+        assertTrue(CustomerCapture.deliveringPlantHelp(noPlants, f).contains("reopen Add customer"))
+        assertTrue(CustomerCapture.deliveringPlantHelp(setup, f).contains("Tap the supplying plant"))
     }
 
     @Test fun missingDeliveringPlantCanBeKeptInDraftThenEveryListedPlantSubmitsUnchanged() {

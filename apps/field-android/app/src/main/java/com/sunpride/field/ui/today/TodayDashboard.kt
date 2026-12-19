@@ -42,10 +42,10 @@ fun outcomeLabel(summary: TodaySummary, stop: RouteStop): String? = when {
 }
 
 fun productiveLine(summary: TodaySummary): String = if (summary.ruleMissing && summary.done > 0)
-    "Productive · counted once the office sets your call rule" else if (!summary.productivityKnown)
-    "Productive · earlier calls need an updated report" else summary.productivePercent?.let {
-    "Productive ${summary.productive} of ${summary.done} finished · $it%"
-} ?: "Productive · no calls ended yet"
+    "Productive · awaiting rule" else if (!summary.productivityKnown)
+    "Productive · awaiting report" else summary.productivePercent?.let {
+    "Productive ${summary.productive}/${summary.done} · $it%"
+} ?: "Productive · —"
 
 /** Day progress at a glance: how many stores are done, a bar, and the productive-call line. */
 @Composable
@@ -85,7 +85,7 @@ fun NextStoreCard(summary: TodaySummary, onOpen: ((VisitDisplay) -> Unit)?, modi
         if (next == null) Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 20.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Glyph(GlyphKind.CHECK, Color.White, 22.dp)
-            Text(if (summary.allDone) "All planned customers visited" else "No customer to visit", color = Color.White,
+            Text(if (summary.allDone) "All visits done" else "No customer to visit", color = Color.White,
                 style = MaterialTheme.typography.titleSmall, modifier = Modifier.testTag("today-all-done"))
         } else Row(Modifier.fillMaxWidth().heightIn(min = 72.dp)
             .then(if (onOpen != null) Modifier.clickable(role = Role.Button) { onOpen(next.visit) } else Modifier)
@@ -115,7 +115,7 @@ fun NextStoreCard(summary: TodaySummary, onOpen: ((VisitDisplay) -> Unit)?, modi
 fun SalesCard(view: DaySalesView, modifier: Modifier = Modifier) {
     SectionCard("Sales", modifier.testTag("today-sales")) {
         val sales = view.sales
-        if (sales == null) Text(view.message ?: "Sync to see sales", Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
+        if (sales == null) Text(view.message ?: "Refresh for sales", Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
             .testTag("today-sales-none"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         else {
             ValueRow("Target today", DaySalesText.target(sales), Modifier.testTag("today-sales-target"))

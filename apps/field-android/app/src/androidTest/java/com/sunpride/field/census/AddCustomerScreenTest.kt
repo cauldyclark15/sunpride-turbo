@@ -143,7 +143,7 @@ class AddCustomerScreenTest {
         // SP-0183: every other required field is filled; Registered Name alone must block saving.
         rule.onNodeWithTag("census-save").performClick()
         waitTag("customer-missing-registeredName")
-        rule.onNodeWithTag("customer-missing-registeredName").assertTextContains("Registered Name is required.")
+        rule.onNodeWithTag("customer-missing-registeredName").assertTextContains(CustomerCapture.REGISTERED_NAME_REQUIRED)
         assertTrue(backend.queued.isEmpty())
         type("registeredName", "Aling Nena Store Inc.")
         rule.onNodeWithTag("census-save").performClick()
@@ -215,7 +215,7 @@ class AddCustomerScreenTest {
             assertEquals("Sample Store", holder.draft!!.form.registeredName)
         }
         rule.onNodeWithTag("customer-provinceCode-help").performScrollTo()
-            .assertTextContains("province list for this Region is not saved", substring = true)
+            .assertTextContains("List missing", substring = true)
         rule.onNodeWithTag("customer-provinceCode-search").assertDoesNotExist()
         rule.onNodeWithTag("customer-provinceCode-option-0702200000").assertDoesNotExist()
         rule.onNodeWithTag("customer-provinceCode-manual").assertDoesNotExist()
@@ -235,8 +235,8 @@ class AddCustomerScreenTest {
             regionCode = "0700000000", provinceCode = "0702200000", municipalityCode = "0730600000"), null, null)) }
         show(backend, holder); waitTag("customer-firstName")
         rule.waitUntil(10_000) { requests.any { "0702200000" in it } }
-        rule.waitUntil(10_000) { rule.onAllNodesWithText("Search text alone does not select", substring = true).fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithTag("customer-barangayCode-help").performScrollTo().assertTextContains("Search text alone does not select", substring = true)
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("Tap a barangay", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("customer-barangayCode-help").performScrollTo().assertTextContains("Tap a barangay", substring = true)
         rule.onNodeWithTag("customer-barangayCode").performScrollTo().performClick()
         waitTag("customer-barangayCode-search")
         rule.onNodeWithTag("customer-barangayCode-search").performTextInput("0730600003")
@@ -273,11 +273,11 @@ class AddCustomerScreenTest {
         rule.onNodeWithTag("census-save").performClick()
         waitTag("customer-missing-municipalityCode")
         assertTrue(backend.queued.isEmpty())
-        rule.onNodeWithTag("$tag-help").performScrollTo().assertTextContains("Search text alone does not select a place", substring = true)
+        rule.onNodeWithTag("$tag-help").performScrollTo().assertTextContains("Tap a municipality", substring = true)
         rule.onNodeWithTag(tag).performScrollTo().performClick()
         waitTag("$tag-search") // A single option is searchable but never chosen automatically.
-        rule.onNodeWithTag("$tag-required-help").assertTextContains("Submit for approval", substring = true)
-        rule.onNodeWithTag("$tag-blank").assertTextContains("Leave blank for draft")
+        rule.onNodeWithTag("$tag-required-help").assertTextContains("Choose an answer", substring = true)
+        rule.onNodeWithTag("$tag-blank").assertTextContains("Blank for draft")
         rule.onNodeWithTag("$tag-search").performTextInput("not a municipality")
         rule.onNodeWithTag("$tag-no-match").assertExists()
         rule.onNodeWithTag("$tag-use-typed").assertDoesNotExist()
@@ -325,9 +325,9 @@ class AddCustomerScreenTest {
         val holder = CustomerDraftHolder().apply { keep(CustomerCapture.Draft(form, null, null)) }
         val backend = Backend(config, geo); show(backend, holder); waitTag("customer-firstName")
         rule.onNodeWithTag("customer-municipalityCode-help").performScrollTo()
-            .assertTextContains("municipality list for this Province is not saved", substring = true)
+            .assertTextContains("List missing", substring = true)
         rule.onNodeWithTag("customer-municipalityCode").performScrollTo().performClick()
-        rule.onNodeWithText("This list is not saved on this phone yet. Connect to the internet and reopen Add customer to download it. You can use Save as draft to keep your entries for later.").assertExists()
+        rule.onNodeWithText("List missing. Connect, then reopen Add customer.").assertExists()
         rule.onNodeWithTag("customer-municipalityCode-manual").assertDoesNotExist()
         rule.onNodeWithText("Close").performClick()
         rule.runOnIdle { assertEquals("Sample saved town", holder.draft!!.form.municipalityCode) }
@@ -405,11 +405,11 @@ class AddCustomerScreenTest {
     @Test fun mobileFieldsKeepLongPastesAndExplainDraftRecovery() {
         val backend = Backend(config, geography); show(backend); waitTag("customer-firstName")
         val pasted = "  +63 (917) 555 - 0101  "
-        rule.onNodeWithTag("customer-mobileNo-help").performScrollTo().assertTextContains("If unknown, use Save as draft.", substring = true)
+        rule.onNodeWithTag("customer-mobileNo").performScrollTo().assertExists()
         rule.onNodeWithTag("customer-mobileNo").performScrollTo().performTextReplacement(pasted)
         rule.onNodeWithTag("customer-mobileNo").assertTextContains(pasted, substring = true)
         rule.onNodeWithTag("customer-sameAsCustomer").performScrollTo().performClick()
-        rule.onNodeWithTag("customer-shipToMobileNo-help").performScrollTo().assertTextContains("parentheses are accepted", substring = true)
+        rule.onNodeWithTag("customer-shipToMobileNo").performScrollTo().assertExists()
         rule.onNodeWithTag("customer-shipToMobileNo").performScrollTo().performTextReplacement(pasted)
         rule.onNodeWithTag("customer-shipToMobileNo").assertTextContains(pasted, substring = true)
         rule.onNodeWithTag("census-save").performClick()
@@ -448,7 +448,7 @@ class AddCustomerScreenTest {
             if (key == "mobileNo") CustomerCapture.CUSTOMER_MOBILE_REQUIRED else CustomerCapture.DELIVERY_MOBILE_REQUIRED)
         assertTrue(backend.queued.isEmpty())
         rule.onNodeWithTag("customer-$key-copy-source").performScrollTo()
-            .assertTextContains("Copy only if both contacts use this number.", substring = true)
+            .assertTextContains(number, substring = true)
         rule.onNodeWithTag("customer-$key-copy").performScrollTo().performClick()
         rule.onNodeWithTag("customer-$key").assertTextContains(number, substring = true)
         rule.onNodeWithTag("customer-missing-$key").assertDoesNotExist()
@@ -470,8 +470,7 @@ class AddCustomerScreenTest {
             CustomerCapture.Form(mobileNo = "", shipToMobileNo = "09175550202"), null, null)) }
         val backend = Backend(config, geography); show(backend, holder); waitTag("customer-firstName")
         rule.onNodeWithTag("customer-shipToMobileNo").performScrollTo().assertIsNotEnabled()
-        rule.onNodeWithTag("customer-shipToMobileNo-help").assertTextContains(
-            "Copied from Mobile No. in Customer General Information.", substring = true)
+        rule.onNodeWithTag("customer-shipToMobileNo-help").assertDoesNotExist()
         rule.onNodeWithTag("customer-mobileNo-copy").assertDoesNotExist()
         rule.onNodeWithTag("customer-shipToMobileNo-copy").assertDoesNotExist()
         rule.onNodeWithTag("census-save").performClick()
@@ -507,7 +506,7 @@ class AddCustomerScreenTest {
         rule.onNodeWithTag("census-save-note").assertTextContains(CustomerCapture.TAX_CLASSIFICATION_REQUIRED)
         rule.onNodeWithTag("customer-taxClassificationCode").assertIsDisplayed()
         rule.onNodeWithTag("customer-missing-taxClassificationCode").assertIsDisplayed()
-        rule.onNodeWithTag("customer-taxClassificationCode-selected").assertTextContains("No tax classification selected.")
+        rule.onNodeWithTag("customer-taxClassificationCode-selected").assertTextContains("Not selected")
         assertTrue(backend.queued.isEmpty())
         rule.onNodeWithTag("customer-taxClassificationCode-option-0").performScrollTo().assertIsNotSelected().performClick().assertIsSelected()
         rule.onNodeWithTag("customer-taxClassificationCode-selected").assertTextContains("Selected: Tax Exempt (0)")
@@ -589,9 +588,9 @@ class AddCustomerScreenTest {
         val backend = Backend(config, geography); val holder = CustomerDraftHolder(); show(backend, holder)
         waitTag("customer-firstName")
         val tag = "customer-deliveringPlantCode"
-        rule.onNodeWithTag("$tag-help").performScrollTo().assertTextContains("Search by name or number", substring = true)
+        rule.onNodeWithTag("$tag-help").performScrollTo().assertTextContains("Tap the supplying plant", substring = true)
         // A single option is visible without opening a dialog, but is never chosen automatically.
-        rule.onNodeWithTag("$tag-selected").assertTextContains("No delivering plant selected.")
+        rule.onNodeWithTag("$tag-selected").assertTextContains("No plant selected")
         rule.onNodeWithTag("$tag-option-1000").assertExists()
         rule.onNodeWithTag("$tag-clear-draft").assertDoesNotExist()
         rule.onNodeWithTag("$tag-search").performScrollTo().performTextInput("1000")
@@ -622,8 +621,8 @@ class AddCustomerScreenTest {
         val holder = CustomerDraftHolder()
         val backend = Backend(cfg, geography); show(backend, holder); waitTag("customer-firstName")
         rule.onNodeWithTag("customer-deliveringPlantCode-help").performScrollTo()
-            .assertTextContains("connect and refresh", substring = true)
-        rule.onNodeWithTag("customer-deliveringPlantCode-selected").assertTextContains("No delivering plant selected.")
+            .assertTextContains("reopen Add customer", substring = true)
+        rule.onNodeWithTag("customer-deliveringPlantCode-selected").assertTextContains("No plant selected")
         rule.onNodeWithTag("customer-deliveringPlantCode-search").assertDoesNotExist()
         rule.onNodeWithTag("customer-deliveringPlantCode-manual").assertDoesNotExist()
         rule.runOnIdle { assertEquals("", holder.draft!!.form.detail("deliveringPlantCode")) }
@@ -640,7 +639,7 @@ class AddCustomerScreenTest {
         choose("customer-salesOrgCode", "ARI (2000)")
         rule.onNodeWithTag("customer-deliveringPlantCode-help").performScrollTo()
         rule.onNodeWithTag("customer-deliveringPlantCode-option-1000").assertDoesNotExist()
-        rule.onNodeWithTag("customer-deliveringPlantCode-selected").assertTextContains("No delivering plant selected.")
+        rule.onNodeWithTag("customer-deliveringPlantCode-selected").assertTextContains("No plant selected")
         rule.runOnIdle { assertEquals("", holder.draft!!.form.detail("deliveringPlantCode")) }
     }
 
@@ -657,8 +656,8 @@ class AddCustomerScreenTest {
         rule.onNodeWithText("Cancel").performClick()
         rule.onNodeWithTag("customer-paymentTermsCode").performClick()
         rule.onNodeWithTag("customer-paymentTermsCode-search").performTextInput("7 days")
-        rule.onNodeWithTag("customer-paymentTermsCode-required-help").assertTextContains("Submit for approval", substring = true)
-        rule.onNodeWithTag("customer-paymentTermsCode-blank").assertTextContains("Leave blank for draft")
+        rule.onNodeWithTag("customer-paymentTermsCode-required-help").assertTextContains("Choose an answer", substring = true)
+        rule.onNodeWithTag("customer-paymentTermsCode-blank").assertTextContains("Blank for draft")
         rule.onNodeWithTag("customer-paymentTermsCode-confirm").assertTextContains("Use Due in 7 days (0003)")
         rule.runOnIdle { assertEquals("", holder.draft!!.form.detail("paymentTermsCode")) }
         rule.onNodeWithTag("customer-paymentTermsCode-confirm").performClick()
@@ -684,7 +683,7 @@ class AddCustomerScreenTest {
         }
         val backend = Backend(config, geography); show(backend, holder); waitTag("customer-firstName")
         rule.onNodeWithTag("customer-paymentTermsCode-help").performScrollTo()
-            .assertTextContains("The saved payment terms are not in the current list.", substring = true)
+            .assertTextContains("Terms changed", substring = true)
         rule.runOnIdle { assertEquals("7 days", holder.draft!!.form.detail("paymentTermsCode")) }
         rule.onNodeWithTag("customer-paymentTermsCode").performScrollTo().performClick()
         rule.onNodeWithTag("customer-paymentTermsCode-search").performTextInput("0003")
@@ -700,9 +699,9 @@ class AddCustomerScreenTest {
         cfg.getJSONObject("customerMaster").put("lists", kept)
         val backend = Backend(cfg, geography); show(backend); waitTag("customer-firstName")
         rule.onNodeWithTag("customer-paymentTermsCode-help").performScrollTo()
-            .assertTextContains("Payment terms are not saved on this phone yet.", substring = true)
+            .assertTextContains("List missing", substring = true)
         rule.onNodeWithTag("customer-paymentTermsCode").performScrollTo().performClick()
-        rule.onNodeWithText("This list is not saved on this phone yet. Connect to the internet and reopen Add customer to download it. You can use Save as draft to keep your entries for later.").assertExists()
+        rule.onNodeWithText("List missing. Connect, then reopen Add customer.").assertExists()
         rule.onNodeWithTag("customer-paymentTermsCode-manual").assertDoesNotExist()
         rule.onNodeWithText("Use value").assertDoesNotExist()
         rule.onNodeWithText("Close").performClick()
@@ -721,13 +720,13 @@ class AddCustomerScreenTest {
         choose("customer-salesOrgCode", "ARI (2000)")
         rule.onNodeWithTag("customer-missing-salesOfficeCode").assertExists()
         rule.onNodeWithTag("customer-salesOfficeCode-help").performScrollTo()
-            .assertTextContains("No sales offices are saved for ARI (2000)", substring = true)
+            .assertTextContains("List missing", substring = true)
         assertTrue(backend.queued.isEmpty())
     }
 
     @Test fun completionMarkersAppearOnTextAndDropdownLabelsBeforeSubmitting() {
         val backend = Backend(config, geography); show(backend); waitTag("customer-firstName")
-        rule.onNodeWithTag("customer-required-help").assertTextContains("* Required to complete the customer profile.", substring = true)
+        rule.onNodeWithTag("customer-required-help").assertTextContains("* Required", substring = true)
         for (key in listOf("registeredName", "firstName", "lastName", "mobileNo", "taxClassificationCode", "countryCode",
             "regionCode", "provinceCode", "municipalityCode", "barangayCode", "salesOrgCode", "salesOfficeCode",
             "distributionChannelCode", "customerGroupCode", "typeOfBusiness", "paymentTermsCode", "pricingProcedureCode",

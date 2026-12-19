@@ -50,10 +50,9 @@ fun ChangePasswordScreen(busy: Boolean, message: String?, changed: Boolean,
     }
     Column(modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp)) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text(if (forced) "Set a new password" else "Choose a new password", style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("change-password-title"))
+            Text("New password", style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("change-password-title"))
             if (!changed) {
-                Text(if (forced) "Your password was reset. Choose your own password before you continue. Use at least 8 characters."
-                    else "Use at least 8 characters. This phone stays signed in. Other devices will need your new password.",
+                Text("At least 8 characters.",
                     style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("change-password-intro"))
                 for ((id, label, value) in listOf(Triple("current", if (forced) "Temporary password" else "Current password", current),
                     Triple("new", "New password", next), Triple("confirm", "Confirm new password", confirm))) {
@@ -75,7 +74,7 @@ fun ChangePasswordScreen(busy: Boolean, message: String?, changed: Boolean,
                 Text(it, color = if (changed) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error,
                     modifier = Modifier.testTag("change-password-message"))
             }
-            if (changed) Text("If you used fingerprint or face sign-in, turn it on again in Account.",
+            if (changed) Text("Turn on quick sign-in in Account.",
                 style = MaterialTheme.typography.bodyMedium)
         }
         Spacer(Modifier.height(12.dp))

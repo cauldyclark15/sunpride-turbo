@@ -106,7 +106,7 @@ fun RouteScreen(
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(listOfNotNull(
                 if (route.stops.isEmpty()) "No stops today" else "${route.done} of ${route.stops.size} done",
-                "Saved on this phone".takeIf { offline || data.stale },
+                "Saved here".takeIf { offline || data.stale },
             ).joinToString(" · "), style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.testTag("route-summary"))
             if (route.stops.isNotEmpty()) ProgressBar(route.done.toFloat() / route.stops.size)
@@ -121,10 +121,10 @@ fun RouteScreen(
                 if (permitted()) scope.launch { locate() } else launcher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
             }, Modifier.testTag("route-locate"), enabled = !locating)
         }
-        if (navigationError) Text("No maps app on this phone", color = MaterialTheme.colorScheme.error,
+        if (navigationError) Text("No map. Install a maps app, then tap Navigate.", color = MaterialTheme.colorScheme.error,
             style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("route-navigation-error"))
-        if (route.stops.isEmpty()) com.sunpride.field.ui.EmptyState("Sync to download today's plan",
-            "Your stops appear here in order.", GlyphKind.ROUTE, Modifier.testTag("route-empty"))
+        if (route.stops.isEmpty()) com.sunpride.field.ui.EmptyState("No visits yet",
+            "", GlyphKind.ROUTE, Modifier.testTag("route-empty"))
         route.stops.forEach { stop ->
             val key = stop.visit.plannedVisitId ?: "${stop.number}"
             StopCard(stop, expanded == key, onToggle = { expanded = if (expanded == key) null else key },
@@ -168,23 +168,22 @@ private fun StopCard(stop: RouteStop, expanded: Boolean, onToggle: () -> Unit, o
                 if (visit.intents.isNotEmpty()) Fact("Planned", visit.intents.joinToString(", ") {
                     it.replace('_', ' ').replaceFirstChar { c -> c.uppercase() } })
                 val agenda = visit.agenda
-                if (agenda == null) Text("Call objectives and shelf gaps were not supplied in this download.", style = MaterialTheme.typography.bodySmall)
+                if (agenda == null) Text("No visit details", style = MaterialTheme.typography.bodySmall)
                 else {
-                    Fact("Beat / plan", "${agenda.beat ?: "Territory beat"} · version ${agenda.planVersion}")
+                    Fact("Area", agenda.beat ?: "—")
                     Text("Call objectives", style = MaterialTheme.typography.labelLarge)
                     if (agenda.objectives.isEmpty()) Text("No objectives set", style = MaterialTheme.typography.bodySmall)
                     agenda.objectives.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
-                    Text("Last synced call for you: ${agenda.lastVisit ?: "None before today"}", style = MaterialTheme.typography.bodySmall)
-                    Text("Open AR: ${agenda.arLabel}", style = MaterialTheme.typography.bodySmall)
+                    Text("Last visit: ${agenda.lastVisit ?: "None"}", style = MaterialTheme.typography.bodySmall)
+                    Text("Balance: ${agenda.arLabel}", style = MaterialTheme.typography.bodySmall)
                     Text(agenda.arSource, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("MSL gaps", style = MaterialTheme.typography.labelLarge)
+                    Text("Missing products", style = MaterialTheme.typography.labelLarge)
                     if (!agenda.mslKnown) Text("Must-stock list needs setup", style = MaterialTheme.typography.bodySmall)
                     else {
                         if (agenda.gaps.isEmpty()) Text("No observed missing lines", style = MaterialTheme.typography.bodySmall)
                         agenda.gaps.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
                         Text("${agenda.unmeasured} of ${agenda.required ?: 0} lines unmeasured · ${agenda.mslAsOf ?: "No prior audit"}", style = MaterialTheme.typography.bodySmall)
                     }
-                    Text("Downloaded context; refresh online for updated office facts.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (stop.navigationUri == null) Fact("Location", "No pin or address yet")
                 else if (visit.latitude == null) Fact("Location", "Address only, no verified pin")

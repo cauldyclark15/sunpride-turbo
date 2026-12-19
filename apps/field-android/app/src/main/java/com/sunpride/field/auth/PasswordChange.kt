@@ -3,14 +3,14 @@ package com.sunpride.field.auth
 /** Fixed messages only; never display a server response or retain a password. */
 class PasswordChangeFailure(val kind: Kind) : Exception(kind.text) {
     enum class Kind(val text: String) {
-        CURRENT_REQUIRED("Enter your current password."),
-        WRONG_CURRENT("Your current password is incorrect."),
-        TOO_SHORT("Use at least 8 characters for your new password."),
-        TOO_LONG("Use no more than 128 characters for your new password."),
-        SAME("Choose a different password from your current one."),
-        MISMATCH("The new passwords do not match."),
-        SERVER("Could not change your password. Try again."),
-        LOCAL_SESSION("Password changed. Sign in again on this phone."),
+        CURRENT_REQUIRED("Password missing. Enter Current password."),
+        WRONG_CURRENT("Wrong password. Re-enter Current password."),
+        TOO_SHORT("Password too short. Use at least 8 characters."),
+        TOO_LONG("Password too long. Use at most 128 characters."),
+        SAME("Password unchanged. Enter a different new password."),
+        MISMATCH("Passwords differ. Re-enter Confirm new password."),
+        SERVER("Couldn't change password. Tap Change password to retry."),
+        LOCAL_SESSION("Password changed. Tap Sign in again."),
     }
 }
 
@@ -32,7 +32,7 @@ object PasswordChange {
     internal fun notifyRequired(required: Boolean) { runCatching { requiredSink?.invoke(required) } }
     internal fun errorCode(body: String?): String? =
         runCatching { org.json.JSONObject(body.orEmpty()).optJSONObject("error")?.optString("code") }.getOrNull()
-    const val SUCCESS = "Password changed. Other devices were signed out."
+    const val SUCCESS = "Password changed"
     fun validate(current: String, next: String, confirm: String): PasswordChangeFailure.Kind? = when {
         current.isEmpty() -> PasswordChangeFailure.Kind.CURRENT_REQUIRED
         next.length < 8 -> PasswordChangeFailure.Kind.TOO_SHORT

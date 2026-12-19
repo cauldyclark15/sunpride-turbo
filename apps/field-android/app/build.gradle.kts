@@ -77,7 +77,6 @@ android {
                 applicationIdSuffix = ".$name"
                 resValue("string", "app_name", "Sunpride Field (${name.replaceFirstChar { it.uppercase() }})")
                 buildConfigField("String", "SUNPRIDE_API_ORIGIN", quoted(endpoint("SUNPRIDE_${name.uppercase()}_API_ORIGIN").ifEmpty { "https://sunpride.cauldnclark.com" }))
-                buildConfigField("String", "WEB_URL", quoted(endpoint("SUNPRIDE_${name.uppercase()}_WEB_URL")))
                 // e2e bench only: the dev app accepts adb's test location provider (codex-e2e gps.sh).
                 buildConfigField("boolean", "E2E_MOCK_LOCATION", (name == "dev" && e2eMockLocation).toString())
             }
@@ -90,8 +89,6 @@ android {
             resValue("string", "app_name", "Sunpride Field (Beta)")
             buildConfigField("boolean", "E2E_MOCK_LOCATION", "false")
             buildConfigField("String", "SUNPRIDE_API_ORIGIN", quoted(endpoint("SUNPRIDE_BETA_API_ORIGIN").ifEmpty { "https://sunpride.cauldnclark.com" }))
-            // "Report an issue" opens <web>/issues/new; hidden when this is empty.
-            buildConfigField("String", "WEB_URL", quoted(endpoint("SUNPRIDE_BETA_WEB_URL").ifEmpty { "https://sunpride.cauldnclark.com" }))
         }
     }
     signingConfigs {

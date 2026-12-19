@@ -71,12 +71,12 @@ class CustomerScreensTest {
     @Test fun emptyDirectoryAsksForASync() {
         content { CustomerSearchScreen(TodayData(stale = false), onOpen = {}) }
         rule.onNodeWithTag("customer-count").assertTextContains("No stores on this phone")
-        rule.onNodeWithTag("customer-empty").assertTextContains("Sync to download", substring = true)
+        rule.onNodeWithTag("customer-empty").assertTextContains("No customers yet", substring = true)
     }
 
     @Test fun syncedEmptyDirectorySaysNothingIsPlannedInsteadOfAskingForASync() {
         content { CustomerSearchScreen(TodayData(stale = false, lastSynced = 1_790_000_000_000L), onOpen = {}) }
-        rule.onNodeWithTag("customer-empty").assertTextContains("No stores on your plan", substring = true)
+        rule.onNodeWithTag("customer-empty").assertTextContains("No customers yet", substring = true)
     }
 
     @Test fun detailShowsSummaryRoutePlanTasksAndHistory() {
@@ -108,7 +108,7 @@ class CustomerScreensTest {
         rule.onNodeWithTag("customer-call").assertIsEnabled().performClick()
         assertEquals(listOf("geo:14.500000,121.000000?q=14.500000,121.000000(Pe%C3%B1a%20Sari-Sari%20Store)",
             "tel:09171234567"), opened)
-        rule.onNodeWithTag("customer-action-error").assertTextContains("No phone app on this device")
+        rule.onNodeWithTag("customer-action-error").assertTextContains("Can't call. Open the phone app to dial.")
         rule.onNodeWithTag("customer-visit").assertTextContains("Continue visit").performClick()
         assertEquals("p1", visits.single().plannedVisitId)
     }

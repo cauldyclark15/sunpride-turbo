@@ -191,8 +191,7 @@ class BiometricGate(private val vault: LockableSessionVault, private val crypto:
     }
 
     companion object {
-        const val INVALIDATED = "Fingerprints or face on this phone changed. Sign in with your password, " +
-            "then turn fingerprint sign-in on again in Account."
+        const val INVALIDATED = "Fingerprint changed. Sign in with password, then open Account."
         const val LOCKED_OUT = "Too many tries. Sign in with your password."
         const val FAILED = "Couldn't use fingerprint or face. Sign in with your password."
         const val ENABLE_FAILED = "Couldn't turn on fingerprint sign-in. Try again from Account."

@@ -4,12 +4,12 @@ import com.sunpride.field.ui.TodayData
 
 /** SP-0198: feedback for a Sync now attempt, separate from the three simple saved-work labels. */
 object SyncFeedback {
-    const val RUNNING = "Syncing your phone…"
-    const val UPDATED = "Sync finished. Your phone is up to date."
-    const val WAITING = "Your work is saved on this phone. Some items are still waiting to send."
-    const val UNAVAILABLE = "Could not sync now. Your saved work is kept. Try again."
-    const val UPDATE = "Update the app, then try Sync now again."
-    const val REFRESHING = "Getting the latest plan is taking longer. Your saved work is kept. Try Sync now again shortly."
+    const val RUNNING = "Sending…"
+    const val UPDATED = "Up to date"
+    const val WAITING = "Saved here · waiting to send"
+    const val UNAVAILABLE = "Couldn't send. Tap Send now to retry."
+    const val UPDATE = "App too old. Tap Update, then Send now."
+    const val REFRESHING = "Still downloading. Tap Send now shortly."
 
     /** The last Sync now result, unless the phone state since makes it untrue (offline or work waiting). */
     fun shown(message: String?, status: SyncStatus): String? =

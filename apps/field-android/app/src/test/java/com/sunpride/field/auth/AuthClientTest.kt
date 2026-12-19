@@ -136,7 +136,7 @@ class AuthClientTest {
         server.enqueue(MockResponse().setResponseCode(401).setBody(incorrect))
         val failure = runCatching { client.signIn("seller@example.test", "wrong-password") }.exceptionOrNull() as AuthFailure
         assertEquals(AuthFailure.Kind.INVALID_CREDENTIALS, failure.kind)
-        assertEquals("Incorrect email or password.", failure.text)
+        assertEquals("Wrong email or password. Check them, then tap Sign in.", failure.text)
         assertNull(vault.readSession())
         assertFalse(client.isSignedIn)
         assertTrue(calls.isEmpty())
@@ -167,7 +167,7 @@ class AuthClientTest {
         assertEquals("Too many attempts. Try again in 1 minute.", AuthFailure.text(AuthFailure.Kind.RATE_LIMITED, 20_000))
         server.enqueue(MockResponse().setResponseCode(429))
         val unknown = runCatching { auth.signIn("a@example.test", "p") }.exceptionOrNull() as AuthFailure
-        assertEquals("Too many attempts. Wait up to 5 minutes and try again.", unknown.text)
+        assertEquals("Too many tries. Wait 5 minutes, then tap Sign in.", unknown.text)
         assertFalse(unknown.text.contains("a minute"))
     }
 
@@ -234,12 +234,12 @@ class AuthClientTest {
         assertEquals(AuthFailure.Kind.SESSION_EXPIRED, removed.kind)
         assertTrue(removed.removed)
         assertEquals(AuthFailure.PHONE_REMOVED, removed.text)
-        assertTrue(removed.text.startsWith("This phone was removed by the office"))
+        assertTrue(removed.text.startsWith("Phone removed."))
         vault.saveSession("sps_fake-session-2")
         server.enqueue(MockResponse().setResponseCode(401).setBody("""{"error":{"code":"session_invalid"}}"""))
         val ended = try { auth.accessToken(); null } catch (e: AuthFailure) { e }!!
         assertFalse(ended.removed)
-        assertEquals("Your session has ended. Sign in again.", ended.text)
+        assertEquals("Sign-in ended. Tap Sign in again.", ended.text)
         assertEquals(listOf(true, false), ends)
         assertNull(vault.readSession())
     }

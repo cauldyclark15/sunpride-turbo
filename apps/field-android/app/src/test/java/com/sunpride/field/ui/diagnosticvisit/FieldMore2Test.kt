@@ -24,9 +24,9 @@ class FieldMore2Test {
 
     @Test fun FLD146_afterDayCloseStartGivesTheRealReasonNotRequiredFields() {
         val closed = QueueFailureText.of(RecordingClosed(held = false))
-        assertTrue(closed.startsWith("Day closed"))
+        assertEquals("Day ended. Connect, then tap Send now to continue.", closed)
         assertFalse(closed.contains("required fields"))
-        assertTrue(QueueFailureText.of(RuntimeException(RecordingClosed(held = true))).contains("still sending earlier work"))
+        assertEquals("Earlier work waiting. Connect, then tap Send now.", QueueFailureText.of(RuntimeException(RecordingClosed(held = true))))
         assertEquals(QueueFailureText.GENERIC, QueueFailureText.of(IllegalStateException("boom")))
     }
 
@@ -34,7 +34,7 @@ class FieldMore2Test {
         val text = PhotoFailureText.of(EvidenceLocationUnavailable(EvidenceLocationUnavailable.NO_FIX))
         assertTrue(text.startsWith("No fresh location yet"))
         assertTrue(PhotoFailureText.of(EvidenceLocationUnavailable(EvidenceLocationUnavailable.PERMISSION)).startsWith("Allow location"))
-        assertTrue(PhotoFailureText.of(RecordingClosed(false)).startsWith("Day closed"))
+        assertTrue(PhotoFailureText.of(RecordingClosed(false)).startsWith("Day ended"))
         assertEquals(PhotoFailureText.GENERIC, PhotoFailureText.of(IllegalArgumentException("type")))
     }
 

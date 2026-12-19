@@ -4,6 +4,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -52,7 +53,7 @@ class ContactPersonScreenTest {
             key(generation.value) { MaterialTheme { CensusScreen(backend, noLocation, {}) } }
         }
         waitTag("customer-save-draft")
-        rule.onNodeWithTag("customer-contactPerson-help").performScrollTo().assertTextContains(CustomerCapture.CONTACT_PERSON_HELP)
+        rule.onNodeWithTag("customer-contactPerson").performScrollTo().assertExists()
         rule.onNodeWithTag("customer-contactPerson-suggestion").assertTextContains("María Cruz")
         assertEquals("", contactText())
         rule.onNodeWithTag("census-save").performClick()
@@ -88,7 +89,7 @@ class ContactPersonScreenTest {
         contact().performScrollTo()
         assertEquals("", contactText())
         rule.onNodeWithTag("customer-use-customer-name-as-contact").assertDoesNotExist()
-        rule.onNodeWithTag("customer-contactPerson-help").assertTextContains("Save as draft", substring = true)
+        rule.onNodeWithTag("customer-save-draft").assertIsEnabled()
         rule.onNodeWithTag("customer-save-draft").performClick()
         waitTag("customer-drafts-new")
         val saved = CustomerDrafts.parse(backend.disk).saved.single()

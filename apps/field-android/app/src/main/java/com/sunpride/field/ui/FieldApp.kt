@@ -187,14 +187,14 @@ fun FieldApp(
     if(controller.officeUpdate && controller.state != EnrollmentState.SignedOut) {
         LaunchedEffect(Unit) { Telemetry.updatePrompt("shown", null) } // SP-0277
         androidx.compose.material3.AlertDialog(onDismissRequest={ Telemetry.updatePrompt("dismissed", null); controller.dismissOfficeUpdate() },
-            title={ androidx.compose.material3.Text("Please update the app") },
-            text={ androidx.compose.material3.Text("The office asked you to get the latest version. Your saved work stays on this phone.") },
+            title={ androidx.compose.material3.Text("Update app") },
+            text={ androidx.compose.material3.Text("Your saved work stays here.") },
             confirmButton={ androidx.compose.material3.TextButton(onClick={
                 Telemetry.updatePrompt("accepted", null); Telemetry.process("app_update", "store_opened", "started")
                 val (market,web)=PlayStoreUpdate.uris(context.packageName)
                 try { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,market.toUri()).setPackage(PlayStoreUpdate.PLAY_PACKAGE)) }
                 catch (_: android.content.ActivityNotFoundException) { openLink(context,web) }
-            }) { androidx.compose.material3.Text("Download update") } },
+            }) { androidx.compose.material3.Text("Update") } },
             dismissButton={ androidx.compose.material3.TextButton(onClick={ Telemetry.updatePrompt("dismissed", null); controller.dismissOfficeUpdate() }) { androidx.compose.material3.Text("Later") } })
     }
     val signOut = { Telemetry.formAbandonAll("session_end"); controller.signOut(); biometrics?.signedOut(); page = "home"; Unit }
@@ -495,8 +495,6 @@ fun FieldApp(
                             StatusPill(label, Modifier.testTag("sync-status"), onClick = { go("sync") },
                                 warning = status.notAccepted.isNotEmpty(), good = label == com.sunpride.field.ui.syncstatus.SyncStatus.ALL_SENT)
                             if (dayView != null) com.sunpride.field.ui.location.LocationIndicator(dayView)
-                            // SP-0259: the version stays in sight so staff can tell which build a phone has.
-                            AppVersionLabel(Modifier.align(Alignment.CenterVertically))
                         }
                     }) else null)
             }
@@ -535,13 +533,12 @@ fun FieldApp(
                     profile = controller.accountProfile, profileLoading = controller.accountLoading,
                     profileMessage = controller.accountMessage, onReloadProfile = { controller.loadAccount() },
                     showKeyDetails = FieldFeature.PHONE_KEY_DETAILS in features,
-                    onReportIssue = features.reportIssueUrl?.let { url -> { openLink(context, url) } },
                     biometrics = biometrics,
                                         onChangePassword = { controller.resetPasswordForm(); page = "change-password" },
                     onBatteryGuide = if (batteryGuide != null) ({ go("location-battery") }) else null,
                     sapContent = {
                         FieldCreditControlPanel(controller::creditControl,controller::sapMasterLifetime)
-                        com.sunpride.catalogue.SapMasterCopy(controller::sapMasters,controller::sapMasterLifetime)
+                        com.sunpride.catalogue.SapMasterCopy(controller::sapMasters,controller::sapMasterLifetime, simpleWords = true)
                         FieldUpdateAccount(updates)
                     })
                 ready && page == "incentives" -> androidx.compose.runtime.key(backend?.authorizationEpoch) {
@@ -615,7 +612,6 @@ fun FieldApp(
                     onTeam = if (MoreRow.TEAM in rows) ({ go("team") }) else null,
                     onIncentives = if (MoreRow.EARNED_STATEMENTS in rows) ({ go("incentives") }) else null,
                     onBatteryGuide = if (batteryGuide != null) ({ go("location-battery") }) else null,
-                    onReportIssue = features.reportIssueUrl?.let { url -> { openLink(context, url) } },
                     onSignOut = signOut,
                     // SP-0195: the owner may switch modes on this phone (only when the office allows more than one).
                     modes = controller.appModes.modes, mode = mode,
@@ -714,8 +710,8 @@ fun FieldApp(
 private fun BiometricOffer(onAccept: () -> Unit, onDecline: () -> Unit) {
     androidx.compose.material3.AlertDialog(onDismissRequest = onDecline,
         modifier = Modifier.testTag("biometric-offer"),
-        title = { Text("Use fingerprint or face to sign in next time?", style = MaterialTheme.typography.titleMedium) },
-        text = { Text("Your password is never saved on this phone. You can turn this off in Account.",
+        title = { Text("Quick sign-in", style = MaterialTheme.typography.titleMedium) },
+        text = { Text("Use fingerprint or face next time.",
             style = MaterialTheme.typography.bodyMedium) },
         confirmButton = { TextButton(onClick = onAccept, modifier = Modifier.testTag("biometric-offer-accept")) {
             Text("Turn on") } },
@@ -732,12 +728,10 @@ private fun UnlockScreen(busy: Boolean, onUnlock: () -> Unit, onPassword: () -> 
             SunprideLogo(Modifier.testTag("unlock-logo"), 72.dp)
             Text("Welcome back", style = MaterialTheme.typography.headlineMedium,
                 modifier = Modifier.testTag("unlock-title"))
-            Text("Use your fingerprint or face to open the app.", style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
         ActionBar {
-            PrimaryBottomButton("Use fingerprint or face", onUnlock, Modifier.testTag("unlock-biometric"), !busy)
-            SecondaryButton("Sign in with password", onPassword, Modifier.fillMaxWidth().testTag("unlock-password"))
+            PrimaryBottomButton("Fingerprint / face", onUnlock, Modifier.testTag("unlock-biometric"), !busy)
+            SecondaryButton("Use password", onPassword, Modifier.fillMaxWidth().testTag("unlock-password"))
         }
     }
 }
@@ -791,13 +785,6 @@ fun SunprideLogo(modifier: Modifier = Modifier, size: androidx.compose.ui.unit.D
         contentDescription = "Sunpride", modifier = modifier.size(size).clip(MaterialTheme.shapes.large))
 }
 
-/** SP-0259: small, always-visible app version (e.g. "v1.0.0-beta.78"). */
-@Composable
-internal fun AppVersionLabel(modifier: Modifier = Modifier) {
-    Text("v" + BuildConfig.VERSION_NAME, style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier.testTag("app-version"))
-}
-
 @Composable
 private fun SignInScreen(environment: AppEnvironment, busy: Boolean, error: String?,
     onSignIn: (String, String) -> Unit, modifier: Modifier = Modifier, onBiometric: (() -> Unit)? = null,
@@ -823,13 +810,10 @@ private fun SignInScreen(environment: AppEnvironment, busy: Boolean, error: Stri
                 SunprideLogo(Modifier.testTag("sign-in-logo"), 64.dp)
                 Column {
                     Text("Sign in", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.testTag("shell-title"))
-                    Text("Use your Sunpride work account.", style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            if (!environment.isReady) SectionCard("Configuration required", Modifier.testTag("environment-error")) {
-                environment.errors.forEach { Text(it, Modifier.padding(16.dp)) }
-            }
+            if (!environment.isReady) NoticeCard("Setup missing. Ask the office for help.", tone = Look.Tone.BAD,
+                textTag = "environment-error")
             LabeledField("Email", email, { email = it }, Modifier.fillMaxWidth().testTag("email"), !busy,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
             LabeledField("Password", password, { password = it }, Modifier.fillMaxWidth().testTag("password"), !busy,
@@ -852,7 +836,6 @@ private fun SignInScreen(environment: AppEnvironment, busy: Boolean, error: Stri
                 }
             }
             PrivacyPolicyLink(Modifier.testTag("sign-in-privacy-policy"))
-            AppVersionLabel()
             if (error != null) NoticeCard(error, tone = Look.Tone.BAD, textTag = "auth-error")
             // FLD-014/E2E-004: work queued before the office removed this phone stays visible, never silently gone.
             if (unsent > 0) NoticeCard(unsentText(unsent), tone = Look.Tone.WARN, textTag = "unsent-on-phone")
@@ -866,7 +849,7 @@ private fun SignInScreen(environment: AppEnvironment, busy: Boolean, error: Stri
             }
         }
         ActionBar {
-            if (onBiometric != null) SecondaryButton("Use fingerprint or face", onBiometric, Modifier.fillMaxWidth().testTag("sign-in-biometric"), !busy)
+            if (onBiometric != null) SecondaryButton("Fingerprint / face", onBiometric, Modifier.fillMaxWidth().testTag("sign-in-biometric"), !busy)
             PrimaryBottomButton(if (busy) "Signing in…" else "Sign in", {
                 val secret = password; password = ""; showPassword = false; onSignIn(email.trim(), secret)
             }, Modifier.testTag("sign-in"), environment.isReady && !busy && email.isNotBlank() && password.isNotEmpty())
@@ -886,12 +869,12 @@ fun EnrollmentScreen(state: EnrollmentState, key: DeviceKeyInfo?, busy: Boolean,
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(if (state == EnrollmentState.Removed) "Phone removed" else "Register phone",
                     style = MaterialTheme.typography.headlineMedium, modifier = Modifier.testTag("enrollment-title"))
-                Text(if (state == EnrollmentState.Removed) "Ask your admin to re-add this phone"
-                    else "Send this code to your admin", style = MaterialTheme.typography.bodyMedium,
+                Text(if (state == EnrollmentState.Removed) "Ask the office to reconnect it."
+                    else "Share this code with the office.", style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (state == EnrollmentState.Unregistered) {
-                NoticeCard("Waiting for your admin. This screen checks again by itself.", tone = Look.Tone.WARN, glyph = GlyphKind.CLOCK)
+                NoticeCard("Waiting for office", tone = Look.Tone.WARN, glyph = GlyphKind.CLOCK)
                 if (key != null) SectionCard("Phone code") {
                     Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(key.fingerprint.filter { it.isLetterOrDigit() }.chunked(4).joinToString(" "),
@@ -903,7 +886,7 @@ fun EnrollmentScreen(state: EnrollmentState, key: DeviceKeyInfo?, busy: Boolean,
                             style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("public-key")) }
                     }
                 } else if (busy) CircularProgressIndicator(Modifier.testTag("key-loading"))
-                if (pairingContent != null) SectionCard("Replacing another phone?") {
+                if (pairingContent != null) SectionCard("Replacing a phone?") {
                     Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp)) { pairingContent() }
                 }
             }
@@ -931,13 +914,13 @@ fun EnrollmentScreen(state: EnrollmentState, key: DeviceKeyInfo?, busy: Boolean,
 @Composable
 fun AccountScreen(key: DeviceKeyInfo?, onSignOut: () -> Unit, onBack: () -> Unit,
     onSupport: () -> Unit = {}, modifier: Modifier = Modifier, showKeyDetails: Boolean = true,
-    onReportIssue: (() -> Unit)? = null, biometrics: BiometricGate? = null, onChangePassword: (() -> Unit)? = null, onBatteryGuide: (() -> Unit)? = null,
+    biometrics: BiometricGate? = null, onChangePassword: (() -> Unit)? = null, onBatteryGuide: (() -> Unit)? = null,
     sapContent: (@Composable ()->Unit)? = null, profile: AccountProfile? = null, profileLoading: Boolean = false,
     profileMessage: String? = null, onReloadProfile: () -> Unit = {}) {
     Column(modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp)) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SectionCard("User account") {
+            SectionCard("Account") {
                 SelectionContainer {
                     Column {
                         ValueRow("Full name", profile?.fullName ?: "Not available", Modifier.testTag("account-full-name"))
@@ -945,7 +928,7 @@ fun AccountScreen(key: DeviceKeyInfo?, onSignOut: () -> Unit, onBack: () -> Unit
                         ValueRow("Role", profile?.roleLabel ?: "Not available", Modifier.testTag("account-role"))
                     }
                 }
-                if (profileLoading) Text("Loading account details…", style = MaterialTheme.typography.bodySmall,
+                if (profileLoading) Text("Loading…", style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(16.dp).testTag("account-loading"))
                 if (profileMessage != null) {
                     Text(profileMessage, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp))
@@ -959,23 +942,21 @@ fun AccountScreen(key: DeviceKeyInfo?, onSignOut: () -> Unit, onBack: () -> Unit
                 }
             }
             if (onChangePassword != null) SectionCard("Password") {
-                ListRow("Change password", "Keep your account safe", "lock", Modifier.testTag("change-password-open"),
+                ListRow("Change password", "", "lock", Modifier.testTag("change-password-open"),
                     onClick = onChangePassword)
             }
             if (onBatteryGuide != null) SectionCard("Location sharing") {
-                ListRow("Keep the app running", "Battery and background settings", "battery",
+                ListRow("Location settings", "", "battery",
                     Modifier.testTag("account-battery-guide"), onClick = onBatteryGuide)
             }
             SectionCard("Support") {
-                if (onReportIssue != null) ListRow("Report an issue", "Tell the Sunpride team what went wrong", "chat",
-                    Modifier.testTag("report-issue"), onClick = onReportIssue)
-                ListRow("Support info", "App version and counts to share with the team", "info", Modifier.testTag("support-info"), onClick = onSupport)
+                ListRow("App details", "", "info", Modifier.testTag("support-info"), onClick = onSupport)
                 PrivacyPolicyLink(Modifier.testTag("account-privacy-policy"))
             }
             SectionCard("This phone") {
                 ValueRow("Model", if (Build.MODEL.startsWith("sdk_")) "Android emulator" else Build.MODEL, Modifier.testTag("device-info"))
                 ValueRow("OS", "Android ${Build.VERSION.RELEASE}")
-                ValueRow("App version", BuildConfig.VERSION_NAME)
+                ValueRow("App", "Sunpride Field")
                 if (showKeyDetails) ValueRow("Key storage", key?.protection ?: "Unavailable", Modifier.testTag("key-storage"))
                 if (showKeyDetails) ValueRow("Fingerprint", key?.fingerprint ?: "Unavailable")
             }
@@ -994,12 +975,12 @@ private fun BiometricSetting(gate: BiometricGate) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Fingerprint or face sign-in", style = MaterialTheme.typography.bodyMedium)
+                Text("Fingerprint / face", style = MaterialTheme.typography.bodyMedium)
                 Text(when {
-                    gate.enabled -> "On · your password is never saved"
+                    gate.enabled -> "On"
                     availability == com.sunpride.field.auth.BiometricAvailability.NOT_ENROLLED ->
-                        "Add a fingerprint in your phone's Settings first"
-                    !usable -> "Not available on this phone"
+                        "Add fingerprint in Settings"
+                    !usable -> "Unavailable"
                     else -> "Off"
                 }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.testTag("biometric-status"))
@@ -1042,8 +1023,8 @@ private fun headerSpec(ready: Boolean, locked: Boolean, signedIn: Boolean, page:
         "more" -> HeaderSpec("More")
         "messages" -> HeaderSpec("Messages")
         "account" -> HeaderSpec("Account", titleTag = "account-title", back = true, backTag = "account-back")
-        "sync" -> HeaderSpec("Sync", back = true, backTag = "sync-back")
-        "support" -> HeaderSpec("Support info", back = true, backTag = "support-back")
+        "sync" -> HeaderSpec("Send work", back = true, backTag = "sync-back")
+        "support" -> HeaderSpec("App details", back = true, backTag = "support-back")
         "change-password" -> HeaderSpec("Change password", back = true, backTag = "account-back")
         "team" -> HeaderSpec("Team", titleTag = "team-title", back = true, backTag = "team-back")
         "census" -> HeaderSpec(if (editingStore) "Edit customer" else "Add customer", back = true, backTag = "account-back")
@@ -1071,4 +1052,4 @@ private val previewEnvironment = AppEnvironment("https://sunpride.cauldnclark.co
 
 /** FLD-014/E2E-004: plain count of work still on this phone that the office has not received. */
 internal fun unsentText(unsent: Int): String =
-    "$unsent unsent on this phone. It is kept here until the office recovers it."
+    "$unsent unsent · kept here"

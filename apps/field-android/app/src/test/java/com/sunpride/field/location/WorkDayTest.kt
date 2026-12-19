@@ -87,7 +87,7 @@ class WorkDayTest {
         day.consent(t)
         day.onCheckIn(t)
         assertTrue(day.view(t).sharing); assertTrue(service.running); assertTrue(day.tracking(t))
-        assertEquals("Location sharing on", com.sunpride.field.ui.location.WorkDayCopy.indicator(day.view(t)))
+        assertEquals("Location on", com.sunpride.field.ui.location.WorkDayCopy.indicator(day.view(t)))
 
         // Permission revoked in Settings: the day still runs but the phone says "Location off".
         perms = LocationPermissions(location = false)
@@ -123,7 +123,7 @@ class WorkDayTest {
         day.resume(at(8, 22, 1)); assertEquals(2, service.starts)
         day.closeIfDue(at(8, 22, 1))
         assertEquals(EndReason.DAILY_CLOSE, day.state().endReason)
-        assertEquals("Location sharing runs from 5 AM until the 10 PM close",
+        assertEquals("Work hours · 5 AM–10 PM",
             com.sunpride.field.ui.location.WorkDayCopy.status(day.view(at(8, 22, 1))))
     }
 

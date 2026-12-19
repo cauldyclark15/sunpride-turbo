@@ -52,7 +52,7 @@ fun SyncDetails(status: SyncStatus, onDismiss: () -> Unit, onSync: () -> Unit = 
                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 ValueRow("Last sent", manilaTime(status.lastSuccess), Modifier.testTag("sync-last-sent"))
             }
-            if (status.notAccepted.isNotEmpty()) SectionCard("Needs your attention") {
+            if (status.notAccepted.isNotEmpty()) SectionCard("Needs attention") {
                 Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     status.notAccepted.take(20).forEach { item ->
                         Column(Modifier.fillMaxWidth().testTag("sync-not-accepted")) {
@@ -66,13 +66,12 @@ fun SyncDetails(status: SyncStatus, onDismiss: () -> Unit, onSync: () -> Unit = 
                 Text(feedback, style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.testTag("sync-feedback").semantics { liveRegion = LiveRegionMode.Polite })
             }
-            if (!status.nothingWaiting) Text(if (status.offline) "Your work is saved on this phone. It is sent " +
-                "by itself when the phone has signal." else "Your work is saved on this phone and is being sent.",
+            if (!status.nothingWaiting) Text("Saved here until sent.",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.testTag("sync-note"))
         }
         androidx.compose.foundation.layout.Spacer(Modifier.height(12.dp))
-        PrimaryBottomButton(if (busy) "Sending…" else "Sync now", onSync,
+        PrimaryBottomButton(if (busy) "Sending…" else "Send now", onSync,
             Modifier.testTag("sync-now"), !busy)
     }
 }
@@ -83,13 +82,14 @@ fun SupportDetails(status: SyncStatus, onDismiss: () -> Unit, modifier: Modifier
     val text = SupportInfo(context).text(status)
     Column(modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp)) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
-            com.sunpride.field.ui.SectionCard("For the Sunpride team") {
-                Text(text, style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(16.dp).testTag("support-text"))
+            com.sunpride.field.ui.SectionCard("App details") {
+                ValueRow("App", "Sunpride Field")
+                ValueRow("Waiting", "${status.waiting}")
+                ValueRow("Needs attention", "${status.notAccepted.size}")
             }
         }
         androidx.compose.foundation.layout.Spacer(Modifier.height(12.dp))
-        com.sunpride.field.ui.SecondaryButton("Copy support info", onClick = {
+        com.sunpride.field.ui.SecondaryButton("Copy details", onClick = {
             (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
                 .setPrimaryClip(ClipData.newPlainText("Sunpride support info", text))
         }, modifier = Modifier.fillMaxWidth().testTag("support-copy"))

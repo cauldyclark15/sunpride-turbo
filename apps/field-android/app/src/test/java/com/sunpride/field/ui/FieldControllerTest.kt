@@ -326,7 +326,7 @@ class FieldControllerTest {
         b.passwordFailure = com.sunpride.field.auth.PasswordChangeFailure(
             com.sunpride.field.auth.PasswordChangeFailure.Kind.WRONG_CURRENT)
         c.changePassword("wrong-fake", "new-fake", "new-fake").join()
-        assertEquals("Your current password is incorrect.", c.passwordMessage)
+        assertEquals("Wrong password. Re-enter Current password.", c.passwordMessage)
         assertFalse(c.passwordChanged)
         b.passwordFailure = null
         var callbacks = 0
@@ -396,7 +396,7 @@ class FieldControllerTest {
         b.signInError = AuthFailure(AuthFailure.Kind.INVALID_CREDENTIALS)
         c.signIn("a@example.test", "wrong") { accepted++ }.join()
         assertEquals(EnrollmentState.SignedOut, c.state)
-        assertEquals("Incorrect email or password.", c.error)
+        assertEquals("Wrong email or password. Check them, then tap Sign in.", c.error)
         assertEquals(0, accepted)
         assertFalse(b.signedIn)
 
@@ -480,7 +480,7 @@ class FieldControllerTest {
         b.todayAction = { throw sessionEndedFailure(removed = false) }
         c.syncNow().join()
         assertEquals(EnrollmentState.SignedOut, c.state)
-        assertEquals("Your session has ended. Sign in again.", c.error)
+        assertEquals("Sign-in ended. Tap Sign in again.", c.error)
         assertEquals(0, b.signOuts)
         assertTrue(c.today.visits.isEmpty())
     }

@@ -43,12 +43,12 @@ class MappingMoreTest {
     @Test fun moreScreenAndFieldAppFollowTheRows() {
         val main = File("src/main/java/com/sunpride/field/ui")
         val more = File(main, "MoreScreen.kt").readText()
-        for ((action, label) in listOf("onWorkforce" to "Attendance", "onCollections" to "Collections", "onIncentives" to "Earned statements",
-            "onJointCall" to "Work-With & coaching", "onTeam" to "Your team", "onCensus" to "Add customer",
+        for ((action, label) in listOf("onWorkforce" to "Attendance", "onCollections" to "Collections", "onIncentives" to "Earnings",
+            "onJointCall" to "Work-With", "onTeam" to "Your team", "onCensus" to "Add customer",
             "onRemitCash" to "Remit cash"))
             assertTrue(label, Regex("""if \($action != null\) \{ Rule\(\); ListRow\("${Regex.escape(label)}"""").containsMatchIn(more))
         assertTrue(Regex("""\n\s+ListRow\("Products"""").containsMatchIn(more))
-        assertTrue(Regex("""\n\s+ListRow\("Sync"""").containsMatchIn(more))
+        assertTrue(Regex("""\n\s+ListRow\("Send work"""").containsMatchIn(more))
         val app = File(main, "FieldApp.kt").readText()
         assertTrue(app.contains("FieldNav.moreWorkRows(mode, visits,"))
         for ((action, row) in listOf("onCensus" to "ADD_CUSTOMER", "onWorkforce" to "ATTENDANCE", "onJointCall" to "WORK_WITH",

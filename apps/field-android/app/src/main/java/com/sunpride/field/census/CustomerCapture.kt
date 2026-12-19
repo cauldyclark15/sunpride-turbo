@@ -245,13 +245,13 @@ object CustomerCapture {
     fun start(setup: Setup?, customerName: String = ""): Form = Form(customerName = customerName.take(200),
         salesOrgCode = setup?.salesOrgCode?.takeIf { code -> setup.options("sales_organization").any { it.code == code } }.orEmpty())
 
-    const val REGISTERED_NAME_HELP = "Enter the store's registered business name, not the person's name. If you do not have it yet, use Save as draft and complete it later."
-    const val REGISTERED_NAME_REQUIRED = "Registered Name is required. Enter the store's registered business name, or use Save as draft to finish later."
-    const val CONTACT_PERSON_HELP = "Enter the delivery contact even when ship-to is the same as the customer. Tap Use customer name only if they are the same person, or type a different name. If unsure, use Save as draft."
-    const val CONTACT_PERSON_REQUIRED = "Contact Person is required. Enter the delivery contact or tap Use customer name if they are the same person. You can also use Save as draft to finish later."
+    const val REGISTERED_NAME_HELP = "Store's registered name"
+    const val REGISTERED_NAME_REQUIRED = "Name missing. Enter Registered Name or tap Save as draft."
+    const val CONTACT_PERSON_HELP = "Delivery contact"
+    const val CONTACT_PERSON_REQUIRED = "Contact missing. Enter Contact Person or tap Use customer name."
     const val CONTACT_PERSON_MAX = 150 // Also sent as ownerName in the capture envelope.
-    const val CUSTOMER_MOBILE_REQUIRED = "Mobile No. is required in Customer General Information. Enter the customer's number, or use Save as draft to finish later."
-    const val DELIVERY_MOBILE_REQUIRED = "Mobile No. is required in Delivery Arrangement. Enter the delivery contact's number, or use Save as draft to finish later."
+    const val CUSTOMER_MOBILE_REQUIRED = "Customer number missing. Fill Mobile No. under General Information."
+    const val DELIVERY_MOBILE_REQUIRED = "Delivery number missing. Fill Mobile No. under Delivery Arrangement."
 
     /** The sheet repeats Mobile No.; explain which answer is missing without changing its label. */
     fun mobileHelp(key: String, f: Form): String = when (key) {
@@ -276,11 +276,11 @@ object CustomerCapture {
         if (key == "mobileNo") f.copy(mobileNo = source) else f.copy(shipToMobileNo = source)
     } ?: f
 
-    const val TAX_CLASSIFICATION_REQUIRED = "Tax Classification is required. Tap the circle or description for the customer's tax classification. If unsure, use Save as draft."
+    const val TAX_CLASSIFICATION_REQUIRED = "Tax choice missing. Tap a classification or Save as draft."
 
     fun taxClassificationHelp(s: Setup?): String = if (s?.options("tax_classification").isNullOrEmpty())
-        "Tax classifications are not saved on this phone. Connect to the internet, reopen Add customer, then open your draft. You can Save as draft now."
-        else "Tap the circle or description for the customer's tax classification. A selection is needed even if TIN is blank. If unsure, use Save as draft and confirm the classification before submitting."
+        "List missing. Connect, then reopen Add customer."
+        else "Tap a tax choice."
 
     /** SP-0328: offer an explicit copy, never infer a contact from the ship-to checkbox or store name.
      * Preserve an existing contact and never truncate a longer customer name into a different identity. */
@@ -401,10 +401,10 @@ object CustomerCapture {
         return refOptions(s?.options(field.list!!, if (orgScoped) f.salesOrgCode else null).orEmpty())
     }
     fun deliveringPlantHelp(s: Setup?, f: Form): String = when {
-        f.salesOrgCode.isBlank() -> "Choose Sales Organization first to see its delivering plants."
+        f.salesOrgCode.isBlank() -> "Choose Sales Organization first."
         detailOptions("deliveringPlantCode", s, f).isEmpty() ->
-            "The delivering plant list is not saved on this phone. Use Save as draft, then connect and refresh the customer lists before submitting."
-        else -> "Choose the plant supplying this customer. Search by name or number, then tap its circle or name to select it. Search text alone does not select a plant. If unsure, use Save as draft; a plant is needed before Submit for approval."
+            "List missing. Connect, then reopen Add customer."
+        else -> "Tap the supplying plant."
     }
     /** Rule 6: whether Customer Grp 1 / Grp 2 apply to the chosen chain (null = choose the channel first). */
     fun applicability(s: Setup, f: Form) = CustomerMaster.applicability(s.index, f.salesOrgCode, f.distributionChannelCode,
@@ -412,12 +412,12 @@ object CustomerCapture {
 
     /** SP-0332: a missing Province needs an actionable choice, not a guessed code or a waived requirement. */
     fun provinceHelp(f: Form, g: Geography?): String = when {
-        g == null -> "The location list is not saved on this phone yet. Connect to the internet and reopen Add customer, or use Save as draft to keep your entries."
-        g.region(f.regionCode) == null -> "Choose Region first, then choose the customer's Province."
-        g.provincesOf(f.regionCode).isEmpty() -> "The province list for this Region is not saved on this phone yet. Connect to the internet and reopen Add customer, or use Save as draft to finish later."
+        g == null -> "List missing. Connect, then reopen Add customer."
+        g.region(f.regionCode) == null -> "Choose Region first."
+        g.provincesOf(f.regionCode).isEmpty() -> "List missing. Connect, then reopen Add customer."
         f.provinceCode.isNotBlank() && g.provincesOf(f.regionCode).none { it.code == f.provinceCode } ->
-            "The saved Province is not in the chosen Region's list. Tap Province and choose a listed place, or use Save as draft to check the address later."
-        else -> "Tap the province's circle or name to select it. Search only filters the list; it does not select a province. Changing Region clears Province; use Save as draft if you need to check the address."
+            "Province changed. Tap a listed province."
+        else -> "Tap a province."
     }
 
     /** Re-evaluated when geography arrives, including a draft restored before its lists load. */
@@ -426,10 +426,10 @@ object CustomerCapture {
 
     /** Derive the warning from the current lists and Province, never a previous download's outcome. */
     fun geographyNote(f: Form, g: Geography?, edit: Boolean = false): String? = when {
-        g == null -> "Connect once to download the Region, Province and Municipality lists."
+        g == null -> "Lists missing. Connect, then reopen Add customer."
         barangayProvinceToDownload(f, g) != null -> if (edit)
-            "The Barangay list for this province is not on the phone yet. Connect to download it, or type the place for the office to check."
-            else "The Barangay list for this province is not on the phone yet. Connect and reopen Add customer to download it, or use Save as draft to finish later."
+            "Barangays missing. Connect or type the place."
+            else "Barangays missing. Connect, then reopen Add customer."
         else -> null
     }
 
@@ -446,15 +446,15 @@ object CustomerCapture {
         return f.copy(barangayCode = code)
     }
     fun barangayHelp(f: Form, g: Geography?): String = when {
-        g == null -> "The location list is not saved on this phone yet. Connect to the internet and reopen Add customer, or use Save as draft to keep your entries."
-        g.region(f.regionCode) == null -> "Choose Region, Province and Municipality first, then choose the customer's Barangay."
-        g.province(f.provinceCode)?.regionCode != f.regionCode -> "Choose Province in the selected Region first, then choose Municipality and Barangay."
-        g.municipality(f.municipalityCode)?.provinceCode != f.provinceCode -> "Choose Municipality in the selected Province first, then choose Barangay."
+        g == null -> "List missing. Connect, then reopen Add customer."
+        g.region(f.regionCode) == null -> "Choose Region first."
+        g.province(f.provinceCode)?.regionCode != f.regionCode -> "Choose Province first."
+        g.municipality(f.municipalityCode)?.provinceCode != f.provinceCode -> "Choose Municipality first."
         g.barangaysOf(f.municipalityCode).isNullOrEmpty() ->
-            "The Barangay list for this Municipality is not saved on this phone yet. Connect to the internet and reopen Add customer to download it, or use Save as draft to finish later."
+            "List missing. Connect, then reopen Add customer."
         f.barangayCode.isNotBlank() && g.barangay(f.municipalityCode, f.barangayCode) == null ->
-            "The saved Barangay is not in the chosen Municipality's list. Tap Barangay and choose a listed place, or use Save as draft to check the address later."
-        else -> "Search by barangay name or code, then tap a result or Use to select it. Search text alone does not select a Barangay. Changing Municipality clears Barangay; use Save as draft if you need to check the address."
+            "Barangay changed. Tap a listed barangay."
+        else -> "Tap a barangay."
     }
 
     /** Older drafts could store a typed municipality name instead of its official code.
@@ -473,13 +473,13 @@ object CustomerCapture {
     }
 
     fun municipalityHelp(f: Form, g: Geography?): String = when {
-        g == null -> "The location list is not saved on this phone yet. Connect to the internet and reopen Add customer, or use Save as draft to keep your entries."
-        g.region(f.regionCode) == null -> "Choose Region and Province first, then choose the customer's Municipality."
-        g.province(f.provinceCode)?.regionCode != f.regionCode -> "Choose a Province in the selected Region first, then choose the customer's Municipality."
-        g.municipalitiesOf(f.provinceCode).isEmpty() -> "The municipality list for this Province is not saved on this phone yet. Connect to the internet and reopen Add customer, or use Save as draft to finish later."
+        g == null -> "List missing. Connect, then reopen Add customer."
+        g.region(f.regionCode) == null -> "Choose Region first."
+        g.province(f.provinceCode)?.regionCode != f.regionCode -> "Choose Province first."
+        g.municipalitiesOf(f.provinceCode).isEmpty() -> "List missing. Connect, then reopen Add customer."
         f.municipalityCode.isNotBlank() && g.municipalitiesOf(f.provinceCode).none { it.code == f.municipalityCode } ->
-            "The saved Municipality is not in the chosen Province's list. Tap Municipality and choose a listed place, or use Save as draft to check the address later."
-        else -> "Search by municipality name or code, then tap a result or Use to select it. Search text alone does not select a place. Changing Province clears Municipality; use Save as draft if you need to check the address."
+            "Municipality changed. Tap a listed municipality."
+        else -> "Tap a municipality."
     }
 
     /** A required field Save found missing, in form order; [key] matches the contract key. */
@@ -498,7 +498,7 @@ object CustomerCapture {
                     "registeredName" -> REGISTERED_NAME_REQUIRED
                     "mobileNo" -> CUSTOMER_MOBILE_REQUIRED
                     "taxClassificationCode" -> if (s?.options("tax_classification").isNullOrEmpty())
-                        "Tax Classification is required. ${taxClassificationHelp(s)}" else TAX_CLASSIFICATION_REQUIRED
+                        taxClassificationHelp(s) else TAX_CLASSIFICATION_REQUIRED
                     else -> "${label(key)} is required.$download"
                 }
                 add(Missing(key, message))

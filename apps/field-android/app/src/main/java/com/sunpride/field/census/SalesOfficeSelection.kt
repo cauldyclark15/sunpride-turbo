@@ -12,11 +12,11 @@ internal object SalesOfficeSelection {
         val value = form.detail("salesOfficeCode").trim()
         val selected = options.firstOrNull { it.code == value }
         val guidance = when {
-            org == null -> "Choose Sales Organization from the list first. You can Save as draft and finish later."
-            options.isEmpty() -> "No sales offices are saved for ${CustomerMaster.optionLabel(org)}. Connect to the internet and reopen Add customer to download the list, or Save as draft for later."
-            value.isNotEmpty() && selected == null -> "Your saved answer is kept, but is not in this Sales Organization's list. Choose a Sales Office below before submitting, or Save as draft for later."
-            selected == null -> "Choose the office for this customer. Search by office name or code, then tap a result to select it. Save as draft if you need to finish later."
-            else -> "Selected: ${selected.label}. Changing Sales Organization clears Sales Office; choose it again before submitting."
+            org == null -> "Choose Sales Organization first."
+            options.isEmpty() -> "List missing. Connect, then reopen Add customer."
+            value.isNotEmpty() && selected == null -> "Office changed. Tap a listed office."
+            selected == null -> "Tap a sales office."
+            else -> "${selected.label}"
         }
         return State(options, selected, guidance)
     }

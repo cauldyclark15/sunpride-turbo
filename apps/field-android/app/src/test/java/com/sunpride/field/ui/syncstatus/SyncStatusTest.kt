@@ -126,9 +126,9 @@ class SyncStatusTest {
 
     /** QA 2026-11-21: a refused Start is never "Saved" or "All sent"; it says Not accepted with a plain reason. */
     @Test fun refusedSavesSayNotAcceptedEverywhere() {
-        assertEquals("Not accepted: this visit was changed or closed by the office (for example marked missed)",
+        assertEquals("Visit changed. Tap Send now for updates.",
             SyncStatus.itemState("office", "invalid_plan"))
-        assertTrue(SyncStatus.itemState("review", null).startsWith("Not accepted: "))
+        assertEquals("Not accepted. Ask the office for help.", SyncStatus.itemState("review", null))
         assertEquals("Waiting to send", SyncStatus.itemState("pending")); assertEquals("Sent", SyncStatus.itemState("done"))
         val now = 10L * 86_400_000L
         val history = listOf(intent("a", "visit.checkIn") to row("office", code = "invalid_plan", id = "a").copy(createdAt = now - 1000),

@@ -26,16 +26,16 @@ class FieldUpdates(private val client: FieldUpdateClient?, private val installed
     val required get() = info?.required(installed) == true
     val visible get() = info != null && (required || dismissed != info?.version)
     fun dismiss() { if (!required) dismissed = info?.version }
-    fun cannotOpen() { message = "Could not open the update. Please try again when connected." }
+    fun cannotOpen() { message = "Couldn't open update. Connect, then tap Update again." }
     suspend fun refresh(manual: Boolean = false) {
         if (client == null || busy) return
         busy = true
         try {
             info = withContext(io) { client.check() }
             if (manual) dismissed = null
-            message = if (manual && info == null) "Your app is up to date." else null
+            message = if (manual && info == null) "Up to date" else null
         } catch (e: CancellationException) { throw e }
-        catch (_: Exception) { if (manual) message = "Could not check for updates. Try again when connected." }
+        catch (_: Exception) { if (manual) message = "Couldn't check. Connect, then tap Check again." }
         finally { busy = false }
     }
 }
@@ -91,8 +91,7 @@ fun FieldUpdateBanner(updates: FieldUpdates, incompatible: Boolean = false) {
     if (required) AlertDialog(onDismissRequest = {}, modifier = Modifier.testTag("app-update-required"),
         title = { Text("Update needed") },
         text = { Column {
-            Text("This version can no longer work. Update to continue. Your saved work stays on this phone.")
-            updates.message?.let { Text(it) }
+            Text(updates.message ?: "Update to continue. Saved work stays here.")
         } },
         confirmButton = { TextButton(onClick = { accepted(updates); openUpdate(context, updates) }) { Text("Update") } },
         dismissButton = { TextButton(onClick = { scope.launch { updates.refresh(manual = true) } }, enabled = !updates.busy) { Text("Check again") } })
@@ -113,13 +112,13 @@ fun FieldUpdateAccount(updates: FieldUpdates) {
         OutlinedButton(onClick = { scope.launch { updates.refresh(manual = true) } }, enabled = !updates.busy,
             modifier = Modifier.fillMaxWidth().testTag("app-updates")) { Text(if (updates.busy) "Checking…" else "Check for updates") }
         updates.info?.let { info ->
-            Text("Version ${info.name} is available. Your saved work stays on this phone.")
+            Text("Update available")
             OutlinedButton(onClick = { openUpdate(context, updates) }, modifier = Modifier.fillMaxWidth()) { Text("Update") }
         }
         updates.message?.let { Text(it) }
     } else {
         OutlinedButton(onClick = { openUpdate(context, updates) }, modifier = Modifier.fillMaxWidth().testTag("app-updates")) {
-            Text("Check for updates on Google Play")
+            Text("App updates")
         }
     }
 }

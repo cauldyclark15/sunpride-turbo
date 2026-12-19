@@ -28,7 +28,7 @@ object CollectorDraft {
      * online earlier today while its own grant is still current, so the success text stays next to the button;
      * the next recording still re-checks the grant (queueDomain) and the next verified refresh replaces it.
      */
-    const val SAVED = "Saved on this phone, awaiting office acknowledgement."
+    const val SAVED = "Saved · waiting to send"
     /** FLD-122: the lasting confirmation after a save (null when the save was refused; the error shows instead). */
     fun savedNotice(error: String?, at: String, stopName: String?): String? {
         if (error != null) return null
@@ -102,13 +102,13 @@ object CollectorDraft {
  // FLD-122: errors/success render next to the button that produced them (see [note]), not at the top out of view.
  fun attempt(at:String,block:()->Unit){message=null;saved=null;messageAt=at;CollectorDraft.guarded(block).onFailure{message=it.message?:"Check the fields"}}
  Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).testTag("collector-agenda"),verticalArrangement=Arrangement.spacedBy(10.dp)){
-  NoticeCard("Your assigned collection stops. Promises and cheque evidence do not reduce SAP AR or certify bank clearance.")
+  NoticeCard("The office confirms payments.")
   FieldButton({refresh++},Modifier.fillMaxWidth(),enabled=!loading&&!c.busy){Text(if(loading)"Refreshing…"else"Refresh")}
   c.error?.let{NoticeCard(it,tone=Look.Tone.BAD)};if(messageAt=="top")message?.let{NoticeCard(it)}
   saved?.let{NoticeCard(it,tone=Look.Tone.GOOD,glyph=GlyphKind.CHECK,modifier=Modifier.testTag("collector-saved"))}
   @Composable fun note(at:String){if(messageAt==at)message?.let{m->val ok=m.startsWith("Saved");NoticeCard(m,tone=if(ok)Look.Tone.GOOD else Look.Tone.BAD,glyph=if(ok)GlyphKind.CHECK else GlyphKind.INFO,modifier=Modifier.testTag("collector-$at-message"))}}
   val d=data?.takeIf{it.optLong("authorizationExpiresAt")>now}
-  if(d==null){NoticeCard("Connect to verify today's collector assignment. Held or expired data cannot record.",tone=Look.Tone.WARN,glyph=GlyphKind.LOCK);return@Column}
+  if(d==null){NoticeCard("Assignment unavailable. Connect, then tap Refresh.",tone=Look.Tone.WARN,glyph=GlyphKind.LOCK);return@Column}
   Text(d.getString("warning"),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
   val stops=rows(d.optJSONArray("stops"));val local=rows(d.optJSONArray("localOperations"))
   Text("${stops.size} stops · ${local.count{it.getString("state") in setOf("pending","sending","held")}} waiting to send",style=MaterialTheme.typography.titleSmall)
@@ -119,29 +119,29 @@ object CollectorDraft {
    if(index>0)TextButton({val order=stops.map{it.getString("customerCode")}.toMutableList();java.util.Collections.swap(order,index,index-1);send(JSONObject().put("action","route.order").put("serviceDate",d.getString("serviceDate")).put("customerCodes",JSONArray(order)),"top")},enabled=!c.busy&&local.none{it.getString("state") in setOf("pending","sending")}){Text("Visit before previous stop")}
   }
   if(stops.size>6)Row{FieldButton({page=shown-1},enabled=shown>0){Text("Previous stops")};FieldButton({page=shown+1},enabled=(shown+1)*6<stops.size){Text("Next stops")}}
-  if(stops.isEmpty())EmptyState("No stops today","No collection route assigned for today. The office plans it in Money.",GlyphKind.ROUTE)
+  if(stops.isEmpty())EmptyState("No stops today","Ask the office for your stops.",GlyphKind.ROUTE)
   val s=stops.firstOrNull{it.getString("customerCode")==selected}?:return@Column
   val code=s.getString("customerCode");val day=d.getString("serviceDate")
   HorizontalDivider(color=Look.hairline)
   Text(s.getString("name"),style=MaterialTheme.typography.titleLarge)
   val ar=s.optJSONObject("ar")
-  Text(ar?.getString("source")?:"AR unknown: no current replicated open item. This does not mean paid.",style=MaterialTheme.typography.bodyMedium)
+  Text(ar?.getString("source")?:"Balance unavailable · not confirmed paid",style=MaterialTheme.typography.bodyMedium)
   if(ar!=null)Text("${ar.getString("freshness")} · source day ${ar.getString("asOfDate")}",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
   Text("Promise to pay",style=MaterialTheme.typography.titleMedium)
   for(i in rows(ar?.optJSONArray("items")))ChoiceRow(i.optString("documentNumber","Open item")+" · due "+i.getString("dueDate")+" · ₱"+BigDecimal.valueOf(i.getLong("remainingMinor"),2).toPlainString(),item==i.getString("ref"),{item=i.getString("ref")})
   @Composable fun field(label:String,value:String,edit:(String)->Unit){FieldTextField(value,edit,label={Text(label)},modifier=Modifier.fillMaxWidth())}
   FormDraftControls(draft,JSONObject().put("amount",amount).put("note",note).put("date",date).put("bank",bank).put("number",number).put("item",item).put("replacement",replacement).put("photo",photo),!c.busy)
-  field("Amount · pesos",amount,{amount=it});field("Promise / cheque day · YYYY-MM-DD",date,{date=it})
-  field("Capture / bank-notice evidence note",note,{note=it})
+  field("Amount · pesos",amount,{amount=it});field("Date · YYYY-MM-DD",date,{date=it})
+  field("Note",note,{note=it})
   FieldButton({attempt("promise"){send(CollectorDraft.promise(day,code,note,amount,date,item,ar?.getString("sourceHash")),"promise")}},enabled=!c.busy&&item!=null&&ar!=null,primary=true){Text("Save promise")}
   note("promise")
   HorizontalDivider(color=Look.hairline)
-  Text("Cheque custody & bank-notice tracking",style=MaterialTheme.typography.titleMedium)
+  Text("Cheques",style=MaterialTheme.typography.titleMedium)
   field("Bank",bank,{bank=it});field("Cheque number",number,{number=it})
   FieldButton({attempt("cheque"){cameraTicket=Triple(c.sapMasterLifetime(),selected,com.sunpride.field.sync.DomainOutbox.ticket());camera.launch(null)}},enabled=!c.busy){Text(if(photo==null)"Take photo"else"Retake photo")}
-  if(photo!=null)NoticeCard("Bounded JPEG retained with the encrypted form. It is sent only when this capture is saved.",tone=Look.Tone.GOOD,glyph=GlyphKind.CHECK)
+  if(photo!=null)NoticeCard("Photo ready",tone=Look.Tone.GOOD,glyph=GlyphKind.CHECK)
   for(q in rows(s.optJSONArray("cheques")).filter{it.getString("status")=="bounced"})ChoiceRow("Replace bounced ${q.getString("bank")} ${q.getString("chequeNumber")}",replacement==q.getString("id"),{replacement=q.getString("id")})
-  if(replacement!=null)TextButton({replacement=null}){Text("Do not link a replacement")}
+  if(replacement!=null)TextButton({replacement=null}){Text("Remove link")}
   FieldButton({attempt("cheque"){send(CollectorDraft.cheque(day,code,note,amount,date,bank,number,replacement,photo),"cheque")}},enabled=!c.busy,primary=true){Text("Save cheque")}
   note("cheque")
   for(q in rows(s.optJSONArray("cheques"))){
@@ -149,8 +149,7 @@ object CollectorDraft {
    if(q.getString("status")=="deposited"){FieldButton({attempt("bounce-"+q.getString("id")){require(note.trim().isNotEmpty()){ "Write the bank's bounce reason" };send(CollectorDraft.payload("cheque.bounced",day,code,note).put("chequeId",q.getString("id")).put("photo",photo),"bounce-"+q.getString("id"))}},enabled=!c.busy){Text("Save bounced cheque")};note("bounce-"+q.getString("id"))}
   }
   for(p in rows(s.optJSONArray("promises")))Text("Promise due ${p.getString("promisedOn")} · ₱${BigDecimal.valueOf(p.getLong("amountMinor"),2).toPlainString()} · ${p.getString("note")}")
-  FieldButton(c::syncNow,enabled=!c.busy){Text("Sync")}
-  Text("Saved collections are sent by themselves. Only the office marks deposits/clearance and SAP owns the balance.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+  FieldButton(c::syncNow,enabled=!c.busy){Text("Send now")}
   Spacer(Modifier.height(24.dp))
  }
 }

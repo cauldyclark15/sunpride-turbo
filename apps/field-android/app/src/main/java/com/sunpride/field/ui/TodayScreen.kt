@@ -70,27 +70,25 @@ fun TodayScreen(data: TodayData, busy: Boolean, onSync: () -> Unit, onSignOut: (
                 SectionTitle(summary.routeCode?.let { "Route $it · ${summary.planned} stops" } ?: "Visits · ${summary.planned}",
                     trailing = if (onRoute != null && data.visits.isNotEmpty()) ({
                         TextButton(onClick = onRoute, modifier = Modifier.heightIn(min = 48.dp).testTag("route-open")) {
-                            Text("Map and distances", style = MaterialTheme.typography.labelLarge)
+                            Text("Open map", style = MaterialTheme.typography.labelLarge)
                         }
                     }) else null)
-                if (data.visits.isEmpty()) EmptyState("No visits today",
-                    if (data.lastSynced == null) "Sync to download today's plan." else "Nothing is planned for you today. Customers you are assigned to are under Customers.",
-                    GlyphKind.TODAY, Modifier.testTag("today-empty"))
+                if (data.visits.isEmpty()) EmptyState("No visits yet", "", GlyphKind.TODAY, Modifier.testTag("today-empty"))
                 summary.stops.forEach { stop -> StopRow(summary, stop, diagnosticEnabled, onVisit) }
             }
-            if (data.tomorrow.isNotEmpty()) SectionCard("Tomorrow · prepare for these stops", Modifier.testTag("tomorrow-stops")) {
+            if (data.tomorrow.isNotEmpty()) SectionCard("Tomorrow", Modifier.testTag("tomorrow-stops")) {
                 data.tomorrow.forEach { visit -> ListRow(visit.outlet,
-                    visit.agenda?.storeWork?.activities?.joinToString(", ") { it.name }?.takeIf { it.isNotBlank() } ?: "No store activities planned",
+                    visit.agenda?.storeWork?.activities?.joinToString(", ") { it.name }?.takeIf { it.isNotBlank() } ?: "No activities",
                     "store") }
             }
             if (onTeam != null && data.supervisor) LookCard {
-                ListRow("Your team today", "Coverage and exceptions for your direct reports", "team",
+                ListRow("Your team", "", "team",
                     Modifier.testTag("team-open"), onClick = onTeam)
             }
             SalesCard(data.sales)
             com.sunpride.catalogue.TargetProgressCard(data.targets,
                 Modifier.border(1.dp, Look.hairline, MaterialTheme.shapes.medium))
-            if (diagnosticEnabled && unplannedEnabled && data.unplannedOutlets.isNotEmpty()) SectionCard("Visit a customer that is not on today's plan") {
+            if (diagnosticEnabled && unplannedEnabled && data.unplannedOutlets.isNotEmpty()) SectionCard("Other customers") {
                 data.unplannedOutlets.forEach { outlet -> ListRow(outlet.outlet, "Unplanned visit", "store",
                     Modifier.testTag("unplanned-open"), onClick = { onVisit(outlet) }) }
             }
@@ -116,9 +114,8 @@ private fun FindStoreRow(data: TodayData, onOpen: () -> Unit) {
             Glyph(GlyphKind.SEARCH, MaterialTheme.colorScheme.onSurfaceVariant, 22.dp)
             Column(Modifier.weight(1f)) {
                 Text("Find a customer", style = MaterialTheme.typography.bodyLarge)
-                Text(if (data.customers.isEmpty() && data.lastSynced != null) "No outlets on your plan today"
-                    else if (data.customers.isEmpty()) "Sync to download your outlets"
-                    else "${data.customers.size} outlets saved on this phone",
+                Text(if (data.customers.isEmpty()) "No customers yet"
+                    else "${data.customers.size} customers",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Glyph(GlyphKind.CHEVRON, MaterialTheme.colorScheme.onSurfaceVariant, 20.dp)

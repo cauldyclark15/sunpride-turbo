@@ -123,7 +123,7 @@ class BatteryGuideDeviceTest {
         assertTrue("Start day still starts sharing", service.running)
         rule.onNodeWithText("Battery saver → No restrictions").assertIsDisplayed()
         rule.onNodeWithText("Autostart → on for Sunpride Field").assertExists()
-        rule.onNodeWithTag("battery-guide-battery-state").assertTextContains("Not set yet")
+        rule.onNodeWithTag("battery-guide-battery-state").assertTextContains("Not set")
         rule.onNodeWithTag("battery-guide-autostart-step").assertIsDisplayed()
         rule.waitForIdle(); Thread.sleep(400)
         screenshot("battery-guide-light")

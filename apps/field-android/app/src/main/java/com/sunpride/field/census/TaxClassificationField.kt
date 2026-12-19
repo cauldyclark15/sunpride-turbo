@@ -37,8 +37,8 @@ internal fun TaxClassificationField(setup: CustomerCapture.Setup?, value: String
                 modifier = Modifier.testTag("customer-$key"))
             Text(when {
                 choice != null -> "Selected: ${choice.label}"
-                selected.isEmpty() -> "No tax classification selected."
-                else -> "No listed tax classification selected."
+                selected.isEmpty() -> "Not selected"
+                else -> "Choose again"
             }, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("customer-$key-selected"))
             error?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error,
                 modifier = Modifier.testTag("customer-missing-$key")) }
@@ -46,7 +46,7 @@ internal fun TaxClassificationField(setup: CustomerCapture.Setup?, value: String
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.testTag("customer-$key-help"))
             if (selected.isNotEmpty() && choice == null)
-                Text("Saved answer: $value. Choose a classification from the list before submitting. Save as draft keeps this answer for later.",
+                Text("Saved: $value · choose again",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.testTag("customer-$key-previous"))
         }

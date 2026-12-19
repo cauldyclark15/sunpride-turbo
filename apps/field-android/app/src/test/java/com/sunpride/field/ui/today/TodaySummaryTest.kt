@@ -22,10 +22,10 @@ class TodaySummaryTest {
             ProductiveCall.ANY_LISTED_ACTIVITY, reportedCalls = 2, reportedProductive = 1))
         val s = TodaySummary.of(TodayData(stops, sales = report))
         assertEquals(1, s.productive)
-        assertEquals("Productive 1 of 2 finished · 50%", productiveLine(s))
+        assertEquals("Productive 1/2 · 50%", productiveLine(s))
         val stale = TodaySummary.of(TodayData(stops + visit("D", "Done", 3, facts("note")), sales = report))
         assertFalse(stale.productivityKnown)
-        assertEquals("Productive · earlier calls need an updated report", productiveLine(stale))
+        assertEquals("Productive · awaiting report", productiveLine(stale))
     }
 
     @Test fun stopsFollowPlanOrderAndNumberFromOne() {
@@ -50,7 +50,7 @@ class TodaySummaryTest {
         assertEquals(5, s.planned); assertEquals(3, s.done); assertEquals(2, s.productive)
         assertEquals(66, s.productivePercent) // rounded down like the server's summarizeCalls
         assertEquals(0.6f, s.progress, 0.0001f)
-        assertEquals("Productive 2 of 3 finished · 66%", productiveLine(s))
+        assertEquals("Productive 2/3 · 66%", productiveLine(s))
         assertEquals("Not productive", outcomeLabel(s, s.stops[1]))
         assertEquals("D", s.next?.visit?.outlet); assertTrue(s.next!!.inProgress)
         assertFalse(s.allDone)
@@ -71,7 +71,7 @@ class TodaySummaryTest {
         val missing = DaySalesView(DaySales("2026-10-05", null, 0, null, null, 0, null, ruleMissing = true))
         val s = TodaySummary.of(TodayData(listOf(visit("A", "Done", 0, facts("order_intent"))), sales = missing))
         assertEquals(0, s.productive)
-        assertEquals("Productive · counted once the office sets your call rule", productiveLine(s))
+        assertEquals("Productive · awaiting rule", productiveLine(s))
         assertEquals("Finished", outcomeLabel(s, s.stops.single()))
     }
 
@@ -84,7 +84,7 @@ class TodaySummaryTest {
     @Test fun beforeFirstCallEndsThereIsNoPercent() {
         val s = TodaySummary.of(TodayData(listOf(visit("A"))))
         assertNull(s.productivePercent)
-        assertEquals("Productive · no calls ended yet", productiveLine(s))
+        assertEquals("Productive · —", productiveLine(s))
     }
 
     @Test fun allDoneHasNoNextStoreAndEmptyDayIsNotDone() {

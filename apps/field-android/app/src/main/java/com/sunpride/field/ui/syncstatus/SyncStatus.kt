@@ -75,28 +75,27 @@ data class SyncStatus(
             com.sunpride.field.storage.OutboxState.refused(state) -> notAcceptedText(code)
             else -> "Saved on this phone"
         }
-        fun notAcceptedText(code: String?) = "Not accepted: ${salesmanReason(code)}"
-        /** Plain, salesman-facing reason for a refusal code. */
+        fun notAcceptedText(code: String?) = salesmanReason(code)
+        /** Fixed, actionable messages; internal codes never become screen text. */
         fun salesmanReason(code: String?): String = when (code) {
-            "invalid_plan" -> "this visit was changed or closed by the office (for example marked missed)"
-            "out_of_scope", "scope_changed" -> "this store or work is no longer assigned to you"
-            "dependency_missing" -> "the visit start was not accepted, so this step was not either"
-            "invalid_transition" -> "this visit was already ended or changed"
-            "call_open" -> "finish the open call first"
-            "mcp_order" -> "visit customers in plan order"
-            "wrong_date" -> "the visit date does not match the phone date"
-            "idempotency_conflict" -> "this was already recorded once"
-            "evidence_pending_review", "photo_needs_review" -> "a photo for this visit is still being checked"
-            "unsupported_operation", "unsupported" -> "this app version cannot send this. Update the app"
-            "load_not_posted" -> "the truck load is not posted yet"
-            "stock_conflict" -> "stock changed in the office. Refresh and try again"
-            "mock_location_refused" -> "the location looked faked"
-            "place_mismatch" -> "you were not at this store's location"
-            "rebootstrap_visit_changed" -> "the visit changed after you saved this"
-            "work_with_incomplete" -> "the joint call is missing a required part"
-            "device_revoked" -> "this phone was removed by the office"
-            "unauthorized" -> "your access could not be confirmed. Sign in again"
-            else -> "the office did not take this. Call your team lead"
+            "invalid_plan", "rebootstrap_visit_changed" -> "Visit changed. Tap Send now for updates."
+            "out_of_scope", "scope_changed" -> "Assignment changed. Ask the office for help."
+            "dependency_missing" -> "Visit didn't start. Ask the office for help."
+            "invalid_transition" -> "Visit already ended. Open Customers to check."
+            "call_open" -> "Another call is open. Tap Continue visit first."
+            "mcp_order" -> "Visit order changed. Tap Send now."
+            "wrong_date" -> "Dates differ. Check the phone's date, then retry."
+            "idempotency_conflict" -> "Already recorded. Open Customers to check."
+            "evidence_pending_review", "photo_needs_review" -> "Photo awaiting approval. Ask the office to check."
+            "unsupported_operation", "unsupported" -> "App too old. Tap Update."
+            "load_not_posted" -> "Load not ready. Ask the office to check."
+            "stock_conflict" -> "Stock changed. Tap Send now, then retry."
+            "mock_location_refused" -> "Location unclear. Open Location settings, then retry."
+            "place_mismatch" -> "Wrong location. Return to the store, then retry."
+            "work_with_incomplete" -> "Work-With incomplete. Open it and finish the fields."
+            "device_revoked" -> "Phone removed. Ask the office to reconnect it."
+            "unauthorized" -> "Access ended. Tap Sign in."
+            else -> "Not accepted. Ask the office for help."
         }
         /** Recent saves the server did not accept, newest first, from the phone's outbox. */
         fun notAcceptedFrom(history: List<Pair<IntentRow, OutboxRow>>, dismissed: Set<String>, now: Long): List<NotAccepted> =
@@ -163,7 +162,7 @@ data class SyncStatus(
             "order_intent", "order.intent" -> "Order"
             "census.capture" -> "New customer"
             "store.location" -> "Store location"
-            "census.draft" -> "Customer draft (not for approval)"
+            "census.draft" -> "Customer draft"
             else -> "Saved work"
         }
 

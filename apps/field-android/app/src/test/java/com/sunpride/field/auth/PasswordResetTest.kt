@@ -50,7 +50,7 @@ class PasswordResetTest {
         server.enqueue(error(401, "temporary_password_expired"))
         val e = runCatching { auth.signIn("seller@example.test", "K7PQ-M4XR-2W") }.exceptionOrNull() as AuthFailure
         assertEquals(AuthFailure.Kind.TEMPORARY_PASSWORD_EXPIRED, e.kind)
-        assertEquals("This temporary password has expired. Ask your admin for a new one.", e.text)
+        assertEquals("Temporary password expired. Ask the office for another.", e.text)
         assertNull(vault.readSession())
     }
 

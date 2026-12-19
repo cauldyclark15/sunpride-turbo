@@ -50,12 +50,12 @@ internal fun ProvinceField(g: CustomerCapture.Geography?, form: CustomerCapture.
         Text(choices.selected?.let { "Selected: ${it.name} (${it.code})" } ?: "No province selected.",
             style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("$tag-selected"))
         if (form.provinceCode.isNotBlank() && choices.selected == null)
-            Text("Saved answer: ${form.provinceCode}. Choose a province from the selected Region, or use Save as draft to check it later.",
+            Text("Saved: ${form.provinceCode} · choose again",
                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("$tag-previous"))
         if (choices.options.isNotEmpty()) {
             FieldTextField(query, { query = it.take(60) }, label = { Text("Province name or code") }, singleLine = true, field = null,
                 modifier = Modifier.fillMaxWidth().testTag("$tag-search"))
-            Text("${shown.size} of ${choices.options.size} · Tap a province to select it",
+            Text("${shown.size}/${choices.options.size}",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Column(Modifier.fillMaxWidth().selectableGroup()) {
                 for (option in shown) {
@@ -69,11 +69,11 @@ internal fun ProvinceField(g: CustomerCapture.Geography?, form: CustomerCapture.
                     }
                 }
             }
-            if (shown.isEmpty()) Text("No matching province in this Region. Try its name or code, check Region, or use Save as draft to finish later.",
+            if (shown.isEmpty()) Text("No match. Search again or Save as draft.",
                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("$tag-no-match"))
         }
         if (form.provinceCode.isNotBlank()) TextButton({ choose("") }, Modifier.testTag("$tag-clear-draft")) {
-            Text("Clear province for draft")
+            Text("Clear for draft")
         }
     }
 }

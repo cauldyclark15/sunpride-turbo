@@ -51,15 +51,15 @@ internal fun DeliveringPlantField(setup: CustomerCapture.Setup?, form: CustomerC
             modifier = Modifier.testTag(tag))
         Text(CustomerCapture.deliveringPlantHelp(setup, form), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("$tag-help"))
-        Text(choices.selected?.let { "Selected: ${it.label}" } ?: "No delivering plant selected.",
+        Text(choices.selected?.let { "Selected: ${it.label}" } ?: "No plant selected",
             style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("$tag-selected"))
         if (choices.value.isNotEmpty() && choices.selected == null)
-            Text("Saved answer: ${form.detail(key)}. Choose a plant from this sales organization's list before submitting. Save as draft keeps this answer for later.",
+            Text("Saved: ${form.detail(key)} · choose again",
                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("$tag-previous"))
         if (choices.options.isNotEmpty()) {
-            FieldTextField(query, { query = it.take(60) }, label = { Text("Search by name or number") }, singleLine = true, field = null,
+            FieldTextField(query, { query = it.take(60) }, label = { Text("Name or number") }, singleLine = true, field = null,
                 modifier = Modifier.fillMaxWidth().testTag("$tag-search"))
-            Text("${shown.size} of ${choices.options.size} · Tap the supplying plant to select it",
+            Text("${shown.size}/${choices.options.size}",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Column(Modifier.fillMaxWidth().selectableGroup()) {
                 for (option in shown) {
@@ -72,7 +72,7 @@ internal fun DeliveringPlantField(setup: CustomerCapture.Setup?, form: CustomerC
                     }
                 }
             }
-            if (shown.isEmpty()) Text("No matching plant. Search by name or number, or Save as draft and check with the office.",
+            if (shown.isEmpty()) Text("No match. Search again or Save as draft.",
                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("$tag-no-match"))
         }
         if (form.detail(key).isNotBlank()) TextButton({ choose("") }, Modifier.testTag("$tag-clear-draft")) { Text("Clear for draft") }

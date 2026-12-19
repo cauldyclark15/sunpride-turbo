@@ -1683,7 +1683,7 @@ class FieldController(
                 accountProfile = null
                 if (e is AuthFailure && e.kind == AuthFailure.Kind.SESSION_EXPIRED) sessionEnded(e)
                 else if (e is AuthFailure && e.kind == AuthFailure.Kind.PASSWORD_CHANGE_REQUIRED) requirePasswordChange()
-                else accountMessage = "Couldn't load your account details. Try again."
+                else accountMessage = "Account didn't load. Tap Try again."
             }
         } finally { if (request == accountRequest) accountLoading = false }
     }
@@ -2631,16 +2631,16 @@ class FieldController(
         fun userMessage(e: Throwable): String = when (e) {
             is AuthFailure -> e.text
             is ServerError -> when (e.code) {
-                "device_handover_required" -> "Another phone is active for your account. Ask the office to start a controlled handover."
-                "device_integrity_blocked" -> "This phone needs an integrity review before it can record work."
-                "device_integrity_required" -> "Refresh this phone online before recording work. Update the app if the integrity check is unavailable."
-                "Device identity mismatch" -> "This phone is registered to a different account. Ask your administrator."
+                "device_handover_required" -> "Another phone is active. Ask the office to switch phones."
+                "device_integrity_blocked" -> "Phone blocked. Ask the office to check it."
+                "device_integrity_required" -> "Phone needs checking. Connect, then tap Send now."
+                "Device identity mismatch" -> "Different account. Ask the office to reconnect this phone."
                 "Device scope changed", "Device scope unavailable" ->
-                    "Your assignment changed. Ask your administrator to re-register this phone."
-                "Device unavailable" -> "This phone isn't available for your account. Ask your administrator."
-                else -> "Couldn't verify this phone. Try again."
+                    "Assignment changed. Ask the office to reconnect this phone."
+                "Device unavailable" -> "Phone unavailable. Ask the office to check it."
+                else -> "Phone check failed. Tap Check again."
             }
-            else -> "Something went wrong. Try again."
+            else -> "Couldn't finish. Go back, then try again."
         }
     }
 }

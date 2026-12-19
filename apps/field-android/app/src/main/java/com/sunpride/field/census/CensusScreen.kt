@@ -90,7 +90,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
     val places = remember(backend) { runCatching { backend?.censusPlaces() }.getOrNull() }
     var config by remember { mutableStateOf<JSONObject?>(null) }
     var history by remember { mutableStateOf<List<CensusRules.Saved>>(emptyList()) }
-    var message by remember { mutableStateOf("Loading customer setup…") }
+    var message by remember { mutableStateOf("Loading…") }
     var busy by remember { mutableStateOf(false) }
     var locationJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var locating by remember { mutableStateOf(false) }
@@ -204,14 +204,12 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
             draftLoaded = true
             config = runCatching { withContext(Dispatchers.IO) { backend?.censusConfig() } }.getOrNull()
             history = runCatching { withContext(Dispatchers.IO) { backend?.censusSaved().orEmpty() } }.getOrDefault(emptyList())
-            message = if (config == null) "Connect once to download the customer setup. You can still save drafts."
-                else if (!edit && CustomerCapture.setup(config) == null) "Connect once to download the customer lists. You can still save drafts."
-                else if (draftRestored) DRAFT_KEPT
-                else "Saved customers stay encrypted on this phone until the next sync."
+            message = if (config == null || (!edit && CustomerCapture.setup(config) == null)) "Lists missing. Connect, then reopen Add customer."
+                else if (draftRestored) DRAFT_KEPT else ""
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
-            message = if (!edit && !keep.loaded) "Could not open your customer drafts. Go back and try again; your saved drafts have not been changed."
-                else "Customer setup is unavailable. Connect and refresh your signed-in account."
+            message = if (!edit && !keep.loaded) "Couldn't open drafts. Tap Back, then retry."
+                else "Lists unavailable. Connect, then reopen Add customer."
         }
     }
     // SP-0176: keep the draft on every change (debounced), and once more when the screen closes.
@@ -239,7 +237,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
     }
     fun draftWriteFailed(e: Exception) {
         Telemetry.error("storage", "customer_draft_write_failed", e)
-        message = "Could not keep your latest changes. Tap Save as draft to try again."
+        message = "Changes not saved. Tap Save as draft to retry."
     }
     LaunchedEffect(form, fix, jpeg, draftLoaded, savingDraft, busy, showDrafts) {
         if (!draftAllowed || backend == null) return@LaunchedEffect
@@ -405,7 +403,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
                 }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                saveNote = "Could not save the draft. Your entries are still here. Try again."
+                saveNote = "Draft not saved. Tap Save as draft to retry."
             } finally { busy = false; savingDraft = false }
         }
     }
@@ -414,7 +412,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
         val d = CustomerCapture.Draft(form, fix, jpeg)
         val next = if (!d.isEmpty() || keep.customers.activeId != null) keep.customers.save(d)
             else keep.customers.copy(active = null)
-        storeDrafts(next, "Open a draft to continue, or add another customer.", list = true)
+        storeDrafts(next, "Tap a draft to continue.", list = true)
     }
     LaunchedEffect(requestedDrafts, draftLoaded) {
         // Opening Drafts from Home must keep the active form too, not overwrite it or
@@ -422,7 +420,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
         if (requestedDrafts && draftLoaded && keep.customers.active?.isEmpty() == false) browseDrafts()
     }
     fun discardDraft(after: () -> Unit = {}) {
-        storeDrafts(keep.customers.clear(), "Started again. This draft was discarded; your other drafts were kept.", after = after)
+        storeDrafts(keep.customers.clear(), "Draft discarded", after = after)
     }
     fun openDraft(id: String) {
         if (busy) return
@@ -462,7 +460,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
                             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
                             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                         reset(); draftRestored = false
-                        savedNotice = if (!complete) "Saved in Drafts. Add the location before submitting for approval."
+                        savedNotice = if (!complete) "Saved in Drafts. Add location, then submit."
                             else if (isOnline(context)) SAVED_ONLINE else SAVED_OFFLINE
                     }
                 }
@@ -472,19 +470,19 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
                 onQueued?.invoke()
                 history = runCatching { withContext(Dispatchers.IO) { backendNow.censusSaved() } }.getOrDefault(history)
                 if (CensusRules.isChange(p)) {
-                    message = "Change saved on phone. The office checks it first."
+                    message = "Saved · awaiting approval"
                     onChangeSaved?.invoke()
                     return@launch
                 }
-                message = if (complete) "Customer saved on this phone. The CDM reviews and verifies it after sync."
-                    else "Saved in Drafts. Add the location, then submit for approval. Your saved details are kept."
+                message = if (complete) "Saved · awaiting approval"
+                    else "Saved in Drafts. Add location, then submit."
 
             } catch (e: Exception) {
                 Telemetry.formSubmit(telemetryForm, if (e is IllegalArgumentException) "validation_failed" else "error")
                 if (CensusRules.isChange(p)) Telemetry.process(telemetryForm, "submit", "failed", errorCode = e.javaClass.simpleName)
                 else CustomerEnrollmentProgress.failed(p, e.javaClass.simpleName).record()
                 if (e !is IllegalArgumentException) Telemetry.error("storage", "customer_queue_failed", e)
-                message = if (e is IllegalArgumentException) e.message ?: "Complete every field." else "Could not save. Check your offline recording access and retry."
+                message = if (e is IllegalArgumentException) e.message ?: "Complete every field." else "Couldn't save. Tap Save again to retry."
                 saveNote = message
             }
             finally { busy = false }
@@ -521,7 +519,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
         if (!edit) {
             // Leave room for the missing-field guidance and choices, not the last text field's keyboard.
             focus.clearFocus(); keyboard?.hide()
-            if (setup == null) { saveNote = "Connect once to download the customer lists, or use Save as draft to finish later."
+            if (setup == null) { saveNote = "Lists missing. Connect, then reopen Add customer."
                 Telemetry.formSubmit(telemetryForm, "error"); return }
             // Resolve recognizable typed answers before both validation and payload creation.
             form = CustomerCapture.resolveBarangay(CustomerCapture.resolveMunicipality(CustomerCapture.resolveAssignment(form, setup), geography), geography)
@@ -579,7 +577,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
                 if (found.isEmpty()) queue(draft) else { duplicates = found; pending = draft }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                message = if (e is IllegalArgumentException) e.message ?: "Complete every field." else "Could not save. Check your offline recording access and retry."
+                message = if (e is IllegalArgumentException) e.message ?: "Complete every field." else "Couldn't save. Tap Save again to retry."
                 saveNote = message
             }
             finally { busy = false }
@@ -595,21 +593,17 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
     Column(modifier.fillMaxSize().imePadding()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (edit) Text("The office checks your changes first.", style = MaterialTheme.typography.bodySmall,
+            if (edit) Text("Changes need approval.", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("census-edit-note"))
-            NoticeCard(message, tone = if (config == null) Look.Tone.WARN else Look.Tone.NEUTRAL,
+            if (message.isNotBlank()) NoticeCard(message, tone = if (config == null) Look.Tone.WARN else Look.Tone.NEUTRAL,
                 glyph = if (config == null) GlyphKind.INFO else GlyphKind.LOCK, textTag = "census-message")
             if (!edit && draftLoaded) {
-                StatusChip("Draft · not sent for approval", Look.Tone.NEUTRAL, textTag = "customer-draft-state")
-                if (!showDrafts) {
-                    Text("Entries are kept automatically on this phone. Continue later from Drafts.",
-                        style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("customer-draft-help"))
-                }
+                StatusChip("Draft", Look.Tone.NEUTRAL, textTag = "customer-draft-state")
                 if (showDrafts) {
                     SectionCard("Drafts") {
                         Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Open a draft to finish it, then tap Submit for approval. After sync, the office can see drafts but cannot approve them.", style = MaterialTheme.typography.bodySmall)
-                            if (savedDrafts.isEmpty()) Text("No saved drafts yet.", modifier = Modifier.testTag("customer-drafts-empty"))
+                            Text("Tap a draft to continue.", style = MaterialTheme.typography.bodySmall)
+                            if (savedDrafts.isEmpty()) Text("No drafts yet", modifier = Modifier.testTag("customer-drafts-empty"))
                             savedDrafts.forEach { entry ->
                                 TonalButton(entry.name, { openDraft(entry.id) },
                                     Modifier.fillMaxWidth().testTag("customer-draft-${entry.id}"), !busy)
@@ -648,7 +642,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
             SectionCard("Location") {
                 Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        val gpsLabel = if (locating) "Looking for GPS…" else "Use my location"
+                        val gpsLabel = if (locating) "Searching…" else "Use my location"
                         if (mode == "gps" || !searchOffered) PrimaryBottomButton(gpsLabel, ::useMyLocation, Modifier.weight(1f).testTag("census-gps"), !busy && !locating)
                         else TonalButton(gpsLabel, ::useMyLocation, Modifier.weight(1f).testTag("census-gps"), !busy && !locating, glyph = GlyphKind.PIN)
                         if (searchOffered) {
@@ -695,15 +689,15 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
             }
             }
             if (!edit) EnrollmentFieldsSection(setup?.enrollmentFields.orEmpty(), form, { formErrors = formErrors - changedKeys(form,it); form = it }, customerMarks, !busy, { busy = it })
-            SectionCard("Store Photo (optional)") {
+            SectionCard("Store photo") {
                 Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("You can save this customer without a photo.", style = MaterialTheme.typography.bodySmall,
+                    Text("Optional", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("census-photo-optional"))
                     if (camera) {
                         TonalButton("Skip photo", { camera = false; capture = null },
                             Modifier.fillMaxWidth().testTag("census-skip-photo"), !busy)
                         CameraPreview({ capture = it }, { message = "Camera unavailable." }, Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(20.dp)))
-                        PrimaryBottomButton("Take storefront photo", {
+                        PrimaryBottomButton("Take photo", {
                             val still = capture ?: return@PrimaryBottomButton
                             val output = ByteArrayOutputStream(); busy = true
                             still.takePicture(ImageCapture.OutputFileOptions.Builder(output).build(), ContextCompat.getMainExecutor(context), object : ImageCapture.OnImageSavedCallback {
@@ -714,7 +708,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
                                     Telemetry.error("camera", "customer_photo_capture_failed", exception) }
                             })
                         }, Modifier.fillMaxWidth().testTag("census-shutter"), !busy)
-                    } else TonalButton(if (jpeg == null) "Open storefront camera" else "Retake storefront photo", {
+                    } else TonalButton(if (jpeg == null) "Open camera" else "Retake photo", {
                         if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) camera = true
                         else cameraPermission.launch(Manifest.permission.CAMERA)
                     }, Modifier.fillMaxWidth().testTag("census-camera"), !busy, glyph = GlyphKind.CAMERA)
@@ -783,10 +777,10 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
             }, Modifier.fillMaxWidth().testTag("census-dup-different"))
     }
 }
-internal const val SAVED_ONLINE = "Customer saved. Sent to the office for approval."
-internal const val SAVED_OFFLINE = "Saved. It will send when you have signal."
-internal const val DRAFT_KEPT = "Your customer draft was kept. Complete it and tap Submit for approval, or save it as a draft again."
-internal const val DRAFT_SAVED = "Draft saved on this phone. After sync, the office can see it as a draft, not for approval. Open it from Drafts to continue later."
+internal const val SAVED_ONLINE = "Sent · awaiting approval"
+internal const val SAVED_OFFLINE = "Saved · waiting for signal"
+internal const val DRAFT_KEPT = "Draft restored"
+internal const val DRAFT_SAVED = "Draft saved"
 private fun isOnline(context: android.content.Context): Boolean = runCatching {
     val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
     val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
@@ -821,7 +815,7 @@ internal fun CensusPicker(label: String, choices: List<Pair<String, String>>, va
         // SP-0312: an absent governed list explains recovery, never offers terms that submission will reject.
         if (expanded && selectionOnly && choices.isEmpty()) {
             AlertDialog(onDismissRequest = { expanded = false }, title = { Text(label) },
-                text = { Text("This list is not saved on this phone yet. Connect to the internet and reopen Add customer to download it. You can use Save as draft to keep your entries for later.") },
+                text = { Text("List missing. Connect, then reopen Add customer.") },
                 confirmButton = { TextButton({ expanded = false }) { Text("Close") } })
         } else
         // SP-0241: missing lists are never a dead end. A blank can also be collected later.
@@ -829,8 +823,8 @@ internal fun CensusPicker(label: String, choices: List<Pair<String, String>>, va
             var typed by remember(value) { mutableStateOf(value) }
             AlertDialog(onDismissRequest = { expanded = false }, title = { Text(label) },
                 text = { Column {
-                    Text(if (choices.isEmpty()) "This list is not saved on the phone yet. Type a value, or use Save as draft and connect to download the list before submitting."
-                        else "Choose a listed answer before submitting. Use Save as draft to keep a different answer for later.")
+                    Text(if (choices.isEmpty()) "List missing. Type an answer or Save as draft."
+                        else "Tap a listed answer or Save as draft.")
                     FieldTextField(typed, { typed = it.take(200) }, singleLine = true, modifier = Modifier.testTag("$tag-manual"), field = null)
                 } },
                 confirmButton = { TextButton({ onChange(typed.trim()); expanded = false }) { Text("Use value") } },
@@ -850,7 +844,7 @@ internal fun CensusPicker(label: String, choices: List<Pair<String, String>>, va
     }
 }
 internal const val SEARCH_PICKER_MIN = 12
-internal fun pickerBlankLabel(requiredForSubmission: Boolean) = if (requiredForSubmission) "Leave blank for draft" else "Leave blank"
+internal fun pickerBlankLabel(requiredForSubmission: Boolean) = if (requiredForSubmission) "Blank for draft" else "Leave blank"
 /** Searching alone is not a selection. Offer an explicit confirmation only for one unambiguous match. */
 internal fun pickerConfirmation(choices: List<Pair<String, String>>, query: String): Pair<String, String>? =
     if (query.isBlank()) null else choices.filter { pickerMatches(it, query) }.distinctBy { it.first }.singleOrNull()
@@ -872,11 +866,11 @@ private fun SearchPickerDialog(label: String, choices: List<Pair<String, String>
         Surface(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().fillMaxHeight(0.85f).testTag("$tag-dialog")) {
             Column(Modifier.padding(16.dp).imePadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(label, style = MaterialTheme.typography.titleMedium)
-                if (requiredForSubmission) Text("Choose an answer before Submit for approval, or use Save as draft to finish later.",
+                if (requiredForSubmission) Text("Choose an answer or Save as draft.",
                     style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("$tag-required-help"))
-                FieldTextField(q, { q = it.take(60) }, label = { Text("Search by name or number") }, singleLine = true, field = null,
+                FieldTextField(q, { q = it.take(60) }, label = { Text("Name or number") }, singleLine = true, field = null,
                     modifier = Modifier.fillMaxWidth().testTag("$tag-search"))
-                Text("${shown.size} of ${choices.size} · Tap a result to choose it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("${shown.size}/${choices.size}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f)) {
                     items(shown.size) { i -> val c = shown[i]
                         Text(c.second, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.fillMaxWidth()
@@ -889,7 +883,7 @@ private fun SearchPickerDialog(label: String, choices: List<Pair<String, String>
                 if (shown.isEmpty() && q.isNotBlank()) {
                     if (allowCustom) TextButton({ onPick(q.trim()) }, Modifier.testTag("$tag-use-typed")) {
                         Text("Use typed value: ${q.trim()}")
-                    } else Text("No matching choice. Search by name or code, check any parent selection, or save as draft and check with the office.",
+                    } else Text("No match. Search again or Save as draft.",
                         style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("$tag-no-match"))
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -967,14 +961,12 @@ private fun CmMobile(key: String, form: CustomerCapture.Form, onChange: (Custome
         CmText(key, value, { onChange(if (customer) form.copy(mobileNo = it) else form.copy(shipToMobileNo = it)) },
             marks, requester, null, androidx.compose.ui.text.input.KeyboardType.Phone,
             hint = "0917 555 0101", enabled = !copied)
-        Text(CustomerCapture.mobileHelp(key, form), style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("customer-$key-help"))
         CustomerCapture.mobileCopySource(form, key)?.let { source ->
-            Text("Already entered: $source. Copy only if both contacts use this number.", style = MaterialTheme.typography.bodySmall,
+            Text(source, style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.testTag("customer-$key-copy-source"))
             TextButton({ tracked?.touch(key); onChange(CustomerCapture.useMobileCopy(form, key)) },
                 Modifier.testTag("customer-$key-copy"), enabled = !busy) {
-                Text(if (customer) "Use delivery mobile number" else "Use customer mobile number")
+                Text(if (customer) "Copy delivery number" else "Copy customer number")
             }
         }
     }
@@ -1054,20 +1046,18 @@ private fun CustomerSections(setup: CustomerCapture.Setup?, geography: CustomerC
     geoNote: String?, fix: JSONObject?, busy: Boolean, locating: Boolean, useMyLocation: () -> Unit, locationNote: String?, searchedName: String?) {
     val pad = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
     val phone = androidx.compose.ui.text.input.KeyboardType.Phone
-    Text("* Required to complete the customer profile. Save as draft keeps unfinished details for later. Location is captured when available; Street 1, postal code and storefront photo are optional.",
+    Text("* Required · Drafts keep unfinished details.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.testTag("customer-required-help"))
     SectionCard(CustomerMaster.GENERAL) {
         Column(pad, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             CmText("registeredName", form.registeredName, { onChange(form.copy(registeredName = it)) }, marks, requester, 200,
                 hint = "Store's registered business name")
-            Text(CustomerCapture.REGISTERED_NAME_HELP, style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("customer-registeredName-help"))
             if (form.registeredName.isBlank() && !searchedName.isNullOrBlank()) {
                 Text("You searched for: $searchedName", style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.testTag("customer-registeredName-search"))
                 TextButton({ onChange(CustomerCapture.useSearchedRegisteredName(form, searchedName)) },
-                    Modifier.testTag("customer-use-searched-name"), enabled = !busy) { Text("Use searched text as Registered Name") }
+                    Modifier.testTag("customer-use-searched-name"), enabled = !busy) { Text("Use searched name") }
             }
             CmText("tradeName", form.tradeName, { onChange(form.copy(tradeName = it)) }, marks, requester, 200)
             if (form.customerName.isNotBlank() && form.firstName.isBlank() && form.lastName.isBlank())
@@ -1093,7 +1083,7 @@ private fun CustomerSections(setup: CustomerCapture.Setup?, geography: CustomerC
             AddressFields(geography, form, onChange, marks, requester, geoNote, completionIndicators = true)
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(CustomerCapture.formLabel("coordinates"), style = MaterialTheme.typography.labelMedium)
-                val gpsLabel = if (locating) "Looking for GPS…" else if (fix == null) "Use my location" else "Use my location again"
+                val gpsLabel = if (locating) "Searching…" else if (fix == null) "Use my location" else "Try location again"
                 if (fix == null) PrimaryBottomButton(gpsLabel, useMyLocation, Modifier.fillMaxWidth().testTag("census-gps"), !busy && !locating)
                 else TonalButton(gpsLabel, useMyLocation, Modifier.fillMaxWidth().testTag("census-gps"), !busy && !locating, glyph = GlyphKind.PIN)
                 if (!CustomerLocation.usable(fix, System.currentTimeMillis())) Text(CustomerLocation.UNCONFIRMED,
@@ -1146,7 +1136,7 @@ private fun CustomerSections(setup: CustomerCapture.Setup?, geography: CustomerC
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 androidx.compose.material3.Checkbox(form.sameAsCustomer, { onChange(form.copy(sameAsCustomer = it)) },
                     modifier = Modifier.testTag("customer-sameAsCustomer"))
-                Text("Ship-to is the same as the customer", style = MaterialTheme.typography.bodyMedium)
+                Text("Same delivery details", style = MaterialTheme.typography.bodyMedium)
             }
             val ship = CustomerCapture.shipTo(form, geography)
             CmText("shipToParty", if (form.sameAsCustomer) ship["shipToParty"] as String else form.shipToParty,
@@ -1155,8 +1145,6 @@ private fun CustomerSections(setup: CustomerCapture.Setup?, geography: CustomerC
                 { onChange(form.copy(shipToAddress = it)) }, marks, requester, 500, enabled = !form.sameAsCustomer)
             CmText("contactPerson", form.contactPerson, { onChange(form.copy(contactPerson = it)) }, marks, requester, CustomerCapture.CONTACT_PERSON_MAX,
                 hint = "Person to contact for deliveries")
-            Text(CustomerCapture.CONTACT_PERSON_HELP, style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("customer-contactPerson-help"))
             CustomerCapture.contactPersonSuggestion(form)?.let { suggested ->
                 Text("Customer name: $suggested", style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.testTag("customer-contactPerson-suggestion"))
@@ -1166,9 +1154,6 @@ private fun CustomerSections(setup: CustomerCapture.Setup?, geography: CustomerC
             CmMobile("shipToMobileNo", form, onChange, marks, requester, busy)
             CmText("shipToEmail", ship["email"] as String, { onChange(form.copy(shipToEmail = it)) }, marks, requester, 200,
                 androidx.compose.ui.text.input.KeyboardType.Email, enabled = !form.sameAsCustomer)
-            Text("Save as draft keeps missing details for later. Submit for approval checks completeness. Storefront photos are optional.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.testTag("customer-review-note"))
         }
     }
     if (form.distributionChannelCode == CustomerMaster.ADP_CHANNEL) SectionCard(CustomerMaster.ADP) {
@@ -1195,10 +1180,10 @@ private fun CustomerDetailFields(keys: List<String>, setup: CustomerCapture.Setu
                 CustomerCapture.formLabel(key, setup, form), selectionOnly = key == "paymentTermsCode",
                 requiredForSubmission = CustomerCapture.requiredForCompletion(key, setup, form))
             if (key == "paymentTermsCode") Text(when {
-                options.isEmpty() -> "Payment terms are not saved on this phone yet. Connect to the internet and reopen Add customer to download them, or use Save as draft to finish later."
+                options.isEmpty() -> "List missing. Connect, then reopen Add customer."
                 form.detail(key).isNotBlank() && options.none { it.code == form.detail(key).trim() } ->
-                    "The saved payment terms are not in the current list. Tap Terms of payment and choose the agreed terms, or use Save as draft to check later."
-                else -> "Choose the agreed payment terms by description or code. If you are unsure, use Save as draft and check with the office."
+                    "Terms changed. Tap Terms of payment to choose."
+                else -> "Choose agreed terms."
             }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.testTag("customer-paymentTermsCode-help"))
         } else CmText(key, form.detail(key), { onChange(form.withDetail(key, it)) }, marks, requester, field.max ?: 20,

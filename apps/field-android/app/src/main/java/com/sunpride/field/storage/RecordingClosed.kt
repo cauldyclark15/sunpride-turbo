@@ -6,15 +6,14 @@ package com.sunpride.field.storage
  */
 class RecordingClosed(val held: Boolean) : IllegalStateException(if (held) HELD else DAY_CLOSED) {
     companion object {
-        const val DAY_CLOSED = "Day closed: this phone stopped taking new calls at the 10 PM day close. " +
-            "Tap Sync now when you have signal; if Start is still refused, ask the office."
-        const val HELD = "This phone is still sending earlier work. Tap Sync now when you have signal."
+        const val DAY_CLOSED = "Day ended. Connect, then tap Send now to continue."
+        const val HELD = "Earlier work waiting. Connect, then tap Send now."
     }
 }
 
 /** The visit screen's message for a Start/End/activity the phone could not queue. */
 object QueueFailureText {
-    const val GENERIC = "Could not queue visit. Sync for access and check required fields."
+    const val GENERIC = "Couldn't save visit. Tap Send now, then retry."
     fun of(e: Throwable): String = generateSequence(e) { it.cause }.firstNotNullOfOrNull {
         when (it) {
             is RecordingClosed -> it.message
@@ -26,7 +25,7 @@ object QueueFailureText {
 
 /** The camera screen's message for a photo the phone could not keep. */
 object PhotoFailureText {
-    const val GENERIC = "Could not save this photo. Try again."
+    const val GENERIC = "Couldn't save photo. Tap Take photo again."
     fun of(e: Throwable): String = generateSequence(e) { it.cause }.firstNotNullOfOrNull {
         when (it) {
             is com.sunpride.integrity.EvidenceLocationUnavailable -> it.message

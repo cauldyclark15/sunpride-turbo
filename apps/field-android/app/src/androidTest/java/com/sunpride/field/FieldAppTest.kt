@@ -283,7 +283,7 @@ class FieldAppTest {
     }
 
     // SP-0124: the beta build records visits (no longer DEV-only) and hides the beta list.
-    private val beta = FieldFeatures.forBuild("beta", debug = false, webUrl = "https://sfa.example.ph")
+    private val beta = FieldFeatures.forBuild("beta", debug = false)
 
     @Test fun betaBuildRecordsPlannedVisitsAndHidesUnplannedVisits() {
         val backend = ScriptedBackend(EnrollmentState.Ready("dev1")).apply {
@@ -310,7 +310,7 @@ class FieldAppTest {
         rule.onNodeWithTag("visit-back").assertIsDisplayed()
     }
 
-    @Test fun betaAccountOffersReportAnIssueAndHidesPhoneKeyDetails() {
+    @Test fun betaAccountHasNoIssueLinkAndHidesPhoneKeyDetails() {
         val backend = ScriptedBackend(EnrollmentState.Ready("dev1")).apply { signedIn = true }
         rule.setContent { FieldApp(configured, dark = false, backend = backend, features = beta) }
         rule.waitUntil(10_000) { rule.onAllNodesWithTagExists("today-title") }
@@ -318,13 +318,16 @@ class FieldAppTest {
         rule.onNodeWithTag("device-info").assertExists()
         rule.onNodeWithTag("key-storage").assertDoesNotExist()
         rule.onNodeWithText("Fingerprint").assertDoesNotExist()
-        rule.onNodeWithTag("report-issue").assertTextContains("Report an issue", substring = true)
+        rule.onNodeWithTag("report-issue").assertDoesNotExist()
+        rule.onNodeWithTag("account-back").performClick()
+        rule.onNodeWithTag("nav-more").performClick()
+        rule.onNodeWithTag("more-report").assertDoesNotExist()
     }
 
     @Test fun reportAnIssueIsHiddenWithoutAWebAddressAndKeyDetailsShowInDev() {
         val backend = ScriptedBackend(EnrollmentState.Ready("dev1")).apply { signedIn = true }
         rule.setContent { FieldApp(configured, dark = false, backend = backend,
-            features = FieldFeatures.forBuild("dev", debug = true, webUrl = "")) }
+            features = FieldFeatures.forBuild("dev", debug = true)) }
         rule.waitUntil(10_000) { rule.onAllNodesWithTagExists("today-title") }
         rule.onNodeWithTag("account-open").performClick()
         rule.onNodeWithTag("report-issue").assertDoesNotExist()
@@ -384,7 +387,7 @@ class FieldAppTest {
                     savedAt = 1L)), false, {}, {}, onVisit = { opened = it }, diagnosticEnabled = true)
         }
         rule.onNodeWithTag("today-calls").assertTextContains("1 of 3")
-        rule.onNodeWithTag("today-productive").assertTextContains("Productive 1 of 1 finished · 100%")
+        rule.onNodeWithTag("today-productive").assertTextContains("Productive 1/1 · 100%")
         rule.onNodeWithTag("today-next").assertExists()
         rule.onNodeWithText("Current call").assertExists()
         rule.onNodeWithTag("today-next-store").assertTextContains("Second Shop", substring = true)
@@ -409,7 +412,7 @@ class FieldAppTest {
         rule.onNodeWithTag("today-progress").assertDoesNotExist()
         rule.onNodeWithTag("today-next").assertDoesNotExist()
         rule.onNodeWithTag("today-sales").assertExists()
-        rule.onNodeWithTag("today-sales-none").assertTextContains("Sync to see sales")
+        rule.onNodeWithTag("today-sales-none").assertTextContains("Refresh for sales")
     }
 
     @Test fun todayDoesNotDuplicateSyncState() {
