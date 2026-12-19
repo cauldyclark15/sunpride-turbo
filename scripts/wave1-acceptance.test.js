@@ -11,10 +11,10 @@ import { validateSpecData } from "../packages/db/seed/programme.js";
 const lane = {
   SP_LANE: "sp377",
   DATABASE_URL: "postgres://test:unused@localhost/sunpride_lane_sp377",
-  SP_TEST_PORT: "5040",
+  SP_TEST_PORT: "5010",
 };
 test("offline acceptance preparation refuses production, cross-lane templates and unreserved ports", () => {
-  expect(proofEnvironment(lane).PORT).toBe("5040");
+  expect(proofEnvironment(lane).PORT).toBe("5010");
   for (const patch of [
     { DATABASE_URL: "postgres://test:unused@localhost/sunpride" },
     { DATABASE_URL: "postgres://test:unused@localhost/sunpride_lane_other" },
@@ -35,12 +35,15 @@ test("preflight inventories the actual current blockers, never calls a planned r
   const found = await prerequisites();
   expect(
     found.every((f) =>
-      ["stock_request", "approve_request", "sell_at_three_stores"].includes(
-        f.step,
-      ),
+      [
+        "stock_request",
+        "approve_request",
+        "count",
+        "sell_at_three_stores",
+      ].includes(f.step),
     ),
   ).toBe(true);
-  expect(found.every((f) => f.evidence.startsWith("apps/api/src/"))).toBe(true);
+  expect(found.every((f) => f.evidence.startsWith("apps/"))).toBe(true);
   expect(new Set(TRIP_STEPS).size).toBe(TRIP_STEPS.length);
   expect(TRIP_STEPS).toHaveLength(14);
   for (const name of SERVER_SUITES)

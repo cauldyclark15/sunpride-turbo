@@ -51,8 +51,8 @@ export function proofEnvironment(env) {
     [4300, 4310, 4320, 4330, 4340].includes(port)
   )
     throw new Error("Set an explicit permitted SP_TEST_PORT.");
-  if (lane === "sp377" && (port < 5040 || port > 5049))
-    throw new Error("SP-0377 uses ports 5040..5049 only.");
+  if (lane === "sp377" && (port < 5010 || port > 5019))
+    throw new Error("SP-0377 uses ports 5010..5019 only.");
   if (env.SP_TEST_TEMPLATE_DB && env.SP_TEST_TEMPLATE_DB !== db)
     throw new Error("Use only this lane's prepared template.");
   return { ...env, PORT: String(port), SP_TEST_CONCURRENCY: "1" };
@@ -79,8 +79,14 @@ export async function auditSchema(db) {
 
 /** @param {string} root */
 export async function prerequisites(root = ROOT) {
-  const weekly = await Bun.file(
-    join(root, "apps/api/src/domains/truckweek/index.js"),
+  const requests = await Bun.file(
+    join(root, "apps/api/src/domains/truckweek/requests.js"),
+  ).text();
+  const phoneOutbox = await Bun.file(
+    join(
+      root,
+      "apps/field-android/app/src/main/java/com/sunpride/field/sync/DomainOutbox.kt",
+    ),
   ).text();
   const request = await Bun.file(
     join(root, "apps/api/src/domains/truckweek/reports.js"),
@@ -100,13 +106,37 @@ export async function prerequisites(root = ROOT) {
           },
         ]
       : []),
-    ...(!/command\(\s*["'](?:submit|approve|decide)["']/.test(weekly)
+    ...(!requests.includes('"/api/v1/stock-requests"') ||
+    !requests.includes('action === "approve"')
       ? [
           {
             step: "approve_request",
+            reason: "Weekly stock request approval command is not present.",
+            evidence:
+              "apps/api/src/domains/truckweek/requests.js:installRequests",
+          },
+        ]
+      : []),
+    ...(!phoneOutbox.includes('"stock.request.submit"')
+      ? [
+          {
+            step: "stock_request",
             reason:
-              "Weekly stock request submission and approval commands are not present.",
-            evidence: "apps/api/src/domains/truckweek/index.js:install",
+              "The phone stock-request operation from SP-0373 is not on this candidate.",
+            evidence:
+              "apps/field-android/app/src/main/java/com/sunpride/field/sync/DomainOutbox.kt",
+          },
+        ]
+      : []),
+    ...(!(await Bun.file(
+      join(root, "apps/api/src/domains/truckweek/audit.js"),
+    ).exists())
+      ? [
+          {
+            step: "count",
+            reason:
+              "Independent signed weekly checking and locking from SP-0376 is not on this candidate.",
+            evidence: "apps/api/src/domains/truckweek/index.js",
           },
         ]
       : []),

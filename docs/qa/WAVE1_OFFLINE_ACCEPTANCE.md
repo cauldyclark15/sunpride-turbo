@@ -2,22 +2,22 @@
 
 ## Current result and scope
 
-This is a repeatable preflight and server-sample proof packet, not a passed emulator acceptance.
+This packet includes a server preflight, an additive live-lane sample fixture, and opt-in Field emulator instrumentation. It is not a passed full-week acceptance.
 Run it again on the combined candidate after SP-0373 (stock requests), SP-0374 (request form/number),
 SP-0375 (loading) and SP-0376 (checker/count/signature/settlement) land.
-Never call skipped, not-built or not-run steps a pass.
+Never call skipped, not-built or not-run steps a pass. The 20 December continuation reached real online office request approval and vision-checked web/print views, but the owned emulator repeatedly exited with SIGSEGV and no device phase ran.
 
 The target is Field Android: `apps/field-android/app/build.gradle.kts` sets
 `applicationId = "com.sunpride.field"` and beta adds `.beta`.
 Its selling code is `apps/field-android/app/src/main/java/com/sunpride/field/sell/`.
 The separate `apps/van-sales-android` also implements selling; it is not a substitute for proving
 `com.sunpride.field.beta`. Dev is the emulator build of that Field source, not the Play release artifact.
-Neither Android app nor any iOS source is changed by SP-0377.
+Only opt-in Android instrumentation is added; no production Android behavior, separate Van app source or iOS source is changed by SP-0377.
 
 ## Automated preparation
 
 Use only a migrated, private lane database. Set `SP_LANE`, `DATABASE_URL` from its private key file,
-`PORT` and `SP_TEST_PORT` explicitly. SP-0377 owns 5040..5049 (API 5040; web 5041).
+`PORT` and `SP_TEST_PORT` explicitly. SP-0377 owns 5010..5019 (API 5010; web 5011).
 Do not print connection values. If using a prepared test template, it must be this lane's database,
 with schema only and no mutable browser-proof data.
 
@@ -37,18 +37,35 @@ The script runs three exact files in separate processes, serially:
 Exit 1 means a proof failed. Exit 2 means INCOMPLETE (including green server tests): emulator and
 full-week acceptance are still not performed by this script. It never issues a DONE verdict.
 `result.json` inventories every trip step separately and saves each suite's actual output.
-Source findings locate remaining approved-plan checks and absent request approval commands;
-absence of those strings is NOT positive workflow proof. Re-inspect changed code after dependencies land.
+Source findings locate remaining approved-plan checks, missing phone request operations and missing independent weekly checking;
+absence of those strings is NOT positive workflow proof. Office submit/approve already exists in `truckweek/requests.js`.
+Re-inspect changed code after dependencies land.
 
 The existing route sample uses `van-android`, one store and an approved-plan fixture. It is useful
 regression coverage, but does NOT prove Field Android, three unplanned stores, disabled networking,
 a week of durable local data, printing hardware, SAP or client acceptance.
 
-## Emulator run (after prerequisites land and emulator access is authorized)
+## Authorized emulator preparation and opt-in phases
 
-Do not use any physical device or another operator's emulator. The SP-0377 lane brief forbids adb;
-that restriction must be resolved before executing the device part here. The Wed/Sat precheck has
-its own separate emulator authorization and ports in its task brief.
+JC explicitly allowed the lane's own headless emulator on 19 December. Do not use any physical device or another operator's emulator. Start the lane-owned `sunpride-test` AVD at port 5556 with the brief's command and address only `emulator-5556`. The Wed/Sat precheck uses its own emulator and ports in its separate task brief.
+
+Set the documented lane environment, then run:
+
+    bun scripts/wave1-emulator-fixture.js <private-evidence-directory>
+
+This starts the real service on the explicit lane port with no scheduler. It adds one clearly marked sample product, 12 depot units through `postMovement`, one seller, a separate office user and approver, a van, a route, four stores, governed sample prices and fiscal settings. It creates no coverage plan and reads the persisted zero-plan count back. It prepares a same-day load through ordinary office commands; this is not the missing phone-origin stock request. Keep its random private credentials at mode 0600 and never print or commit them.
+
+Build Field dev and its instrumentation APK against API 5010 using the installed Linux JDK 17 and `/work/android-sdk` (the Mac paths in older briefs are not usable on this host). Then, once the owned emulator is booted:
+
+    SP_LANE=sp377 python scripts/wave1-emulator-run.py <private-evidence-directory>
+
+The runner executes `Wave1OfflineAcceptanceTest` as four separate process launches: `prepareOnline`, `captureOffline`, `reopenOffline`, `syncAfterReconnect`. A final positional phase name retries only that phase while preserving earlier logs. It removes the lane's reverse tunnel and disables Wi-Fi and mobile data for both offline phases. The instrumentation independently checks actual HTTP unreachability. It preserves pending operation bytes, compares the reopened encrypted journal, and uses only the ordinary sender after reconnect. A skip, missing pass code, nonzero exit or failed assertion is a failure, not a pass.
+
+The scripted offline sample attempts C → A → B sales/collections, frozen receipt formatting to an explicitly simulated printer, a retained return and evidence, a fourth store with a controlled zero-sale reason, unloading, stock/cash counts and local close. It mounts the real selling views for screenshots. GPS coordinates and paper are explicit adapters; this does not prove physical paper, real GPS integrity, independent weekly signatures, office remittance or a full week. The seven-day check must respect the existing grant rather than extending it in a fixture. Every device phase remains NOT RUN until its actual instrumentation log proves otherwise.
+
+For the Wed/Sat run, use `SP_LANE=precheck`, that task's own `SP_EMULATOR_SERIAL`, and API 5080; never reuse another operator's emulator. Do not treat the four phase names or a compiled test APK as completed acceptance.
+
+## Full-week checklist after the prerequisite features land
 
 Use one clearly marked sample depot, one van inventory location, a salesman, a separate approver,
 a checker, one product with two lots, three buying stores plus one zero-sale store. No approved
