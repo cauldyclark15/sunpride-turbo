@@ -13,7 +13,7 @@ import {
 } from "../callflow/engine.js";
 import { catalogueMetadata } from "../masters/catalogue.js";
 import { inventoryRows, PHOTO_TYPES } from "./reference.js";
-import { requireCapability } from "../../core/capabilities.js";
+import { requireCapability, roleHas } from "../../core/capabilities.js";
 import { ApiError } from "../../core/errors.js";
 import { canonicalJson, sha256Hex } from "../../core/util.js";
 import { resolvePrices } from "../orders/pricing.js";
@@ -181,9 +181,65 @@ async function suggestedOrder(ctx) {
   };
 }
 
+/** SP-0376: first sync is not permission to record a call or sell.
+ * @param {ProjectionCtx} ctx */
+async function requireFieldBundle(ctx) {
+  return requireCapability(
+    ctx,
+    roleHas(ctx.actor.role, "visit.record") ? "visit.record" : "van.check",
+  );
+}
+
+/** Empty work projection for stock counters; their separately authorized weekly form supplies stock.
+ * @param {ProjectionCtx} ctx @param {any} person */
+function checkingBundle(ctx, person) {
+  const lease =
+    ctx.params.includeWorkforce === true
+      ? midnight(ctx.params.dayFrom) + DAY_MS
+      : closeAt(ctx.params.dayFrom);
+  return {
+    permissions: [...ctx.actor.capabilities],
+    employee: {
+      id: person.id,
+      name: person.name,
+      role: ctx.actor.role,
+      orgUnitId: ctx.actor.orgUnitId,
+      selling: false,
+      appMode: "visits",
+      modes: ["visits"],
+    },
+    scope: {
+      fingerprint: ctx.scope.fingerprint,
+      orgUnitIds: ctx.scope.orgUnitIds,
+    },
+    appConfig: {
+      offlineLeaseExpiresAt: lease,
+      cacheExpiresAt: lease,
+      orderCaptureEnabled: false,
+      priceAvailability: "unavailable",
+      promotionsAvailability: "unavailable",
+    },
+    plannedVisits: [],
+    outlets: [],
+    localCustomers: [],
+    route: null,
+    tasks: [],
+    productCatalog: [],
+    inventoryAvailability: [],
+    callSheets: [],
+    orderTerms: [],
+    accountSummaries: [],
+    activityRules: [],
+    photoTypes: [],
+    visitExecutions: [],
+    dayTarget: null,
+    daySales: { amountMinor: 0, orders: 0, targetMinor: null },
+  };
+}
+
 /** @param {ProjectionCtx} ctx @param {number} quotedAt */
 async function bundleData(ctx, quotedAt) {
-  await requireCapability(ctx, "visit.record");
+  await requireFieldBundle(ctx);
   if (ctx.app === "van-android")
     throw rebootstrap("Use the van bundle for this app");
   const date = ctx.params.dayFrom;
@@ -202,6 +258,8 @@ async function bundleData(ctx, quotedAt) {
       join org_units u on u.id=coalesce(a.org_unit_id,p.org_unit_id)
       where p.id=${ctx.actor.profileId} and p.status='active' and p.deleted_at is null and u.organization_id=${ORGANIZATION}`;
   if (!person) throw rebootstrap("Your field assignment is unavailable");
+  if (!roleHas(ctx.actor.role, "visit.record"))
+    return checkingBundle(ctx, person);
   const planned = bounded(
     await db`
     select pv.*,s.sequence from planned_visits pv join coverage_plans cp on cp.id=pv.plan_id
@@ -908,10 +966,10 @@ async function bundleData(ctx, quotedAt) {
 }
 /** @param {ProjectionCtx} ctx */
 async function fieldSnapshot(ctx) {
-  await requireCapability(ctx, "visit.record");
+  await requireFieldBundle(ctx);
   if (ctx.app === "van-android" || ctx.params.dayFrom !== manilaDate(ctx.now))
     throw rebootstrap();
-  await checkDayManifest(ctx);
+  if (roleHas(ctx.actor.role, "visit.record")) await checkDayManifest(ctx);
   return tx(ctx.db, async (db) => {
     await db`set transaction isolation level repeatable read`;
     // SP-0291: quote metadata belongs to the whole signed download, not each page.
@@ -944,6 +1002,8 @@ async function fieldSnapshot(ctx) {
 }
 /** @param {ProjectionCtx} ctx @param {string} entity @param {string[]} ids */
 async function fieldLoad(ctx, entity, ids) {
+  await requireFieldBundle(ctx);
+  if (!roleHas(ctx.actor.role, "visit.record")) return new Map();
   if (entity === "field.manifest") throw rebootstrap();
   if (entity === "inventory")
     return new Map(
@@ -1005,7 +1065,7 @@ export function installProjections(ctx) {
     snapshot: fieldSnapshot,
     entities: ["visit", "activity", "inventory", "field.manifest"],
     scopeKeys: async (/** @type {ProjectionCtx} */ p) => {
-      await requireCapability(p, "visit.record");
+      await requireFieldBundle(p);
       if (
         p.app === "van-android" ||
         p.params.dayFrom !== manilaDate(p.now) ||
@@ -1015,6 +1075,8 @@ export function installProjections(ctx) {
             : closeAt(p.params.dayFrom))
       )
         throw rebootstrap();
+      if (!roleHas(p.actor.role, "visit.record"))
+        return [`profile:${p.actor.profileId}`];
       await checkDayManifest(p);
       return [
         `profile:${p.actor.profileId}`,

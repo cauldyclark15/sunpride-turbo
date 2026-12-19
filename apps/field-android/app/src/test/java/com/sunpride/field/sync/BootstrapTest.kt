@@ -51,6 +51,15 @@ class BootstrapTest {
         assertEquals(ResponseStatus.Unknown("future_pending"),
             responseStatus(unknown.getJSONArray("results").getJSONObject(0).getString("status")))
     }
+    @Test fun checkerBootstrapIsSupportedWithoutBecomingASalesperson() {
+        val input = JSONObject(first)
+        input.getJSONObject("employee").put("role", "checker").put("selling", false)
+        val decoded = BootstrapCodec.page(input.toString())
+        assertTrue(decoded.supported)
+        assertEquals("checker", JSONObject(BootstrapCodec.snapshot(listOf(decoded)).employeeJson).getString("role"))
+        assertFalse(decoded.employee.getBoolean("selling"))
+    }
+
     @Test fun callSheetFixtureAndAbsentFieldDecode() {
         val sheet = BootstrapCodec.page(fixture("bootstrap-call-sheet-response.json")).callSheets.single()
         assertEquals("outlet-1", sheet.outletId)

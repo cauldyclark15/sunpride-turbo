@@ -41,6 +41,12 @@ import { runOutbox } from "../src/domains/integration/outbox.js";
 import { weeklySettlements } from "../src/domains/decide/index.js";
 import { sampleMaster } from "../../sap-mock/src/sample.js";
 import { startMock } from "../../sap-mock/src/server.js";
+import {
+  deviceProofDir,
+  inviteDevice,
+  waitForDevice,
+  deviceProofTimeout,
+} from "./weekly-audit-device.js";
 
 const PASSWORD = "sample-journey-password";
 const SIGN = {
@@ -239,6 +245,9 @@ beforeAll(async () => {
   people.checker = await person("checker", "checker", unit, {
     device: "field-android",
   });
+  // The USB run uses additional, real Android Keystore keys on these SAMPLE accounts only.
+  if (deviceProofDir)
+    await db`update profiles set phone_auto_approve=true where id in (${people.seller.profileId},${people.checker.profileId})`;
   people.manager = await person("manager", "admin", unit);
   people.approver = await person("approver", "manager", unit);
   people.finance = await person("finance", "approver", unit);
@@ -321,6 +330,64 @@ beforeAll(async () => {
 afterAll(async () => {
   sap?.stop();
   await h?.close();
+});
+
+test("the checker completes first sync without visit-writing or selling permission", async () => {
+  const checker = people.checker.phone;
+  const params = { dayFrom: today(), includeWorkforce: true, schemeEngine: 1 };
+  const request = {
+    version: 2,
+    app: "field-android",
+    deviceId: checker.deviceId,
+    since: null,
+    pageCursor: null,
+    scopes: [{ scopeId: unit, projection: "field.bundle", params }],
+    limit: 100,
+  };
+  const first = await signedPost(h, checker, "/api/sync/pull", request);
+  expect(first.res.status, JSON.stringify(first.body)).toBe(200);
+  const data = first.body.bundles[0].data;
+  expect(data.employee).toMatchObject({
+    id: people.checker.profileId,
+    role: "checker",
+    selling: false,
+  });
+  expect(data.permissions).not.toContain("visit.record");
+  expect(data.permissions).not.toContain("van.operate");
+  expect(data.permissions).not.toContain("van.week.lock");
+  for (const field of [
+    "plannedVisits",
+    "outlets",
+    "localCustomers",
+    "tasks",
+    "productCatalog",
+    "inventoryAvailability",
+    "callSheets",
+    "orderTerms",
+    "accountSummaries",
+    "visitExecutions",
+  ])
+    expect(data[field], field).toEqual([]);
+  const delta = await signedPost(h, checker, "/api/sync/pull", {
+    ...request,
+    since: first.body.nextCursor,
+  });
+  expect(delta.res.status, JSON.stringify(delta.body)).toBe(200);
+  expect(delta.body.bundles[0].changes).toEqual([]);
+  const forbiddenVisit = await phoneOp("checker", "visit.checkIn", {
+    clientVisitId: crypto.randomUUID(),
+    outletId: outlet,
+    serviceDate: today(),
+    intents: ["sell"],
+  });
+  expect(forbiddenVisit.result.status).toBe("rejected");
+  // The visit adapter deliberately maps capability refusals to its out_of_scope wire code.
+  expect(forbiddenVisit.result.code).toBe("out_of_scope");
+  expect(
+    (
+      await h.db`select id from visit_executions where assignee_profile_id=${people.checker.profileId}`
+    ).length,
+  ).toBe(0);
 });
 
 test("office requests the week, a second person approves; the depot clerk loads (real stock posting)", async () => {
@@ -537,122 +604,156 @@ test("the office receives the unload at the warehouse, takes the cash hand-in an
   ]);
 });
 
-test("the salesman signs the weekly count on the phone; the audit basis comes from the real sale and unload", async () => {
-  const counted = await phoneOp("seller", "truckweek.capture", {
-    weekId: s.weekId,
-    signature: SIGN,
-    lines: [{ productId: s.product, countedBase: RETURNED + 1 }],
-  });
-  expect(counted.result.status, JSON.stringify(counted.result)).toBe("applied");
-  const a = await audit();
-  expect(a.status).toBe("Awaiting checker");
-  expect(a.basis.lines[0]).toMatchObject({
-    loadedBase: LOADED,
-    soldBase: SOLD,
-    returnedBase: RETURNED,
-    salesmanBase: RETURNED + 1,
-  });
-  expect(a.basis.cashMinor).toBe(CASH);
-  expect(a.basis.trips).toEqual([{ id: s.tripId, status: "closed" }]);
-  s.basisHash = a.basisHash;
-});
+test(
+  "the salesman signs the weekly count on the phone; the audit basis comes from the real sale and unload",
+  async () => {
+    if (deviceProofDir) {
+      await inviteDevice("seller", s.weekId, PASSWORD);
+      await waitForDevice(
+        async () =>
+          (
+            await h.db`select 1 from truck_weeks where id=${s.weekId} and salesman_signature is not null`
+          ).length === 1,
+      );
+    } else {
+      const counted = await phoneOp("seller", "truckweek.capture", {
+        weekId: s.weekId,
+        signature: SIGN,
+        lines: [{ productId: s.product, countedBase: RETURNED + 1 }],
+      });
+      expect(counted.result.status, JSON.stringify(counted.result)).toBe(
+        "applied",
+      );
+    }
+    const a = await audit();
+    expect(a.status).toBe("Awaiting checker");
+    expect(a.basis.lines[0]).toMatchObject({
+      loadedBase: LOADED,
+      soldBase: SOLD,
+      returnedBase: RETURNED,
+      salesmanBase: deviceProofDir ? RETURNED : RETURNED + 1,
+    });
+    expect(a.basis.cashMinor).toBe(CASH);
+    expect(a.basis.trips).toEqual([{ id: s.tripId, status: "closed" }]);
+    s.basisHash = a.basisHash;
+  },
+  deviceProofTimeout,
+);
 
-test("the checker's signed phone pulls the week and pushes a signed count; a stale or unexplained count is refused", async () => {
-  const checker = people.checker.phone;
-  const pull = await signedPost(h, checker, "/api/sync/pull", {
-    version: 2,
-    app: "field-android",
-    deviceId: checker.deviceId,
-    since: null,
-    pageCursor: null,
-    scopes: [
-      {
-        scopeId: unit,
-        projection: "field.truckweek",
-        params: { serviceDate: today() },
-      },
-    ],
-    limit: 128,
-  });
-  expect(pull.res.status, JSON.stringify(pull.body)).toBe(200);
-  expect(pull.body.bundles[0].data.canCheck).toBe(true);
-  expect(pull.body.bundles[0].data.checks[0].weekId).toBe(s.weekId);
-  const payload = {
-    weekId: s.weekId,
-    basisHash: s.basisHash,
-    signature: SIGN,
-    lines: [
-      {
-        productId: s.product,
-        unsoldBase: 25,
-        damagedBase: 3,
-        expiredBase: 2,
-        customerReturnsBase: 4,
-        empties: 6,
-        remainingBase: 0,
-        reason: "SAMPLE salesman counted one extra",
-      },
-    ],
-  };
-  const push = (/** @type {any} */ p, /** @type {any} */ op = undefined) =>
-    signedPost(h, checker, "/api/sync/push", {
+test(
+  "the checker's signed phone pulls the week and pushes a signed count; a stale or unexplained count is refused",
+  async () => {
+    const checker = people.checker.phone;
+    const pull = await signedPost(h, checker, "/api/sync/pull", {
       version: 2,
       app: "field-android",
       deviceId: checker.deviceId,
-      scopeId: unit,
-      operations: [
-        op ?? {
-          clientOpId: crypto.randomUUID(),
-          opType: "truckweek.check",
-          clientTime: Date.now(),
-          dependsOn: [],
-          payload: p,
+      since: null,
+      pageCursor: null,
+      scopes: [
+        {
+          scopeId: unit,
+          projection: "field.truckweek",
+          params: { serviceDate: today() },
         },
       ],
+      limit: 128,
     });
-  expect(
-    (await push({ ...payload, basisHash: "stale" })).body.results[0].status,
-  ).toBe("rejected");
-  expect(
-    (
-      await push({
-        ...payload,
-        lines: [{ ...payload.lines[0], reason: "" }],
-      })
-    ).body.results[0].status,
-  ).toBe("rejected");
-  const op = {
-    clientOpId: crypto.randomUUID(),
-    opType: "truckweek.check",
-    clientTime: Date.now(),
-    dependsOn: [],
-    payload,
-  };
-  expect((await push(null, op)).body.results[0].status).toBe("applied");
-  expect((await push(null, op)).body.results[0].status).toBe("duplicate");
-  const checked = await audit();
-  expect(checked.status).toBe("Count checked");
-  expect(checked.facts.lines[0]).toMatchObject({
-    loadedBase: LOADED,
-    soldBase: SOLD,
-    salesmanBase: RETURNED + 1,
-    checkerBase: RETURNED,
-    varianceBase: 0,
-    remainingBase: 0,
-    customerReturnsBase: 4,
-    empties: 6,
-  });
-  s.checkId = checked.check.id;
-  // The week is open for sign-off in the settlements queue; nothing is locked yet.
-  expect(
-    (
-      await weeklySettlements(
-        { db: h.db, actor: people.manager },
-        people.manager,
-      )
-    )[0],
-  ).toMatchObject({ ref: s.weekId, openOnly: true, kind: "weekly_settlement" });
-});
+    expect(pull.res.status, JSON.stringify(pull.body)).toBe(200);
+    expect(pull.body.bundles[0].data.canCheck).toBe(true);
+    expect(pull.body.bundles[0].data.checks[0].weekId).toBe(s.weekId);
+    const payload = {
+      weekId: s.weekId,
+      basisHash: s.basisHash,
+      signature: SIGN,
+      lines: [
+        {
+          productId: s.product,
+          unsoldBase: 25,
+          damagedBase: 3,
+          expiredBase: 2,
+          customerReturnsBase: 4,
+          empties: 6,
+          remainingBase: 0,
+          reason: "SAMPLE salesman counted one extra",
+        },
+      ],
+    };
+    const push = (/** @type {any} */ p, /** @type {any} */ op = undefined) =>
+      signedPost(h, checker, "/api/sync/push", {
+        version: 2,
+        app: "field-android",
+        deviceId: checker.deviceId,
+        scopeId: unit,
+        operations: [
+          op ?? {
+            clientOpId: crypto.randomUUID(),
+            opType: "truckweek.check",
+            clientTime: Date.now(),
+            dependsOn: [],
+            payload: p,
+          },
+        ],
+      });
+    expect(
+      (await push({ ...payload, basisHash: "stale" })).body.results[0].status,
+    ).toBe("rejected");
+    expect(
+      (
+        await push({
+          ...payload,
+          lines: [{ ...payload.lines[0], remainingBase: 1, reason: "" }],
+        })
+      ).body.results[0].status,
+    ).toBe("rejected");
+    const op = {
+      clientOpId: crypto.randomUUID(),
+      opType: "truckweek.check",
+      clientTime: Date.now(),
+      dependsOn: [],
+      payload,
+    };
+    if (deviceProofDir) {
+      await inviteDevice("checker", s.weekId, PASSWORD);
+      await waitForDevice(
+        async () =>
+          (
+            await h.db`select 1 from truck_week_checks where week_id=${s.weekId}`
+          ).length === 1,
+      );
+    } else {
+      expect((await push(null, op)).body.results[0].status).toBe("applied");
+      expect((await push(null, op)).body.results[0].status).toBe("duplicate");
+    }
+    const checked = await audit();
+    expect(checked.status).toBe("Count checked");
+    expect(checked.facts.lines[0]).toMatchObject({
+      loadedBase: LOADED,
+      soldBase: SOLD,
+      salesmanBase: deviceProofDir ? RETURNED : RETURNED + 1,
+      checkerBase: RETURNED,
+      varianceBase: 0,
+      remainingBase: 0,
+      customerReturnsBase: 4,
+      empties: 6,
+    });
+    s.checkId = checked.check.id;
+    // The week is open for sign-off in the settlements queue; nothing is locked yet.
+    expect(
+      (
+        await weeklySettlements(
+          { db: h.db, actor: people.manager },
+          people.manager,
+        )
+      )[0],
+    ).toMatchObject({
+      ref: s.weekId,
+      openOnly: true,
+      kind: "weekly_settlement",
+    });
+  },
+  deviceProofTimeout,
+);
 
 test("the salesman remits the cash from the phone with a receipt photo; Finance confirms it", async () => {
   s.remittanceId = crypto.randomUUID();

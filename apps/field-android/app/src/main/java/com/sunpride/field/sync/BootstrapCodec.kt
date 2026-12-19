@@ -109,7 +109,7 @@ object BootstrapCodec {
         val scope = o.obj("scope"); val fingerprint = scope.str("fingerprint"); strings(scope.arr("orgUnitIds"))
         val config = o.obj("appConfig"); val lease = config.num("offlineLeaseExpiresAt"); val cache = config.num("cacheExpiresAt")
         config.bool("orderCaptureEnabled")
-        val supported = role in setOf("sales", "manager", "super_admin", "admin", "operations", "approver", "analyst", "viewer") &&
+        val supported = role in setOf("sales", "manager", "super_admin", "admin", "operations", "approver", "analyst", "viewer", "checker") &&
             config.str("priceAvailability") == "unavailable" &&
             config.str("promotionsAvailability") == "unavailable" && !config.bool("orderCaptureEnabled")
         val route = when (val r = o.field("route")) {
