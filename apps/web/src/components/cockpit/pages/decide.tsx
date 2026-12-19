@@ -174,7 +174,7 @@ export function DecideView({
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <Panel
         title="Follow-ups"
-        question={`${formatCount(total)} follow-ups · ${kinds.length} types. Separate from waiting approvals.`}
+        question={`${formatCount(total)} follow-ups · ${kinds.length} types`}
       >
         <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
           <div

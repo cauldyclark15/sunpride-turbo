@@ -95,7 +95,13 @@ export function NonVisitActivitiesAdmin() {
         "Saved. Active names are available in Coverage plans > Plan. Existing plans keep their saved names.",
       );
     } catch (cause) {
-      setMessage(cause instanceof Error ? cause.message : String(cause));
+      setMessage(
+        cause instanceof Error
+          ? "userMessage" in cause
+            ? String(cause.userMessage)
+            : cause.message
+          : String(cause),
+      );
     } finally {
       setBusy(false);
     }
@@ -103,11 +109,7 @@ export function NonVisitActivitiesAdmin() {
   return (
     <section aria-label="Non-visit activities" className="grid gap-4">
       <h2 className="text-lg font-semibold">Non-visit activities</h2>
-      <p>
-        Maintain the choices for Coverage plans &gt; Plan &gt; Non-visit
-        activities. The national office adds its own list; no company activities
-        are supplied.
-      </p>
+      <p>Choices for Coverage plans &gt; Plan.</p>
       <p>
         Turn off a name to stop new selections. Existing plans keep their saved
         names. Work-With remains available with its named truck.

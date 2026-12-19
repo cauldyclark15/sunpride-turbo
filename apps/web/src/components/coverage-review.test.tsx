@@ -604,8 +604,9 @@ describe("coverage review", () => {
     let html = render("history");
     expect(html).toContain("Missing objective");
     expect(html).toContain("Manager");
-    expect(html).toContain("Version 2");
-    expect(html).toContain("Signed version: v1 · feedface0123");
+    expect(html).toContain("Copy 2");
+    expect(html).toContain("Approved copy: Copy 1");
+    expect(html).not.toContain("feedface0123");
     // WEB-118: actions in plain words.
     expect(html).toContain("Returned to draft");
     expect(html).not.toContain("plan.returned");
@@ -718,7 +719,7 @@ describe("approval signature label", () => {
     const label = signatureLabel(
       "vn7plan:1:https://identity.example.test|k17subject:1790360100000:abcdef0123456789",
     );
-    expect(label).toBe("v1 · abcdef012345");
+    expect(label).toBe("Copy 1");
     expect(label).not.toMatch(/\||identity\.example\.test|Former user/);
   });
 

@@ -57,7 +57,13 @@ export function VanTripPlanning({
       });
       onPlanned(result.tripId);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Trip not planned");
+      setError(
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Trip not planned",
+      );
     } finally {
       setBusy(false);
     }
@@ -66,11 +72,9 @@ export function VanTripPlanning({
     <details className="rounded-xl border border-separator p-4 print:hidden">
       <summary>Add truck</summary>
       <p className="my-2 text-sm text-muted">
-        Plan its beat and seller, review a suggested load, then let the seller
-        scan load-out. Current cold-chain, returnable, reason and tolerance
-        policies must exist.
+        Plan the trip, then check the load.
       </p>
-      {choices.error && <p role="alert">{choices.error.message}</p>}
+      {choices.error && <p role="alert">{choices.error.userMessage}</p>}
       {error && <p role="alert">{error}</p>}
       {!data ? (
         <p role="status">Loading authorized choices…</p>

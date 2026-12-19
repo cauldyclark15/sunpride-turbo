@@ -185,7 +185,13 @@ export function TargetCascadePanel() {
     try {
       return await mutate<T>(path, payload, { invalidate: [["targets"]] });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not save");
+      setError(
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Could not save",
+      );
       return null;
     } finally {
       setBusy(false);
@@ -233,9 +239,7 @@ export function TargetCascadePanel() {
             Does every team&apos;s target add up to the company plan?
           </h2>
           <p className="text-sm text-muted">
-            Allocate one target to the whole team below it, check it reconciles,
-            then a second person publishes it. Sales value publishes into the
-            target book every screen uses.
+            Check team targets before publishing.
           </p>
         </div>
         <label className="grid gap-1 text-sm">
@@ -262,7 +266,7 @@ export function TargetCascadePanel() {
               <p className="text-sm font-medium">
                 {label(c.metric)}
                 {c.productCode ? ` · ${c.productCode}` : ""} · {c.parentLabel}:{" "}
-                {formatAmount(c.metric, c.parentAmount)} · version {c.version}
+                {formatAmount(c.metric, c.parentAmount)} · copy {c.version}
               </p>
               <p className="text-xs text-muted">
                 Prepared by {c.preparedBy}; {METHOD[c.method]}
@@ -320,8 +324,8 @@ export function TargetCascadePanel() {
               ) : (
                 <p className="mt-2 text-xs text-muted">
                   {d.canApprove
-                      ? "A company-wide manager or approver decides this cascade."
-                      : "Awaiting a manager or approver."}
+                    ? "A company-wide manager or approver decides this cascade."
+                    : "Awaiting a manager or approver."}
                 </p>
               )}
             </article>
@@ -341,7 +345,7 @@ export function TargetCascadePanel() {
             <p className="text-sm font-medium">
               {label(c.metric)}
               {c.productCode ? ` · ${c.productCode}` : ""} · {c.parentLabel}:{" "}
-              {formatAmount(c.metric, c.parentAmount)} · version {c.version},
+              {formatAmount(c.metric, c.parentAmount)} · copy {c.version},
               approved by {c.decidedBy}
             </p>
             <CascadeTable cascade={c} />
@@ -349,7 +353,8 @@ export function TargetCascadePanel() {
         ))}
       </section>
       {d.canPrepare && (
-        <form data-telemetry-id="target_cascade"
+        <form
+          data-telemetry-id="target_cascade"
           aria-label="Prepare a cascade"
           className="grid gap-3"
           onSubmit={async (e) => {
@@ -542,7 +547,7 @@ export function TargetCascadePanel() {
                   );
                   if (r) {
                     setPreview(null);
-                    setNotice(`Version ${r.version} sent for approval.`);
+                    setNotice(`Copy ${r.version} sent for approval.`);
                   }
                 }}
               >
@@ -555,15 +560,15 @@ export function TargetCascadePanel() {
       {history.length > 0 && (
         <details>
           <summary className="text-sm">
-            Earlier versions ({history.length})
+            Earlier copies ({history.length})
           </summary>
           <ul className="text-sm">
             {history.map((c) => (
               <li key={c.id}>
-                {label(c.metric)} · {c.parentLabel} · version {c.version}:{" "}
+                {label(c.metric)} · {c.parentLabel} · copy {c.version}:{" "}
                 {c.status === "rejected"
                   ? `sent back by ${c.decidedBy} — ${c.decisionReason}`
-                  : "replaced by a later version"}
+                  : "replaced by a newer copy"}
               </li>
             ))}
           </ul>

@@ -166,7 +166,13 @@ export function StorePosAdmin({ deviceId }: { deviceId: string }) {
       );
       setNotice("Saved. Sync this handheld to receive its configuration.");
     } catch (e) {
-      setNotice(e instanceof Error ? e.message : "Could not save POS setup");
+      setNotice(
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Could not save POS setup",
+      );
     } finally {
       setBusy(false);
     }
@@ -505,7 +511,13 @@ export function StoreShiftReview() {
       );
       setNotice("Review recorded");
     } catch (e) {
-      setNotice(e instanceof Error ? e.message : "Could not record review");
+      setNotice(
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Could not record review",
+      );
     }
   }
   return (

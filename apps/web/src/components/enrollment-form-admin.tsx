@@ -96,7 +96,13 @@ export function FormEditor({
       setRevision(saved.revision);
       onSaved(ENROLLMENT_SAVED);
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : "Could not save the form.");
+      setMessage(
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Could not save the form.",
+      );
     } finally {
       setBusy(false);
     }
@@ -134,10 +140,7 @@ export function FormEditor({
       >
         <div className="grid min-w-0 gap-4">
           <div className="grid gap-1 text-sm text-muted">
-            <p>
-              Add information the office needs about each customer. The original
-              customer and address fields stay unchanged.
-            </p>
+            <p>Add customer questions and choices.</p>
             <p>
               Fields are optional unless the customer matches any selected
               channel or type. Drag to reorder, or use Move up and Move down.

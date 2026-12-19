@@ -89,8 +89,7 @@ export function CustomerDraftRows({
                 Last shared {formatDateTime(r.updatedAt)}
               </p>
               <p className="my-3 text-[13px] text-muted">
-                Draft — not for approval. The salesman must finish this on the
-                phone and tap Submit for approval.{" "}
+                Finish on the phone, then Submit for approval.{" "}
                 {r.customerCode
                   ? `Previously saved as ${r.customerCode}.`
                   : "No customer code has been assigned."}
@@ -211,10 +210,10 @@ export function CustomerDraftList() {
       />
       <details className="text-[13px] text-muted">
         <summary className="cursor-pointer">About drafts</summary>Drafts appear
-        after the phone syncs; they are not available for approval.
+        when phones send them. Not yet for approval.
       </details>
       {result.error ? (
-        <p role="alert">{result.error.message}</p>
+        <p role="alert">{result.error.userMessage}</p>
       ) : result.data ? (
         <CustomerDraftRows rows={result.data.rows} fields={enrollmentFields} />
       ) : (

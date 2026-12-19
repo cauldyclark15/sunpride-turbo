@@ -9,10 +9,7 @@ export function SetupHealth() {
   return (
     <Card label="Setup health">
       <div className="grid gap-4">
-        <p className="text-sm text-muted">
-          Clear these gaps before the team starts its routes. The goal is zero
-          unresolved items.
-        </p>
+        <p className="text-sm text-muted">Check what the team needs.</p>
         {!health ? (
           <p>Loading setup checks…</p>
         ) : (

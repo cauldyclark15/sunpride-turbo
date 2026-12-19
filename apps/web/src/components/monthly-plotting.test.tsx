@@ -531,7 +531,7 @@ it("opens a full-size dated card and shares its live selection without changing 
     "Select Activities to be conducted",
   ])
     expect(html).toContain(label);
-  expect(html).toContain("Save dated slots on the plan");
+  expect(html).toContain("Save the plan to keep changes");
   const expanded = (label: string) =>
     state.controls.filter((c) => c.props["aria-label"] === label).at(-1)!.props;
   (

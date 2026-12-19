@@ -105,7 +105,13 @@ function CommandForm({
       if (!reuseCompleted) request.current = null;
       onSaved?.();
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : "Could not save.");
+      setMessage(
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Could not save.",
+      );
     } finally {
       setPending(false);
     }
@@ -592,7 +598,7 @@ function CampaignPicker({ campaigns }: { campaigns: Campaign[] }) {
       <option value="">Choose campaign</option>
       {campaigns.map((c) => (
         <option key={c.versionId} value={c.versionId}>
-          {c.name} · version {c.version}
+          {c.name} · copy {c.version}
         </option>
       ))}
     </select>
@@ -1200,7 +1206,7 @@ export function FinanceClaimsWorkspace() {
       </nav>
       {tab === "Claims" ? (
         <>
-          <Panel title="Evidence and approval queue">
+          <Panel title="Items to review">
             <div className="divide-y divide-separator">
               {claims.data?.rows.map((r) => (
                 <CompactQueueRow
@@ -1492,9 +1498,7 @@ export function FinanceClaimsWorkspace() {
                       />
                     </Field>
                     <p className="text-xs text-muted">
-                      Recovery and write-off require an independent approver and
-                      SAP acknowledgement. A pending request does not reduce the
-                      balance.
+                      Balance changes after approval and confirmation.
                     </p>
                     <Field label="Amount · ₱, for recovery or write-off">
                       <input name="amount" className={input} />
@@ -1559,9 +1563,7 @@ export function FinanceClaimsWorkspace() {
       {tab === "Incentives" ? (
         <Panel title="Incentive statements · governed metrics">
           <p className="text-sm text-muted">
-            Targets, coverage, distribution, availability, collection and
-            settlement variance must all have versioned source facts. Missing
-            sources stay unknown, never zero.
+            Missing figures stay unknown, not zero.
           </p>
           {incentives.data?.statements.map((s) => (
             <ItemDetails
@@ -1727,7 +1729,7 @@ function PolicyEditors({
             <Field label="Type name">
               <input name="code" required className={input} />
             </Field>
-            <Field label="Escalate after inactive hours · our sample starting rule">
+            <Field label="Inactive hours">
               <input
                 name="escalationHours"
                 type="number"
@@ -1740,9 +1742,7 @@ function PolicyEditors({
             </Field>
             <label className="text-sm">
               <input name="emailNotifications" type="checkbox" defaultChecked />{" "}
-              Email current authorized claimants and independent Finance
-              approvers. Local development records messages without sending
-              email.
+              Email reminders
             </label>
             <label className="text-sm">
               <input type="checkbox" name="allowExecutionOverride" /> Permit
@@ -1816,9 +1816,7 @@ function PolicyEditors({
             </fieldset>
           </CommandForm>
           <p className="text-xs text-muted">
-            Overlapping applicable bands fail closed. End the old band before
-            introducing its replacement. This is claim approval, not the
-            separate Fiscal discount authority matrix.
+            End the old band before replacing it.
           </p>
         </Panel>
         <Panel title="New effective incentive plan">
@@ -1928,15 +1926,7 @@ function PolicyEditors({
             ))}
           </CommandForm>
           <p className="text-xs text-muted">
-            Weights must total 100%. Attainment uses the configured cap; zero
-            weight explicitly excludes a non-applicable metric. Sales,
-            collections and variance targets use centavos;
-            distribution/availability use basis points; coverage uses calls.
-            Blank sales/coverage targets use canonical target and approved-plan
-            counts. Visible numeric defaults are sample assumptions, not client
-            policy. settlement variance above tolerance lowers its component.
-            Client compensation policies remain subject to Finance and HR
-            ratification.
+            Weights total 100%. Visible defaults are sample settings.
           </p>
         </Panel>
         <Panel title="Retire a policy prospectively">
@@ -1947,7 +1937,7 @@ function PolicyEditors({
               return { kind, id, effectiveTo: `${d.get("to")}T00:00:00+08:00` };
             }}
           >
-            <Field label="Existing policy version">
+            <Field label="Existing policy">
               <select name="policy" required className={input}>
                 <option value="">Choose policy</option>
                 {policies.types.map((t) => (
@@ -2146,7 +2136,7 @@ export function ClaimReview({
       ].includes(claim.status) ? (
         <details>
           <summary className="cursor-pointer text-sm">
-            Correct an unpaid claim or refresh its source version
+            Correct an unpaid claim
           </summary>
           <CommandForm
             path="/api/v1/tpm/claims/amend"
@@ -2196,9 +2186,7 @@ export function ClaimReview({
                 <input name="reason" required className={input} />
               </Field>
               <p className="text-xs text-muted">
-                Appends a new version without rewriting the original proof;
-                independent approval is required again. SAP-pending or paid
-                cases cannot be revised.
+                Save changes, then request approval again.
               </p>
             </CommandForm>
           ))}

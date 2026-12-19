@@ -113,7 +113,7 @@ export const OPERATIONS_SECTIONS = [
     subs: [
       {
         id: "days",
-        label: "Registers & till days",
+        label: "Registers & days",
         href: "/operations/stores-pos",
       },
       { id: "z", label: "X / Z readings", href: "/operations/stores-pos/z" },
@@ -144,7 +144,7 @@ export const OPERATIONS_SECTIONS = [
       { id: "inbox", label: "Inbox", href: "/operations/decide" },
       {
         id: "orders",
-        label: "Orders & truck approvals",
+        label: "Orders & approvals",
         href: "/workflows",
       },
     ],
@@ -250,8 +250,12 @@ const moduleTabs: Record<string, WorkspaceModuleTab[]> = {
     { id: "modern-trade", label: "Modern trade", href: "/modern-trade" },
     { id: "sales-force", label: "Coverage plans", href: "/sales-force" },
     { id: "call-sheets", label: "Call sheets", href: "/call-sheets" },
-    { id: "daily-sales", label: "DSR", href: "/daily-sales" },
-    { id: "activity-reports", label: "DAR / ROAR", href: "/activity-reports" },
+    { id: "daily-sales", label: "Daily sales", href: "/daily-sales" },
+    {
+      id: "activity-reports",
+      label: "Activity reports",
+      href: "/activity-reports",
+    },
     { id: "training", label: "Training", href: "/training" },
     { id: "outside-calls", label: "Outside-call POs", href: "/outside-calls" },
     {

@@ -155,7 +155,13 @@ export function DormancyPanel({
       setNote("");
       setOpen("");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not save");
+      setError(
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Could not save",
+      );
     } finally {
       setBusy(false);
     }
@@ -332,7 +338,7 @@ export function DormancyPanel({
           <h3 className="font-medium">Dormancy rules</h3>
           {d.policies.map((p) => (
             <p key={p.id} className="text-sm">
-              {p.unitName}: {p.label} · version {p.version} · {p.missedCycles}{" "}
+              {p.unitName}: {p.label} · copy {p.version} · {p.missedCycles}{" "}
               missed cycles · fallback {p.fallbackCycleDays} days ·{" "}
               {p.sourceRef} · prepared by {p.author}
             </p>

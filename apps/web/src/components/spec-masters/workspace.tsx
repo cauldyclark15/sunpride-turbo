@@ -145,7 +145,7 @@ function LegacyMastersWorkspace() {
                 >
                   <span className="block text-sm font-medium">{r.label}</span>
                   <span className="text-xs text-muted">
-                    Version {r.version} · {formatStatus(r.status)}
+                    Copy {r.version} · {formatStatus(r.status)}
                     {r.sample ? " · Sample" : ""}
                   </span>
                 </button>
@@ -263,11 +263,15 @@ function MasterEditor({
         { idempotencyKey: key, invalidate: [["masters"]] },
       );
       setRequestKey(null);
-      setMessage("Saved. The previous version stays in history.");
+      setMessage("Saved. Earlier copies stay in history.");
       onSaved(saved);
     } catch (error) {
       setMessage(
-        error instanceof Error ? error.message : "Save failed. Try again.",
+        error instanceof Error
+          ? "userMessage" in error
+            ? String(error.userMessage)
+            : error.message
+          : "Save failed. Try again.",
       );
     } finally {
       setBusy(false);
@@ -401,8 +405,7 @@ function MasterEditor({
               ))}
             </fieldset>
             <p className="text-xs text-muted">
-              This defines the framework. Outlet assignment and availability
-              checks use these frozen versions.
+              Store types and stock-check rules.
             </p>
           </>
         ) : null}
@@ -544,8 +547,7 @@ function MasterEditor({
               data.sapCustomerId,
             )}
             <p className="text-xs text-muted">
-              The customer must match the store's effective accounting link.
-              This does not create a second customer ledger.
+              Choose this store's existing customer account.
             </p>
           </>
         ) : null}
@@ -556,9 +558,9 @@ function MasterEditor({
             type="datetime-local"
           />
         </Field>
-        {input("reason", "Reason for this version", "")}
+        {input("reason", "Reason for change", "")}
         <Button type="submit" variant="outline" isDisabled={busy}>
-          Save version
+          Save changes
         </Button>
         {message ? (
           <p role="status" className="text-sm">
@@ -566,14 +568,14 @@ function MasterEditor({
           </p>
         ) : null}
         {history.error ? (
-          <Notice title={history.error.message} tone="danger" />
+          <Notice title={history.error.userMessage} tone="danger" />
         ) : history.data ? (
           <section className="grid gap-2 border-t border-border pt-3">
             <h3 className="text-sm font-semibold">Decision history</h3>
             {history.data.rows.map((r) => (
               <div key={r.versionId} className="text-sm">
                 <p>
-                  Version {r.version} · {r.label} ·{" "}
+                  Copy {r.version} · {r.label} ·{" "}
                   {formatDateTime(r.effectiveFrom)}
                 </p>
                 <p className="text-xs text-muted">
@@ -583,7 +585,7 @@ function MasterEditor({
             ))}
             {history.data.truncated ? (
               <p className="text-xs text-muted">
-                Showing the latest 100 versions.
+                Showing the latest 100 changes.
               </p>
             ) : null}
           </section>
@@ -625,7 +627,13 @@ function OutletReview({ options }: { options: Options }) {
         "Merged. The survivor is active and original histories are preserved.",
       );
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : "Merge failed.");
+      setMessage(
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Could not combine. Try again.",
+      );
     }
   }
   if (!canReview) return null;
@@ -644,7 +652,7 @@ function OutletReview({ options }: { options: Options }) {
         never a match.
       </p>
       {duplicates.error ? (
-        <Notice title={duplicates.error.message} tone="danger" />
+        <Notice title={duplicates.error.userMessage} tone="danger" />
       ) : null}
       {duplicates.data?.candidates.map((c) => (
         <div

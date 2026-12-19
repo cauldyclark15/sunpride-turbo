@@ -5,28 +5,13 @@ import { AppLinkList } from "../app-links/app-links";
 import { GuidesLink } from "../guides/guides-page";
 
 const PAGES_TO_TEST: readonly (readonly [string, string])[] = [
-  ["Home", "Today's totals: products, customers, low stock, open orders."],
-  [
-    "Commercial",
-    "Orders, outside-call purchase orders, master data (products and customers) and imports.",
-  ],
-  [
-    "Inventory",
-    "Stock by location, receiving, transfers, stock counts, adjustments and movements.",
-  ],
-  [
-    "Field",
-    "Coverage plans, supervision, call sheets, the daily sales report, training and DAR / ROAR.",
-  ],
-  ["Approvals", "Orders waiting for your decision."],
-  [
-    "Reports",
-    "Execution, territory performance, coverage, exceptions and SKU distribution.",
-  ],
-  [
-    "Admin",
-    "For administrators: people, teams, invitations, territories, routes, outlets and phones.",
-  ],
+  ["Today", "Sales, visits and follow-ups."],
+  ["Orders", "Customer orders and approvals."],
+  ["Inventory", "Stock, deliveries, transfers and counts."],
+  ["Coverage", "Plans, visits and field reports."],
+  ["Decide", "Items waiting for your decision."],
+  ["Reports", "Sales and visits by area."],
+  ["Admin", "People, areas and phones."],
 ];
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -38,10 +23,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/**
- * Beta release (SP-0123): one-page guide for Sunpride's testers. The Field app links
- * (SP-0200) are fixed in `config/app-links` and always shown.
- */
+/** Quick start; detailed steps stay in the linked guides. */
 export function TesterGuide() {
   return (
     <main className="min-h-screen bg-background p-5">
@@ -56,33 +38,23 @@ export function TesterGuide() {
           />
           <div>
             <h1 className="text-[22px] font-semibold tracking-tight text-foreground">
-              Getting started for testers
+              Getting started
             </h1>
             <p className="text-[13px] text-muted">Sunpride Operations · Beta</p>
           </div>
         </header>
         <p className="text-sm leading-6 text-muted">
-          Thank you for testing. This is an early version: some parts are still
-          being built and are hidden for now. Use it the way you would on a
-          normal working day and tell us whatever is wrong, unclear or missing.
+          Try your usual work. Tell us what needs fixing.
         </p>
-
         <Section title="1. Sign in">
           <p>
-            Your administrator invites you by email address. The first time,
-            open the sign-in page, choose <strong>Create account</strong> and
-            use that same email address with a password of at least 8
-            characters. After that, just sign in.
+            New here? Choose <strong>Create account</strong> with your invited
+            email.
           </p>
-          <p>
-            If you see &ldquo;You have not been assigned to an area yet&rdquo;,
-            you are signed in correctly; ask your administrator to assign you to
-            your area. If you see that your email has not been invited, sign out
-            and ask your administrator.
-          </p>
+          <p>Use at least 8 characters for your password.</p>
+          <p>Missing access or area? Ask the office.</p>
         </Section>
-
-        <Section title="2. What to test">
+        <Section title="2. Try pages">
           <ul className="grid gap-1.5">
             {PAGES_TO_TEST.map(([page, detail]) => (
               <li key={page}>
@@ -90,53 +62,30 @@ export function TesterGuide() {
               </li>
             ))}
           </ul>
-          <p>
-            You only see the pages your role allows. The link to SAP is not part
-            of this test.
-          </p>
         </Section>
-
-        <Section title="3. Report an issue">
+        <Section title="3. Report problems">
           <ol className="grid list-decimal gap-1.5 pl-5">
             <li>
-              On the page where something went wrong, choose{" "}
-              <strong>Report an issue</strong> at the top. The page you were on
-              is filled in for you.
+              Choose <strong>Report an issue</strong> on the affected page.
             </li>
+            <li>Say what happened and what you expected.</li>
+            <li>Attach a screenshot.</li>
             <li>
-              Give it a short title, then say what you did, what happened and
-              what you expected.
-            </li>
-            <li>
-              Attach a screenshot: on Windows press Windows + Shift + S, on a
-              Mac press Command + Shift + 4, on an Android phone press Power and
-              Volume down together.
-            </li>
-            <li>
-              Choose <strong>Save</strong>. You can follow it, and add comments
-              or more screenshots, under <strong>Issues</strong>.
+              Choose <strong>Save</strong>. Follow replies under{" "}
+              <strong>Issues</strong>.
             </li>
           </ol>
         </Section>
-
-        <Section title="4. Field app on Android">
-          <p>
-            Open the Google Play link on your Android phone. Use the Google
-            Drive folder only if Google Play does not work.
-          </p>
+        <Section title="4. Field app">
+          <p>Open Google Play on your Android phone.</p>
           <AppLinkList />
         </Section>
-
         <Section title="5. Guides">
-          <p>
-            Step-by-step guides and PDFs for salesmen, managers and the
-            office: <GuidesLink className="font-medium text-accent" />
-          </p>
+          <GuidesLink className="font-medium text-accent" />
         </Section>
-
         <footer className="flex flex-wrap gap-4 border-t border-separator pt-5 text-sm">
           <Link href="/dashboard" className="font-medium text-accent">
-            Open Sunpride Operations
+            Open Sunpride
           </Link>
           <Link href="/issues/new" className="font-medium text-muted">
             Report an issue

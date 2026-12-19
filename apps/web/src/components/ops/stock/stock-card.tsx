@@ -53,7 +53,9 @@ export function StockCard({
             : "Every movement of this product at this place."
         }
       />
-      {data.error ? <Notice title={data.error.message} tone="danger" /> : null}
+      {data.error ? (
+        <Notice title={data.error.userMessage} tone="danger" />
+      ) : null}
       {c && !c.reconcilesToday ? (
         <Notice
           tone="danger"

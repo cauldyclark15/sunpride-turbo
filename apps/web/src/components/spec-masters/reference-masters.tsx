@@ -130,7 +130,7 @@ function Channels() {
           stay unchanged; this does not change selling prices.
         </p>
         {setup.error ? (
-          <Notice title={setup.error.message} tone="danger" />
+          <Notice title={setup.error.userMessage} tone="danger" />
         ) : !setup.data ? (
           <p>Loading channels…</p>
         ) : (
@@ -217,12 +217,14 @@ function StockReasons() {
       });
       setRequestKey(undefined);
       setCurrent(undefined);
-      setMessage(
-        "Stock reason saved. Salesmen see it after their next Field app sync.",
-      );
+      setMessage("Reason saved. Phones receive it when connected.");
     } catch (cause) {
       setError(
-        cause instanceof Error ? cause.message : "Could not save. Try again.",
+        cause instanceof Error
+          ? "userMessage" in cause
+            ? String(cause.userMessage)
+            : cause.message
+          : "Could not save. Try again.",
       );
     } finally {
       setBusy(false);
@@ -237,7 +239,7 @@ function StockReasons() {
           keep their reason.
         </p>
         {setup.error ? (
-          <Notice title={setup.error.message} tone="danger" />
+          <Notice title={setup.error.userMessage} tone="danger" />
         ) : !setup.data ? (
           <p>Loading stock reasons…</p>
         ) : (
@@ -373,7 +375,7 @@ function Places() {
           Add place with an official PSGC code
         </button>
         {page.error ? (
-          <Notice title={page.error.message} tone="danger" />
+          <Notice title={page.error.userMessage} tone="danger" />
         ) : !page.data ? (
           <p>Loading places…</p>
         ) : (
@@ -480,7 +482,11 @@ export function ReferenceForm({
       onSaved();
     } catch (cause) {
       setError(
-        cause instanceof Error ? cause.message : "Could not save. Try again.",
+        cause instanceof Error
+          ? "userMessage" in cause
+            ? String(cause.userMessage)
+            : cause.message
+          : "Could not save. Try again.",
       );
     } finally {
       setBusy(false);
@@ -566,7 +572,7 @@ export function ReferenceForm({
             />
           </FormField>
           {choices.error ? (
-            <Notice title={choices.error.message} tone="danger" />
+            <Notice title={choices.error.userMessage} tone="danger" />
           ) : !choices.data ? (
             <p>Loading parent places…</p>
           ) : (
@@ -688,7 +694,7 @@ export function ReferenceChangeLog() {
           </select>
         </FormField>
         {data.error ? (
-          <Notice title={data.error.message} tone="danger" />
+          <Notice title={data.error.userMessage} tone="danger" />
         ) : !data.data ? (
           <p>Loading change log…</p>
         ) : (

@@ -96,7 +96,11 @@ export function TerritoryReasonsAdmin() {
       setMessage("Reason saved. It is now available for territory changes.");
     } catch (cause) {
       setError(
-        cause instanceof Error ? cause.message : "Could not save. Try again.",
+        cause instanceof Error
+          ? "userMessage" in cause
+            ? String(cause.userMessage)
+            : cause.message
+          : "Could not save. Try again.",
       );
     } finally {
       setBusy(false);
@@ -107,13 +111,9 @@ export function TerritoryReasonsAdmin() {
   return (
     <Card label="Territory reasons">
       <div className="grid gap-4">
-        <p>
-          Maintain the required choices for adding or changing territories and
-          their salespeople. Editing a choice does not change reasons already
-          saved in history.
-        </p>
+        <p>Maintain reasons for territory changes.</p>
         {reasons.error ? (
-          <Notice title={reasons.error.message} tone="danger" />
+          <Notice title={reasons.error.userMessage} tone="danger" />
         ) : !reasons.data ? (
           <p>Loading reasons…</p>
         ) : (

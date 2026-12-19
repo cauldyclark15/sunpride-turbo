@@ -306,7 +306,13 @@ export function CollectionsPlanPanel({ overview }: { overview?: ReactNode }) {
       setNotice(message);
       return true;
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not save");
+      setError(
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Could not save",
+      );
       return false;
     } finally {
       setBusy(false);

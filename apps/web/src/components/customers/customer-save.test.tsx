@@ -205,7 +205,7 @@ it("SP-0263 saves an incomplete new customer only through Save as draft, then re
   state.mutate.mockResolvedValue(saved);
   let html = render();
   expect(html).toContain("Save as draft");
-  expect(html).toContain("Required for approval");
+  expect(html).toContain("Complete before approval");
   expect(html).toContain('noValidate=""');
   view().onChange(draft);
   render();
@@ -891,7 +891,7 @@ describe("SP-0239 automatic Customer Code", () => {
       const initial = render();
       expect(state.inputs.get("cm-code")?.readOnly).toBe(true);
       expect(state.inputs.get("cm-code")?.onChange).toBeUndefined();
-      expect(initial).toContain("Assigned automatically.");
+      expect(initial).toContain("Assigned automatically");
       const draft = complete();
       draft.code = "TYPED-BY-OLD-FORM";
       view().onChange(draft);

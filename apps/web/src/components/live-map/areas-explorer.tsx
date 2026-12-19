@@ -897,8 +897,8 @@ export function AreasExplorer() {
             </div>
             <p className="area-help">
               {narrow
-                ? "Tap an area on the map or in the list to explore its parts. Use Back to return."
-                : "Select an area to explore its parts. In the list: ↑ ↓ to move, Enter to zoom, Escape to go back."}
+                ? "Choose an area to see its parts."
+                : "Choose an area; Escape goes back."}
             </p>
             {data.unlocated && (
               <p className="area-notice">

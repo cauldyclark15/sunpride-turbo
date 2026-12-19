@@ -68,11 +68,11 @@ describe("Guides page (SP-0201)", () => {
   it("lists the how-tos the issue asks for", () => {
     const titles = GUIDE_GROUPS.flatMap((g) => g.guides.map((x) => x.title));
     for (const want of [
-      "Install the Field app (Google Play)",
-      "Update the Field app",
-      "Forgot password / temporary password",
-      "Set a person's app mode",
-      "How to add customers",
+      "Install Field app",
+      "Update Field app",
+      "Reset password",
+      "Phone modes",
+      "Add customers",
     ])
       expect(titles).toContain(want);
   });
@@ -83,8 +83,8 @@ describe("Guides page (SP-0201)", () => {
       office?.guides.find((guide) => guide.id === "territories-and-routes"),
     ).toEqual({
       id: "territories-and-routes",
-      title: "Territories and routes",
-      line: "Set up territories, routes and salespeople, with visit days, date rules and common messages.",
+      title: "Territories & routes",
+      line: "Set areas, routes and salespeople.",
       href: "/docs/sunpride-territories-and-routes.pdf",
     });
     expect(
@@ -107,7 +107,7 @@ describe("Guides page (SP-0201)", () => {
       (g) => g.id === "products-and-prices",
     );
     expect(guide?.href).toBe("/docs/sunpride-products-and-prices.pdf");
-    expect(guide?.title).toBe("Load products and prices");
+    expect(guide?.title).toBe("Products & prices");
     const src = readFileSync(
       new URL(
         "../../../../../docs/guides/site/md/products-and-prices.md",
@@ -138,7 +138,7 @@ describe("Guides page (SP-0201)", () => {
     {
       group: "salesmen",
       id: "monthly-coverage-plan",
-      title: "Prepare the monthly coverage plan",
+      title: "Monthly plans",
       terms: [
         "Work > Coverage plans > My plan",
         "Covered month",
@@ -168,7 +168,7 @@ describe("Guides page (SP-0201)", () => {
     {
       group: "managers",
       id: "approve-coverage-plan",
-      title: "Review and approve a coverage plan",
+      title: "Approve plans",
       terms: [
         "Work > Coverage plans > Plans",
         "Submitted",
@@ -223,7 +223,7 @@ describe("Guides page (SP-0201)", () => {
   it.each([
     {
       id: "store-visits-and-orders",
-      title: "Store visits and orders",
+      title: "Visits & orders",
       steps: [
         "Start day",
         "Location sharing on",
@@ -249,7 +249,7 @@ describe("Guides page (SP-0201)", () => {
     },
     {
       id: "route-sales",
-      title: "Route Sales (Truck selling)",
+      title: "Route sales",
       steps: [
         "Accept load",
         "Same as sent",
@@ -375,18 +375,10 @@ describe("Guides page (SP-0201)", () => {
 
   it("publishes the new walkthrough guides in the correct audience (SP-0360)", () => {
     for (const [audience, id, title] of [
-      [
-        "office",
-        "activities-and-routines",
-        "Activities, routines and non-visit activities",
-      ],
-      ["office", "approve-orders", "Approve orders in Work > Orders"],
-      [
-        "office",
-        "van-day-and-settlement",
-        "Van day, reloads and trip settlement",
-      ],
-      ["managers", "manager-dashboards", "Dashboards and reports for managers"],
+      ["office", "activities-and-routines", "Activities & routines"],
+      ["office", "approve-orders", "Approve orders"],
+      ["office", "van-day-and-settlement", "Vans & cash"],
+      ["managers", "manager-dashboards", "Dashboards & reports"],
     ]) {
       const groups = GUIDE_GROUPS.filter((group) =>
         group.guides.some((guide) => guide.id === id),
@@ -528,7 +520,7 @@ describe("Guides page (SP-0201)", () => {
     const install = GUIDE_GROUPS[0]?.guides.find(
       (guide) => guide.id === "install-field-app",
     );
-    expect(install?.line).toContain("public Play Store");
+    expect(install?.line).toContain("Google Play");
     expect(guideSource("field-app-guide")).not.toContain("**Save customer**");
     expect(guideSource("manager-guide")).not.toContain("**New customers**");
   });

@@ -77,13 +77,16 @@ export function IntegrationQueue({
             Sample SAP
           </span>
         ) : null}
-        SAP remains the financial record. Fix the source of a rejection, then
-        replay the same document. Nothing is re-keyed.
+        Try again after checking the source document.
       </p>
       <div className="grid gap-3 sm:grid-cols-4">
         {[
           ["Failed posts", data.counts.failed, "Target: none"],
-          ["Stuck in queue", data.counts.stuck, "Target: none over 5 minutes"],
+          [
+            "Waiting too long",
+            data.counts.stuck,
+            "Target: none over 5 minutes",
+          ],
           [
             "Processed, last 24 hours",
             data.counts.today,
@@ -131,8 +134,8 @@ export function IntegrationQueue({
                     {row.documentNumber ??
                       row.error ??
                       (row.direction === "inbound"
-                        ? "Master replication"
-                        : "Durable posting instruction")}
+                        ? "Master records"
+                        : "To send")}
                   </p>
                 </td>
                 <td className="p-3">
@@ -162,8 +165,7 @@ export function IntegrationQueue({
         </table>
         {data.rows.length === 0 ? (
           <p className="p-6 text-sm text-muted">
-            No records in this queue. Use All records to inspect successful
-            posts.
+            No records here. Choose All records.
           </p>
         ) : null}
       </div>
@@ -262,7 +264,13 @@ export function IntegrationWorkspace() {
       );
       setReason("");
     } catch (e) {
-      setNotice(e instanceof Error ? e.message : "The change was not saved");
+      setNotice(
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "The change was not saved",
+      );
     } finally {
       setBusy(false);
     }
@@ -270,7 +278,7 @@ export function IntegrationWorkspace() {
   return (
     <div className="grid gap-4">
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <FormField label="Queue">
+        <FormField label="Records">
           <select
             className="min-w-48 rounded border border-border bg-surface py-2 pl-3 pr-8"
             value={filter}
@@ -296,7 +304,7 @@ export function IntegrationWorkspace() {
       </div>
       {queue.error ? (
         <p role="alert" className="text-sm text-danger">
-          {queue.error.message}
+          {queue.error.userMessage}
         </p>
       ) : queue.data ? (
         <IntegrationQueue
@@ -308,7 +316,7 @@ export function IntegrationWorkspace() {
           }}
         />
       ) : (
-        <p className="text-sm text-muted">Loading the durable queue…</p>
+        <p className="text-sm text-muted">Loading records…</p>
       )}
       <div className="flex gap-2">
         {cursor ? (
@@ -332,7 +340,7 @@ export function IntegrationWorkspace() {
           icon={<WorkspaceIcon name="operations" />}
         >
           {trace.error ? (
-            <p role="alert">{trace.error.message}</p>
+            <p role="alert">{trace.error.userMessage}</p>
           ) : trace.data ? (
             <div className="grid gap-4">
               <p className="text-sm">
@@ -435,12 +443,10 @@ export function IntegrationWorkspace() {
         </summary>
         <div className="mt-4 grid gap-4">
           <p className="text-sm text-muted">
-            Read-only SAP facts. Correct a material, pack, price or plant
-            mapping in SAP, then ingest its next version. Operational stock
-            quantities remain local; stock value comes from the SAP snapshot.
+            Read-only records · Correct details in SAP
           </p>
           {mappings.error ? (
-            <p role="alert">{mappings.error.message}</p>
+            <p role="alert">{mappings.error.userMessage}</p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
@@ -488,7 +494,7 @@ export function IntegrationWorkspace() {
             </select>
           </FormField>
           {replicas.error ? (
-            <p role="alert">{replicas.error.message}</p>
+            <p role="alert">{replicas.error.userMessage}</p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">

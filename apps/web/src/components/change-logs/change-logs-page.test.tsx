@@ -78,14 +78,29 @@ beforeEach(() => {
 });
 
 describe("Change Logs page (SP-0273)", () => {
+  it("uses plain words without changing saved update entries", () => {
+    const update = entry({
+      title: "Field app version",
+      summary: "Check the app version.",
+      items: [{ kind: "improved", text: "App version shown in Account." }],
+    });
+    const saved = structuredClone(update);
+    const html = renderToStaticMarkup(
+      createElement(ChangeLogsView, { entries: [update], filter: "all" }),
+    );
+    expect(html).not.toMatch(/\bapp version\b/i);
+    expect(html).toContain("Field app update");
+    expect(html).toContain("Check the app update.");
+    expect(html).toContain("app update shown in Account.");
+    expect(update).toEqual(saved);
+  });
+
   it("has the header, one plain subtitle and the All / Website / Field app filter", () => {
     state.result = { data: { entries: ENTRIES } };
     const html = renderToStaticMarkup(createElement(ChangeLogsPage));
     expect(state.path).toBe("/api/v1/change-logs");
     expect(html).toContain(">Change Logs</h1>");
-    expect(html).toContain(
-      "Every update to the website and the Field app, newest first.",
-    );
+    expect(html).toContain("All website and Field app updates.");
     const tabs = html.slice(html.indexOf('aria-label="Filter updates"'));
     expect(tabs.indexOf(">All<")).toBeGreaterThan(-1);
     expect(tabs.indexOf(">Website<")).toBeGreaterThan(tabs.indexOf(">All<"));
@@ -175,7 +190,9 @@ describe("Change Logs page (SP-0273)", () => {
     state.result = { error: new Error("x"), refetch: () => Promise.resolve() };
     const failed = renderToStaticMarkup(createElement(ChangeLogsPage));
     expect(failed).toContain('role="alert"');
-    expect(failed).toContain("Could not load the change logs");
+    expect(failed).toContain(
+      "Updates unavailable. Check your connection, then Try again.",
+    );
     expect(failed).toContain("Try again");
     state.result = { data: { entries: [] } };
     expect(renderToStaticMarkup(createElement(ChangeLogsPage))).toContain(

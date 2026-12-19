@@ -97,15 +97,14 @@ export function IntakeConsole({
               </button>
             </Form>
             <p className="mt-3 text-xs text-muted">
-              Upload a retailer export or structured email. Scans need manual
-              review; you can download the unchanged original.
+              Upload orders, then review the marked lines.
             </p>
           </section>
         ) : null}
         {cmd.error ? <Notice>{cmd.error}</Notice> : null}
-        {query.error ? <Notice>{query.error.message}</Notice> : null}
+        {query.error ? <Notice>{query.error.userMessage}</Notice> : null}
         <section className={panel}>
-          <h2 className="font-semibold">Intake queue</h2>
+          <h2 className="font-semibold">Files to review</h2>
           {query.data ? (
             <ExportActions
               name="purchase-orders"

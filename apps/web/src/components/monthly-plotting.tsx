@@ -82,7 +82,13 @@ export function MonthlyPlotting({
       setNotice(message);
       return true;
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : String(e),
+      );
       setNotice("");
       return false;
     }
@@ -127,14 +133,7 @@ export function MonthlyPlotting({
   return (
     <section aria-label="Monthly store plotting" className="grid gap-4">
       <h3 className="font-semibold">Plot assigned stores</h3>
-      <p>
-        Choose a store, then use Add selected store on a day, or drag a store
-        onto a day. Each day also has a (+) button to find and add stores. Use
-        the arrows to set the daily visit order. Frequency is maintained
-        separately in the customer details. Choose at least one activity inside
-        every store card; each dated visit has its own checklist. Select the
-        store name to open its full-size activity plan.
-      </p>
+      <p>Choose a store and date. Each visit has its own activities.</p>
       <p className="text-sm">
         Activities for Distribution Channel:{" "}
         {channelName || "Not selected on this saved plan"}
@@ -170,7 +169,11 @@ export function MonthlyPlotting({
                     );
                   } catch (cause) {
                     setError(
-                      cause instanceof Error ? cause.message : String(cause),
+                      cause instanceof Error
+                        ? "userMessage" in cause
+                          ? String(cause.userMessage)
+                          : cause.message
+                        : String(cause),
                     );
                   }
                   e.target.value = "";
@@ -206,7 +209,7 @@ export function MonthlyPlotting({
               <option value="">Choose a previous plan</option>
               {previous.map((p) => (
                 <option key={p._id} value={p._id}>
-                  Version {p.version} · {p.status}
+                  Copy {p.version} · {p.status}
                 </option>
               ))}
             </select>

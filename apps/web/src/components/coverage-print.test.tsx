@@ -44,7 +44,7 @@ describe("print schedule", () => {
     expect(html).toContain("1970-01-01 08:00");
     for (const text of [
       "September 2026",
-      "Version 3",
+      "Copy 3",
       "Preparer",
       "Submitter",
       "Approver",

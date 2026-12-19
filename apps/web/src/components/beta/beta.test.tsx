@@ -23,7 +23,7 @@ describe("beta bar", () => {
     const html = renderToStaticMarkup(
       createElement(BetaBar, { pathname: "/inventory", canReport: true }),
     );
-    expect(html).toContain('<span data-pill="">Beta</span>');
+    expect(html).toContain('<span data-pill="">For testing</span>');
     expect(html).toContain('href="/help"');
     expect(html).toContain('href="/issues/new?from=%2Finventory"');
     expect(html).toContain("Report an issue");
@@ -51,24 +51,22 @@ describe("area assignment message", () => {
     expect(needsAreaAssignment({ role: "analyst" })).toBe(false);
     expect(needsAreaAssignment(null)).toBe(false);
     expect(renderToStaticMarkup(createElement(AreaPendingNotice))).toContain(
-      "You have not been assigned to an area yet",
+      "No area assigned",
     );
   });
 });
 
 describe("tester guide", () => {
   it("explains signing in, what to test and how to report, with no codes", () => {
-    const html = renderToStaticMarkup(
-      createElement(TesterGuide),
-    );
+    const html = renderToStaticMarkup(createElement(TesterGuide));
     for (const text of [
-      "Getting started for testers",
+      "Getting started",
       "Create account",
-      "What to test",
+      "Try pages",
       "Report an issue",
       "screenshot",
       "Inventory",
-      "Approvals",
+      "Decide",
     ])
       expect(html).toContain(text);
     expect(html).not.toMatch(/SP-\d|ADR|PWA/);
@@ -76,14 +74,16 @@ describe("tester guide", () => {
 
   it("always shows the Field app section with both links and no Van or plural apps", () => {
     const html = renderToStaticMarkup(createElement(TesterGuide));
-    const start = html.indexOf("4. Field app on Android");
+    const start = html.indexOf("4. Field app");
     expect(start).toBeGreaterThan(-1);
     const section = html.slice(start, html.indexOf("<footer", start));
     for (const link of FIELD_APP_LINKS) {
       expect(section).toContain(`href="${link.url}"`);
       expect(section).toContain(`aria-label="Copy ${link.name} link"`);
     }
-    const text = section.replace(/<[^>]*>/g, " ").replace(/https:\/\/\S+/g, " ");
+    const text = section
+      .replace(/<[^>]*>/g, " ")
+      .replace(/https:\/\/\S+/g, " ");
     expect(text).not.toMatch(/\bVan\b/i);
     expect(text).not.toMatch(/\bapps\b/i);
   });

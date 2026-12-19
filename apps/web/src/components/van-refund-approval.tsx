@@ -39,8 +39,14 @@ export async function requestRefundCode(
   if (!/^[A-Za-z0-9][A-Za-z0-9_-]{1,39}$/.test(reasonCode))
     throw new Error("Enter the reason code the seller reads out");
   const refundNumber = Number(String(data.get("refundNumber") ?? "1").trim());
-  if (!Number.isInteger(refundNumber) || refundNumber < 1 || refundNumber > 1000)
-    throw new Error("Enter which refund of this receipt it is (1 for the first)");
+  if (
+    !Number.isInteger(refundNumber) ||
+    refundNumber < 1 ||
+    refundNumber > 1000
+  )
+    throw new Error(
+      "Enter which refund of this receipt it is (1 for the first)",
+    );
   return issue({ receiptNumber, totalMinor, reasonCode, refundNumber });
 }
 
@@ -70,7 +76,13 @@ export function VanRefundApproval() {
         await requestRefundCode(issue, new FormData(event.currentTarget)),
       );
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(
+        cause instanceof Error
+          ? "userMessage" in cause
+            ? String(cause.userMessage)
+            : cause.message
+          : String(cause),
+      );
     } finally {
       setBusy(false);
     }
@@ -87,7 +99,8 @@ export function VanRefundApproval() {
           and which refund of that receipt this is. Give them the code only if
           the refund is correct. Your approval is recorded.
         </p>
-        <form data-telemetry-id="van_refund_approval"
+        <form
+          data-telemetry-id="van_refund_approval"
           onSubmit={submit}
           aria-label="Van refund approval"
           className="grid gap-3 sm:grid-cols-[2fr_1fr_1fr_1fr_auto] sm:items-end"
@@ -142,9 +155,8 @@ export function VanRefundApproval() {
             </p>
             <p className="text-sm text-muted">
               For receipt {result.receiptNumber} · trip {result.tripNumber} ·
-              refund {result.refundNumber} · {result.reasonCode}. The code
-              fails if the amount, reason or refund number on the handheld
-              differs.
+              refund {result.refundNumber} · {result.reasonCode}. The code fails
+              if the amount, reason or refund number on the handheld differs.
             </p>
           </div>
         )}

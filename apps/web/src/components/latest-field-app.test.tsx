@@ -31,7 +31,7 @@ it("shows the newest published version and where to check it on a phone", () => 
   expect(state.path).toBe("/api/v1/apps/latest?app=field");
   expect(html).toContain("Latest Field app");
   expect(html).toContain("1.0.0-beta.88");
-  expect(html).toContain("App version should read 1.0.0-beta.88");
+  expect(html).toContain("Field app &gt; Account · Compare 1.0.0-beta.88");
   expect(html).toContain(
     "https://drive.google.com/file/d/abc/view?usp=drivesdk",
   );
@@ -41,7 +41,7 @@ it("shows the newest published version and where to check it on a phone", () => 
 it("says so when nothing is published yet", () => {
   state.result = { data: { release: null } };
   expect(renderToStaticMarkup(createElement(LatestFieldApp))).toContain(
-    "No version has been published yet.",
+    "No app update yet.",
   );
 });
 
@@ -51,6 +51,6 @@ it("shows loading and error states", () => {
   );
   state.result = { error: new Error("x") };
   expect(renderToStaticMarkup(createElement(LatestFieldApp))).toContain(
-    "Could not load the latest version.",
+    "App unavailable. Tap Refresh.",
   );
 });

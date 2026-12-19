@@ -31,7 +31,7 @@ export function PickupFacts({ item }: { item: Pickup }) {
       <p>
         {item.returnNumber} · {item.capture.customerName ?? item.customerName}
       </p>
-      <p>Held custody only — not sellable stock, cash refund or SAP credit.</p>
+      <p>Held returns · Not for sale</p>
       {item.capture.lines.map((l, i) => (
         <p key={i}>
           {l.product.name} · {l.uomQuantity} {l.uomCode} · {l.reasonLabel} ·
@@ -183,11 +183,7 @@ export function ReturnPickupReview({ tripId }: { tripId: string }) {
   return (
     <section aria-label="Held customer pickups" className="grid gap-3">
       <h3 className="font-medium">Held customer pickups</h3>
-      <p>
-        Confirm every physical bag separately from owned unload stock. A
-        different authorized person records disposition; only SAP can confirm
-        financial credit.
-      </p>
+      <p>Check every bag before deciding its destination.</p>
       {q.error ? (
         <p>Pickup custody could not be loaded. Refresh before sign-off.</p>
       ) : !q.data ? (

@@ -50,7 +50,7 @@ export function BeingRebuilt({ title }: { title: string }) {
       </p>
       <p className="mt-1 text-[15px] font-semibold text-foreground">{title}</p>
       <p className="mx-auto mt-1 max-w-md text-[13px] text-muted">
-        This page is moving to the new system and comes back in the next update.
+        Page unavailable. Open another page.
       </p>
     </section>
   );

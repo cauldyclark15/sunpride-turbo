@@ -47,63 +47,62 @@ const TASKS: { kind: Kind; label: string; description: string }[] = [
   {
     kind: "store_upload",
     label: "Customers",
-    description:
-      "Add or update customers from Sunpride's customer template (Excel or CSV), with a row-by-row report.",
+    description: "Add or update customer details.",
   },
   {
     kind: "customers",
-    label: "Customer cutover",
-    description: "Stage legacy/SAP accounting customers for duplicate review.",
+    label: "Old customers",
+    description: "Review customers from earlier records.",
   },
   {
     kind: "outlet_universe",
-    label: "Outlet universe cutover",
-    description: "Clean physical stores and map accounting customers.",
+    label: "Old stores",
+    description: "Check stores and their customer accounts.",
   },
   {
     kind: "route_master",
-    label: "Route master cutover",
-    description: "Stage route identities, territory mappings and cycle days.",
+    label: "Old routes",
+    description: "Review routes and visit days.",
   },
   {
     kind: "open_ar",
-    label: "Open AR cutover",
-    description: "Stage source invoices for review, never payment posting.",
+    label: "Unpaid invoices",
+    description: "Review invoices; no payments are recorded.",
   },
   {
     kind: "products",
     label: "Products",
-    description: "Set up product names, units and barcodes.",
+    description: "Names, units and barcodes.",
   },
   {
     kind: "prices",
     label: "Prices",
-    description: "Give the sales team a dated price list.",
+    description: "Dated prices for the sales team.",
   },
   {
     kind: "opening_stock",
     label: "Opening stock",
-    description: "Start a location with its approved stock.",
+    description: "Starting stock at each location.",
   },
   {
     kind: "cycle_count",
     label: "Stock count",
-    description: "Check a complete count without showing expected stock.",
+    description: "Check counted quantities.",
   },
   {
     kind: "stock_adjustment",
     label: "Adjustments",
-    description: "Validate stock corrections for separate approval.",
+    description: "Stock corrections for approval.",
   },
   {
     kind: "mcp",
     label: "Route plans",
-    description: "Load stores and visits into a draft monthly plan.",
+    description: "Planned stores and visit dates.",
   },
   {
     kind: "targets",
     label: "Sales targets",
-    description: "Set the monthly goal so managers can see who is behind.",
+    description: "Monthly sales goals.",
   },
 ];
 type Preview = {
@@ -256,7 +255,11 @@ function Loader({ kind }: { kind: Kind }) {
     } catch (e) {
       if (current === epoch.current)
         setMessage(
-          e instanceof Error ? e.message : "Could not read this file.",
+          e instanceof Error
+            ? "userMessage" in e
+              ? String(e.userMessage)
+              : e.message
+            : "File unreadable. Choose another file.",
         );
     } finally {
       if (current === epoch.current) setBusy(false);
@@ -419,12 +422,7 @@ function Loader({ kind }: { kind: Kind }) {
     <div className="grid gap-5">
       <Card label={kind === "mcp" ? "Route sheets" : task.label}>
         <div className="grid gap-4">
-          <p className="text-sm text-muted">{task.description}</p>
-          <p className="text-sm">
-            {business
-              ? "Download the template, fill it in, then preview. The owning service validates and saves the complete file."
-              : "Download the template, fill it in, then preview. Each chunk of up to 100 rows is all-or-nothing. Count sessions stay whole. Earlier completed chunks stay saved if a later chunk fails."}
-          </p>
+          <p className="text-sm">Fill a template, then check your file.</p>
           <Button
             variant="outline"
             onPress={() =>
@@ -452,18 +450,14 @@ function Loader({ kind }: { kind: Kind }) {
                   <option value="">Choose a draft plan</option>
                   {plans.data?.rows.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.assignee} · {formatMonth(p.month)} · version{" "}
-                      {p.version}
+                      {p.assignee} · {formatMonth(p.month)} · copy {p.version}
                     </option>
                   ))}
                 </select>
               </label>
-              {plans.error && <p role="alert">{plans.error.message}</p>}
+              {plans.error && <p role="alert">{plans.error.userMessage}</p>}
               {plans.data?.truncated && (
-                <p>
-                  Only the first 100 drafts are listed. Open Coverage plans to
-                  find an older draft.
-                </p>
+                <p>First 100 plans · More in Coverage plans</p>
               )}
               <label>
                 Sheet type
@@ -554,9 +548,7 @@ function Loader({ kind }: { kind: Kind }) {
           )}
           {business && (
             <p className="text-sm text-muted">
-              Amounts are whole centavos: ₱1.00 is 100. Codes must be stored as
-              text in Excel. The server checks scope and existing records before
-              saving.
+              Keep codes as text. Amounts use centavos (100 = ₱1).
             </p>
           )}
           <label className="grid gap-2">
@@ -631,7 +623,7 @@ function Loader({ kind }: { kind: Kind }) {
         <Card label="Run history">
           <div className="grid gap-3">
             {history.error ? (
-              <p role="alert">{history.error.message}</p>
+              <p role="alert">{history.error.userMessage}</p>
             ) : !history.data ? (
               <p>Loading history…</p>
             ) : (
@@ -704,12 +696,9 @@ export function ImportsWorkspace(_props: { setupMessage: string }) {
     <div className="grid gap-6">
       <header>
         <h2 className="text-xl font-medium">What do you want to load?</h2>
-        <p className="mt-2 text-sm text-muted">
-          Keep sales goals, prices, stock and route plans ready for the team.
-          Start with the file that needs attention.
-        </p>
+        <p className="mt-2 text-sm text-muted">Choose a file to load.</p>
       </header>
-      {options.error && <p role="alert">{options.error.message}</p>}
+      {options.error && <p role="alert">{options.error.userMessage}</p>}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {available.map((task) => (
           <button
@@ -726,7 +715,7 @@ export function ImportsWorkspace(_props: { setupMessage: string }) {
             </span>
             {options.data?.unavailable.includes(task.kind) && (
               <span className="mt-2 block text-xs text-muted">
-                Validation only · submission not yet connected
+                Check only · Cannot save yet
               </span>
             )}
           </button>
@@ -740,12 +729,7 @@ export function ImportsWorkspace(_props: { setupMessage: string }) {
         />
       )}
       {active && isMigration(active) && <MigrationReview />}
-      {!active && (
-        <p className="text-sm text-muted">
-          Choose a task to download its template and check a file before
-          loading.
-        </p>
-      )}
+      {!active && <p className="text-sm text-muted">Choose a task above.</p>}
     </div>
   );
 }

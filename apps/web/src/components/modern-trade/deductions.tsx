@@ -92,7 +92,7 @@ export function DeductionWorkspace({
           </div>
         </section>
       ) : null}
-      {query.error ? <Notice>{query.error.message}</Notice> : null}
+      {query.error ? <Notice>{query.error.userMessage}</Notice> : null}
       {cmd.error ? <Notice>{cmd.error}</Notice> : null}
       {canEdit ? (
         <details className={panel}>
@@ -210,7 +210,7 @@ export function DeductionWorkspace({
         <h2 className="text-lg font-semibold">Resolve exceptions first</h2>
         <select
           className="rounded-lg border border-border p-2 text-sm"
-          aria-label="Queue filter"
+          aria-label="Case filter"
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
         >

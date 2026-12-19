@@ -64,8 +64,7 @@ export function CallSheetsWorkspace() {
       ) : (
         <Card label="Call sheet" icon={<WorkspaceIcon name="field" />}>
           <p className="text-sm text-muted">
-            Choose an account, or open one by outlet code, to see its monthly
-            call sheet.
+            Choose a customer for their monthly sheet.
           </p>
         </Card>
       )}
@@ -510,9 +509,17 @@ export function CallSheetEditor({
           ...(line.pricing.trim() ? { pricing: line.pricing.trim() } : {}),
         })),
       });
-      setMessage(`Saved. Phones get revision ${result.revision} on next sync.`);
+      setMessage(
+        `Saved. Phones receive copy ${result.revision} when connected.`,
+      );
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Save failed");
+      setMessage(
+        error instanceof Error
+          ? "userMessage" in error
+            ? String(error.userMessage)
+            : error.message
+          : "Save failed. Try again.",
+      );
     } finally {
       setBusy(false);
     }

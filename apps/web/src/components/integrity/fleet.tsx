@@ -91,7 +91,13 @@ export function IntegrityFleet() {
       });
       setMessage("Saved. The register will refresh.");
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : "Could not save. Try again.");
+      setMessage(
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Could not save. Try again.",
+      );
     } finally {
       setBusy(false);
     }
@@ -118,7 +124,11 @@ export function IntegrityFleet() {
       );
     } catch (e) {
       setMessage(
-        e instanceof Error ? e.message : "Recovery could not be exported.",
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Recovery could not be exported.",
       );
     } finally {
       setBusy(false);
@@ -150,13 +160,9 @@ export function IntegrityFleet() {
     <div className="grid gap-4">
       <section className={box}>
         <h2 className="text-lg font-semibold">Fleet & phone integrity</h2>
-        <p className="text-sm text-muted">
-          Which phones are ready, who has them, and what needs replacement? One
-          active phone per person for each app. Approve replacements in Setup
-          &gt; Phones, or use the optional controlled handover below.
-        </p>
+        <p className="text-sm text-muted">Phones, owners and replacements.</p>
         {message ? <p role="status">{message}</p> : null}
-        {result.error ? <p role="alert">{result.error.message}</p> : null}
+        {result.error ? <p role="alert">{result.error.userMessage}</p> : null}
         {!result.data ? (
           <p>Loading fleet…</p>
         ) : (
@@ -293,7 +299,8 @@ export function IntegrityFleet() {
               </article>
             ))}
             {selected ? (
-              <form data-telemetry-id="integrity_fleet_1"
+              <form
+                data-telemetry-id="integrity_fleet_1"
                 onSubmit={(e) => {
                   e.preventDefault();
                   const f = new FormData(e.currentTarget);
@@ -388,8 +395,12 @@ export function IntegrityFleet() {
           </>
         )}
       </section>
-      <form data-telemetry-id="integrity_fleet_asset_form" className={box} onSubmit={assetForm}>
-        <h2 className="font-semibold">Record an asset version</h2>
+      <form
+        data-telemetry-id="integrity_fleet_asset_form"
+        className={box}
+        onSubmit={assetForm}
+      >
+        <h2 className="font-semibold">Record asset change</h2>
         <p className="text-sm text-muted">
           Effective now. Earlier assignment, MDM and connectivity records stay
           in history.
@@ -469,14 +480,13 @@ export function IntegrityFleet() {
           </label>
         </div>
         <button className={button} disabled={busy}>
-          Save asset version
+          Save asset
         </button>
       </form>
       <section className={box}>
         <h2 className="font-semibold">Import MDM register</h2>
         <p className="text-sm">
-          Choose the MDM adapter&apos;s JSON array of asset versions. Import is
-          all-or-nothing, up to 200 assets. Original versions stay in history.
+          Load up to 200 assets. Earlier records stay unchanged.
         </p>
         <input
           type="file"
@@ -491,7 +501,7 @@ export function IntegrityFleet() {
               const rows: unknown = JSON.parse(await f.text());
               await send("fleet/import-mdm", { rows });
             } catch {
-              setMessage("Choose a valid JSON asset-version array.");
+              setMessage("Asset list unreadable. Check it, then try again.");
             }
           }}
         />
@@ -535,7 +545,13 @@ export function WaitingPhones() {
       });
       setMessage(done);
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : "Could not save. Try again.");
+      setMessage(
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Could not save. Try again.",
+      );
     } finally {
       setBusy(false);
     }
@@ -553,7 +569,7 @@ export function WaitingPhones() {
         for that app are turned off automatically. No asset tag, replacement
         code or old-phone work check is needed.
       </p>
-      {result.error ? <p role="alert">{result.error.message}</p> : null}
+      {result.error ? <p role="alert">{result.error.userMessage}</p> : null}
       {!result.data ? (
         <p className="text-sm">Loading…</p>
       ) : waiting.length === 0 ? (
@@ -578,17 +594,24 @@ export function WaitingPhones() {
               <p className="text-xs text-muted">Asked {when(w.requestedAt)}</p>
             </div>
             <div className="flex flex-wrap gap-2">
-              <Link className={button} href={phoneControlsHref(w.personId)}>Phone controls</Link>
+              <Link className={button} href={phoneControlsHref(w.personId)}>
+                Phone controls
+              </Link>
               <button
                 className={button}
                 disabled={busy}
-                onClick={() => { if (window.confirm("Register this phone and turn off any older phone for this app?"))
-                  void send(
-                    "/api/v1/integrity/devices/waiting/register",
-                    { requestId: w.id },
-                    `${w.person}'s phone is registered.`,
-                  ); }
-                }
+                onClick={() => {
+                  if (
+                    window.confirm(
+                      "Register this phone and turn off any older phone for this app?",
+                    )
+                  )
+                    void send(
+                      "/api/v1/integrity/devices/waiting/register",
+                      { requestId: w.id },
+                      `${w.person}'s phone is registered.`,
+                    );
+                }}
               >
                 Register
               </button>
@@ -641,7 +664,8 @@ export function WaitingPhones() {
       </details>
       <details className="border-t border-border pt-3 text-sm">
         <summary>Phone not listed? Register with the phone&apos;s code</summary>
-        <form data-telemetry-id="integrity_fleet_3"
+        <form
+          data-telemetry-id="integrity_fleet_3"
           className="mt-3 grid gap-3"
           onSubmit={(e) => {
             e.preventDefault();
@@ -735,7 +759,11 @@ export function DeviceAssessment({ devices }: { devices: Device[] }) {
       );
     } catch (e) {
       setMessage(
-        e instanceof Error ? e.message : "Could not record the review.",
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Could not record the review.",
       );
     } finally {
       setBusy(false);
@@ -759,7 +787,8 @@ export function DeviceAssessment({ devices }: { devices: Device[] }) {
         entered checks are not hardware attestation; a clean office check cannot
         erase an adverse phone report.
       </p>
-      <form data-telemetry-id="integrity_fleet_4"
+      <form
+        data-telemetry-id="integrity_fleet_4"
         className="grid gap-3"
         onSubmit={(e) => void submit(e, "assessment")}
       >
@@ -783,7 +812,8 @@ export function DeviceAssessment({ devices }: { devices: Device[] }) {
           Record assessment
         </button>
       </form>
-      <form data-telemetry-id="integrity_fleet_5"
+      <form
+        data-telemetry-id="integrity_fleet_5"
         className="grid gap-3 border-t border-border pt-4"
         onSubmit={(e) => void submit(e, "exception")}
       >
@@ -836,7 +866,8 @@ function IntegrityPolicy() {
   const [busy, setBusy] = useState(false);
   if (!data.data) return null;
   return (
-    <form data-telemetry-id="integrity_fleet_6"
+    <form
+      data-telemetry-id="integrity_fleet_6"
       className={box}
       onSubmit={async (e) => {
         e.preventDefault();
@@ -857,7 +888,13 @@ function IntegrityPolicy() {
           );
           setMessage("Policy saved. Takes effect in five seconds.");
         } catch (e) {
-          setMessage(e instanceof Error ? e.message : "Could not save policy.");
+          setMessage(
+            e instanceof Error
+              ? "userMessage" in e
+                ? String(e.userMessage)
+                : e.message
+              : "Could not save policy.",
+          );
         } finally {
           setBusy(false);
         }

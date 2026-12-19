@@ -25,5 +25,5 @@ it("F-613 absence of acknowledged evidence leaves phone-only work explicitly pos
   const html = renderToStaticMarkup(
     createElement(CollectionEvidenceView, { items: [] }),
   );
-  expect(html).toContain("phone-only queued capture may still exist");
+  expect(html).toContain("Nothing received yet. Check the salesman’s phone.");
 });

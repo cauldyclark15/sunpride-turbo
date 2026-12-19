@@ -149,7 +149,7 @@ describe("call sheet screens", () => {
     const html = renderToStaticMarkup(<CallSheetsWorkspace />);
     expect(html).toContain("PG-001 · 2 products");
     expect(html).toContain("Outlet code");
-    expect(html).toContain("Choose an account");
+    expect(html).toContain("Choose a customer");
   });
 
   it("renders the Annex C grid with header, four weeks and six measures", () => {
@@ -196,7 +196,7 @@ describe("call sheet screens", () => {
     nav.search = "account=o1";
     try {
       const html = renderToStaticMarkup(<CallSheetsWorkspace />);
-      expect(html).not.toContain("Choose an account");
+      expect(html).not.toContain("Choose a customer");
       expect(html).toContain('aria-current="true"');
     } finally {
       nav.search = "";

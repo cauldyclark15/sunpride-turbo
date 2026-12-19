@@ -36,11 +36,9 @@ export function MigrationReview() {
     <Card label="Cutover review">
       <div className="grid gap-4">
         <p className="text-sm text-muted">
-          Which source records are ready? Review duplicate candidates before
-          creating a master. Loading a file only stages it; reject or map each
-          row here. Open AR is a read-only SAP/legacy snapshot, never a payment.
+          Review file rows before adding them.
         </p>
-        {data.error && <p role="alert">{data.error.message}</p>}
+        {data.error && <p role="alert">{data.error.userMessage}</p>}
         <div className="flex flex-wrap gap-3">
           {data.data?.totals.map((t) => (
             <p
@@ -61,10 +59,7 @@ export function MigrationReview() {
           <StagedRow key={row.id} row={row} />
         ))}
         {data.data?.truncated && (
-          <p className="text-sm text-muted">
-            Showing the first 100 pending rows. Review these to advance through
-            the remaining queue.
-          </p>
+          <p className="text-sm text-muted">Review these 100 to see more.</p>
         )}
       </div>
     </Card>
@@ -99,7 +94,11 @@ function StagedRow({ row }: { row: Row }) {
       setMessage("Review saved.");
     } catch (error) {
       setMessage(
-        error instanceof Error ? error.message : "Review could not be saved.",
+        error instanceof Error
+          ? "userMessage" in error
+            ? String(error.userMessage)
+            : error.message
+          : "Review could not be saved.",
       );
     } finally {
       setBusy(false);

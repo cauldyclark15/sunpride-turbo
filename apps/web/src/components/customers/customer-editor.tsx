@@ -125,7 +125,7 @@ export function CustomerEditor({
   if (customerId && !loaded.data)
     return (
       <p className="text-sm text-muted">
-        {loaded.error ? loaded.error.message : "Loading customer…"}
+        {loaded.error ? loaded.error.userMessage : "Loading customer…"}
       </p>
     );
   if (!refLoaded) return <p className="text-sm text-muted">Loading lists…</p>;
@@ -364,7 +364,11 @@ function EditorBody({
       );
     } catch (e) {
       setSuggestNote(
-        e instanceof Error ? e.message : "Address search is not available.",
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Address search is not available.",
       );
     }
   }
@@ -640,7 +644,12 @@ function EditorBody({
     } catch (e) {
       setMessage({
         tone: "error",
-        text: e instanceof Error ? e.message : "Could not reject.",
+        text:
+          e instanceof Error
+            ? "userMessage" in e
+              ? String(e.userMessage)
+              : e.message
+            : "Could not reject.",
       });
     } finally {
       setBusy(false);
@@ -666,7 +675,12 @@ function EditorBody({
     } catch (e) {
       setMessage({
         tone: "error",
-        text: e instanceof Error ? e.message : "Could not deactivate.",
+        text:
+          e instanceof Error
+            ? "userMessage" in e
+              ? String(e.userMessage)
+              : e.message
+            : "Could not deactivate.",
       });
     } finally {
       setBusy(false);
@@ -852,11 +866,7 @@ export function CustomerEditorView({
           data-testid="customer-review-note"
           className="rounded-lg border border-border bg-default-soft px-3 py-2 text-[13px] text-foreground"
         >
-          The agent completes all enrollment details, including Tax
-          Classification, Sales Office, Payment Arrangement, Delivery
-          Arrangement and, for Distribution Channel 40, ADP Specific details.
-          The CDM reviews and verifies the profile before approving or rejecting
-          it. No Admin completion step is needed.
+          Review customer details before approving or rejecting.
         </p>
       ) : null}
       {message ? (

@@ -43,8 +43,7 @@ export const appModeLabel = (mode: AppMode) =>
   APP_MODES.find((m) => m.value === mode)?.label ?? "Customer mapping";
 
 /** The mode the person's phone shows (same rule as the server): Truck selling only while they are Sales. */
-export const APP_MODES_SAVED =
-  "Saved. The phone picks up the new modes at its next sync.";
+export const APP_MODES_SAVED = "Saved. Phones update when connected.";
 
 export function currentAppMode(
   p: Pick<AppModeTarget, "role" | "appMode" | "selling">,
@@ -162,7 +161,11 @@ export function AppModeChoice({
       setSaved(true);
     } catch (cause) {
       setError(
-        cause instanceof Error ? cause.message : "Could not save. Try again.",
+        cause instanceof Error
+          ? "userMessage" in cause
+            ? String(cause.userMessage)
+            : cause.message
+          : "Could not save. Try again.",
       );
     } finally {
       setPending(false);
@@ -188,10 +191,7 @@ export function AppModeChoice({
               setShown(toggleAppMode(value, mode));
             }}
           />
-          <p className="text-xs text-muted">
-            Choose one or more modes. They can switch between these on the
-            phone.
-          </p>
+          <p className="text-xs text-muted">Choose one or more phone modes.</p>
           <button
             type="button"
             disabled={
@@ -262,7 +262,11 @@ export function BulkAppMode({
       );
     } catch (cause) {
       setError(
-        cause instanceof Error ? cause.message : "Could not save. Try again.",
+        cause instanceof Error
+          ? "userMessage" in cause
+            ? String(cause.userMessage)
+            : cause.message
+          : "Could not save. Try again.",
       );
     } finally {
       setPending(false);

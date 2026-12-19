@@ -41,7 +41,11 @@ export function CustomerPriceList({ outletId }: { outletId: string }) {
       setNotice("Customer price list saved.");
     } catch (e) {
       setError(
-        e instanceof Error ? e.message : "The price list could not be saved",
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "The price list could not be saved",
       );
     } finally {
       setBusy(false);
@@ -54,12 +58,10 @@ export function CustomerPriceList({ outletId }: { outletId: string }) {
     >
       <h3 className="font-medium">Customer price list</h3>
       <p className="text-sm text-muted">
-        Optional. When the customer has no customer price, the prices of this
-        price list are used (Prices &gt; Price conditions). Leave it empty to
-        skip the Pricelist level.
+        Optional price list for this customer.
       </p>
       {data.error ? (
-        <p role="alert">{data.error.message}</p>
+        <p role="alert">{data.error.userMessage}</p>
       ) : data.data?.canEdit ? (
         <form
           key={data.data.priceListCode ?? "empty"}

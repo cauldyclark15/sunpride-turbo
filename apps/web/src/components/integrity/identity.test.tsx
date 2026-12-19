@@ -53,7 +53,7 @@ beforeEach(() => {
 it("F-007 exposes provider versions, explicit identity mapping and retained history to the super-admin", () => {
   const html = renderToStaticMarkup(createElement(CompanyIdentity));
   for (const text of [
-    "Schedule a provider version",
+    "Schedule sign-in provider",
     "Exact provider subject",
     "Link exact identity",
     "Retire identity link",

@@ -118,7 +118,11 @@ function setParams(values: Record<string, string | null>) {
 }
 
 const readableError = (error: unknown) =>
-  error instanceof Error ? error.message : "Could not save. Try again.";
+  error instanceof Error
+    ? "userMessage" in error
+      ? String(error.userMessage)
+      : error.message
+    : "Could not save. Try again.";
 
 /** Who may edit a person: unchanged from the old Assign button. */
 /** WEB-177: one page size for the list, its cursor and its "Showing x–y" line. */
@@ -290,7 +294,13 @@ export function PeopleAdmin() {
       setSelectedId(null);
       setNotice("Saved.");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(
+        cause instanceof Error
+          ? "userMessage" in cause
+            ? String(cause.userMessage)
+            : cause.message
+          : String(cause),
+      );
     } finally {
       setPending(false);
     }

@@ -183,7 +183,8 @@ export function WeeklyLimitCard({
         {data.week.start}.
       </p>
       {data.canManage ? (
-        <form data-telemetry-id="storepos_discount_rules_1"
+        <form
+          data-telemetry-id="storepos_discount_rules_1"
           onSubmit={submit}
           className="grid gap-3"
           aria-label="Edit the weekly limit"
@@ -289,7 +290,8 @@ export function CardLookup({
       <h2 id="lookup-title" className="text-lg font-bold">
         How much has an ID used this week?
       </h2>
-      <form data-telemetry-id="storepos_discount_rules_2"
+      <form
+        data-telemetry-id="storepos_discount_rules_2"
         className="flex flex-wrap items-end gap-3"
         onSubmit={(e) => {
           e.preventDefault();
@@ -435,7 +437,8 @@ export function LegacyZCard({
         <p className="text-sm text-muted">No store tills are set up yet.</p>
       )}
       {data.canManage ? (
-        <form data-telemetry-id="storepos_discount_rules_3"
+        <form
+          data-telemetry-id="storepos_discount_rules_3"
           className="grid gap-3"
           aria-label="Edit the old Z way"
           onSubmit={(e) => {
@@ -556,7 +559,8 @@ export function RefundPolicyCard({
           : `Set by ${data.updatedBy ?? "the office"}${data.updatedAt ? `, ${when(data.updatedAt)}` : ""}`}
       </p>
       {data.canManage ? (
-        <form data-telemetry-id="storepos_discount_rules_4"
+        <form
+          data-telemetry-id="storepos_discount_rules_4"
           onSubmit={submit}
           className="grid gap-3"
           aria-label="Edit the refund approval amount"
@@ -642,7 +646,10 @@ export function privilegeState(
     : { enabled: data.defaults[surface], isDefault: true };
 }
 
-const SURFACE_WORDS = { store: "Stores (tills)", van: "Vans (van selling)" } as const;
+const SURFACE_WORDS = {
+  store: "Stores (tills)",
+  van: "Vans (van selling)",
+} as const;
 
 /**
  * SC/PWD discount on or off per unit, for its stores and its vans (admin only; the server refuses anyone else).
@@ -658,7 +665,11 @@ export function PrivilegeSwitchCard({
 }: {
   data: PrivilegeSettingsData;
   units: PrivilegeUnit[];
-  onSave?: (v: { orgUnitId: string; surface: "store" | "van"; enabled: boolean }) => void;
+  onSave?: (v: {
+    orgUnitId: string;
+    surface: "store" | "van";
+    enabled: boolean;
+  }) => void;
   busy?: boolean;
   notice?: string;
   now?: number;
@@ -714,7 +725,10 @@ export function PrivilegeSwitchCard({
               return (
                 <tr key={surface} className="border-t border-border">
                   <td className="py-2 pr-3">{SURFACE_WORDS[surface]}</td>
-                  <td className="py-2 pr-3" data-testid={`privilege-${surface}`}>
+                  <td
+                    className="py-2 pr-3"
+                    data-testid={`privilege-${surface}`}
+                  >
                     {`${st.enabled ? "On" : "Off"}${st.isDefault ? " (default)" : ""}`}
                   </td>
                   <td className="py-2 pr-3">
@@ -807,7 +821,13 @@ export function DiscountRulesScreen() {
       done(ok);
       await refresh();
     } catch (e) {
-      done(e instanceof Error ? e.message : "Could not save. Try again.");
+      done(
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Could not save. Try again.",
+      );
     } finally {
       setBusy(false);
     }

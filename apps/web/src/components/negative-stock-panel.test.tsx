@@ -211,6 +211,6 @@ describe("Below-zero stock on the v2 API", () => {
     data.canResolve = false;
     const html = render();
     expect(html).not.toContain("Settle</button>");
-    expect(html).toContain("A different authorized person must settle");
+    expect(html).toContain("Another approver must check this stock change.");
   });
 });

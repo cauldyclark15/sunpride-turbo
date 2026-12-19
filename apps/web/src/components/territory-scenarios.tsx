@@ -163,9 +163,7 @@ export function CompareTable({ territories }: { territories: TerritorySim[] }) {
   return (
     <div className="grid gap-1 overflow-x-auto">
       <p className="text-xs text-muted">
-        Before → after. Load = (visit time + estimated travel) ÷ capacity over
-        four weeks. Hollow circles are moved stores; old boundaries are dashed
-        and proposed boundaries solid. Road estimates exclude live traffic.
+        Workload and travel estimates · No live traffic
       </p>
       <table
         aria-label="Before and after"
@@ -307,7 +305,13 @@ export function TerritoryScenarios() {
       if (message) setNotice(message);
       return r;
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not save");
+      setError(
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Could not save",
+      );
       return null;
     } finally {
       setBusy(false);
@@ -332,12 +336,7 @@ export function TerritoryScenarios() {
           Would moving these stores even out the workload?
         </h2>
         <p className="text-sm text-muted">
-          Draft store moves between territories and compare stores, potential,
-          visit and travel time against each team&apos;s capacity. Travel is a
-          labelled SAMPLE geometric estimate or an operator-configured
-          road-graph estimate, never live traffic. Whole route moves preserve
-          stop order. A second person publishes; the move starts on the chosen
-          day and the stores join the destination&apos;s next journey plan.
+          Compare stores, sales potential and travel time.
         </p>
       </header>
       {error && <p role="alert">{error}</p>}
@@ -358,8 +357,7 @@ export function TerritoryScenarios() {
                 {boundaryMessage(s.plan, s.boundaryJobStatus)}
               </p>
               <CompareTable territories={s.territories} />
-              {d.canPlan &&
-              (!s.plan?.boundaries?.length || d.canBoundary) ? (
+              {d.canPlan && (!s.plan?.boundaries?.length || d.canBoundary) ? (
                 <button
                   className={button}
                   disabled={busy}
@@ -376,8 +374,8 @@ export function TerritoryScenarios() {
               ) : (
                 <p className="text-xs text-muted">
                   {s.plan?.boundaries?.length
-                      ? "A different administrator must publish boundary changes."
-                      : "Waiting for an operations or admin user."}
+                    ? "A different administrator must publish boundary changes."
+                    : "Waiting for an operations or admin user."}
                 </p>
               )}
               {s.preparedById === d.me && (
@@ -514,10 +512,7 @@ export function TerritoryScenarios() {
             </button>
           </div>
           <p className="text-xs text-muted">
-            Whole-route publication transfers its canonical territory and every
-            active stop in one transaction. It does not move people; review
-            destination capacity and assign its salesperson separately. Existing
-            approved-plan locks remain.
+            Routes move together; assign the salesperson separately.
           </p>
           {routeMoves.map((m) => (
             <p key={m.routeId} className="text-sm">

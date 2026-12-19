@@ -113,11 +113,7 @@ export function CandidateList({
   onSame?: (c: Candidate) => void;
 }) {
   if (!candidates.length)
-    return (
-      <p className="text-sm text-muted">
-        No similar customers found nearby or with the same phone number.
-      </p>
-    );
+    return <p className="text-sm text-muted">No similar stores found.</p>;
   return (
     <ul className="grid gap-2" aria-label="Possible matches">
       {candidates.map((c) => (
@@ -683,7 +679,13 @@ export function StoreGatheringReview({
       setPinChoice(null);
       setDecision("accept");
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : "Review failed.");
+      setMessage(
+        err instanceof Error
+          ? "userMessage" in err
+            ? String(err.userMessage)
+            : err.message
+          : "Review not saved. Try again.",
+      );
     } finally {
       setBusy(false);
     }
@@ -692,12 +694,10 @@ export function StoreGatheringReview({
   return (
     <Card label="Field customer review">
       {queue.error ? (
-        <Notice title={queue.error.message} tone="danger" />
+        <Notice title={queue.error.userMessage} tone="danger" />
       ) : null}
       <p className="text-sm text-muted">
-        New customers and changes to customers your agents sent from the field.
-        Check them, then approve or reject. The person who sent one cannot
-        review it.
+        Review phone customers, then approve or reject.
       </p>
       {queue.data?.batches.length ? (
         <div className="my-3 flex flex-wrap gap-2 text-xs">
@@ -818,7 +818,7 @@ export function StoreGatheringReview({
           />
         ) : (
           <p className="hidden text-sm text-muted lg:block">
-            Choose a customer on the left to review it.
+            Choose a store to review.
           </p>
         )}
       </div>
@@ -924,7 +924,13 @@ function PinsToConfirm({ onDone }: { onDone: (m: string) => void }) {
           : `${pin.outlet.name}: pin sent back.`,
       );
     } catch (err) {
-      onDone(err instanceof Error ? err.message : "Could not save.");
+      onDone(
+        err instanceof Error
+          ? "userMessage" in err
+            ? String(err.userMessage)
+            : err.message
+          : "Could not save. Try again.",
+      );
     } finally {
       setBusy(false);
     }
@@ -971,10 +977,14 @@ function BatchForm({
         },
         { idempotencyKey: crypto.randomUUID(), invalidate: [["masters"]] },
       );
-      onDone("Gathering round created. Agents see it after their next sync.");
+      onDone("Round created. Phones receive it when connected.");
     } catch (err) {
       onDone(
-        err instanceof Error ? err.message : "Round could not be created.",
+        err instanceof Error
+          ? "userMessage" in err
+            ? String(err.userMessage)
+            : err.message
+          : "Round not saved. Try again.",
       );
     }
   }

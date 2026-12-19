@@ -90,9 +90,7 @@ export function TerritoryCoverageFields({
         </select>
       </FormField>
       <p className="text-sm text-muted">
-        Stores fill in automatically. A manual store assignment wins. Customer
-        groups take priority over location; a barangay takes priority over its
-        whole city. Either type can serve Food Service.
+        Choose groups or places. Manual assignments take priority.
       </p>
       {type === "location" && (
         <FormField label="Place type">

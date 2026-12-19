@@ -311,13 +311,12 @@ export function DispatchBoard({ initialDate }: { initialDate?: string }) {
         </label>
       </header>
       <p className="text-sm text-muted print:hidden">
-        Confirmed orders become drops through a durable SAP handoff. Sample
-        adapter only — no real SAP posting or customer messages.
+        Sample deliveries · No accounts updates or customer messages
       </p>
       {error && <p role="alert">{error}</p>}
       {board.error ? (
         <p role="alert">
-          {board.error.message}
+          {board.error.userMessage}
           <button onClick={() => void board.refetch()} className={button}>
             Try again
           </button>
@@ -561,7 +560,7 @@ export function DispatchBoard({ initialDate }: { initialDate?: string }) {
           );
         })}
       </section>
-      {manifest.error && <p role="alert">{manifest.error.message}</p>}
+      {manifest.error && <p role="alert">{manifest.error.userMessage}</p>}
       {manifest.data && (
         <div>
           <div className="print:hidden flex gap-3">
@@ -591,7 +590,7 @@ export function DispatchBoard({ initialDate }: { initialDate?: string }) {
           <button className={button} onClick={() => setSelected(null)}>
             Close drop
           </button>
-          {detail.error && <p role="alert">{detail.error.message}</p>}
+          {detail.error && <p role="alert">{detail.error.userMessage}</p>}
           {detail.data && (
             <>
               <ul>
@@ -791,7 +790,7 @@ export function DispatchBoard({ initialDate }: { initialDate?: string }) {
                       Recipient consent recorded
                     </label>
                     <button disabled={busy} className={button}>
-                      Queue ETA message
+                      Prepare arrival message
                     </button>
                   </form>
                 </>
@@ -838,10 +837,10 @@ function DeliveryPolicyEditor({
   return (
     <details className="rounded-xl border border-border p-4 print:hidden">
       <summary>Delivery cut-off, SLA and variance policy</summary>
-      {settings.error && <p role="alert">{settings.error.message}</p>}
+      {settings.error && <p role="alert">{settings.error.userMessage}</p>}
       {settings.data?.policies.map((p) => (
         <p key={p.id} className="text-sm">
-          {p.label} · Version {p.version} ·{" "}
+          {p.label} · Copy {p.version} ·{" "}
           {p.source === "sample" ? "Sample policy" : "Office publication"} ·
           Cut-off {String(Math.floor(p.cutoff_minute / 60)).padStart(2, "0")}:
           {String(p.cutoff_minute % 60).padStart(2, "0")} Manila · Lead{" "}

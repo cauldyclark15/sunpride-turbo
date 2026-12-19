@@ -123,20 +123,16 @@ export function ModelWorkbench() {
   if (query.error)
     return (
       <section role="alert">
-        Model sources are unavailable. Existing rules and manual shelf checks
-        remain in use.
+        Models unavailable. Try again; existing rules still apply.
       </section>
     );
   if (!query.data) return <p>Loading reviewed model sources…</p>;
   const data = query.data;
   return (
     <section className="grid gap-4 border-t border-border pt-5">
-      <h2 className="text-lg">Reviewed shelf and ordering models</h2>
+      <h2 className="text-lg">Shelf & orders</h2>
       <p className="text-sm text-muted">
-        Use models only when they improve the existing rule. Compare temporal
-        holdout error, then require independent approval. Missing inputs keep
-        the rule; shelf predictions never replace a human-verified measurement
-        automatically.
+        Compare results before approval. Shelf checks stay manual.
       </p>
       {data.truncated ? (
         <p role="status">
@@ -150,7 +146,7 @@ export function ModelWorkbench() {
           <article key={m.id} className="border-b border-border py-2">
             <p>
               {m.purpose === "shelf" ? "Shelf recognition" : "Suggested order"}{" "}
-              · version {m.version} · {formatStatus(m.status)}
+              · copy {m.version} · {formatStatus(m.status)}
               {m.sample ? " · Sample" : ""}
             </p>
             <p className="text-sm text-muted">
@@ -164,7 +160,7 @@ export function ModelWorkbench() {
                 className={field}
                 onClick={() => void action("approve", { modelId: m.id })}
               >
-                Independently approve version {m.version}
+                Approve copy {m.version}
               </button>
             ) : null}
           </article>
@@ -172,7 +168,7 @@ export function ModelWorkbench() {
       </div>
       {canEdit ? (
         <details>
-          <summary>Prepare a governed training example</summary>
+          <summary>New example</summary>
           <form
             data-telemetry-id="pages_model_workbench_save_dataset"
             onSubmit={saveDataset}
@@ -291,7 +287,7 @@ export function ModelWorkbench() {
       ) : null}
       {canEdit ? (
         <details>
-          <summary>Train or register a candidate version</summary>
+          <summary>New model</summary>
           <form
             data-telemetry-id="pages_model_workbench_2"
             className="grid gap-3 mt-3"
@@ -335,11 +331,11 @@ export function ModelWorkbench() {
               ))}
             </select>
             <label>
-              Pinned shelf adapter artifact version
+              Shelf model
               <input name="adapterVersion" className={field} />
             </label>
             <button disabled={busy} className={field}>
-              Save candidate version
+              Save model
             </button>
           </form>
         </details>
@@ -363,6 +359,11 @@ export function ModelWorkbench() {
             required
             className={field}
           >
+            {!data.models.some((m) => m.status === "approved") ? (
+              <option value="">
+                No approved models
+              </option>
+            ) : null}
             {data.models
               .filter((m) => m.status === "approved")
               .map((m) => (
@@ -373,11 +374,16 @@ export function ModelWorkbench() {
               ))}
           </select>
           <select
-            aria-label="Inference source"
+            aria-label="Saved example"
             name="dataset"
             required
             className={field}
           >
+            {!data.datasets.length ? (
+              <option value="">
+                No saved examples
+              </option>
+            ) : null}
             {data.datasets.map((d) => (
               <option key={d.id} value={d.id}>
                 {d.source_reference}
@@ -385,7 +391,7 @@ export function ModelWorkbench() {
             ))}
           </select>
           <button disabled={busy} className={field}>
-            Run reviewed source
+            Make suggestion
           </button>
         </form>
       ) : null}
@@ -447,7 +453,7 @@ export function ModelWorkbench() {
                       : null,
                   });
                 } catch {
-                  setMessage("Enter valid correction JSON.");
+                  setMessage("Correction unreadable. Check the text, then Save.");
                 }
               }}
             >
@@ -468,13 +474,9 @@ export function ModelWorkbench() {
                 className={field}
               />
               <input
-                aria-label="Correction JSON"
+                aria-label="Office correction"
                 name="correction"
-                placeholder={
-                  r.purpose === "shelf"
-                    ? "Corrected detection JSON"
-                    : '{"quantityBase":0}'
-                }
+                placeholder="Paste supplied correction"
                 className={field}
               />
               <button disabled={busy} className={field}>

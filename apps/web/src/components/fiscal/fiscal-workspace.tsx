@@ -243,13 +243,19 @@ export function FiscalWorkspace({
       await result.refetch();
     } catch (error) {
       setMessage(
-        error instanceof Error ? error.message : "Could not save. Try again.",
+        error instanceof Error
+          ? "userMessage" in error
+            ? String(error.userMessage)
+            : error.message
+          : "Could not save. Try again.",
       );
     }
   }
   if (result.error)
     return (
-      <p role="alert">Fiscal register could not load. {result.error.message}</p>
+      <p role="alert">
+        Fiscal register could not load. {result.error.userMessage}
+      </p>
     );
   if (!data) return <p>Loading fiscal register…</p>;
   const branches = data.units.map((u) => ({ id: u.id, label: u.name }));

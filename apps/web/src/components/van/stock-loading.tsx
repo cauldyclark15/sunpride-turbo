@@ -121,7 +121,7 @@ export function LoadingRequest({
     `/api/v1/truck-weeks?id=${id}`,
   );
   if (result.error)
-    return <Notice tone="danger" title={result.error.message} />;
+    return <Notice tone="danger" title={result.error.userMessage} />;
   if (!result.data) return <p>Loading request…</p>;
   return (
     <LoadingForm
@@ -165,7 +165,13 @@ export function LoadingForm({
       );
       setMessage(approve ? "Request approved" : "Load saved");
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : "Could not save");
+      setMessage(
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Could not save",
+      );
     } finally {
       setBusy(false);
     }
@@ -204,7 +210,13 @@ export function LoadingForm({
       setPhotos((p) => ({ ...p, [productId]: body.fileId }));
       setKey(undefined);
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : "Photo not saved");
+      setMessage(
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Photo not saved",
+      );
     } finally {
       setBusy(false);
     }

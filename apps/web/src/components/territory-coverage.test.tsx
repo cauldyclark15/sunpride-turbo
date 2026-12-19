@@ -64,8 +64,8 @@ describe("SP-0222 territory coverage", () => {
     expect(html).toContain("Barangay");
     expect(html).toContain("City of Cebu");
     expect(html).toContain("Guadalupe");
-    expect(html).toContain("A manual store assignment wins");
-    expect(html).toContain("Either type can serve Food Service");
+    expect(html).toContain("Manual assignments take priority");
+    expect(html).not.toContain("Either type can serve Food Service");
     expect(html).toContain("0702217000");
     expect(html).toContain("0702217025");
     expect(html).toContain('name="coverage"');
@@ -190,7 +190,7 @@ describe("SP-0222 territory coverage", () => {
     expect(html).toContain("SAMPLE Store");
     expect(html).toContain("Search stores");
     expect(html).toContain("Only stores without a place or customer group");
-    expect(html).toContain("separate from the customer classification lists");
+    expect(html).toContain("Group stores by chain or key account.");
     expect(html).toContain("Remove selected stores from groups");
   });
   it("keeps the global group master read-only for a regional admin", () => {

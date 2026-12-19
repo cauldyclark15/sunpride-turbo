@@ -486,7 +486,11 @@ export function TillDaysScreen() {
       setNotice("Done.");
     } catch (e) {
       setNotice(
-        e instanceof Error ? e.message : "Could not do that. Try again.",
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Could not do that. Try again.",
       );
     } finally {
       setBusy(false);

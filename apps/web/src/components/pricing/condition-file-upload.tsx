@@ -99,7 +99,11 @@ export function ConditionFileUpload() {
     } catch (e) {
       if (generation === epoch.current)
         setError(
-          e instanceof Error ? e.message : "The file could not be read.",
+          e instanceof Error
+            ? "userMessage" in e
+              ? String(e.userMessage)
+              : e.message
+            : "The file could not be read.",
         );
     }
   }

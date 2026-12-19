@@ -233,7 +233,11 @@ export function AddStore({
       setSearchNote("Pin from address. Drag it onto the store if needed.");
     } catch (e) {
       setSearchNote(
-        e instanceof Error ? e.message : "That address could not be opened.",
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Address unavailable. Try another address.",
       );
     }
   }
@@ -288,7 +292,11 @@ export function AddStore({
       onDone?.();
     } catch (err) {
       setMessage(
-        err instanceof Error ? err.message : "The store could not be added.",
+        err instanceof Error
+          ? "userMessage" in err
+            ? String(err.userMessage)
+            : err.message
+          : "Store not added. Try again.",
       );
     } finally {
       setBusy(false);
@@ -306,7 +314,7 @@ export function AddStore({
   return (
     <Frame bare={bare}>
       {setup.error ? (
-        <Notice title={setup.error.message} tone="danger" />
+        <Notice title={setup.error.userMessage} tone="danger" />
       ) : null}
       <form
         {...formTelemetry.bind}

@@ -184,7 +184,7 @@ export function VansView({
       <Panel
         csvHref={csv}
         title="Trips"
-        question="Loaded → sold → returned, and cash expected → remitted. Differences are highlighted."
+        question="Stock, cash and differences"
         flush
       >
         <DrillTable

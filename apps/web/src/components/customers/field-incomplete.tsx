@@ -59,18 +59,13 @@ export function FieldIncompleteNote({
       <p className="font-semibold text-[#a15c07]">
         Incomplete — from field app
       </p>
-      <p className="mt-1 text-muted">
-        The salesman saved this customer with some details missing or not
-        accepted. Fill these in before approving:
-      </p>
+      <p className="mt-1 text-muted">Fill these details before approval:</p>
       <ul className="mt-2 grid gap-1">
         {items.map((m) => {
           const typed = typedValue(submitted, m.field);
           return (
             <li key={m.field}>
-              <span className="font-medium">
-                {fieldMissingLabels([m])[0]}
-              </span>
+              <span className="font-medium">{fieldMissingLabels([m])[0]}</span>
               {typed ? (
                 <span className="text-muted">
                   {" "}

@@ -1,4 +1,5 @@
 import React, { createElement } from "react";
+import { ApiError } from "../lib/api/errors";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -105,7 +106,10 @@ vi.mock("../lib/api", () => ({
       return {
         status: state.error ? "error" : "success",
         error: state.error
-          ? { message: "Stock is unavailable. Retry." }
+          ? new ApiError({
+              code: "server_error",
+              message: "Stock is unavailable. Retry.",
+            })
           : undefined,
         data: state.error
           ? undefined
@@ -153,12 +157,15 @@ vi.mock("../lib/api", () => ({
       };
     return { ...common, data: undefined };
   },
-  useApiPages: (key: unknown) => (state.readKeys.push(key), {
-    items: [],
-    status: "exhausted",
-    isComplete: true,
-    loadMore: vi.fn(),
-  }),
+  useApiPages: (key: unknown) => (
+    state.readKeys.push(key),
+    {
+      items: [],
+      status: "exhausted",
+      isComplete: true,
+      loadMore: vi.fn(),
+    }
+  ),
   useMutate: () => ({
     pending: false,
     mutate: async (...args: unknown[]) => {
@@ -254,7 +261,9 @@ beforeEach(() => {
 
 describe("Inventory owner overview on the v2 API", () => {
   it("r6web5: Today's /inventory?product= link loads that product's movements", () => {
-    vi.stubGlobal("window", { location: { search: "?product=p9", pathname: "/inventory" } });
+    vi.stubGlobal("window", {
+      location: { search: "?product=p9", pathname: "/inventory" },
+    });
     try {
       render();
       expect(state.readKeys).toContainEqual(["inventory", "movements", "p9"]);
@@ -315,7 +324,7 @@ describe("Inventory owner overview on the v2 API", () => {
   it("shows API failure instead of a misleading empty or healthy stock view", () => {
     state.error = true;
     const html = render();
-    expect(html).toContain("Stock is unavailable. Retry.");
+    expect(html).toContain("Could not finish. Check details, then try again.");
     expect(html).not.toContain("No stock yet");
     expect(html).not.toContain("Out at depot");
   });

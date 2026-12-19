@@ -28,7 +28,7 @@ describe("F-208 published productive-call policy registry", () => {
       createElement(ProductivePolicyList, { policies: [policy] }),
     );
     for (const text of [
-      "version 2",
+      "copy 2",
       "Branch: Cebu",
       "Truck seller",
       "From Nov 1, 2026",
@@ -51,7 +51,7 @@ describe("F-208 published productive-call policy registry", () => {
       }),
     );
     expect(draft).toContain("waiting for a different approver");
-    expect(draft).toContain("Publish SAMPLE productive definition version 2");
+    expect(draft).toContain("Publish SAMPLE productive definition");
     const empty = renderToStaticMarkup(
       createElement(ProductivePolicyList, { policies: [] }),
     );

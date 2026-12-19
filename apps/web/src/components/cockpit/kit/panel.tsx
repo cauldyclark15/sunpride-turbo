@@ -33,7 +33,7 @@ export class PanelBoundary extends Component<BoundaryProps, BoundaryState> {
       return (
         <PanelError
           label={this.props.label}
-          message="This part of the page could not be drawn from the figures we received."
+          message="Figures unavailable. Tap Retry."
           onRetry={this.retry}
         />
       );

@@ -243,12 +243,14 @@ it("SP-0221 confirms loss, shows the BIR reminder, and sends the lost-phone comm
   state.buttons["Mark as lost"]!();
   const html = render();
   expect(html).toContain(LOST_PHONE_BIR_NOTE);
-  expect(html).toContain("does not remotely erase the phone");
+  expect(html).toContain("Nothing is erased from the lost phone.");
   await submit();
   expect(state.mutation).toHaveBeenCalledWith("people/devices/lost", {
     deviceId: "phone",
   });
-  expect(render()).toContain("until an administrator registers it again");
+  expect(render()).toContain(
+    "Phone lost. Ask the office to register it again.",
+  );
 });
 it("SP-0221 only offers register-again for a lost phone and does not restore an old sign-in", async () => {
   const lost: Device = { ...device, status: "revoked", lost: true };

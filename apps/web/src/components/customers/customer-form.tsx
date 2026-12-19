@@ -195,9 +195,7 @@ export function CustomerForm({
           {value ? (
             (chosen?.name ?? value)
           ) : (
-            <span className="text-muted">
-              Set automatically to the person who adds this customer
-            </span>
+            <span className="text-muted">Person who added this customer</span>
           )}
         </p>
       );
@@ -431,13 +429,8 @@ export function CustomerForm({
       {!readOnly ? (
         <div className="grid gap-1 text-[12px] text-muted">
           <p>
-            <span className="text-[#b4101f]">*</span> Required for approval. You
-            can leave these fields blank when saving a new customer as a draft.
-            Complete the starred fields before saving it for approval.
-          </p>
-          <p>
-            Names and addresses use Title Case when you leave a field. Email
-            addresses and codes stay as entered.
+            <span className="text-[#b4101f]">*</span> Complete before approval.
+            Drafts can be unfinished.
           </p>
         </div>
       ) : null}
@@ -452,8 +445,7 @@ export function CustomerForm({
           placeholder="Assigned when saved"
         />
         <p id="cm-code-help" className="text-[12px] text-muted">
-          Assigned automatically. Each customer has a unique number that cannot
-          be edited.
+          Assigned automatically · Cannot be changed
         </p>
         <FieldError id="cm-code" message={errors.code} />
       </fieldset>

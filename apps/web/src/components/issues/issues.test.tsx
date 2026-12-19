@@ -610,8 +610,7 @@ describe("issue board and list", () => {
     expect(html).toContain('value="suecelle" selected="">Suecelle Licayan');
     state.readError = "/api/v1/issues/reporters";
     html = render(<IssuesPage />);
-    expect(html).toContain("Could not load reporters: Connection lost");
-    expect(html).toContain("Use Refresh to try again.");
+    expect(html).toContain("People unavailable. Tap Refresh.");
   });
   it("refreshes the board, assignees and reporters in place from an icon button", async () => {
     const html = render(<IssuesPage />);
@@ -1232,9 +1231,9 @@ describe("v2 issue data flow", () => {
     };
     const html = render(<IssuesPage />);
     expect(html).toContain("What is blocking the rollout?");
-    expect(html).toContain("Goal: no urgent blockers");
+    expect(html).toContain("What needs fixing? Open an issue below.");
     expect(html).toContain("Moves to Done recorded: 2");
-    expect(html).toContain("v2 history only");
+    expect(html).toContain("Earlier activity unavailable.");
     expect(html).toContain("Open without an owner");
     state.buttons.find((b) => b.label === "Open without an owner")!.onPress!();
   });

@@ -169,7 +169,11 @@ function TargetCell({
       setEditing(false);
     } catch (raw) {
       setError(
-        raw instanceof Error ? raw.message : "The target was not saved.",
+        raw instanceof Error
+          ? "userMessage" in raw
+            ? String(raw.userMessage)
+            : raw.message
+          : "Target not saved. Try again.",
       );
     } finally {
       setPending(false);
@@ -464,7 +468,7 @@ export function TargetsEditor({ canEdit }: { canEdit: boolean }) {
           <div className="px-4 pb-4 sm:px-5">
             <PanelError
               label="targets"
-              message={current.error.message}
+              message={current.error.userMessage}
               onRetry={() => void current.refetch()}
             />
           </div>

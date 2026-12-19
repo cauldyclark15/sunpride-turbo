@@ -233,7 +233,7 @@ describe("prices · SAP owns prices", () => {
     };
     const h = render();
     expect(h).toContain('data-testid="list-add"');
-    expect(h).toContain("save its details, then add the product prices");
+    expect(h).toContain("Add a price list, then enter prices.");
     expect(h).not.toContain('data-testid="sap-owns-prices"');
     state.values.lists = { rows: [] };
     expect(render()).toContain('data-testid="list-add-named"');

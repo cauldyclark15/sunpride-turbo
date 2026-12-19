@@ -59,7 +59,13 @@ export function WarehouseUnloadReceipt({
           })) ?? [],
       });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Receipt not saved");
+      setError(
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Receipt not saved",
+      );
     }
   }
   return (
@@ -68,7 +74,7 @@ export function WarehouseUnloadReceipt({
       <p className="text-sm">
         {o.decision
           ? "Physical receipt recorded. Review its discrepancy result before sign-off."
-          : "Count the physical goods independently. A difference requires a note and blocks sign-off; a manifest alone does not move stock."}
+          : "Count the goods. Explain any difference."}
       </p>
       {error && <p role="alert">{error}</p>}
       {o.facts.lines?.map((l) => (

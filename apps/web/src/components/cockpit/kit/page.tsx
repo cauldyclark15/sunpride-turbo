@@ -96,7 +96,7 @@ export function CockpitPage({
                 onClick={() =>
                   downloadCurrentWorkbook(header.period, exportQuery)
                 }
-                title="Exports the main report. Other panels have their own Excel links."
+                title="Download this report"
               >
                 Download Excel
               </button>
@@ -127,8 +127,8 @@ export function PageData<T>({
         label={label}
         message={
           result.error.status === 403
-            ? "Your account cannot see these figures. Ask an administrator for access."
-            : `${result.error.message} Your filters are kept; try again.`
+            ? "Figures unavailable. Ask the office for access."
+            : "Figures unavailable. Tap Retry."
         }
         onRetry={() => void result.refetch()}
       />

@@ -88,7 +88,7 @@ export function WeeklyTruckStock() {
             )}
           </div>
           {list.error ? (
-            <Notice title={list.error.message} tone="danger" />
+            <Notice title={list.error.userMessage} tone="danger" />
           ) : !list.data ? (
             <p>Loading truck stock…</p>
           ) : (
@@ -190,7 +190,7 @@ export function WeekDetail({
   const [busy, setBusy] = useState(false);
   const [key] = useState(() => crypto.randomUUID());
   if (detail.error)
-    return <Notice title={detail.error.message} tone="danger" />;
+    return <Notice title={detail.error.userMessage} tone="danger" />;
   if (!detail.data) return <p>Loading salesman stock…</p>;
   const w = detail.data;
   async function review() {
@@ -208,7 +208,13 @@ export function WeekDetail({
           : "Week checked and closed.",
       );
     } catch (cause) {
-      setMessage(cause instanceof Error ? cause.message : "Could not save.");
+      setMessage(
+        cause instanceof Error
+          ? "userMessage" in cause
+            ? String(cause.userMessage)
+            : cause.message
+          : "Could not save. Try again.",
+      );
     } finally {
       setBusy(false);
     }
@@ -429,7 +435,13 @@ function WeekForm({
       );
       onDone(result.id);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not save.");
+      setError(
+        cause instanceof Error
+          ? "userMessage" in cause
+            ? String(cause.userMessage)
+            : cause.message
+          : "Could not save. Try again.",
+      );
     } finally {
       setBusy(false);
     }
@@ -495,7 +507,7 @@ function WeekForm({
           ))}
         </select>
       </FormField>
-      <FormField label="SAP sales order reference (encoder fills after the request)">
+      <FormField label="SAP order no.">
         <input
           className={control}
           value={sapOrderReference}
@@ -508,11 +520,7 @@ function WeekForm({
       </FormField>
       <fieldset className="grid gap-2">
         <legend>POS trips included in this week</legend>
-        <p>
-          Choose the planned trips before stock is served. Only these trips
-          count in the report; another trip for the same salesman is not
-          included automatically.
-        </p>
+        <p>Choose the trips included in this report.</p>
         {list.trips
           ?.filter(
             (t) => t.vehicleId === vehicle && t.salespersonProfileId === seller,
@@ -538,7 +546,7 @@ function WeekForm({
       <p>Enter quantities in scaled base units.</p>
       <h3 className="text-sm font-semibold">Additional stock</h3>
       <LeftoverTable facts={current?.leftoverFacts ?? carried.data} />
-      {carried.error && <p role="alert">{carried.error.message}</p>}
+      {carried.error && <p role="alert">{carried.error.userMessage}</p>}
       {!!carried.data?.lines.length && !current && (
         <button
           className={button}

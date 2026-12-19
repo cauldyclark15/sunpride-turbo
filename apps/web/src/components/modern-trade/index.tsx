@@ -35,7 +35,7 @@ export function ModernTradeWorkspace() {
     [tab, setTab] = useUrlTab(MT_TABS, "intake");
   const query = useApi<Options>(["mt", "options"], "/api/v1/mt/options");
   useLive(["mt"], [["mt"]]);
-  if (query.error) return <Notice>{query.error.message}</Notice>;
+  if (query.error) return <Notice>{query.error.userMessage}</Notice>;
   if (!query.data) return <Notice>Loading account branches…</Notice>;
   const options = query.data;
   return (
@@ -163,7 +163,7 @@ function Settings({ options }: { options: Options }) {
   return (
     <div className="grid gap-5">
       {cmd.error && sent !== "access" ? <Notice>{cmd.error}</Notice> : null}
-      {query.error ? <Notice>{query.error.message}</Notice> : null}
+      {query.error ? <Notice>{query.error.userMessage}</Notice> : null}
       <section className={panel}>
         <h2 className="mb-4 font-semibold">Account export mapping</h2>
         <Form
@@ -298,9 +298,7 @@ function Settings({ options }: { options: Options }) {
       <section className={panel}>
         <h2 className="mb-2 font-semibold">Branch adapter mappings</h2>
         <p className="mb-4 text-sm text-muted">
-          Temporary seam to the shared account master. Store and accounting
-          customer stay canonical. Keys are the upstream chain, banner and
-          branch codes.
+          Match stores to their existing customer accounts.
         </p>
         <Form
           onSubmit={async (f) => {

@@ -25,9 +25,9 @@ it("F-511 financial reviewer sees the frozen published quote and governed gift v
     />,
   );
   expect(html).toContain("SAMPLE published item");
-  expect(html).toContain("current requester role, channel and value band");
+  expect(html).toContain("Finance checks this quotation");
   expect(html).toContain("governed free-goods value");
-  expect(html).toContain("does not change a governed base price");
+  expect(html).toContain("the base price stays unchanged");
 });
 it("F-404 reviewer sees frozen exposure and the separate SAP decision requirement", () => {
   const html = renderToStaticMarkup(

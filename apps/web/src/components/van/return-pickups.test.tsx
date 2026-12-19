@@ -38,7 +38,7 @@ it("F-113 shows pickup custody, the captured batch and customer acknowledgement 
       }}
     />,
   );
-  expect(html).toContain("not sellable stock");
+  expect(html).toContain("Not for sale");
   expect(html).toContain("SAMPLE-BATCH");
   expect(html).toContain("SAMPLE original buyer");
   expect(html).toContain("Captured customer signature");

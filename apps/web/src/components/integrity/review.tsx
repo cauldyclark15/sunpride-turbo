@@ -4,6 +4,7 @@ import { formatDateTime } from "../../lib/format";
 import { useState } from "react";
 import { apiFetch, mutate, useApi, useLive } from "../../lib/api";
 import { usePermissions } from "../../lib/auth";
+import { normalizeError } from "../../lib/api/errors";
 
 export type IntegrityFinding = {
   id: string;
@@ -79,7 +80,7 @@ export function IntegrityReview() {
       );
       setMessage("Review saved. The original evidence is unchanged.");
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : "Review could not be saved.");
+      setMessage(normalizeError(e).userMessage);
     } finally {
       setBusy(false);
     }
@@ -87,22 +88,22 @@ export function IntegrityReview() {
   return (
     <section className={panel} aria-label="Field integrity review">
       <div>
-        <h2 className="text-lg font-semibold">
-          Field integrity & unusual activity
-        </h2>
+        <h2 className="text-lg font-semibold">Phone checks</h2>
         <p className="text-sm text-muted">
-          What needs investigation? Signals are not proof of fraud.
+          Review concerns; a signal is not proof.
         </p>
       </div>
       {result.error ? (
-        <p role="alert">{result.error.message}</p>
+        <p role="alert">{result.error.userMessage}</p>
       ) : !result.data ? (
         <p>Loading integrity checks…</p>
       ) : (
         <>
           <IntegrityRate rate={result.data.mockRate} />
           <p className="text-xs text-muted">
-            Policy: {result.data.policySource}
+            {result.data.policySource.startsWith("SAMPLE")
+              ? "Sample settings"
+              : "Office settings"}
           </p>
           {result.data.items.length === 0 ? (
             <p>
@@ -206,14 +207,15 @@ export function IntegrityRate({ rate }: { rate: IntegrityQueue["mockRate"] }) {
           : `${rate.priorPct.toFixed(2)}%`}
       </p>
       <p className="text-sm">
-        {rate.incidents} flagged attempts out of {rate.attempts}.{" "}
-        {rate.ratePct === null
-          ? "Record signed check-in attempts before judging the exit gate."
-          : rate.ratePct < rate.targetBelowPct
-            ? "Within target for observed server attempts; this alone does not certify the route-level exit gate."
-            : "Above target. Review flagged phones and their check-ins."}
+        {rate.incidents} flagged · {rate.attempts} checked
       </p>
-      <p className="text-xs text-muted">{rate.definition}</p>
+      <p className="text-xs text-muted">
+        {rate.ratePct === null
+          ? "No checks received yet."
+          : rate.ratePct < rate.targetBelowPct
+            ? "Within target · Received checks only"
+            : "Above target · Review flagged phones"}
+      </p>
     </div>
   );
 }

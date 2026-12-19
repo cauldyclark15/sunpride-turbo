@@ -10,7 +10,7 @@ import { AdminSelectField } from "./org-admin";
 import { trackProcess, useFormTelemetry } from "../lib/telemetry";
 
 export const LOST_PHONE_BIR_NOTE =
-  "If this is a BIR-registered POS phone, the office must also have its BIR device registration voided. Marking it as lost here does not do that.";
+  "Lost POS phone? Ask the office to void its BIR registration.";
 
 type Action = "reassign" | "lost" | "reregister";
 const labels: Record<Action, string> = {
@@ -66,9 +66,7 @@ export function PhoneCustodyActions({ device }: { device: Device }) {
         );
       } else if (action === "lost") {
         await formTelemetry.run(() => lost(input));
-        setNotice(
-          "Phone marked as lost. Sign-in and syncing are blocked until an administrator registers it again.",
-        );
+        setNotice("Phone lost. Ask the office to register it again.");
       } else {
         await formTelemetry.run(() =>
           trackProcess("phone_register", "reregister", () =>
@@ -82,7 +80,13 @@ export function PhoneCustodyActions({ device }: { device: Device }) {
       setAction(null);
       setProfileId("");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(
+        cause instanceof Error
+          ? "userMessage" in cause
+            ? String(cause.userMessage)
+            : cause.message
+          : String(cause),
+      );
     } finally {
       setPending(false);
     }
@@ -96,9 +100,7 @@ export function PhoneCustodyActions({ device }: { device: Device }) {
   return (
     <section aria-label="Company phone" className="grid min-w-0 gap-3">
       {device.lost ? (
-        <p className="text-sm text-danger">
-          Lost phone · sign-in and syncing blocked
-        </p>
+        <p className="text-sm text-danger">Lost phone · Access blocked</p>
       ) : null}
       <div className="flex flex-wrap gap-2">
         {actions.map((next) => (
@@ -196,13 +198,11 @@ export function PhoneCustodyActions({ device }: { device: Device }) {
           ) : (
             <>
               <p className="text-sm text-muted">
-                This ends all sign-ins on this phone and stops further sign-in
-                and syncing. Its history and received work are kept. Only an
-                administrator can register this phone again.
+                Access stops; saved work stays. Office registration restores
+                access.
               </p>
               <p className="text-sm text-muted">
-                Work not yet uploaded may remain on the lost phone. This does
-                not remotely erase the phone or remove data already downloaded.
+                Nothing is erased from the lost phone.
               </p>
               <p className="rounded-xl bg-warning-soft p-3 text-sm">
                 {LOST_PHONE_BIR_NOTE}

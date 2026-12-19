@@ -152,7 +152,13 @@ export function RouteOperationsReview({ trip }: { trip: TripSettlement }) {
       await fn();
       setNote("");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not save the decision");
+      setError(
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Could not save the decision",
+      );
     } finally {
       setBusy(false);
     }
@@ -168,8 +174,7 @@ export function RouteOperationsReview({ trip }: { trip: TripSettlement }) {
       <header>
         <h3 className="font-medium">Can this trip be signed off?</h3>
         <p className="text-sm text-muted">
-          Seller completion is not warehouse receipt, supervisor approval or SAP
-          posting.
+          The office still needs to check stock and cash.
         </p>
       </header>
       {route.scorecard && <RouteScorecardView card={route.scorecard} />}
@@ -399,7 +404,7 @@ export function RouteOperationsReview({ trip }: { trip: TripSettlement }) {
       {latest && (
         <section aria-label="Versioned settlement">
           <h4 className="font-medium">
-            Settlement version {latest.version} ·{" "}
+            Settlement · Copy {latest.version} ·{" "}
             {latest.decision === "approved"
               ? route.settlementState === "posted"
                 ? "Posted to SAP"
@@ -437,7 +442,7 @@ export function RouteOperationsReview({ trip }: { trip: TripSettlement }) {
                   }
                 >
                   {decision === "approved"
-                    ? "Sign off this version"
+                    ? "Sign off"
                     : "Return for correction"}
                 </Button>
               ))}

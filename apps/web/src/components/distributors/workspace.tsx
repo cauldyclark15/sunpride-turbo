@@ -289,7 +289,13 @@ function AddDistributor({
           );
           onSaved(result.id);
         } catch (err) {
-          setError(err instanceof Error ? err.message : "Could not save");
+          setError(
+            err instanceof Error
+              ? "userMessage" in err
+                ? String(err.userMessage)
+                : err.message
+              : "Could not save. Try again.",
+          );
         } finally {
           setPending(false);
         }
@@ -478,7 +484,7 @@ function PartnerDetail({
       )}
       {query.error && canManage && active !== "setup" ? (
         <button onClick={() => setTab("setup")} className={buttonClass}>
-          Set up partner policy and SAP synchronization
+          Set up partner records
         </button>
       ) : null}
     </>

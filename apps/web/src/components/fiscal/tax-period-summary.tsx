@@ -183,7 +183,9 @@ export function TaxPeriodSummaryScreen({ unitId }: { unitId?: string }) {
         </label>
       </div>
       {result.error ? (
-        <p role="alert">Tax summary could not load. {result.error.message}</p>
+        <p role="alert">
+          Tax summary could not load. {result.error.userMessage}
+        </p>
       ) : !result.data ? (
         <p>Loading tax summary…</p>
       ) : (

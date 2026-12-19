@@ -184,7 +184,13 @@ export function OrdersWorkspace({
       );
       retryKeys.current.delete(id);
     } catch (e) {
-      setRetryError(e instanceof Error ? e.message : "Retry was not queued");
+      setRetryError(
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Retry was not queued",
+      );
     } finally {
       setRetryBusy(null);
     }
@@ -303,8 +309,7 @@ export function OrdersWorkspace({
           </ul>
           {review.data.truncated && (
             <p className="text-sm text-muted">
-              Showing the first 100; remaining captured orders stay in the
-              review queue.
+              Review these 100; more orders may remain.
             </p>
           )}
         </section>
@@ -323,7 +328,7 @@ export function OrdersWorkspace({
       </div>
       {list.error ? (
         <p role="alert">
-          {list.error.message}{" "}
+          {list.error.userMessage}{" "}
           <Button variant="outline" onPress={() => void list.refetch()}>
             Try again
           </Button>
@@ -442,7 +447,7 @@ export function OrdersWorkspace({
         )}
         {data?.rows.length === 0 && !list.error && (
           <p className="p-4 text-sm text-muted">
-            No orders match. Widen the period or encode a PO.
+            No orders match. Clear filters or add one.
           </p>
         )}
         <div className="p-4">
@@ -544,10 +549,7 @@ export function OrdersWorkspace({
                   ))}
                 </ol>
               ) : (
-                <p className="text-sm text-muted">
-                  No booked orders in this period. This is zero activity, not a
-                  target result.
-                </p>
+                <p className="text-sm text-muted">No orders in this period.</p>
               )}
             </div>
           )}
@@ -640,7 +642,13 @@ export function OrderDrawer({
       );
       await result.refetch();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Decision was not saved");
+      setError(
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Decision was not saved",
+      );
     } finally {
       setBusy(false);
     }
@@ -668,7 +676,7 @@ export function OrderDrawer({
           </Button>
         </div>
         {result.error ? (
-          <p role="alert">{result.error.message}</p>
+          <p role="alert">{result.error.userMessage}</p>
         ) : !d ? (
           <p>Loading detail…</p>
         ) : (
@@ -746,8 +754,7 @@ export function OrderDrawer({
               {d.pricing ? (
                 <>
                   <p className="text-sm text-muted">
-                    Frozen at capture; later master edits do not change this
-                    order.
+                    Order details as received.
                   </p>
                   <ul className="text-sm">
                     {d.pricing.lines.map((l, i) => (
@@ -810,9 +817,7 @@ export function OrderDrawer({
               <section className="space-y-2 rounded-xl border border-border p-4">
                 <h3>Price and discount authority</h3>
                 <p className="text-sm text-muted">
-                  Approval also checks the original requester's current role,
-                  channel and value band. Send the frozen source to Finance if a
-                  higher authority is needed.
+                  Above your limit? Send to Finance.
                 </p>
                 <Button
                   variant="outline"

@@ -86,13 +86,9 @@ export function TradeTerms({
   ];
   return (
     <div className="grid gap-5">
-      <Notice>
-        Sample SAP conditions. A different approver must publish each request.
-        SAP remains the production pricing authority; local terms never post
-        accounting entries.
-      </Notice>
+      <Notice>Sample terms · Approval required</Notice>
       {cmd.error ? <Notice>{cmd.error}</Notice> : null}
-      {query.error ? <Notice>{query.error.message}</Notice> : null}
+      {query.error ? <Notice>{query.error.userMessage}</Notice> : null}
       {query.data ? (
         <ExportActions
           name="account-terms"

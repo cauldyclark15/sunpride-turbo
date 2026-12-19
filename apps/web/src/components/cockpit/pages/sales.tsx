@@ -189,9 +189,9 @@ export function SalesView({
     },
     {
       key: "posted",
-      label: "Posted",
+      label: "Recorded",
       value: data.stages.posted,
-      note: "Posted, fulfilled or sent to SAP",
+      note: "Fulfilled or sent to accounts",
     },
   ];
   return (
@@ -214,15 +214,11 @@ export function SalesView({
       />
       <div className="grid gap-4 lg:grid-cols-3">
         <Panel
-          title={
-            mode === "cumulative"
-              ? "Running total against target"
-              : "Daily sales"
-          }
+          title={mode === "cumulative" ? "Sales vs target" : "Daily sales"}
           question={
             mode === "cumulative"
-              ? "Where the month is heading, against target and the prior period."
-              : "Each day's sales."
+              ? "Sales, target and last period"
+              : "Sales by day"
           }
           className="lg:col-span-2"
           actions={
@@ -282,10 +278,7 @@ export function SalesView({
             }
           />
         </Panel>
-        <Panel
-          title="From order to posting"
-          question="How much of the sales has moved through each step."
-        >
+        <Panel title="Order progress" question="Booked, approved and sent">
           <ol className="grid gap-3">
             {stages.map((stage) => (
               <li key={stage.key} data-stage={stage.key}>
@@ -388,7 +381,7 @@ export function SalesPage() {
   return (
     <CockpitPage
       title="Sales & targets"
-      question="Are we on target, and where are we behind?"
+      question="Sales against target"
       header={tab === "performance" ? result.data : undefined}
       exportQuery={{ ...query, groupBy }}
       bar={

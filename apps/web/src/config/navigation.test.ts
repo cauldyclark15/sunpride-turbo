@@ -230,7 +230,7 @@ describe("Operations: verbs first (IP-NAV)", () => {
     );
     expect(subs("stores-pos")).toEqual(
       expect.arrayContaining([
-        "Registers & till days",
+        "Registers & days",
         "X / Z readings",
         "Overrides",
         "Receipts",

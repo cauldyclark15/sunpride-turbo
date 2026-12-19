@@ -1,3 +1,4 @@
+import { formatStatus } from "../../lib/format";
 import type { Kpi, KpiStatus, KpiUnit } from "./types";
 
 /** Display helpers. Every number on a cockpit page goes through one of these. */
@@ -232,8 +233,7 @@ export function humanize(code: string | null | undefined): string {
   if (!code) return "—";
   const known = KNOWN_LABELS[code];
   if (known) return known;
-  const words = code.replaceAll("_", " ").trim();
-  return words.charAt(0).toUpperCase() + words.slice(1);
+  return formatStatus(code);
 }
 
 export type Tone = "ok" | "watch" | "behind" | "neutral" | "info";

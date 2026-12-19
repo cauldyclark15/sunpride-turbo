@@ -164,7 +164,7 @@ describe("per-diem screen", () => {
     expect(html).toContain("Validated");
     expect(html).toContain("Not decided");
     expect(html).toContain("Check per diem for Ben");
-    expect(html).toContain("outside this system");
+    expect(html).toContain("Rates set separately");
   });
 
   it("shows counts, exceptions and blocks validation while calls are held", () => {

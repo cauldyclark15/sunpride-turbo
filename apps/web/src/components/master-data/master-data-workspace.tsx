@@ -208,7 +208,13 @@ export function MasterDataWorkspace({
       setEditing(null);
       setMessage("Saved.");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Save failed.");
+      setError(
+        cause instanceof Error
+          ? "userMessage" in cause
+            ? String(cause.userMessage)
+            : cause.message
+          : "Save failed. Try again.",
+      );
     } finally {
       setBusy(false);
     }

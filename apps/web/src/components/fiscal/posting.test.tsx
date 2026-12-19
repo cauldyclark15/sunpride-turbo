@@ -10,15 +10,13 @@ it("F-119 distinguishes a queue, provider refusal, missing acknowledgement and e
     renderToStaticMarkup(
       <FiscalPosting posting={{ status, reference, source }} />,
     );
-  expect(render("pending")).toContain("Queued for SAP");
+  expect(render("pending")).toContain("Waiting for accounts");
   expect(render("pending")).not.toContain("accepted");
-  expect(render("dead_letter")).toContain("SAP refused");
+  expect(render("dead_letter")).toContain("Refused · Open Integration");
   expect(render("completed", null, "sample")).toContain("needs review");
   expect(render("completed", "SAMPLE-123", "sample")).toContain(
     "SAMPLE SAP accepted",
   );
   expect(render("completed", "REAL-123", "sap")).toContain("SAP accepted");
-  expect(renderToStaticMarkup(<FiscalPosting />)).toContain(
-    "No linked business posting",
-  );
+  expect(renderToStaticMarkup(<FiscalPosting />)).toContain("No linked record");
 });

@@ -80,9 +80,8 @@ export function activateCoveragePlan(
 export function signatureLabel(signature: string): string {
   const parts = signature.split(":");
   const version = parts[1];
-  const hash = parts[parts.length - 1] ?? "";
   if (parts.length < 5 || !/^\d+$/.test(version ?? "")) return "signed";
-  return `v${version} · ${hash.slice(0, 12)}`;
+  return `Copy ${version}`;
 }
 
 /** WEB-118: history actions in plain words, not "plan.approve". */
@@ -180,7 +179,7 @@ function PlanHistory({ planId }: { planId: Id<"coveragePlans"> }) {
             >
               <strong>{historyActionLabel(event.action)}</strong> · {actorName}{" "}
               · {stamp(event.createdAt)}
-              <p>Version {event.planVersion}</p>
+              <p>Copy {event.planVersion}</p>
               {event.reason && (
                 <p>
                   Reason:{" "}
@@ -227,7 +226,7 @@ function PlanHistory({ planId }: { planId: Id<"coveragePlans"> }) {
               )}
               {event.approvalSignatureRef && (
                 <p>
-                  Signed version: {signatureLabel(event.approvalSignatureRef)}
+                  Approved copy: {signatureLabel(event.approvalSignatureRef)}
                 </p>
               )}
             </li>
@@ -478,7 +477,13 @@ function SelectedPlan({
       await fn();
       setNotice(success);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(
+        cause instanceof Error
+          ? "userMessage" in cause
+            ? String(cause.userMessage)
+            : cause.message
+          : String(cause),
+      );
     } finally {
       setBusy(false);
     }

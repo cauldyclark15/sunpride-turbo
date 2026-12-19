@@ -1,5 +1,10 @@
 "use client";
-import { formatDate, formatMonth, formatPeriod, formatStatus } from "../lib/format";
+import {
+  formatDate,
+  formatMonth,
+  formatPeriod,
+  formatStatus,
+} from "../lib/format";
 
 import { useRef, useState } from "react";
 import { apiFetch, useApi, useLive, useMutate } from "../lib/api";
@@ -246,13 +251,19 @@ export function PjpPlanner({ capabilities }: { capabilities: string[] }) {
       keys.current.delete(intent);
       return r;
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not save journey plan");
+      setError(
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Could not save journey plan",
+      );
       return undefined;
     } finally {
       setBusy(false);
     }
   }
-  if (registry.error) return <p role="alert">{registry.error.message}</p>;
+  if (registry.error) return <p role="alert">{registry.error.userMessage}</p>;
   if (!registry.data) return <p>Loading journey plans…</p>;
   const data = registry.data;
   const unit = data.people.find((p) => p._id === person)?.currentUnitId;
@@ -261,9 +272,7 @@ export function PjpPlanner({ capabilities }: { capabilities: string[] }) {
       <header>
         <h2 className="text-xl font-semibold">Permanent journey plans</h2>
         <p className="text-sm text-muted">
-          Can this beat serve its stores at the required frequency without
-          overloading the rep? Simulate, generate a monthly plan, then have a
-          different approver publish it.
+          Plan store visits and check team capacity.
         </p>
       </header>
       {error && <p role="alert">{error}</p>}
@@ -271,7 +280,7 @@ export function PjpPlanner({ capabilities }: { capabilities: string[] }) {
       <section className="grid gap-3 rounded-xl border border-border p-4">
         <h3 className="font-medium">Beat-cycle templates</h3>
         <label className={field}>
-          Saved version
+          Saved template
           <select
             value={selected}
             onChange={(e) => {
@@ -282,7 +291,7 @@ export function PjpPlanner({ capabilities }: { capabilities: string[] }) {
             <option value="">Choose a template</option>
             {data.templates.map((t) => (
               <option key={t._id} value={t._id}>
-                {t.name} · {t.assigneeName} · version {t.version}
+                {t.name} · {t.assigneeName} · copy {t.version}
               </option>
             ))}
           </select>
@@ -315,7 +324,7 @@ export function PjpPlanner({ capabilities }: { capabilities: string[] }) {
               )
               .map((p) => (
                 <option key={p._id} value={p._id}>
-                  {formatMonth(p.localMonth)} · version {p.version} · from{" "}
+                  {formatMonth(p.localMonth)} · copy {p.version} · from{" "}
                   {formatDate(p.effectiveFrom)}
                 </option>
               ))}
@@ -400,10 +409,10 @@ export function PjpPlanner({ capabilities }: { capabilities: string[] }) {
               );
             }}
           >
-            Copy selected template to a new version
+            Copy template
           </button>
         )}
-        <h3 className="font-medium">Publication queue</h3>
+        <h3 className="font-medium">To approve</h3>
         {data.publications.length ? (
           data.publications.map((p) => (
             <div
@@ -413,7 +422,7 @@ export function PjpPlanner({ capabilities }: { capabilities: string[] }) {
               <span>
                 {data.templates.find((t) => t._id === p.templateId)?.name ??
                   "Journey plan"}{" "}
-                · {formatMonth(p.localMonth)} · version {p.version} ·{" "}
+                · {formatMonth(p.localMonth)} · copy {p.version} ·{" "}
                 {formatStatus(p.status)}
               </span>
               {p.status === "submitted" && canApprove && (
@@ -438,7 +447,8 @@ export function PjpPlanner({ capabilities }: { capabilities: string[] }) {
         )}
       </section>
       {canPlan && (
-        <form data-telemetry-id="coverage_plan_template"
+        <form
+          data-telemetry-id="coverage_plan_template"
           className="grid gap-3 rounded-xl border border-border p-4"
           onSubmit={async (e) => {
             e.preventDefault();
@@ -468,8 +478,7 @@ export function PjpPlanner({ capabilities }: { capabilities: string[] }) {
         >
           <h3 className="font-medium">New template or revised scenario</h3>
           <p className="text-sm text-muted">
-            Versions are immutable. Save a new version to change a beat. Empty
-            day and cycle week let workload balancing choose.
+            Save a new copy to change this route.
           </p>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className={field}>
@@ -571,7 +580,7 @@ export function PjpPlanner({ capabilities }: { capabilities: string[] }) {
             <legend>
               Choose outlets ({Object.keys(stops).length} selected)
             </legend>
-            {outlets.error && <p role="alert">{outlets.error.message}</p>}
+            {outlets.error && <p role="alert">{outlets.error.userMessage}</p>}
             {outlets.data?.page.map((o) => (
               <label key={o._id} className="text-sm">
                 <input
@@ -664,7 +673,7 @@ export function PjpPlanner({ capabilities }: { capabilities: string[] }) {
             </div>
           ))}
           <button className={action} disabled={busy}>
-            Save new template version
+            Save template
           </button>
         </form>
       )}
@@ -675,11 +684,14 @@ export function PjpPlanner({ capabilities }: { capabilities: string[] }) {
         {data.policies.map((p) => (
           <p key={p._id} className="text-sm">
             {p.label} · class {p.classKey} · every {p.intervalWeeks} week(s) ·{" "}
-            {p.serviceMinutes} minutes · {formatPeriod(p.effectiveFrom, p.effectiveTo ?? null)} · {p.sourceRef}
+            {p.serviceMinutes} minutes ·{" "}
+            {formatPeriod(p.effectiveFrom, p.effectiveTo ?? null)} ·{" "}
+            {p.sourceRef}
           </p>
         ))}
         {capabilities.includes("masterdata.manage") && (
-          <form data-telemetry-id="coverage_plan_policy"
+          <form
+            data-telemetry-id="coverage_plan_policy"
             className="grid gap-3 sm:grid-cols-2"
             onSubmit={async (e) => {
               e.preventDefault();

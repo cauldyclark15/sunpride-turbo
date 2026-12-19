@@ -247,8 +247,8 @@ it("has all requested filters, submits a keyed request and subscribes to visit/p
   ])
     expect(html).toContain(`aria-label="${label}"`);
   expect(html).toContain("Show report");
-  expect(html).toContain("self-reported");
-  expect(html).toContain("Unsynced phone work");
+  expect(html).toContain("Salesman-reported");
+  expect(html).toContain("Received work only");
   const [key, fetcher] = state.fetch.mock.calls[0]!;
   const signal = new AbortController().signal;
   await fetcher({ signal });
@@ -287,7 +287,7 @@ it("does not export stale results on an error/loading state and distinguishes em
     />,
   );
   expect(empty).toContain("No plan");
-  expect(empty).toContain("No approved stops");
+  expect(empty).toContain("No planned stops or visits match.");
   expect(empty).toContain("disabled");
 });
 it("SP-0226 a range without inline stores fetches only the opened day", async () => {
@@ -320,7 +320,7 @@ it("SP-0226 a range without inline stores fetches only the opened day", async ()
 });
 it("shows rejected/review states without inventing completion", () => {
   expect(actualLabel({ ...stop.visits[0]!, review: "pending_review" })).toBe(
-    "Checked out · Pending review",
+    "Checked out · To review",
   );
   expect(renderToStaticMarkup(<DayDetail day={sample.days[1]!} />)).toContain(
     "No visit recorded",

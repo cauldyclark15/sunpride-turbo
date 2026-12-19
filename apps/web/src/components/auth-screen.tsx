@@ -75,7 +75,7 @@ export function AuthScreen({
           processStep("sign_in", "password", "failed", {
             error_code: result.error.code,
           });
-        setError(result.error.message ?? "Sign in failed. Try again.");
+        setError(result.error.userMessage ?? "Sign in failed. Try again.");
         return;
       }
 

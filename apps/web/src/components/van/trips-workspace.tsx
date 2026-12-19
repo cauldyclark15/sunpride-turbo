@@ -346,9 +346,7 @@ export function VanTripDetail({ trip }: { trip: TripSettlement }) {
         )}
       </section>
       <p className="text-xs text-muted">
-        Expected stock is loaded − sold + voided + customer returns, before the
-        count adjustment and depot hand-in. Damage stays on the truck in a
-        separate stock status.
+        Check actual stock and cash before closing.
       </p>
     </article>
   );
@@ -528,7 +526,7 @@ export function VanTripsView({
           dateStyle: "medium",
           timeStyle: "short",
         }).format(data.asOf)}
-        . Unsynced handheld work is not included.
+        . Unsent phone work is not included.
       </p>
     </div>
   );
@@ -629,7 +627,7 @@ export function VanTripsWorkspace({
           )}
           {day.error ? (
             <p role="alert">
-              {day.error.message}{" "}
+              {day.error.userMessage}{" "}
               <button onClick={() => void day.refetch()}>Try again</button>
             </p>
           ) : day.data ? (
@@ -643,7 +641,7 @@ export function VanTripsWorkspace({
           )}
           {selected &&
             (detail.error ? (
-              <p role="alert">{detail.error.message}</p>
+              <p role="alert">{detail.error.userMessage}</p>
             ) : detail.data ? (
               <VanTripDetail trip={detail.data} />
             ) : (

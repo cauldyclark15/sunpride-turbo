@@ -68,9 +68,7 @@ export function VisitFrequencyCheck({ detail }: { detail: Detail }) {
         </table>
       </div>
       <p className="text-xs text-muted">
-        Required visits are set by the office for each customer. Complete every
-        store&apos;s required frequency and cadence before saving, submitting or
-        approving.
+        Required visits and spacing must be complete.
       </p>
     </section>
   );
@@ -86,11 +84,7 @@ export function DailyPlanRoutes({ detail }: { detail: Detail }) {
   return (
     <section aria-label="Dated daily routes" className="grid gap-3">
       <h3 className="font-semibold">Daily routes from this approved plan</h3>
-      <p>
-        The Field app downloads these stops when their plan takes effect.
-        Changes need your manager&apos;s approval; earlier versions remain in
-        History.
-      </p>
+      <p>Changes reach phones after approval.</p>
       <table className="w-full text-left text-sm" aria-label="Daily routes">
         <thead>
           <tr>
@@ -190,7 +184,13 @@ export function WeeklyPlanReview({
       await work();
       setMessage(text);
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : String(e));
+      setMessage(
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : String(e),
+      );
     } finally {
       setBusy(false);
     }

@@ -400,7 +400,12 @@ export function SubmitPanel({
       });
     } catch (error) {
       setMessage({
-        text: error instanceof Error ? error.message : "Could not submit",
+        text:
+          error instanceof Error
+            ? "userMessage" in error
+              ? String(error.userMessage)
+              : error.message
+            : "Could not submit. Try again.",
         error: true,
       });
     } finally {

@@ -75,7 +75,7 @@ describe("ModuleWorkspace", () => {
     expect(html(<ModuleWorkspace module="admin" />)).toContain("Access denied");
     state.profile = { active: false, role: "super_admin", name: "Francis" };
     expect(html(<ModuleWorkspace module="admin" />)).toContain("Access denied");
-    expect(html(<AccessDenied />)).toContain("Ask an administrator");
+    expect(html(<AccessDenied />)).toContain("Ask the office");
   });
 
   it("mounts the other lanes' rebuilt workspaces by name, or says they are being rebuilt", () => {

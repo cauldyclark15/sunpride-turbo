@@ -21,7 +21,9 @@ describe("QA retest polish (plain words, no raw codes)", () => {
     expect(platformLabel("ios")).toBe("iOS");
   });
   it("the frequency shortfall is one summary line", () => {
-    expect(frequencyGapSummary(74)).toBe("74 customers below the required visits");
+    expect(frequencyGapSummary(74)).toBe(
+      "74 customers below the required visits",
+    );
     expect(frequencyGapSummary(1)).toBe("1 customer below the required visits");
   });
   it("plan vs actual shows labels, not stored codes", () => {
@@ -36,7 +38,7 @@ describe("QA retest polish (plain words, no raw codes)", () => {
     expect(codeLabel("completed")).toBe("Completed");
     expect(
       actualLabel({ state: "completed", review: "pending_review" } as never),
-    ).toBe("Completed · Pending review");
+    ).toBe("Completed · To review");
   });
   it("the plan vs actual CSV has no raw codes", () => {
     const csv = planActualCsv({
@@ -70,7 +72,9 @@ describe("QA retest polish (plain words, no raw codes)", () => {
         },
       ],
     } as never);
-    expect(csv).not.toMatch(/order_intent|no_sales_due_to_inventory|"location"|"completed"/);
+    expect(csv).not.toMatch(
+      /order_intent|no_sales_due_to_inventory|"location"|"completed"/,
+    );
     expect(csv).toContain("Order");
   });
 });

@@ -55,7 +55,7 @@ export function Secondary({
           <ActionForm
             title="Upload distributor invoices"
             submitLabel="Stage this file"
-            detail="CSV uses the published header; JSON accepts canonical rows or nested invoice_json. Source reference must stay the same on retry."
+            detail="Use the template. Keep the same file reference when retrying."
             onSubmit={async (f) => {
               const file = fileInput(f),
                 sourceKey = value(f, "source");
@@ -130,7 +130,7 @@ export function Secondary({
               href="/samples/distributors/secondary-invoices.json"
               download
             >
-              Download sample nested API payload
+              Download sample file
             </a>
             <label className="text-sm">
               <input type="checkbox" name="complete" /> This export includes
@@ -196,7 +196,7 @@ export function Secondary({
       <State query={query}>
         {(s) => (
           <>
-            <Panel title="Import and rejection queue">
+            <Panel title="Files to review">
               {s.runs.length ? (
                 <Table
                   headers={[
@@ -228,8 +228,7 @@ export function Secondary({
                             }
                           >
                             <p className="text-xs text-muted">
-                              Valid rows post once; mapping and rejection
-                              reasons stay in the queue.
+                              Review rows needing corrections below.
                             </p>
                           </ActionForm>
                         ) : (
@@ -452,10 +451,7 @@ export function Reconcile({
                   ))}
               </Table>
             ) : (
-              <Empty>
-                No source facts for this period. Synchronize primary movements
-                and submit the exact stock snapshots.
-              </Empty>
+              <Empty>No records yet. Load stock and delivery records.</Empty>
             )}
             <a
               className="text-sm underline"

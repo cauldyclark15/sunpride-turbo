@@ -1,3 +1,4 @@
+import { ApiError } from "../lib/api/errors";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -81,7 +82,7 @@ describe("SP-0271 required territory reason choices", () => {
     expect(html).toContain("Edit Expansion of Coverage");
     expect(html).toContain("Reason name");
     expect(html).toContain("Save territory reason");
-    expect(html).toContain("does not change reasons already");
+    expect(html).toContain("Maintain reasons for territory changes");
     expect(html).toMatch(/<input(?=[^>]*name="name")(?=[^>]*required)[^>]*>/);
   });
   it("does not request choices or expose the editor to non-admins", () => {
@@ -93,8 +94,13 @@ describe("SP-0271 required territory reason choices", () => {
   });
   it("shows maintenance read errors instead of an empty list", () => {
     state.data = undefined;
-    state.error = { message: "Reload this page" };
-    expect(render(<TerritoryReasonsAdmin />)).toContain("Reload this page");
+    state.error = new ApiError({
+      code: "server_error",
+      message: "Reload this page",
+    });
+    expect(render(<TerritoryReasonsAdmin />)).toContain(
+      "Could not finish. Check details, then try again.",
+    );
   });
   it("trims additions and includes the original version only for edits", () => {
     expect(territoryReasonSaveBody(form("  Expansion of Coverage  "))).toEqual({

@@ -99,7 +99,11 @@ export function PersonPhoneActions({
             );
           } catch (e) {
             setMessage(
-              e instanceof Error ? e.message : "Could not sign out phones",
+              e instanceof Error
+                ? "userMessage" in e
+                  ? String(e.userMessage)
+                  : e.message
+                : "Could not sign out phones",
             );
           } finally {
             setBusy(false);
@@ -151,7 +155,13 @@ export function PhoneControls({ profileId }: { profileId: string }) {
             : "Request sent. See progress in Phone requests below.",
       );
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : "Could not send the request");
+      setMessage(
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Could not send the request",
+      );
     } finally {
       setBusy(false);
     }
@@ -167,11 +177,9 @@ export function PhoneControls({ profileId }: { profileId: string }) {
         Phone controls{data ? ` · ${data.person.name}` : ""}
       </h2>
       <p className="text-sm text-muted">
-        Requests wait until the phone has signal and checks again. Unsent work
-        is not erased. Counts are from the last phone check; older apps may not
-        report them yet.
+        Requests reach phones when they have signal. Unsent work stays.
       </p>
-      {result.error ? <p role="alert">{result.error.message}</p> : null}
+      {result.error ? <p role="alert">{result.error.userMessage}</p> : null}
       {message ? <p role="status">{message}</p> : null}
       {!data ? (
         <p>Loading phone controls…</p>
@@ -220,7 +228,7 @@ export function PhoneControls({ profileId }: { profileId: string }) {
               <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
                 <dt>Person</dt>
                 <dd>{data.person.name}</dd>
-                <dt>App version</dt>
+                <dt>App update</dt>
                 <dd>{phone.appVersion ?? "Not reported yet"}</dd>
                 <dt>Last check-in</dt>
                 <dd>{when(phone.lastSeenAt)}</dd>

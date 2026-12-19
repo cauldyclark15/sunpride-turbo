@@ -109,7 +109,11 @@ export function ReconciliationCorrections({ trip }: { trip: TripSettlement }) {
       );
     } catch (e) {
       setMessage(
-        e instanceof Error ? e.message : "Could not record this correction",
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Could not record this correction",
       );
     } finally {
       setBusy(false);
@@ -122,11 +126,7 @@ export function ReconciliationCorrections({ trip }: { trip: TripSettlement }) {
       className="grid gap-3 border border-separator rounded-lg p-4"
     >
       <h3 className="font-medium">Resolve receipt and cash differences</h3>
-      <p>
-        Keep the first count and receipt. Record a reason, have another
-        authorized person verify the correction, then prepare a new version of a
-        rejected settlement.
-      </p>
+      <p>Keep the original count. Another person checks corrections.</p>
       {(p.can("van.stock.approve") || p.can("van.cash.approve")) &&
         trip.status !== "closed" && (
           <>
@@ -239,7 +239,7 @@ export function ReconciliationCorrections({ trip }: { trip: TripSettlement }) {
                   )
                 }
               >
-                Prepare new settlement version
+                Prepare a correction
               </Button>
             )}
           </>

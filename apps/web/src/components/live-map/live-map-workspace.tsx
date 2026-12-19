@@ -239,7 +239,7 @@ export function LiveMapView(props: LiveMapViewProps) {
           {props.map}
           {sample ? (
             <p className="text-[13px] text-muted">
-              Includes sample positions (beta test data, not real phones).
+              Sample locations · Not real phones
             </p>
           ) : null}
           {data.truncated ? (
@@ -260,7 +260,7 @@ export function LiveMapView(props: LiveMapViewProps) {
             <p className="text-[13px] text-muted">
               {data.positions.length
                 ? "Nobody matches these filters."
-                : "No one is sharing their location. Tracking runs only during work: from the first check-in or Start day until End day (10 PM at the latest), and while a truck's trip is active."}
+                : "No shared locations during working hours."}
             </p>
           ) : (
             <div className="divide-y divide-separator rounded-xl border border-border">
@@ -361,9 +361,7 @@ function DaySummary({
           <summary className="cursor-pointer">
             About check-in flags · updated {lastSeen(now, data.now)}
           </summary>
-          Idle is a provisional 45-minute prompt to check in, not a finding
-          about performance. Phones that have not synced may still have work
-          waiting.
+          No recent movement; work may be unsent.
         </details>
         {trend.length ? (
           <div>
@@ -426,8 +424,7 @@ function TrailPanel({
     <Card label="Day trail" icon={<WorkspaceIcon name="queue" />}>
       {!selectedProfileId ? (
         <p className="text-[13px] text-muted">
-          Pick a person or truck to see their day: the route travelled, store
-          visits and times.
+          Choose a person to see their day.
         </p>
       ) : (
         <div className="grid gap-3">
@@ -611,7 +608,7 @@ function PinMapWorkspace() {
   if (liveQuery.error)
     return (
       <p role="alert" className="text-[13px] text-muted">
-        Live locations could not be loaded. {liveQuery.error.message}
+        {liveQuery.error.userMessage}
       </p>
     );
   if (data === undefined)
@@ -621,7 +618,7 @@ function PinMapWorkspace() {
     <div className="grid gap-3">
       {trailQuery.error ? (
         <p role="alert">
-          This day could not be loaded. {trailQuery.error.message}
+          This day could not be loaded. {trailQuery.error.userMessage}
         </p>
       ) : null}
       {pins.error ? (

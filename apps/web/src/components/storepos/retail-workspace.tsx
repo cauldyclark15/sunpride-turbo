@@ -404,9 +404,7 @@ export function RetailWorkspace() {
               </div>
             </div>
             <p className="mt-3 text-sm text-muted">
-              The same canonical commercial facts feed the owner cockpit and
-              this tab. Voids are excluded; approved refunds are negative facts,
-              never a second sales total.
+              Sales exclude voids and deduct approved refunds.
             </p>
           </Panel>
           <Panel
@@ -661,7 +659,13 @@ export function RetailOperations({
       setPin("");
       setNotice("Saved. Sync the POS to receive updated setup.");
     } catch (e) {
-      setNotice(e instanceof Error ? e.message : "Could not save");
+      setNotice(
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Could not save",
+      );
     } finally {
       setBusy(false);
     }
@@ -687,7 +691,7 @@ export function RetailOperations({
           </Link>{" "}
           ·{" "}
           <Link className="underline" href="/stock">
-            Canonical receiving, stock count approval and warehouse transfers
+            Receipts, counts and transfers
           </Link>
         </p>
         <Field label="Review reason" value={reason} set={setReason} />
@@ -791,7 +795,7 @@ export function RetailOperations({
         {!d.reversals.some((v) => v.status === "pending") &&
           !d.deposits.some((v) => v.status === "needs_review") && (
             <p className="mt-3 text-sm">
-              No void, refund or deposit exceptions in the displayed queue.
+              No voids, refunds or deposits need review.
             </p>
           )}
       </Panel>
@@ -807,7 +811,8 @@ export function RetailOperations({
                 className="flex flex-wrap items-center justify-between gap-2 border-b border-separator py-3"
               >
                 <span>
-                  {r.kind.toUpperCase()} read {r.sequence} · {formatDate(r.snapshot.date)} ·{" "}
+                  {r.kind.toUpperCase()} read {r.sequence} ·{" "}
+                  {formatDate(r.snapshot.date)} ·{" "}
                   {formatPhp(Number(r.snapshot.salesCentavos))}
                 </span>
                 <button
@@ -830,10 +835,7 @@ export function RetailOperations({
               </div>
             ))}
             {!d.reads.length && (
-              <p>
-                Save an X-read or close the day with a Z-read on the POS, then
-                sync.
-              </p>
+              <p>Save an X reading or close with Z on the till.</p>
             )}
           </Panel>
           <Panel
@@ -911,8 +913,7 @@ export function RetailOperations({
               </button>
             )}
             <p className="mt-2 text-sm text-muted">
-              A suggestion does not move stock. The independently approved
-              canonical transfer must be shipped and received.
+              Suggestions only · Approve, ship and receive the transfer.
             </p>
           </Panel>
           {d.canManage && (

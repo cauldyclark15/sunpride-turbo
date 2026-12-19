@@ -61,10 +61,14 @@ describe("pages render their contract fixture", () => {
     const visited = data.field.people.reduce((n, p) => n + p.visited, 0);
     expect(strip).toContain(`${visited} / ${planned}`);
     expect(strip).toContain(">17</dd>");
-    expect(strip).toContain("not waiting approvals");
+    expect(strip).toContain("Top five follow-ups");
+    expect(strip).not.toContain("No prior figure vs prior");
     expect(out).toContain('aria-label="Visits against plan"');
     expect(out).toContain("data-compact-queue-row");
-    for (const item of data.exceptions) expect(out).toContain(item.detail);
+    for (const item of data.exceptions) {
+      expect(out).toContain(item.title);
+      expect(out).not.toContain(item.detail);
+    }
   });
   it("SP-0370 Sales keeps a five-tile strip, accessible trend and behind-first drill rows", () => {
     const data = analyticsFixture(
@@ -184,7 +188,7 @@ describe("pages render their contract fixture", () => {
     expect(data.exceptions.length).toBeLessThanOrEqual(5);
     for (const item of data.exceptions) expect(out).toContain(item.title);
     expect(freshnessText(data.freshness)).toBe(
-      "Updated 3:05 PM · 3 phones not synced since 2:10 PM",
+      "Updated 3:05 PM · 3 phones behind since 2:10 PM",
     );
     expect(html(<DemoBadge demo />)).toMatch(/demo data/i);
     expect(html(<DemoBadge demo={false} />)).toBe("");
@@ -314,7 +318,8 @@ describe("empty states keep unknown, zero and setup apart", () => {
     expect(unknown).toContain('data-empty="unknown"');
     expect(unknown).toContain("Not measured yet");
     expect(zero).toContain('data-empty="zero"');
-    expect(zero).toContain("None in this period");
+    expect(zero).toContain("No orders");
+    expect(zero).not.toContain("None in this period");
     expect(setup).toContain("Needs setup");
     expect(setup).toContain('href="/sales?tab=targets"');
   });

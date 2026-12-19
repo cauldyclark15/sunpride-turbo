@@ -70,11 +70,15 @@ export function CustomerGroupsAdmin() {
         reason: String(form.get("reason") ?? ""),
       });
       setShowForm(false);
-      setNotice(
-        "Customer group saved. Choose Manage stores to link its stores.",
-      );
+      setNotice("Group saved. Choose Manage stores.");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(
+        cause instanceof Error
+          ? "userMessage" in cause
+            ? String(cause.userMessage)
+            : cause.message
+          : String(cause),
+      );
     } finally {
       setBusy(false);
     }
@@ -99,10 +103,16 @@ export function CustomerGroupsAdmin() {
       setNotice(
         remove
           ? "Selected stores removed from their groups. Location coverage applies unless manually assigned."
-          : "Stores linked. Territory coverage has been updated; manual assignments still win.",
+          : "Stores linked. Manual assignments still take priority.",
       );
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(
+        cause instanceof Error
+          ? "userMessage" in cause
+            ? String(cause.userMessage)
+            : cause.message
+          : String(cause),
+      );
     } finally {
       setBusy(false);
     }
@@ -110,11 +120,7 @@ export function CustomerGroupsAdmin() {
   return (
     <Card label="Customer groups">
       <div className="grid gap-4">
-        <p>
-          Chain or key-account groups, such as SM or Gaisano. These are separate
-          from the customer classification lists. A group can cover stores in
-          several cities or branches.
-        </p>
+        <p>Group stores by chain or key account.</p>
         {!canRead ? (
           <p>Territory access required.</p>
         ) : (

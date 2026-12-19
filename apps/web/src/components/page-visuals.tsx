@@ -105,7 +105,7 @@ export function PlanDoneChart({
     >
       <figcaption className="mb-3 flex flex-wrap justify-between gap-2 text-[12px] text-muted">
         <span>
-          Plan vs done
+          Visits
           {planned.length > 5 ? ` · lowest 5 of ${planned.length}` : ""} · done
           / planned
         </span>

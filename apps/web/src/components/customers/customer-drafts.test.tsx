@@ -1,3 +1,4 @@
+import { ApiError } from "../../lib/api/errors";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -52,7 +53,7 @@ describe("SP-0244 office drafts", () => {
     expect(out).toContain("Sample draft");
     expect(out).toContain("unfinished@");
     expect(out).toContain("Separate delivery");
-    expect(out).toContain("Draft — not for approval");
+    expect(out).toContain("Finish on the phone, then Submit for approval.");
     expect(out).toContain("Not taken yet");
     expect(out).toContain("Not set yet");
     expect(out).not.toMatch(/<button|<input|<form|\/approve|\/amend/);
@@ -67,8 +68,8 @@ describe("SP-0244 office drafts", () => {
         ]}
       />,
     );
-    expect(out).toContain("Draft — not for approval");
     expect(out).not.toMatch(/<button|\/approve/);
+    expect(out).toContain("Finish on the phone, then Submit for approval.");
   });
   it("keeps previously saved draft customers read only without saying their number is absent", () => {
     const out = renderToStaticMarkup(
@@ -83,16 +84,19 @@ describe("SP-0244 office drafts", () => {
   it("explains when drafts become visible and keeps more than one row", () => {
     data.response = { rows: [draft("one"), draft("two")], hasMore: true };
     const out = renderToStaticMarkup(<CustomerDraftList />);
-    expect(out).toContain("after the phone syncs");
+    expect(out).toContain("Drafts appear when phones send them");
     expect(out.match(/data-testid="customer-office-draft"/g)).toHaveLength(2);
     expect(out).toMatch(/disabled=""[^>]*>Previous/);
     expect(out).toContain(">Next</button>");
   });
   it("shows a failed read instead of an empty success message", () => {
-    data.error = { message: "Could not load drafts" };
+    data.error = new ApiError({
+      code: "server_error",
+      message: "Could not finish. Check details, then try again.",
+    });
     const out = renderToStaticMarkup(<CustomerDraftList />);
     expect(out).toContain('role="alert"');
-    expect(out).toContain("Could not load drafts");
+    expect(out).toContain("Could not finish. Check details, then try again.");
     expect(out).not.toContain("No customer drafts");
     data.error = null;
   });

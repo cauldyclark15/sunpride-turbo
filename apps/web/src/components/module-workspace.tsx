@@ -68,29 +68,29 @@ const TITLES = {
   orders: "Orders",
   workflows: "Approvals",
   "sales-force": "Coverage plans",
-  supervision: "Supervision",
+  supervision: "Field team",
   "call-sheets": "Call sheets",
-  "daily-sales": "Daily sales report",
-  "activity-reports": "DAR / ROAR",
+  "daily-sales": "Daily sales",
+  "activity-reports": "Activity reports",
   reports: "Reports",
   training: "Training",
   inventory: "Inventory",
   imports: "Imports",
-  "outside-calls": "Outside-call POs",
+  "outside-calls": "Extra orders",
   "modern-trade": "Modern trade",
   "van-trips": "Van trips",
-  "retail-execution": "Retail execution",
+  "retail-execution": "Store checks",
   "live-map": "Live map",
-  admin: "Administration",
-  "master-data": "Master data",
+  admin: "Admin",
+  "master-data": "Master lists",
   pricing: "Prices",
   "trade-promotions": "Trade Marketing",
   "finance-claims": "Claims & Finance",
   remittances: "Cash remittances",
-  "sap-integration": "Integration",
-  programme: "Programme",
+  "sap-integration": "SAP records",
+  programme: "Progress",
   distributors: "Distributors",
-  agencies: "Agency work & billing",
+  agencies: "Agency billing",
 } satisfies Record<WebModuleSlug, string>;
 
 export function moduleTitle(module: WebModuleSlug) {
@@ -118,7 +118,7 @@ export function AccessDenied() {
     <section className="rounded-lg border border-border bg-surface p-8">
       <h1 className="text-xl font-semibold text-foreground">Access denied</h1>
       <p className="mt-2 text-sm text-muted">
-        Your role cannot open this page. Ask an administrator for access.
+        Page unavailable. Ask the office for access.
       </p>
     </section>
   );

@@ -139,7 +139,7 @@ export function CallFlowAdmin() {
         throw new Error(
           "Could not confirm publication. Refresh before retrying.",
         );
-      setMessage(`Saved. Version ${saved.version} starts on the chosen date.`);
+      setMessage(`Saved. Copy ${saved.version} starts on the chosen date.`);
       if (kind === "definition") setEditing(false);
       await result.refetch();
     } catch (error) {
@@ -179,7 +179,7 @@ export function CallFlowAdmin() {
           Only a national administrator can save changes.
         </p>
         {message && <p role="status">{message}</p>}
-        {result.error && <p role="alert">{result.error.message}</p>}
+        {result.error && <p role="alert">{result.error.userMessage}</p>}
         {!result.data ? (
           <p>Loading call flow setup…</p>
         ) : result.data.definitions.length === 0 ? (
@@ -192,7 +192,7 @@ export function CallFlowAdmin() {
             >
               <span className="min-w-0">
                 <span className="font-medium">
-                  {d.label} · Version {d.version}
+                  {d.label} · Copy {d.version}
                 </span>
                 <span className="block text-muted">
                   {stamp(d.effectiveFrom)}
@@ -220,7 +220,8 @@ export function CallFlowAdmin() {
         )}
       </section>
       {editing ? (
-        <form data-telemetry-id="callflow_1"
+        <form
+          data-telemetry-id="callflow_1"
           key={selected?.id ?? "new"}
           className={panel}
           onSubmit={(event) => void publish(event, "definition")}
@@ -407,11 +408,12 @@ export function CallFlowAdmin() {
             {b.outlet_class === "*"
               ? "All store classes"
               : `Class ${b.outlet_class}`}{" "}
-            → {b.channel_profile.replaceAll("_", " ")} · Version {b.version} ·{" "}
+            → {b.channel_profile.replaceAll("_", " ")} · Copy {b.version} ·{" "}
             {stamp(b.effective_from)}
           </p>
         ))}
-        <form data-telemetry-id="callflow_2"
+        <form
+          data-telemetry-id="callflow_2"
           className="grid gap-3 sm:grid-cols-2"
           onSubmit={(e) => void publish(e, "binding")}
         >
@@ -469,14 +471,15 @@ export function CallFlowAdmin() {
             {p.outlet_class === "*"
               ? "All store classes"
               : `Class ${p.outlet_class}`}{" "}
-            · Version {p.version}: {p.radius_meters} m radius, accuracy within{" "}
+            · Copy {p.version}: {p.radius_meters} m radius, accuracy within{" "}
             {p.max_accuracy_meters} m, fix within {p.max_fix_age_ms / 1000}{" "}
             seconds, minimum {p.min_dwell_ms / 60000} minutes. From{" "}
             {stamp(p.effective_from)}
             {p.source === "sample" ? " · Sample" : ""}
           </p>
         ))}
-        <form data-telemetry-id="callflow_3"
+        <form
+          data-telemetry-id="callflow_3"
           className="grid gap-3 sm:grid-cols-2"
           onSubmit={(e) => void publish(e, "policy")}
         >
@@ -546,12 +549,13 @@ export function CallFlowAdmin() {
         </p>
         {result.data?.reasons.map((reason) => (
           <p key={reason.id}>
-            {reason.label} · Version {reason.version} ·{" "}
+            {reason.label} · Copy {reason.version} ·{" "}
             {stamp(reason.effective_from)}
             {reason.source === "sample" ? " · Sample" : ""}
           </p>
         ))}
-        <form data-telemetry-id="callflow_4"
+        <form
+          data-telemetry-id="callflow_4"
           className="grid gap-3 sm:grid-cols-2"
           onSubmit={(e) => void publish(e, "reason")}
         >
@@ -611,12 +615,8 @@ export function CallFlowReport() {
   return (
     <section className={panel}>
       <h2 className="text-lg font-semibold">Configured calls by plan status</h2>
-      <p className="text-sm text-muted">
-        Calls recorded by this engine over the last seven days. Earlier visits
-        remain in Coverage. Unplanned calls stay separate and never inflate
-        planned-stop adherence.
-      </p>
-      {result.error && <p role="alert">{result.error.message}</p>}
+      <p className="text-sm text-muted">Calls from the last seven days.</p>
+      {result.error && <p role="alert">{result.error.userMessage}</p>}
       {result.data ? (
         (["deviated", "unplanned", "planned"] as const).map((source) => (
           <details key={source}>
@@ -700,7 +700,11 @@ function CloseStuckCall({
       onClosed();
     } catch (error) {
       setMessage(
-        error instanceof Error ? error.message : "Could not close the call.",
+        error instanceof Error
+          ? "userMessage" in error
+            ? String(error.userMessage)
+            : error.message
+          : "Could not close the call. Try again.",
       );
     } finally {
       setBusy(false);
@@ -762,7 +766,11 @@ export function CallFlowReviews() {
       setMessage("Decision saved. The original call evidence is unchanged.");
     } catch (error) {
       setMessage(
-        error instanceof Error ? error.message : "Could not save decision.",
+        error instanceof Error
+          ? "userMessage" in error
+            ? String(error.userMessage)
+            : error.message
+          : "Decision not saved. Try again.",
       );
     } finally {
       setBusy(false);
@@ -780,11 +788,7 @@ export function CallFlowReviews() {
   return (
     <section className={panel}>
       <h2 className="text-lg font-semibold">Call exceptions</h2>
-      <p className="text-sm text-muted">
-        Review short calls, deviations, calls recorded without a location and
-        requests to start outside a store radius. Approval never changes the planned-stop denominator or the
-        original evidence.
-      </p>
+      <p className="text-sm text-muted">Check calls, then approve or return.</p>
       {(message || result.error) && (
         <p role="status">{message || result.error?.message}</p>
       )}

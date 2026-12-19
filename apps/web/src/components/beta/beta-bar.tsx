@@ -22,11 +22,7 @@ export function BetaBar({
       className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface-secondary px-3 py-2 max-sm:mb-3 max-sm:flex-nowrap max-sm:py-1"
     >
       <div className="flex min-w-0 items-center gap-2 text-[13px] text-muted">
-        <StatusPill tone="warning">Beta</StatusPill>
-        <span className="max-sm:hidden">
-          You are testing an early version. Tell us what does not work.
-        </span>
-        <span className="truncate sm:hidden">Early version</span>
+        <StatusPill tone="warning">For testing</StatusPill>
       </div>
       <div className="flex shrink-0 flex-wrap items-center gap-3 text-[13px] max-sm:gap-1">
         <Link
@@ -65,8 +61,8 @@ export function AreaPendingNotice() {
     <div className="mb-4">
       <Notice
         tone="warning"
-        title="You have not been assigned to an area yet"
-        meta="You are signed in. Ask your administrator to assign you to your area; until then most pages stay empty. You can still read the tester guide and report an issue."
+        title="No area assigned"
+        meta="Ask the office to assign your area."
       />
     </div>
   );

@@ -259,7 +259,7 @@ export function ConversationView({
         <Spinner label="Loading messages…" />
       ) : stream.error && !stream.messages.length ? (
         <p role="alert" className="p-4 text-sm text-danger">
-          Messages could not be loaded. {stream.error.message}
+          Messages could not be loaded. {stream.error.userMessage}
         </p>
       ) : (
         <MessageList

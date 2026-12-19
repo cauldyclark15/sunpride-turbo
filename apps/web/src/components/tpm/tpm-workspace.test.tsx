@@ -222,8 +222,7 @@ it("F-509 separates SAP write-off from recovery and exposes independent pending-
     "Change classification",
     "Request SAP recovery",
     "Request SAP write-off",
-    "independent approver",
-    "pending request does not reduce",
+    "Balance changes after approval and confirmation",
   ])
     expect(html).toContain(label);
   state.edit = false;

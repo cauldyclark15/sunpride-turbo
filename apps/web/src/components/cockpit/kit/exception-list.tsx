@@ -11,19 +11,19 @@ export const KIND_LABEL: Record<ExceptionKind, string> = {
   behind_target: "Behind target",
   missed_stops: "Missed stops",
   not_started: "Not started",
-  idle_agent: "Idle in the field",
+  idle_agent: "No recent activity",
   location_issue: "Location check",
   van_unclosed: "Trip not closed",
-  cash_variance: "Cash short or over",
+  cash_variance: "Cash difference",
   stock_variance: "Stock difference",
   oos_hotspot: "Out of stock",
   credit_breach: "Over credit limit",
   order_approval: "Order approval",
-  mcp_approval: "MCP approval",
+  mcp_approval: "Plan approval",
   talk_sheet_overdue: "Talk Sheet overdue",
   per_diem_review: "Per diem review",
   new_store: "New store",
-  dormant_key_store: "Key store gone quiet",
+  dormant_key_store: "Quiet key store",
   dormant_store: "Dormant store",
 };
 
@@ -63,11 +63,7 @@ export function ExceptionList({
   empty?: string;
 }) {
   if (!items.length)
-    return (
-      <EmptyState variant="zero" title={empty ?? "Nothing waiting"}>
-        New items appear here as phones sync.
-      </EmptyState>
-    );
+    return <EmptyState variant="zero" title={empty ?? "Nothing waiting"} />;
   return (
     <ul className="divide-y divide-separator">
       {sortExceptions(items).map((item) => {
@@ -93,7 +89,6 @@ export function ExceptionList({
                   {item.title}
                 </p>
               )}
-              <p className="mt-0.5 text-[13px] text-muted">{item.detail}</p>
               <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12.5px] text-muted">
                 <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
                   <StatusDot status={item.severity} />

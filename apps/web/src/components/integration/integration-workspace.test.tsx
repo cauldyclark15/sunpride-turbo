@@ -111,7 +111,7 @@ describe("F-005 integration exception console", () => {
       renderToStaticMarkup(
         <IntegrationQueue data={{ ...data, rows: [] }} onSelect={() => {}} />,
       ),
-    ).toContain("No records in this queue");
+    ).toContain("No records here");
   });
   it("F-005 unauthorized roles never start a queue, owner or trace request", () => {
     permission.read = false;

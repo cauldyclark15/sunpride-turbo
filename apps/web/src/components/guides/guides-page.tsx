@@ -150,10 +150,7 @@ export function GuidesPage() {
         <h1 className="text-[26px] font-semibold tracking-tight text-foreground">
           Guides
         </h1>
-        <p className="text-sm text-muted">
-          Every how-to in one place. Open a guide, download it, or copy its link
-          to send over Viber or email. Anyone with the link can open it.
-        </p>
+        <p className="text-sm text-muted">Open, download or share a guide.</p>
       </header>
       {GUIDE_GROUPS.map((group) => (
         <section

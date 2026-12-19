@@ -42,15 +42,14 @@ export function CatalogueEditor() {
     "/api/v1/masters/catalogue",
   );
   const [selected, setSelected] = useState("");
-  if (data.error) return <Notice title={data.error.message} tone="warning" />;
+  if (data.error)
+    return <Notice title={data.error.userMessage} tone="warning" />;
   const product = data.data?.rows.find((p) => p.id === selected);
   return (
     <Card label="Product catalogue content">
       <div className="grid gap-4">
         <p className="text-sm text-muted">
-          What will a rep read offline? Keep descriptions and food-label details
-          current. Beta content is always marked as sample; SAP-owned content is
-          not overwritten here.
+          Keep product descriptions and labels current.
         </p>
         <label className="grid gap-1 text-sm">
           Product
@@ -123,7 +122,11 @@ function ContentForm({ product }: { product: Product }) {
       );
     } catch (error) {
       setMessage(
-        error instanceof Error ? error.message : "Content could not be saved.",
+        error instanceof Error
+          ? "userMessage" in error
+            ? String(error.userMessage)
+            : error.message
+          : "Content could not be saved.",
       );
     } finally {
       setBusy(false);

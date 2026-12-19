@@ -238,7 +238,11 @@ export function WorkforceWorkspace() {
       setNotice(message);
     } catch (e) {
       setError(
-        e instanceof Error ? e.message : "Could not save this field record",
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Could not save this field record",
       );
     } finally {
       setBusy(false);
@@ -256,7 +260,13 @@ export function WorkforceWorkspace() {
       setDistinct(false);
       setDecisionReason("");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not load master review");
+      setError(
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Could not load master review",
+      );
     } finally {
       setBusy(false);
     }
@@ -282,12 +292,10 @@ export function WorkforceWorkspace() {
     <div className="grid gap-5">
       <header>
         <h2 className="text-lg font-medium">
-          Who is in the field, and what needs office review?
+          Who is working, and what needs review?
         </h2>
         <p className="text-sm text-muted">
-          Original clock evidence stays intact. Corrections and HR imports need
-          a different approver. Attendance never starts or stops consented
-          location sharing.
+          Corrections need review. Location sharing stays separate.
         </p>
       </header>
       <nav aria-label="Workforce views" className="flex flex-wrap gap-2">
@@ -654,9 +662,7 @@ export function WorkforceWorkspace() {
             Approve a distinct store, or link an existing master
           </h3>
           <p className="text-sm text-muted">
-            The local MASTERS adapter checks exact names and nearby verified
-            pins. It does not silently merge or overwrite any master; governed
-            cross-key dedupe is an integration seam.
+            Match stores without changing their history.
           </p>
           {prospects.data.rows.length === 0 && (
             <p>No captured prospects in your current scope.</p>
@@ -671,7 +677,7 @@ export function WorkforceWorkspace() {
                 {time(p.capturedAt)}
               </p>
               <p className="text-sm">
-                {p.policy.label} · version {p.policy.version}
+                {p.policy.label} · copy {p.policy.version}
               </p>
               <dl className="mt-2 grid gap-1 text-sm sm:grid-cols-2">
                 {p.policy.configuration.fields.map((f) => (
@@ -796,7 +802,7 @@ export function WorkforceWorkspace() {
         </section>
       )}
       {section === "policy" && (
-        <section className="grid gap-3" aria-label="Field form policy versions">
+        <section className="grid gap-3" aria-label="Field form settings">
           <h3 className="font-medium">
             Effective KYC and attendance capture rules
           </h3>
@@ -887,12 +893,7 @@ export function WorkforceWorkspace() {
                 value={configuration}
                 onChange={setConfiguration}
               />
-              <p className="text-xs text-muted">
-                Fields may be text or select. Address, proposed channel and
-                contact person stay required for canonical master review. Day
-                minutes, freshness, accuracy review, shift-span and dedupe
-                candidate tolerances are editable here.
-              </p>
+              <p className="text-xs text-muted">Edit customer details</p>
               <button className={button} disabled={busy}>
                 Save effective policy
               </button>
@@ -901,7 +902,7 @@ export function WorkforceWorkspace() {
           {policies.data.policies.map((p) => (
             <article className={card} key={p.id}>
               <h4 className="font-medium">
-                {p.label} · version {p.version}
+                {p.label} · copy {p.version}
               </h4>
               <p className="text-sm">
                 {p.unitName} · {date(p.from)} to{" "}

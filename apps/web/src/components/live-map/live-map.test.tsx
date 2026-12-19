@@ -1,3 +1,4 @@
+import { ApiError } from "../../lib/api/errors";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
@@ -253,18 +254,18 @@ describe("live map view", () => {
     expect(html).toContain("Moving");
     expect(html).toContain("Stale");
     expect(html).toContain("20 min ago");
-    expect(html).toContain("Includes sample positions");
+    expect(html).toContain("Sample locations · Not real phones");
     expect(html).toContain("Cebu South");
     expect(html).toContain("North team");
     expect(html).toContain('data-testid="map"');
-    expect(html).toContain("Pick a person or truck");
+    expect(html).toContain("Choose a person to see their day.");
   });
 
   it("explains when nobody is sharing and when filters hide everyone", () => {
     const empty = renderToStaticMarkup(
       <LiveMapView {...props({ data: { ...live, positions: [] } as never })} />,
     );
-    expect(empty).toContain("No one is sharing their location");
+    expect(empty).toContain("No shared locations during working hours.");
     const filtered = renderToStaticMarkup(
       <LiveMapView
         {...props({ filters: { kind: "", status: "offline", search: "" } })}
@@ -307,7 +308,7 @@ describe("live map view", () => {
       <LiveMapView {...props({ data: data as never })} />,
     );
     expect(html).toContain("no movement or visit for 45+ min");
-    expect(html).toContain("not a finding about performance");
+    expect(html).toContain("No recent movement; work may be unsent.");
     expect(
       filterPositions(data.positions as LivePosition[], {
         kind: "",
@@ -370,10 +371,13 @@ describe("live map view", () => {
   });
 
   it("does not render cached locations after an authorization error", () => {
-    liveError = { message: "Access withdrawn" };
+    liveError = new ApiError({
+      code: "forbidden",
+      message: "Access withdrawn",
+    });
     try {
       const html = renderToStaticMarkup(<LiveMapWorkspace />);
-      expect(html).toContain("Access withdrawn");
+      expect(html).toContain("Not allowed. Ask the office for access.");
       expect(html).not.toContain("Rhea Santos");
     } finally {
       liveError = undefined;

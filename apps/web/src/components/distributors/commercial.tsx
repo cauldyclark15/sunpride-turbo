@@ -185,8 +185,7 @@ export function PartnerDiscountApproval({
   return (
     <>
       <p className="text-sm">
-        Finance approval is required before this exact quotation can be ordered.
-        Approvers use the existing price and discount authority queue.
+        Ask Finance to approve this quotation before ordering.
       </p>
       {!authority.pendingId ? (
         <ActionForm

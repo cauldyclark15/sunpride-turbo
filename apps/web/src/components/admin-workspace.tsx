@@ -63,8 +63,8 @@ const groups = [
     "Checks",
     [
       ["health", "Setup health"],
-      ["fiscal", "Fiscal & authority"],
-      ["fleet", "Fleet & integrity"],
+      ["fiscal", "Receipts & approvals"],
+      ["fleet", "Phone checks"],
     ],
   ],
 ] as const;

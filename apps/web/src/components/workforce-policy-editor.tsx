@@ -157,7 +157,7 @@ export function WorkforcePolicyEditor({
             )}
             {core && (
               <p className="text-xs text-muted">
-                Required by the canonical master-data enrolment.
+                Office-required customer details.
               </p>
             )}
           </fieldset>

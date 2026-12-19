@@ -154,9 +154,7 @@ function Details({
           <Button variant="outline" onPress={onClose}>
             Close
           </Button>
-          {d && !d.resolvedAt ? (
-            <DoneButton id={d.id} onDone={onDone} />
-          ) : null}
+          {d && !d.resolvedAt ? <DoneButton id={d.id} onDone={onDone} /> : null}
         </div>
       </section>
     </div>
@@ -214,9 +212,7 @@ export function PhoneSavesAdmin() {
       <div>
         <h2 className="text-lg font-semibold">Phone saves for the office</h2>
         <p className="text-sm text-muted">
-          Work a salesman saved on a phone that could not be taken as sent.
-          Nothing is lost: finish it here by hand, then mark it Done. Salesmen
-          do not see this list.
+          Finish these phone saves, then mark Done.
         </p>
       </div>
       <label className="inline-flex items-center gap-2 text-sm">

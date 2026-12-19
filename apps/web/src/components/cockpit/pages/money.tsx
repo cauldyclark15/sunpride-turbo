@@ -165,10 +165,7 @@ export function MoneyView({
   return (
     <div className="grid gap-4">
       <KpiGrid kpis={data.kpis} />
-      <Panel
-        title="How old the money owed is"
-        question="Open receivables by days past the invoice due date."
-      >
+      <Panel title="Money overdue" question="Unpaid invoices by overdue days">
         <AgingBar aging={data.aging} />
       </Panel>
       <Panel
@@ -188,8 +185,7 @@ export function MoneyView({
               title="No receivables loaded"
               action={{ label: "Open Imports", href: "/imports" }}
             >
-              Open invoices come from SAP. Until they are imported, this list
-              stays empty.
+              No invoices received yet.
             </EmptyState>
           }
         />

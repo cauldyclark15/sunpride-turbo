@@ -76,9 +76,7 @@ export function AddPosition() {
         {open ? (
           <form {...telemetry.bind} onSubmit={submit} className="grid gap-4">
             <p className="text-sm text-muted">
-              Add a job title such as Junior Salesman. This does not change
-              anyone’s role, permissions, account or routes. Each person must
-              use their own account.
+              Add job titles without changing anyone’s access.
             </p>
             <FormField label="Position name">
               <Input

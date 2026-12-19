@@ -191,7 +191,7 @@ export function MessagesPage({
           loading={list.status === "loading"}
           error={
             list.error
-              ? `Conversations could not be loaded. ${list.error.message}`
+              ? `Conversations could not be loaded. ${list.error.userMessage}`
               : undefined
           }
           canLoadMore={list.status === "canLoadMore"}
@@ -228,8 +228,7 @@ export function MessagesPage({
               {activeId ? "Opening conversation…" : "Pick a conversation"}
             </p>
             <p className="max-w-xs text-xs text-muted">
-              Message a colleague or a developer, start a group, or join a
-              channel.
+              Message a person or start a group.
             </p>
             <button
               type="button"

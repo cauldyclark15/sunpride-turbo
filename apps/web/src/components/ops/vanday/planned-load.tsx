@@ -214,7 +214,13 @@ export function PlannedLoad({
       }
       onDone?.();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Try again");
+      setError(
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Try again",
+      );
     }
   };
   return (

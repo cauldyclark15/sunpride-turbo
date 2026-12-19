@@ -157,8 +157,7 @@ export function IssuesPage() {
               What is blocking the rollout?
             </h2>
             <p className="text-xs text-muted">
-              Goal: no urgent blockers. Select a queue, then open an issue to
-              assign, fix or retest it.
+              What needs fixing? Open an issue below.
             </p>
           </div>
           <div className="grid gap-3 sm:grid-cols-3">
@@ -234,13 +233,14 @@ export function IssuesPage() {
                   </rect>
                 ))}
               </svg>
-              <p className="text-xs text-muted">{result.historyNote}</p>
+              <p className="text-xs text-muted">
+                Earlier activity unavailable.
+              </p>
             </div>
           ) : null}
           {filters.attention ? (
             <p className="text-xs text-muted">
-              Showing the selected attention queue. Reset filters to see all
-              issues.
+              Filtered list · Reset to see all
             </p>
           ) : null}
         </section>
@@ -352,8 +352,7 @@ export function IssuesPage() {
       </section>
       {reportersQuery.error ? (
         <p role="alert" className="text-[13px] text-danger">
-          Could not load reporters: {reportersQuery.error.message} Use Refresh
-          to try again.
+          People unavailable. Tap Refresh.
         </p>
       ) : null}
       <div className="flex items-center justify-between gap-3 text-[13px] text-muted">

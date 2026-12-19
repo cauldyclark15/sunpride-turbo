@@ -76,7 +76,7 @@ export function ProgrammeWorkspace() {
   if (result.error)
     return (
       <p className="text-[13px] text-muted">
-        The programme could not load. {result.error.message}
+        The programme could not load. {result.error.userMessage}
       </p>
     );
   if (!result.data)

@@ -49,7 +49,13 @@ export function SupervisorAwayPanel({
       await fn();
       setReason("");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(
+        cause instanceof Error
+          ? "userMessage" in cause
+            ? String(cause.userMessage)
+            : cause.message
+          : String(cause),
+      );
     } finally {
       setBusy(false);
     }
@@ -220,7 +226,8 @@ export function CoverageDeadlines({
           </ul>
         ) : (
           <p className="text-[13px] text-muted">
-            Everyone on this page has submitted an MCP for {formatMonth(localMonth)}.
+            Everyone on this page has submitted an MCP for{" "}
+            {formatMonth(localMonth)}.
           </p>
         )}
       </Card>

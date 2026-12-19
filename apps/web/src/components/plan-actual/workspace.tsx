@@ -137,7 +137,7 @@ function RemoteDay({ query, dayKey }: { query: Query; dayKey: string }) {
       }),
   );
   const day = r.data?.days.find((d) => d.key === dayKey);
-  if (r.error) return <p role="alert">{r.error.message}</p>;
+  if (r.error) return <p role="alert">{r.error.userMessage}</p>;
   return day ? <DayDetail day={day} /> : <p role="status">Loading the day…</p>;
 }
 export function PlanActualView({
@@ -259,10 +259,7 @@ export function PlanActualView({
         </p>
       </ReportDetails>
       {!data.days.length ? (
-        <p>
-          No approved stops or recorded visits match these filters. No
-          plan-following percentage can be calculated.
-        </p>
+        <p>No planned stops or visits match.</p>
       ) : (
         <>
           <h3 className="font-semibold">By salesman</h3>
@@ -440,16 +437,9 @@ export function PlanActualWorkspace() {
     >
       <ReportDetails label="About this report">
         <header>
-          <h2 className="text-xl font-semibold">
-            Did the salesman follow his plan?
-          </h2>
+          <h2 className="text-xl font-semibold">Plan vs visits</h2>
           <p className="text-sm text-muted">
-            Approved store stops compared with synced field visits and
-            self-reported store activities. A stop is followed only when its
-            visit is closed and every planned activity is done. Rejected or
-            pending-review visits do not earn credit; today's unfinished stops
-            are not labelled missed. This is not productive-call or cash
-            verification. Non-store work is outside this store-visit report.
+            Salesman-reported visits and activities.
           </p>
         </header>
       </ReportDetails>
@@ -509,15 +499,10 @@ export function PlanActualWorkspace() {
         </button>
       </form>
       <ReportDetails label="Reading this report">
-        <p className="text-xs text-muted">
-          Up to 93 days. Territory type and customer group use current master
-          data; store names, routes and activities come from the approved plan.
-          Only your currently permitted people, source branches and stores are
-          included. Unsynced phone work is not yet visible.
-        </p>
+        <p className="text-xs text-muted">Up to 93 days · Received work only</p>
       </ReportDetails>
       {result.error ? (
-        <p role="alert">{result.error.message}</p>
+        <p role="alert">{result.error.userMessage}</p>
       ) : result.isFetching ? (
         <p role="status">Loading plan vs actual…</p>
       ) : result.data ? (

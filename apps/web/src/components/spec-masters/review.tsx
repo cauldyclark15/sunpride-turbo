@@ -58,7 +58,13 @@ export function OutletClassification({ outlets }: { outlets: Choice[] }) {
       );
       setInputs(input);
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : "Preview failed.");
+      setMessage(
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Preview failed.",
+      );
     }
   }
   async function assign(e: FormEvent<HTMLFormElement>) {
@@ -82,7 +88,13 @@ export function OutletClassification({ outlets }: { outlets: Choice[] }) {
         "Potential class recorded with its inputs and policy version.",
       );
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : "Classification failed.");
+      setMessage(
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Classification failed.",
+      );
     }
   }
   if (!can("outlet.verify")) return null;
@@ -176,7 +188,7 @@ export function OutletClassification({ outlets }: { outlets: Choice[] }) {
         </form>
       ) : null}
       {history.error ? (
-        <Notice title={history.error.message} tone="danger" />
+        <Notice title={history.error.userMessage} tone="danger" />
       ) : null}
       {history.data?.decisions.map((d) => (
         <p key={d.id} className="mt-2 text-sm">

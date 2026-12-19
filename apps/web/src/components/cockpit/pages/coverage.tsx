@@ -132,7 +132,7 @@ export function coverageColumns(
       label: "Productive calls",
       align: "right",
       render: (r) => (
-        <span title="Governed by the definition snapshotted for each visit, not just an order">
+        <span title="Store activities">
           {formatCount(r.productive)} · {formatPct(r.productiveRatePct ?? null)}
         </span>
       ),
@@ -244,13 +244,16 @@ export function CoverageView({
   onGroupBy?: (g: "agent" | "territory") => void;
 }) {
   const day = data.period.to > manilaToday() ? manilaToday() : data.period.to;
+  const kpis = data.kpis.map((kpi) =>
+    kpi.label === "MCP compliance" ? { ...kpi, label: "Plan completion" } : kpi,
+  );
   return (
     <div className="grid gap-4">
       <dl
         aria-label="Coverage numbers"
         className="grid grid-cols-2 divide-x divide-separator rounded-2xl border border-border bg-surface sm:grid-cols-4"
       >
-        {data.kpis.slice(0, 4).map((kpi) => (
+        {kpis.slice(0, 4).map((kpi) => (
           <NumberTile
             key={kpi.key}
             label={kpi.label}
@@ -268,12 +271,12 @@ export function CoverageView({
         <summary className="cursor-pointer text-[13px] font-medium">
           More measures
         </summary>
-        <KpiGrid kpis={data.kpis} />
+        <KpiGrid kpis={kpis} />
         {data.availability && <AvailabilityCoverage data={data.availability} />}
         {data.productivityTrend ? (
           <Panel
             title="Conversion and productive calls"
-            question="Ordering is one outcome; useful non-selling work is a separate measure."
+            question="Orders and other store work"
           >
             <TrendChart
               label="Weekly call productivity"
@@ -306,7 +309,7 @@ export function CoverageView({
             ? "Each person against the plan"
             : "Each territory against the plan"
         }
-        question="Plan vs done"
+        question="Planned and completed"
         flush
         actions={
           <Segmented
@@ -369,7 +372,7 @@ export function CoverageView({
             All figures
           </summary>
           <DrillTable
-            label="MCP compliance"
+            label="Plan completion"
             columns={coverageColumns(data, groupBy)}
             rows={data.rows}
             rowKey={(r) => r.key}
@@ -391,8 +394,7 @@ export function CoverageView({
                   href: link("/sales-force"),
                 }}
               >
-                Compliance is measured against an approved monthly coverage
-                plan.
+                Approved-plan visits only.
               </EmptyState>
             }
           />
@@ -487,7 +489,7 @@ export function TrailMap({ trail }: { trail: AgentDayResponse["trail"] }) {
   if (trail.length < 2)
     return (
       <EmptyState variant="unknown" title="No location trail">
-        The phone sent fewer than two positions for this day.
+        Not enough locations yet.
       </EmptyState>
     );
   const lats = trail.map((p) => p.lat);
@@ -692,7 +694,7 @@ export function AgentDayView({
           {data.storesAdded ? (
             <Panel
               title="New stores added"
-              question="Stores this person added on the phone that day."
+              question="Customers added that day"
               actions={
                 <Link
                   href={link(
@@ -799,7 +801,7 @@ export function AgentDayPage() {
             href: link("/coverage-people"),
           }}
         >
-          Choose someone from the coverage table to see their day.
+          Choose a person to see their day.
         </EmptyState>
       )}
     </CockpitPage>

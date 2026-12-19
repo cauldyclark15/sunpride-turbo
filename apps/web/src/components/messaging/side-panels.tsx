@@ -290,7 +290,7 @@ export function SearchPanel({
         {result.isLoading ? <Spinner label="Searching…" /> : null}
         {result.error ? (
           <p role="alert" className="p-4 text-sm text-danger">
-            Search failed. {result.error.message}
+            Search failed. {result.error.userMessage}
           </p>
         ) : null}
         {query && !result.isLoading && !hits.length && !result.error ? (

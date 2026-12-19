@@ -27,6 +27,11 @@ export class ApiError extends Error {
     this.details = init.details;
   }
 
+  /** Display copy only; the original message/code stay available to callers. */
+  get userMessage(): string {
+    return userErrorMessage(this.code, this.message);
+  }
+
   toJSON(): NormalizedError {
     return {
       code: this.code,
@@ -34,6 +39,35 @@ export class ApiError extends Error {
       retryable: this.retryable,
     };
   }
+}
+
+/** Plain screen copy. Never change the error's identity, retry rules or details. */
+export function userErrorMessage(code: string, message: string): string {
+  if (code === "unauthenticated" || code === "session_expired")
+    return "Sign-in ended. Tap Sign in.";
+  if (code === "forbidden" || code === "permission_denied")
+    return "Not allowed. Ask the office for access.";
+  if (code === "not_found") return "Item unavailable. Refresh the list.";
+  if (code === "conflict" || code === "stale_version")
+    return "Details changed. Refresh, then try again.";
+  if (code === "rate_limited")
+    return "Too many attempts. Wait, then try again.";
+  if (code === "network_error")
+    return "No connection. Check your signal, then try again.";
+  if (code === "aborted") return "Stopped. Tap Try again.";
+  const text = message.replace(/\s+/g, " ").trim();
+  const technical =
+    /\b(sync\w*|outbox|queue\w*|projection\w*|posting|version|device\s*id|envelope|idempotenc\w*|payload|server|database|schema|canonical|bootstrap|ledger|endpoint|HTTP|SQL|SP-\d+)\b|[{}_]|https?:\/\/|[a-f\d]{8}-[a-f\d-]{27,}/i;
+  // Short field errors retain the useful field name; arbitrary diagnostics don't.
+  if (
+    !technical.test(text) &&
+    text.split(" ").length <= 6 &&
+    /required|missing|invalid|choose|enter|select|too (long|short|large)|not match/i.test(
+      text,
+    )
+  )
+    return `${text.replace(/[.!]$/, "")}. Check details.`;
+  return "Could not finish. Check details, then try again.";
 }
 
 export type NormalizedError = {

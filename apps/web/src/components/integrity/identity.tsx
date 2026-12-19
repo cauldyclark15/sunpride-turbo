@@ -55,7 +55,11 @@ export function CompanyIdentity() {
       setMessage("Saved. Earlier versions remain in history.");
     } catch (e) {
       setMessage(
-        e instanceof Error ? e.message : "Could not save company sign-in.",
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Could not save company sign-in.",
       );
     } finally {
       setBusy(false);
@@ -74,11 +78,9 @@ export function CompanyIdentity() {
     <section className={box}>
       <h2 className="font-semibold">Company sign-in</h2>
       <p className="text-sm text-muted">
-        Configure the company identity provider, then explicitly link its exact
-        subject to a person. Email equality never grants access. Password
-        sign-in stays available.
+        Company logins; password sign-in stays available.
       </p>
-      {query.error ? <p role="alert">{query.error.message}</p> : null}
+      {query.error ? <p role="alert">{query.error.userMessage}</p> : null}
       {message ? <p role="status">{message}</p> : null}
       {query.data?.truncated ? (
         <p role="alert">
@@ -90,7 +92,7 @@ export function CompanyIdentity() {
         className="grid gap-3 sm:grid-cols-2"
         onSubmit={(e) => submit(e, "provider")}
       >
-        <h3 className="sm:col-span-2">Schedule a provider version</h3>
+        <h3 className="sm:col-span-2">Schedule sign-in provider</h3>
         <label>
           Provider code
           <input
@@ -142,7 +144,7 @@ export function CompanyIdentity() {
           <input name="sourceRef" className={input} required maxLength={200} />
         </label>
         <button className={button} disabled={busy}>
-          Save provider version
+          Save provider
         </button>
       </form>
       <form

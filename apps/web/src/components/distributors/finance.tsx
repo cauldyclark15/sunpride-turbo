@@ -48,7 +48,7 @@ export function Documents({
         {(d) => (
           <Panel
             title="Document centre"
-            detail="Published circulars, agreements, price notices and statements. Read receipts are bound to the exact version, never carried over to a revision."
+            detail="Read and confirm each updated document."
           >
             {d.rows.length ? (
               <Table headers={["Document", "Version", "Receipt", "Action"]}>
@@ -85,7 +85,7 @@ export function Documents({
                       {doc.published && canWrite ? (
                         <ActionForm
                           title="Read receipt"
-                          submitLabel="I have read this version"
+                          submitLabel="Mark as read"
                           onSubmit={() =>
                             command("documents/read", {
                               documentId: doc.id,
@@ -94,7 +94,7 @@ export function Documents({
                           }
                         >
                           <p className="text-xs text-muted">
-                            Version {doc.version} of {doc.title}
+                            {doc.title} · copy {doc.version}
                           </p>
                         </ActionForm>
                       ) : null}
@@ -159,12 +159,12 @@ export function Documents({
                 ))}
               </select>
             </Field>
-            <Field label="Previous version (optional)">
+            <Field label="Previous document">
               <select name="previous" className={fieldClass}>
                 <option value="">New document</option>
                 {workspace.documents.map((d) => (
                   <option key={d.id} value={d.id}>
-                    {d.title} · version {d.version}
+                    {d.title} · copy {d.version}
                   </option>
                 ))}
               </select>
@@ -285,7 +285,7 @@ export function Claims({
               evidence.map((d) => (
                 <label className="text-sm" key={d.id}>
                   <input type="checkbox" name="evidence" value={d.id} />{" "}
-                  {d.title} · version {d.version}
+                  {d.title} · copy {d.version}
                 </label>
               ))
             ) : (
@@ -416,7 +416,7 @@ export function Money({
                       <Cell>{when(i.due_date)}</Cell>
                       <Cell>{money(i.balance_centavos)}</Cell>
                       <Cell>
-                        {i.source === "sample" ? "Mock SAP" : "SAP"} · version{" "}
+                        {i.source === "sample" ? "Mock SAP" : "SAP"} · copy{" "}
                         {i.version}
                       </Cell>
                     </tr>
@@ -429,7 +429,7 @@ export function Money({
                 </Empty>
               )}
             </Panel>
-            <Panel title="Remittance and matching queue">
+            <Panel title="Remittances to match">
               {f.remittances.length ? (
                 <Table
                   headers={[
@@ -539,7 +539,7 @@ export function Money({
         <ActionForm
           title="Submit remittance advice"
           submitLabel="Submit deposit advice"
-          detail="Upload deposit evidence in Documents first. This records advice, not a receipt or SAP posting."
+          detail="Add deposit proof in Documents. This is not a receipt."
           onSubmit={(f) =>
             command("remittances", {
               depositReference: value(f, "reference"),
@@ -679,7 +679,7 @@ export function Accreditation({
       agreement ? (
         <ActionForm
           title="Accept the published agreement"
-          submitLabel="Accept this agreement version"
+          submitLabel="Accept agreement"
           onSubmit={(f) => {
             if (f.get("accepted") !== "on")
               throw new Error("Read and accept the agreement first.");
@@ -694,11 +694,11 @@ export function Accreditation({
             className="text-sm underline"
             href={`/api/v1/distributors/documents/${agreement.id}?distributorId=${workspace.distributor.id}`}
           >
-            Read {agreement.title} · version {agreement.version}
+            Read {agreement.title} · copy {agreement.version}
           </a>
           <label className="text-sm">
             <input name="accepted" type="checkbox" required /> I accept this
-            exact published agreement version.
+            agreement.
           </label>
         </ActionForm>
       ) : null}

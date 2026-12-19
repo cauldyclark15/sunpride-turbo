@@ -50,23 +50,31 @@ describe("F-609 F-610 reviewed model controls", () => {
     const html = renderToStaticMarkup(createElement(ModelWorkbench));
     for (const text of [
       "Held-out error 2.00 versus rule 5.00",
-      "Independently approve",
+      "Approve",
       "Sample",
       "No shelf model is configured",
       "Save reviewed example",
-      "Save candidate version",
+      "Save model",
       "Save independent review",
+      "No approved models",
+      "No saved examples",
+      "Make suggestion",
     ])
       expect(html).toContain(text);
+    expect(html).toContain('aria-label="Office correction"');
+    expect(html).toContain('placeholder="Paste supplied correction"');
+    expect(html).not.toContain("Corrected detection JSON");
   });
   it("hides edit controls from readers and cached source data after an error", () => {
     state.edit = false;
     expect(renderToStaticMarkup(createElement(ModelWorkbench))).not.toContain(
-      "Save candidate version",
+      "Save model",
     );
     state.error = true;
     const html = renderToStaticMarkup(createElement(ModelWorkbench));
-    expect(html).toContain("Existing rules and manual shelf checks");
+    expect(html).toContain(
+      "Models unavailable. Try again; existing rules still apply.",
+    );
     expect(html).not.toContain("Held-out error");
   });
 });

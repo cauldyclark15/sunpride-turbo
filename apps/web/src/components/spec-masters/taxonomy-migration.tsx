@@ -32,7 +32,8 @@ export function TaxonomyMigration() {
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState(""),
     [page, setPage] = useState(0);
-  if (data.error) return <Notice title={data.error.message} tone="warning" />;
+  if (data.error)
+    return <Notice title={data.error.userMessage} tone="warning" />;
   if (!data.data)
     return <Card label="Legacy channel cutover">Loading mapping review…</Card>;
   const p = data.data;
@@ -66,7 +67,11 @@ export function TaxonomyMigration() {
       );
     } catch (e) {
       setMessage(
-        e instanceof Error ? e.message : "Mapping could not be saved.",
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Mapping could not be saved.",
       );
     } finally {
       setBusy(false);
@@ -174,7 +179,11 @@ function Resolve({
       setMessage("Governed mapping saved.");
     } catch (e) {
       setMessage(
-        e instanceof Error ? e.message : "Mapping could not be saved.",
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Mapping could not be saved.",
       );
     } finally {
       setBusy(false);

@@ -87,7 +87,11 @@ const combinations: Combination[] = [
 const day = (v: FormDataEntryValue | null) =>
   new Date(`${String(v)}T00:00:00+08:00`).getTime();
 const message = (e: unknown) =>
-  e instanceof Error ? e.message : "The change could not be saved";
+  e instanceof Error
+    ? "userMessage" in e
+      ? String(e.userMessage)
+      : e.message
+    : "The change could not be saved";
 
 /** Search and page the authorities, never truncate a long customer or material picker. */
 export function PricingChoice({
@@ -144,7 +148,7 @@ export function PricingChoice({
           ))}
         </select>
       </FormField>
-      {choices.error ? <p role="alert">{choices.error.message}</p> : null}
+      {choices.error ? <p role="alert">{choices.error.userMessage}</p> : null}
       <Pager
         label={`${kind} choices`}
         page={cursors.length + 1}
@@ -765,14 +769,14 @@ export function PriceConditions() {
           )}
           {importing && !old ? (
             <FormField
-              label="One row each: material code, unit, centavos"
-              hint="Example only: SAMPLE-MATERIAL,PC,1250. Up to 100 rows; all rows must be valid."
+              label="Material, unit, price"
+              hint="Example: SAMPLE-MATERIAL,PC,1250 · 100 = ₱1"
             >
               <textarea name="rows" rows={5} required />
             </FormField>
           ) : (
             <FormField
-              label="Unit price in centavos"
+              label="Price · centavos"
               hint="Enter the amount on the chosen VAT basis. Before-VAT amounts get 12% VAT added when sold, unless the material is VAT exempt."
             >
               <input
@@ -891,7 +895,7 @@ export function VatExemptMaterials() {
         Materials are not VAT exempt unless marked here. VAT-exempt materials
         get no VAT amount and no VAT rate.
       </p>
-      {list.error ? <p role="alert">{list.error.message}</p> : null}
+      {list.error ? <p role="alert">{list.error.userMessage}</p> : null}
       {list.data && !list.data.rows.length ? (
         <p>No material is marked VAT exempt.</p>
       ) : null}

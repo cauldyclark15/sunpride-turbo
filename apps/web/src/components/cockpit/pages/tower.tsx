@@ -91,8 +91,7 @@ export function TowerTable({
       }))}
       empty={
         <EmptyState variant="unknown" title="No source records">
-          Connect the source or add clearly marked sample records. Missing data
-          is not zero.
+          Some figures are missing, not zero.
         </EmptyState>
       }
     />
@@ -299,7 +298,7 @@ export function TradeView({
   return (
     <Panel
       title="Primary versus secondary"
-      question="Are shipments reaching retailers, or building up in trade?"
+      question="Shipments reaching stores or building up?"
       csvHref={excel("primary-secondary", query)}
     >
       <p className="mb-3 text-sm text-muted">
@@ -408,10 +407,14 @@ export function DemandPanel({ query }: { query: AnalyticsQuery }) {
       );
       setId(r.id);
       await cuts.refetch();
-      setMessage("Planning cut prepared with frozen source lineage.");
+      setMessage("Planning copy saved.");
     } catch (e) {
       setMessage(
-        e instanceof Error ? e.message : "Could not prepare planning cut.",
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Planning copy not saved. Try again.",
       );
     } finally {
       setBusy(false);
@@ -433,7 +436,11 @@ export function DemandPanel({ query }: { query: AnalyticsQuery }) {
       );
     } catch (e) {
       setMessage(
-        e instanceof Error ? e.message : "Could not update planning cut.",
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Planning copy not changed. Try again.",
       );
     } finally {
       setBusy(false);
@@ -442,13 +449,15 @@ export function DemandPanel({ query }: { query: AnalyticsQuery }) {
   return (
     <Panel
       title="Demand signal to S&OP"
-      question="Give Supply Chain the evidence, not an unexplained forecast."
+      question="Sales and stock for supply planning"
       csvHref={excel("demand-signals", query)}
     >
       <PageData result={result} label="demand signal">
         {(data) => (
           <>
-            <p className="mb-3 text-sm text-muted">{data.notice}</p>
+            <p className="mb-3 text-sm text-muted">
+              Planning only · Supply Chain must confirm before use
+            </p>
             <p className="mb-3 text-sm">
               {Object.entries(data.completeness)
                 .map(
@@ -588,13 +597,15 @@ export function FraudPanel({ query }: { query: AnalyticsQuery }) {
   return (
     <Panel
       title="Exception and integrity signals"
-      question="What needs an independent review? A signal is not proof of fraud."
+      question="Items to check, not proof of wrongdoing"
       csvHref={excel("fraud", query)}
     >
       <PageData result={result} label="integrity signals">
         {(data) => (
           <>
-            <p className="mb-3 text-sm text-muted">{data.notice}</p>
+            <p className="mb-3 text-sm text-muted">
+              Signals only · Review before deciding
+            </p>
             <TowerTable
               label="Integrity findings for review"
               rows={data.rows.map((r) => ({ key: r.id, ...r }))}
@@ -762,22 +773,19 @@ export function AlertsPanel({ unitId }: { unitId: string | null }) {
         {},
         { invalidate: [["analytics"]] },
       );
-      setMessage(
-        enabled
-          ? "Subscription saved. Email uses the development sink; no external mail sent."
-          : "Subscription paused.",
-      );
+      setMessage(enabled ? "Alerts saved." : "Subscription paused.");
     } catch (e) {
       setMessage(
-        e instanceof Error ? e.message : "Could not save subscription.",
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Alert not saved. Try again.",
       );
     }
   }
   return (
-    <Panel
-      title="Your alerts"
-      question="Choose what deserves an interruption. Repeated breaches respect your cooldown."
-    >
+    <Panel title="Your alerts" question="Choose when to notify you">
       <div className="mb-3 flex flex-wrap items-end gap-2">
         <label className="grid gap-1 text-sm">
           Metric
@@ -812,7 +820,7 @@ export function AlertsPanel({ unitId }: { unitId: string | null }) {
             checked={email}
             onChange={(e) => setEmail(e.target.checked)}
           />{" "}
-          Email to development sink
+          Email alerts
         </label>
         <button
           type="button"
@@ -837,7 +845,11 @@ export function AlertsPanel({ unitId }: { unitId: string | null }) {
       <PageData result={result} label="your alerts">
         {(data) => (
           <div className="grid gap-2">
-            <p className="text-sm text-muted">{data.mailMode}</p>
+            <p className="text-sm text-muted">
+              {/development|sink/i.test(data.mailMode)
+                ? "Sample emails · Not sent"
+                : "Check your inbox for alerts."}
+            </p>
             {data.rows.map((r) => (
               <div
                 key={r.id}
@@ -917,15 +929,21 @@ export function PolicyPanel({ unitId }: { unitId: string | null }) {
             },
         { invalidate: [["analytics"]] },
       );
-      setMessage("Saved prospectively, effective in one minute.");
+      setMessage("Saved. Starts in one minute.");
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : "Could not save policy.");
+      setMessage(
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Rules not saved. Try again.",
+      );
     }
   }
   return (
     <Panel
       title="Measurement policy"
-      question="Govern freshness and total-outlet turnover weights. Weights are not Sunpride purchase values."
+      question="Set freshness and store weights"
     >
       <div className="flex flex-wrap items-end gap-2">
         <label className="grid gap-1 text-sm">

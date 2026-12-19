@@ -218,7 +218,13 @@ export function OutletEditor({
       setAction(null);
       if (action === "edit" || action === "deactivate") onDone?.();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(
+        cause instanceof Error
+          ? "userMessage" in cause
+            ? String(cause.userMessage)
+            : cause.message
+          : String(cause),
+      );
     } finally {
       setPending(false);
     }

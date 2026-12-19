@@ -37,7 +37,7 @@ export function CustomerPortal() {
   if (query.error)
     return (
       <Notice>
-        {query.error.message}{" "}
+        {query.error.userMessage}{" "}
         <Link href="/portal/login" className="underline">
           Return to customer sign in
         </Link>
@@ -305,7 +305,13 @@ export function PortalLogin() {
             router.replace("/portal");
             router.refresh();
           } catch (e) {
-            setError(e instanceof Error ? e.message : "Sign in failed");
+            setError(
+              e instanceof Error
+                ? "userMessage" in e
+                  ? String(e.userMessage)
+                  : e.message
+                : "Sign in failed",
+            );
           } finally {
             setPending(false);
           }

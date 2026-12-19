@@ -667,7 +667,7 @@ export function StoreView({
       <div className="grid items-start gap-4 lg:grid-cols-3">
         <Panel
           title="Week by week"
-          question="Sales for the last twelve weeks. The last bar is the week so far."
+          question="Weekly sales · Current week so far"
           className="lg:col-span-2"
         >
           <TrendChart
@@ -809,7 +809,7 @@ export function StoreView({
       </div>
       <Panel
         title="Assortment and distribution"
-        question="Must-sell products: last bought and seen on the shelf."
+        question="Must-sell items bought and stocked"
         flush
       >
         <DrillTable

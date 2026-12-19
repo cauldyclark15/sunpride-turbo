@@ -27,11 +27,11 @@ export function behindLabel(device: Behind) {
 
 export function freshnessText(freshness: ResponseHeader["freshness"]) {
   const updated = `Updated ${formatTime(freshness.asOf)}`;
-  if (!freshness.devicesBehind) return `${updated} · All phones synced`;
+  if (!freshness.devicesBehind) return `${updated} · Phones current`;
   const phones =
     freshness.devicesBehind === 1
-      ? "1 phone not synced"
-      : `${freshness.devicesBehind} phones not synced`;
+      ? "1 phone behind"
+      : `${freshness.devicesBehind} phones behind`;
   return freshness.oldestDeviceSyncAt
     ? `${updated} · ${phones} since ${formatTime(freshness.oldestDeviceSyncAt)}`
     : `${updated} · ${phones}`;
@@ -54,11 +54,7 @@ export function FreshnessNote({
     <div className="grid justify-items-start gap-0.5 sm:justify-items-end">
       <p
         className={`inline-flex items-center gap-1.5 text-[12px] ${behind ? "text-[#a15c07]" : "text-muted"}`}
-        title={
-          behind
-            ? "Figures can still change when those phones send what they recorded."
-            : undefined
-        }
+        title={behind ? "Phones are still sending work." : undefined}
       >
         <span
           aria-hidden
@@ -68,7 +64,7 @@ export function FreshnessNote({
       </p>
       {behind && list.length ? (
         <p className="text-[12px] text-[#a15c07]" data-testid="phones-behind">
-          Not synced:{" "}
+          Waiting for:{" "}
           {list.map((d, i) => (
             <span key={d.deviceId}>
               {i ? ", " : ""}
@@ -77,8 +73,8 @@ export function FreshnessNote({
                 className="font-medium underline underline-offset-2 hover:text-foreground"
                 title={
                   d.lastSeenAt
-                    ? `Last synced ${formatTime(d.lastSeenAt)}`
-                    : "Never synced"
+                    ? `Last received ${formatTime(d.lastSeenAt)}`
+                    : "Nothing received yet"
                 }
               >
                 {behindLabel(d)}

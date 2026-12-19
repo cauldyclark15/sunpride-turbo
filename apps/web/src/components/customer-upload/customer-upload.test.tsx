@@ -416,7 +416,7 @@ describe("customer upload — steps, result and history", () => {
   it("step 1 offers the Excel template, the CSV version and the file picker; history below", () => {
     const html = renderToStaticMarkup(<CustomerUpload />);
     expect(html).toContain("Download template (Excel)");
-    expect(html).toContain("CSV version");
+    expect(html).toContain("CSV template");
     expect(html).toContain('accept=".xlsx,.csv"');
     expect(html).toContain("Customer Information template");
     expect(html).toContain("north.xlsx");

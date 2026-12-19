@@ -143,12 +143,35 @@ export function formatMonth(value: DateInput): string {
  * "needs-evidence", "NEEDS EVIDENCE" → "Needs evidence". Pass `labels` for
  * words that need different wording ("sap_ack" → "Waiting for SAP").
  */
+const STATUS_WORDS: Record<string, string> = {
+  pending: "Waiting",
+  pending_approval: "To approve",
+  pending_review: "To review",
+  queued: "Waiting",
+  queued_offline: "Saved",
+  queued_for_retry: "Waiting",
+  sending: "Sending",
+  synced: "Sent",
+  unsynced: "Not sent",
+  sync_pending: "Not sent",
+  awaiting_sync: "Not sent",
+  posting: "Sending",
+  pending_posting: "Waiting",
+  posted: "Recorded",
+  sap_pending: "Waiting",
+  sap_posted: "Recorded",
+  sap_ack: "Confirmed",
+  dead_letter: "Needs help",
+  idempotency_conflict: "Already changed",
+  rebootstrap_required: "Refresh needed",
+};
+
 export function formatStatus(
   value: string | null | undefined,
   labels?: Record<string, string>,
 ): string {
   if (!value) return "—";
-  const known = labels?.[value];
+  const known = labels?.[value] ?? STATUS_WORDS[value.toLowerCase()];
   if (known) return known;
   const text = value.replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
   if (!text) return "—";
@@ -167,5 +190,9 @@ export function countOf(n: number, one: string, many = `${one}s`): string {
 
 /** Phone platform as people write it: "android" → "Android", "ios" → "iOS". */
 export function platformLabel(value: string | null | undefined): string {
-  return formatStatus(value, { android: "Android", ios: "iOS", web: "Website" });
+  return formatStatus(value, {
+    android: "Android",
+    ios: "iOS",
+    web: "Website",
+  });
 }

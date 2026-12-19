@@ -87,7 +87,8 @@ export function StockRequests() {
   );
   const [open, setOpen] = useState<string | null>(null);
   useLive(["van"], [["stock-requests"], ["truck-weeks"]]);
-  if (queue.error) return <Notice title={queue.error.message} tone="danger" />;
+  if (queue.error)
+    return <Notice title={queue.error.userMessage} tone="danger" />;
   if (!queue.data) return <p>Loading requests…</p>;
   const data = queue.data;
   const waiting = data.totals.waiting;
@@ -202,7 +203,13 @@ export function RequestEditor({
       );
       setMessage("Request saved");
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : "Could not save");
+      setMessage(
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Could not save",
+      );
     } finally {
       setBusy(false);
     }

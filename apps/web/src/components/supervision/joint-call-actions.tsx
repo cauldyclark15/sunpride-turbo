@@ -55,7 +55,13 @@ export function JointCallActions({
       await fn();
       setNotice(message);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not save");
+      setError(
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Could not save. Try again.",
+      );
     } finally {
       setBusy(false);
     }

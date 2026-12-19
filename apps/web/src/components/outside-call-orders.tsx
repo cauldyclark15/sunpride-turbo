@@ -30,7 +30,11 @@ import {
 } from "../lib/outside-calls";
 
 const message = (cause: unknown) =>
-  cause instanceof Error ? cause.message : String(cause);
+  cause instanceof Error
+    ? "userMessage" in cause
+      ? String(cause.userMessage)
+      : cause.message
+    : String(cause);
 const blankLine = (): DraftLine => ({ productId: "", quantity: "" });
 
 /**
@@ -138,7 +142,7 @@ export function OutsideCallOrders() {
             </select>
           </FormField>
           {listed.error ? (
-            <p role="alert">{listed.error.message}</p>
+            <p role="alert">{listed.error.userMessage}</p>
           ) : rows === undefined ? (
             <p className="text-sm text-muted">Loading POs…</p>
           ) : rows.length === 0 ? (

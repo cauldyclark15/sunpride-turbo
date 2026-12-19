@@ -50,7 +50,13 @@ export function AppReleases() {
         "Release register saved. Phones check this channel from Account.",
       );
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : "Release not saved");
+      setMessage(
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Release not saved",
+      );
     } finally {
       setBusy(false);
     }
@@ -61,12 +67,8 @@ export function AppReleases() {
       aria-label="Android app releases"
     >
       <h3>Android app updates</h3>
-      <p className="text-sm">
-        Publish an already signed APK. Phones verify its package, version, full
-        content hash and the installed signing certificate before opening
-        Android&apos;s installer. No silent update or clearing of queued work.
-      </p>
-      {query.error && <p role="alert">{query.error.message}</p>}
+      <p className="text-sm">Choose an app update for your team.</p>
+      {query.error && <p role="alert">{query.error.userMessage}</p>}
       {message && <p role="status">{message}</p>}
       {!query.data && !query.error && <p>Loading release register…</p>}
       {query.data && (
@@ -124,9 +126,7 @@ export function AppReleases() {
             </form>
           ) : (
             <p className="text-sm">
-              No signed APK is staged. The release operator stages the accepted
-              build on this server; signing keys stay outside the app and
-              database.
+              No app update ready. Ask support to add one.
             </p>
           )}
           {query.data.releases.map((r) => (

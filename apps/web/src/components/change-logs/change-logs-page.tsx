@@ -68,6 +68,9 @@ export function newestFirst(entries: readonly ChangeLogEntry[]) {
 const chip =
   "inline-flex w-fit items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-[12px] font-medium";
 
+const updateCopy = (text: string) =>
+  text.replace(/\bapp version\b/gi, "app update");
+
 function EntryCard({
   entry,
   latest,
@@ -102,7 +105,7 @@ function EntryCard({
             id={`change-log-${entry.id}`}
             className="text-[19px] font-semibold tracking-tight text-foreground"
           >
-            {entry.title}
+            {updateCopy(entry.title)}
           </h2>
           {latest ? (
             <span className={`${chip} bg-accent text-accent-foreground`}>
@@ -111,7 +114,7 @@ function EntryCard({
           ) : null}
         </div>
         {entry.summary ? (
-          <p className="text-sm text-muted">{entry.summary}</p>
+          <p className="text-sm text-muted">{updateCopy(entry.summary)}</p>
         ) : null}
         {sections.map((section) => (
           <section key={section.kind} className="grid gap-1.5">
@@ -124,7 +127,9 @@ function EntryCard({
             </h3>
             <ul className="grid list-disc gap-1 pl-6 text-sm text-foreground marker:text-muted">
               {section.items.map((item, index) => (
-                <li key={`${section.kind}-${index}`}>{item.text}</li>
+                <li key={`${section.kind}-${index}`}>
+                  {updateCopy(item.text)}
+                </li>
               ))}
             </ul>
           </section>
@@ -177,9 +182,7 @@ export function ChangeLogsPage() {
         <h1 className="text-[26px] font-semibold tracking-tight text-foreground">
           Change Logs
         </h1>
-        <p className="text-sm text-muted">
-          Every update to the website and the Field app, newest first.
-        </p>
+        <p className="text-sm text-muted">All website and Field app updates.</p>
       </header>
       <UnderlineTabs
         label="Filter updates"
@@ -190,7 +193,7 @@ export function ChangeLogsPage() {
       {result.error ? (
         <div role="alert" className="grid justify-items-start gap-2 text-sm">
           <p className="text-danger">
-            Could not load the change logs. Check your connection and try again.
+            Updates unavailable. Check your connection, then Try again.
           </p>
           <button
             type="button"

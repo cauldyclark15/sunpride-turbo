@@ -105,7 +105,9 @@ export function BadOrders({
     <div className="space-y-4" data-screen="bad-orders">
       <PageHeader title="Bad orders" />
       {notice ? <Notice title={notice} tone="danger" /> : null}
-      {data.error ? <Notice title={data.error.message} tone="danger" /> : null}
+      {data.error ? (
+        <Notice title={data.error.userMessage} tone="danger" />
+      ) : null}
       <VisualSummary
         tiles={[
           {

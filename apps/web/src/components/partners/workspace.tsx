@@ -443,7 +443,11 @@ export function AgencyWorkspace() {
       setMessage("Saved and checked against the current record.");
     } catch (e) {
       setMessage(
-        e instanceof Error ? e.message : "The record could not be saved.",
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "The record could not be saved.",
       );
     } finally {
       setBusy(false);
@@ -878,7 +882,7 @@ export function AgencyWorkspace() {
                     {setup.data?.contracts[0]
                       ? money(Number(setup.data.contracts[0].rate_centavos))
                       : "Needs setup"}
-                    . Earlier versions stay frozen.
+                    . Earlier contracts stay unchanged.
                   </p>
                   <label className="block text-sm">
                     Contract starts (Manila time)
@@ -976,12 +980,12 @@ export function AgencyWorkspace() {
                     Publish effective contract
                   </button>
                   <details className="text-xs text-muted">
-                    <summary>Contract versions and effective dates</summary>
+                    <summary>Contract history</summary>
                     <ul className="mt-2 space-y-2">
                       {setup.data?.contracts.map((k) => (
                         <li key={k.id}>
-                          Version {k.version} · {money(Number(k.rate_centavos))}{" "}
-                          · Retail minimum {k.minimum_retail_score}% ·{" "}
+                          Copy {k.version} · {money(Number(k.rate_centavos))} ·
+                          Retail minimum {k.minimum_retail_score}% ·{" "}
                           {effectiveLabel(k.effective_from)} –{" "}
                           {k.effective_to
                             ? effectiveLabel(k.effective_to)

@@ -75,7 +75,13 @@ export function AvailabilityEditor() {
     try {
       await work();
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : "Could not save. Try again.");
+      setMessage(
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Could not save. Try again.",
+      );
     } finally {
       setBusy(false);
     }
@@ -143,7 +149,7 @@ export function AvailabilityEditor() {
   if (result.error)
     return (
       <Panel title="Trade Marketing setup">
-        <p role="alert">{result.error.message}</p>
+        <p role="alert">{result.error.userMessage}</p>
         <button className={action} onClick={() => void result.refetch()}>
           Try again
         </button>
@@ -473,7 +479,7 @@ export function AvailabilityEditor() {
                   );
                   await result.refetch();
                   setPreview(null);
-                  setMessage("Published. Phones get it on their next sync.");
+                  setMessage("Published. Phones receive it when connected.");
                 })
               }
             >
@@ -609,7 +615,7 @@ export function AvailabilityEditor() {
             </div>
           ))}
         </div>
-        {launch.error && <p role="alert">{launch.error.message}</p>}
+        {launch.error && <p role="alert">{launch.error.userMessage}</p>}
         {launch.data && (
           <div className="mt-4">
             <h3>

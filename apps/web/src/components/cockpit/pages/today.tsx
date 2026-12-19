@@ -248,19 +248,22 @@ export function TodayView({
             value: formatPhp(
               data.kpis.find((k) => k.key === "salesToday")?.value,
             ),
-            detail: `${formatDelta(data.kpis.find((k) => k.key === "salesToday")?.deltaPct).text} vs prior`,
+            detail:
+              data.kpis.find((k) => k.key === "salesToday")?.deltaPct == null
+                ? "No earlier total"
+                : `${formatDelta(data.kpis.find((k) => k.key === "salesToday")?.deltaPct).text} vs prior`,
           },
           {
             label: "Active now",
             value: formatCount(
               data.field.counts.inCall + (data.field.counts.working ?? 0),
             ),
-            detail: `${data.field.people.length} salesmen · in call or working`,
+            detail: `${data.field.people.length} salesmen · on calls or working`,
           },
           {
             label: "Follow-ups shown",
             value: formatCount(data.exceptions.length),
-            detail: "Top five · not waiting approvals",
+            detail: "Top five follow-ups",
           },
         ]}
       />
@@ -557,8 +560,8 @@ export function TodayPage() {
       title="Today"
       question={
         access.isSales
-          ? "How is my day going, and what needs me?"
-          : "How are we doing right now, and what needs me?"
+          ? "My sales and follow-ups"
+          : "Sales, visits and follow-ups"
       }
       header={result.data}
       bar={<PeriodScopeBar mode="day" scopeLabel={result.data?.scope.label} />}

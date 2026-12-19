@@ -155,7 +155,13 @@ export function TeamsAdmin() {
       setAction(null);
       setNotice("Team saved");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(
+        cause instanceof Error
+          ? "userMessage" in cause
+            ? String(cause.userMessage)
+            : cause.message
+          : String(cause),
+      );
     } finally {
       setPending(false);
     }

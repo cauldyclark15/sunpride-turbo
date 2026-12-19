@@ -49,7 +49,7 @@ export function ProductivePolicyList({
   publish?: (id: string) => void;
 }) {
   return (
-    <section aria-label="Productive definition versions" className="grid gap-3">
+    <section aria-label="Productive call rules" className="grid gap-3">
       {policies.length ? (
         policies.map((p) => (
           <article
@@ -57,7 +57,7 @@ export function ProductivePolicyList({
             className="rounded-xl border border-border p-4 text-sm"
           >
             <h3 className="font-medium">
-              {p.label} · version {p.version} · {p.status}
+              {p.label} · copy {p.version} · {p.status}
             </h3>
             <p>
               Branch: {p.unitName} · Position:{" "}
@@ -85,8 +85,7 @@ export function ProductivePolicyList({
               . Source: {p.sourceRef}
             </p>
             <p className="text-muted">
-              Definition hash {p.contentHash.slice(0, 12)}. Earlier visits keep
-              their captured version.
+              Earlier visits keep their original rules.
             </p>
             {p.status === "draft" && canApprove ? (
               <button
@@ -95,7 +94,7 @@ export function ProductivePolicyList({
                 onClick={() => publish?.(p._id)}
                 className={action}
               >
-                Publish {p.label} version {p.version}
+                Publish {p.label}
               </button>
             ) : null}
           </article>
@@ -154,12 +153,18 @@ export function ProductivePolicies() {
           : "Definition published. Earlier visits retain their frozen definition.",
       );
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not save definition");
+      setError(
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Could not save definition",
+      );
     } finally {
       setBusy(false);
     }
   }
-  if (registry.error) return <p role="alert">{registry.error.message}</p>;
+  if (registry.error) return <p role="alert">{registry.error.userMessage}</p>;
   if (!registry.data) return <p>Loading productive-call definitions…</p>;
   const data = registry.data;
   return (
@@ -202,7 +207,7 @@ export function ProductivePolicies() {
           aria-label="Draft productive definition"
         >
           <label className="grid gap-1 text-sm">
-            Replace a published version (optional)
+            Replace published rules (optional)
             <select
               value={replace}
               onChange={(e) => {
@@ -224,7 +229,7 @@ export function ProductivePolicies() {
                 .map((p) => (
                   <option key={p._id} value={p._id}>
                     {p.label} · {p.unitName} ·{" "}
-                    {p.positionLabel ?? "All positions"} · version {p.version}
+                    {p.positionLabel ?? "All positions"} · copy {p.version}
                   </option>
                 ))}
             </select>

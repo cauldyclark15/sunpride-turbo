@@ -454,7 +454,11 @@ export function CustomerUpload({ compact = false }: { compact?: boolean }) {
       await downloadTemplateXlsx(t.reference, t.enrollmentForm?.fields);
     } catch (e) {
       setMessage(
-        e instanceof Error ? e.message : "Could not build the template.",
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Could not build the template.",
       );
     }
   }
@@ -519,7 +523,13 @@ export function CustomerUpload({ compact = false }: { compact?: boolean }) {
       setStep(3);
     } catch (e) {
       if (current !== epoch.current) return;
-      setMessage(e instanceof Error ? e.message : "Could not check this file.");
+      setMessage(
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Could not check this file.",
+      );
       setStep(1);
     } finally {
       if (current === epoch.current) setBusy(false);
@@ -546,7 +556,11 @@ export function CustomerUpload({ compact = false }: { compact?: boolean }) {
         );
     } catch (e) {
       setMessage(
-        e instanceof Error ? e.message : "Could not start the import.",
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Could not start the import.",
       );
     } finally {
       setBusy(false);
@@ -568,7 +582,11 @@ export function CustomerUpload({ compact = false }: { compact?: boolean }) {
       setStep(isLive(detail.run.status) ? 4 : 5);
     } catch (e) {
       setMessage(
-        e instanceof Error ? e.message : "Could not open this upload.",
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Could not open this upload.",
       );
     }
   }
@@ -586,7 +604,13 @@ export function CustomerUpload({ compact = false }: { compact?: boolean }) {
       setRunRows(null);
       setStep(isLive(next.status) ? 4 : 5);
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : "Could not resume.");
+      setMessage(
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Could not resume.",
+      );
     } finally {
       setBusy(false);
     }
@@ -699,7 +723,7 @@ export function CustomerUpload({ compact = false }: { compact?: boolean }) {
                   }
                 }}
               >
-                CSV version
+                CSV template
               </Button>
               {filePicker}
             </div>
@@ -829,7 +853,7 @@ export function CustomerUpload({ compact = false }: { compact?: boolean }) {
       {!compact || step === 1 ? (
         <Card label="Upload history">
           {history.error ? (
-            <p role="alert">{history.error.message}</p>
+            <p role="alert">{history.error.userMessage}</p>
           ) : !history.data ? (
             <p className="text-sm">Loading history…</p>
           ) : (

@@ -141,7 +141,13 @@ export function StoreWorkAdmin() {
         "Saved. Choose this routine or its activities when planning a customer stop.",
       );
     } catch (cause) {
-      setMessage(cause instanceof Error ? cause.message : String(cause));
+      setMessage(
+        cause instanceof Error
+          ? "userMessage" in cause
+            ? String(cause.userMessage)
+            : cause.message
+          : String(cause),
+      );
     } finally {
       setBusy(false);
     }
@@ -149,11 +155,7 @@ export function StoreWorkAdmin() {
   return (
     <section className="grid gap-4" aria-label="Activities and routines">
       <h2 className="text-lg font-semibold">Activities and routines</h2>
-      <p>
-        What should the salesman do at each stop? Keep the office activity list
-        here, then group activities into reusable routines. Approved stops keep
-        the names and activities that were agreed at the time.
-      </p>
+      <p>Add activities, then group them into routines.</p>
       <p>
         Start with the office&apos;s standard activity list. Collection,
         Countering and Count stock are examples, not a supplied master list. A

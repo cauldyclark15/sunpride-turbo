@@ -122,7 +122,11 @@ export function readPricingTab(params: URLSearchParams): Tab {
 const fromDate = (value: FormDataEntryValue | null) =>
   new Date(`${String(value)}T00:00:00+08:00`).getTime();
 const failure = (e: unknown) =>
-  e instanceof Error ? e.message : "The change was not saved";
+  e instanceof Error
+    ? "userMessage" in e
+      ? String(e.userMessage)
+      : e.message
+    : "The change was not saved";
 /** A new promotion is saved Active; linking a campaign budget is optional (SP-0231). */
 export function newPromotionBody<T extends object>(fields: T) {
   return { ...fields, status: "active" as const };
@@ -470,7 +474,7 @@ export function PricingWorkspace() {
       ) : null}
       {tab === "lists" && !openList && canEditPrices ? (
         <p className="text-sm text-muted">
-          Choose Add price list, save its details, then add the product prices.
+          Add a price list, then enter prices.
         </p>
       ) : null}
       {tab === "lists" && selectedList?.source === "sap" && !sapOwnsPrices ? (
@@ -552,7 +556,7 @@ export function PricingWorkspace() {
                   />
                 </FormField>
                 <FormField
-                  label="One row each: product code, unit, centavos"
+                  label="Product, unit, price"
                   hint="Example: SKU001,PC,1250 is ₱12.50 a piece."
                 >
                   <textarea name="rows" rows={5} required />

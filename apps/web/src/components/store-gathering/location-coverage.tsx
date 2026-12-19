@@ -141,7 +141,7 @@ export function LocationCoverage() {
         <SearchBox q={term} placeholder="Find a store" onSearch={setTerm} />
       </div>
       {result.error ? (
-        <Notice title={result.error.message} tone="danger" />
+        <Notice title={result.error.userMessage} tone="danger" />
       ) : null}
       {result.data ? (
         <LocationCoverageView

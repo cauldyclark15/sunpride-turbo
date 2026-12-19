@@ -115,7 +115,7 @@ function SetupForms({
     <>
       <Panel
         title="Distributor configuration"
-        detail="Policies are our provisional settings until Sunpride confirms them. Each change creates a new effective version."
+        detail="Sample settings · Awaiting Sunpride confirmation"
       >
         <p className="text-sm">
           Master{" "}
@@ -181,7 +181,7 @@ function SetupForms({
         <ActionForm
           title="Add a warehouse or van"
           submitLabel="Save partner location"
-          detail="Locations stay inside this distributor. Shared van-engine binding is completed at integration; this does not create a second settlement ledger."
+          detail="Warehouses and vans for this distributor."
           onSubmit={(f) =>
             command("location", {
               code: value(f, "code"),
@@ -221,8 +221,7 @@ function SetupForms({
                     onSubmit={() => command("revoke", { membershipId: u.id })}
                   >
                     <p className="text-xs text-muted">
-                      New reads, writes, exports and sync are refused
-                      immediately.
+                      Access stops immediately.
                     </p>
                   </ActionForm>
                 )}
@@ -360,7 +359,7 @@ function SetupForms({
         <ActionForm
           title="Import a SAP master snapshot"
           submitLabel="Validate and apply snapshot"
-          detail="The source file supplies source, sourceKey, version, effectiveFrom and payload. It replaces catalog, territory/outlet grants, terms and scheme eligibility atomically. SAP remains authoritative."
+          detail="Load products, areas and terms from SAP."
           onSubmit={async (f) => {
             const file = fileInput(f);
             if (file.size > 700000)
@@ -389,7 +388,7 @@ function SetupForms({
         <ActionForm
           title="Import SAP statement and primary movements"
           submitLabel="Apply source replicas"
-          detail="Versioned SAP open items and primary shipment/return/transfer/adjustment records. This never posts to an accounting ledger."
+          detail="SAP invoices and stock records · Read-only"
           onSubmit={async (f) => {
             const file = fileInput(f);
             if (file.size > 700000)

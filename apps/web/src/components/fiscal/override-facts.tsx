@@ -44,11 +44,7 @@ export function OverrideFacts({ value }: { value: unknown }) {
           {money(f.totalCentavos)} · governed free-goods value{" "}
           {money(f.giftValueCentavos)}
         </p>
-        <p>
-          Exact source quotation; current requester role, channel and value band
-          are checked again before posting. Finance review does not change a
-          governed base price.
-        </p>
+        <p>Finance checks this quotation; the base price stays unchanged.</p>
         {Array.isArray(f.lines) &&
           f.lines.slice(0, 100).map((value: unknown, i: number) => {
             const l = object(value);
@@ -127,8 +123,7 @@ export function OverrideFacts({ value }: { value: unknown }) {
           </tbody>
         </table>
         <p>
-          Total value for authority: {money(f.totalMinor)}. Actual inventory
-          posting remains the canonical stock document.
+          Value for approval: {money(f.totalMinor)} · Stock document unchanged
         </p>
       </section>
     );

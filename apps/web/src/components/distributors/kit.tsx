@@ -68,7 +68,7 @@ export function State<T>({
   if (query.error)
     return (
       <p role="alert" className="rounded-lg border border-border p-4 text-sm">
-        {query.error.message}{" "}
+        {query.error.userMessage}{" "}
         <button onClick={() => void query.refetch()} className="underline">
           Try again
         </button>

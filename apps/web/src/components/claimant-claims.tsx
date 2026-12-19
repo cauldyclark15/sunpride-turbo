@@ -143,7 +143,13 @@ export function ClaimantClaims({
           : "Submitted to Finance for independent validation. This is not a payment approval.",
       );
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : "Claim could not be saved.");
+      setMessage(
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Claim could not be saved.",
+      );
     } finally {
       setBusy(false);
     }
@@ -167,7 +173,13 @@ export function ClaimantClaims({
           : {}),
       });
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : "Check the claim fields.");
+      setMessage(
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Check the claim fields.",
+      );
     }
   }
   if (query.error)
@@ -176,7 +188,7 @@ export function ClaimantClaims({
         <h2 className="text-xl font-semibold">Claims</h2>
         <p role="alert">
           Claims are unavailable for this login or its current billing grant.{" "}
-          {query.error.message}
+          {query.error.userMessage}
         </p>
       </section>
     );
@@ -187,8 +199,7 @@ export function ClaimantClaims({
       <header>
         <h2 className="text-xl font-semibold">Claims · {name}</h2>
         <p className="text-sm text-muted">
-          Submit once with original source records; follow the same Finance case
-          and settlement notices here.
+          Show source evidence with each claim.
         </p>
       </header>
       {message ? <p role="status">{message}</p> : null}
@@ -247,7 +258,7 @@ export function ClaimantClaims({
           />
         </label>
         <label className="grid gap-1 text-sm">
-          Campaign version (optional)
+          Campaign (optional)
           <input
             name="campaign"
             className={field}
@@ -274,9 +285,7 @@ export function ClaimantClaims({
           </p>
         ) : null}
         <p className="text-xs text-muted md:col-span-2">
-          Requested amounts are not certified by photos or uploads. Finance
-          checks source quantities, value, period and duplicate usage before any
-          approval.
+          Finance checks amounts before approval.
         </p>
         <button className={field} disabled={busy || !data.types.length}>
           Submit claim for validation
@@ -316,7 +325,13 @@ export function ClaimantClaims({
             try {
               void send("bulk", { rows: claimBatch(batch, data.types) });
             } catch (e) {
-              setMessage(e instanceof Error ? e.message : "Check the batch.");
+              setMessage(
+                e instanceof Error
+                  ? "userMessage" in e
+                    ? String(e.userMessage)
+                    : e.message
+                  : "Check the batch.",
+              );
             }
           }}
         >

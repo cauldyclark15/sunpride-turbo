@@ -37,7 +37,7 @@ export function CoveragePrint({
       </div>
       <h2>Coverage · {formatMonth(header.localMonth)}</h2>
       <p>
-        {formatStatus(header.status)} · Version {header.version} ·{" "}
+        {formatStatus(header.status)} · Copy {header.version} ·{" "}
         {header.assigneeName}
       </p>
       <p>

@@ -387,7 +387,7 @@ export function StockView({
             }
           : { csvHref: csv })}
         title="Every product"
-        question="Stock exceptions first. Quantities are cases and pieces; cost value comes first, selling value second."
+        question="Low stock and items needing attention"
         flush
       >
         <DrillTable

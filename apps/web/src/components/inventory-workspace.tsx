@@ -370,7 +370,13 @@ export function InventoryWorkspace({ setupMessage }: { setupMessage: string }) {
       setNotice(null);
       setSuccess(done);
     } catch (e) {
-      setNotice(e instanceof Error ? e.message : "Action failed. Try again.");
+      setNotice(
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Action failed. Try again.",
+      );
     }
   }
   function withQuantity(action: (base: number) => void) {
@@ -378,7 +384,13 @@ export function InventoryWorkspace({ setupMessage }: { setupMessage: string }) {
       if (!selected) throw new Error("Choose a product");
       action(enteredStockQuantity(cases, pieces, selected.units));
     } catch (e) {
-      setNotice(e instanceof Error ? e.message : "Check the quantity");
+      setNotice(
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Check the quantity",
+      );
     }
   }
   function focus(row: Row, next: Tab) {
@@ -489,7 +501,7 @@ export function InventoryWorkspace({ setupMessage }: { setupMessage: string }) {
         </p>
       ) : null}
       {overview.error ? (
-        <Notice title={overview.error.message} tone="danger" />
+        <Notice title={overview.error.userMessage} tone="danger" />
       ) : null}
       {!data && !overview.error ? <p>Loading stock…</p> : null}
       {locations.data?.length === 0 || products.data?.length === 0 ? (
@@ -657,8 +669,7 @@ export function InventoryWorkspace({ setupMessage }: { setupMessage: string }) {
               })}
             </div>
             <p className="mt-2 text-xs text-muted">
-              Reconstructed from the ledger at today's default prices. Unknown
-              price is not zero.
+              Today's prices · Missing prices stay unknown
             </p>
           </Card>
           <Card
@@ -848,7 +859,7 @@ export function InventoryWorkspace({ setupMessage }: { setupMessage: string }) {
             </div>
           ) : null}
           {detail.error ? (
-            <Notice title={detail.error.message} tone="danger" />
+            <Notice title={detail.error.userMessage} tone="danger" />
           ) : null}
           {detail.data ? (
             <div className="mt-4 grid gap-3">
@@ -955,7 +966,11 @@ export function InventoryWorkspace({ setupMessage }: { setupMessage: string }) {
                       );
                     } catch (e) {
                       setNotice(
-                        e instanceof Error ? e.message : "Check the count",
+                        e instanceof Error
+                          ? "userMessage" in e
+                            ? String(e.userMessage)
+                            : e.message
+                          : "Check the count",
                       );
                     }
                   }}
@@ -1099,7 +1114,11 @@ export function InventoryWorkspace({ setupMessage }: { setupMessage: string }) {
                   );
                 } catch (e) {
                   setNotice(
-                    e instanceof Error ? e.message : "Check the stock target",
+                    e instanceof Error
+                      ? "userMessage" in e
+                        ? String(e.userMessage)
+                        : e.message
+                      : "Check the stock target",
                   );
                 }
               }}
@@ -1112,7 +1131,7 @@ export function InventoryWorkspace({ setupMessage }: { setupMessage: string }) {
       {tab === "controls" && productId ? (
         <Card label="Lot quality">
           {lots.error ? (
-            <Notice title={lots.error.message} tone="danger" />
+            <Notice title={lots.error.userMessage} tone="danger" />
           ) : null}
           {lots.data
             ?.filter((l) => !source || l.locationId === source)
@@ -1178,7 +1197,7 @@ export function InventoryWorkspace({ setupMessage }: { setupMessage: string }) {
       {queueKind ? (
         <Card label={`Recent ${queueKind}`}>
           {queue.error ? (
-            <Notice title={queue.error.message} tone="danger" />
+            <Notice title={queue.error.userMessage} tone="danger" />
           ) : null}
           {queue.items?.length === 0 && queue.isComplete ? (
             <p className="text-sm text-muted">No {queueKind} yet</p>
@@ -1281,7 +1300,7 @@ export function InventoryWorkspace({ setupMessage }: { setupMessage: string }) {
       {tab === "ledger" ? (
         <Card label="Movement trace">
           {moves.error ? (
-            <Notice title={moves.error.message} tone="danger" />
+            <Notice title={moves.error.userMessage} tone="danger" />
           ) : null}
           {moves.items?.map((m) => (
             <div key={m.id} className="border-b border-separator py-3">
@@ -1302,12 +1321,12 @@ export function InventoryWorkspace({ setupMessage }: { setupMessage: string }) {
             </Button>
           ) : null}
           {trace.error ? (
-            <Notice title={trace.error.message} tone="danger" />
+            <Notice title={trace.error.userMessage} tone="danger" />
           ) : null}
           {trace.data ? (
             <div className="mt-4">
               <h3 className="font-medium">
-                {trace.data.movement.number} · ledger evidence
+                {trace.data.movement.number} · stock records
               </h3>
               {trace.data.allocations.map((a) => (
                 <p key={a.id}>

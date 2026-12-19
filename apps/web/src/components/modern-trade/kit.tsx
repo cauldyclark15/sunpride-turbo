@@ -94,7 +94,11 @@ export function useCommand() {
       return result;
     } catch (e) {
       setError(
-        e instanceof Error ? e.message : "The request could not be completed",
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "The request could not be completed",
       );
       return null;
     } finally {

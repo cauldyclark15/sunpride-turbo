@@ -18,7 +18,7 @@ describe("Decide follow-up presentation", () => {
     const out = renderToStaticMarkup(
       <DecideView data={d} kind={null} severity={null} />,
     );
-    expect(out).toContain("Separate from waiting approvals");
+    expect(out).toMatch(/\d+ follow-ups · \d+ types/);
     expect(out).toContain("Follow-up list");
     expect(out.match(/data-compact-queue-row/g)).toHaveLength(d.items.length);
     expect(out).not.toContain(d.items[0]!.detail.replaceAll("'", "&#x27;"));

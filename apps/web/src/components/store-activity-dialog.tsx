@@ -113,7 +113,7 @@ export function StoreActivityDialog({
               <p className="mt-2 text-sm text-muted">
                 {readOnly
                   ? "No store activities planned."
-                  : "Select activities for this store visit. Other store cards stay unchanged."}
+                  : "Select activities for this visit."}
               </p>
             )}
           </section>
@@ -122,7 +122,7 @@ export function StoreActivityDialog({
           <p className="max-w-xl text-sm text-muted">
             {readOnly
               ? "This visit is read-only."
-              : "Choices stay on this dated store card. Save dated slots on the plan to save your changes."}
+              : "Save the plan to keep changes."}
           </p>
           <button
             type="button"

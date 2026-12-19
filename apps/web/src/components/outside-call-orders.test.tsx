@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { OutsideCallOrders } from "./outside-call-orders";
+import { ApiError } from "../lib/api/errors";
 
 const state = vi.hoisted(() => ({
   values: {} as Record<string, unknown>,
@@ -9,7 +10,7 @@ const state = vi.hoisted(() => ({
   profile: { id: "", role: "" },
   queries: [] as unknown[],
   target: null as unknown,
-  error: null as { message: string } | null,
+  error: null as ApiError | null,
 }));
 vi.mock("../lib/api", () => ({
   useApi: (key: unknown[]) => {
@@ -179,8 +180,11 @@ describe("Outside-call POs (CALL-09)", () => {
     expect(state.queries).toEqual([null]);
   });
   it("shows a server refusal instead of an empty successful list", () => {
-    state.error = { message: "Your access changed" };
-    expect(render()).toContain("Your access changed");
+    state.error = new ApiError({
+      code: "forbidden",
+      message: "Your access changed",
+    });
+    expect(render()).toContain("Not allowed. Ask the office for access.");
     expect(render()).not.toContain("PO PO-1001");
   });
   it("keeps a next page visible even when the current filtered page is empty", () => {

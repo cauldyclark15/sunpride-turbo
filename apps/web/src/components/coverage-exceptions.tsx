@@ -52,7 +52,11 @@ export function CoverageExceptions({
       setFresh({ planId, rows: page.page });
     } catch (failure) {
       setError(
-        failure instanceof Error ? failure.message : "Check unavailable",
+        failure instanceof Error
+          ? "userMessage" in failure
+            ? String(failure.userMessage)
+            : failure.message
+          : "Check unavailable. Try again.",
       );
     } finally {
       setChecking(false);

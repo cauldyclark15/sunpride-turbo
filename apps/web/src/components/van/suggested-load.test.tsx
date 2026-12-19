@@ -64,14 +64,12 @@ it("F-102 first-load review names its input unit visibly, not only in an accessi
   expect(html).toContain("Load quantity (PC)");
   expect(html).toContain('aria-label="Load Sample frozen pack in PC"');
   expect(html).toContain('value="12"');
-  expect(html).toContain("Stocked depot items start at zero");
+  expect(html).toContain("No sales history. Enter a starting load.");
   expect(html).toContain("<button>Apply reviewed load</button>");
 });
 it("F-102 a capacity check never enables an all-zero initial load", () => {
   hooks.values[1] = { sku: "0" };
   const html = renderToStaticMarkup(<SuggestedLoad trip={trip} />);
   expect(html).toContain('<button disabled="">Apply reviewed load</button>');
-  expect(html).toContain(
-    "No sales history or open pre-sell demand is available.",
-  );
+  expect(html).toContain("No sales history. Enter a starting load.");
 });

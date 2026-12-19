@@ -28,13 +28,11 @@ export function LatestFieldApp() {
         Latest Field app
       </h2>
       {result.error ? (
-        <p className="text-sm">
-          Could not load the latest version. Refresh to try again.
-        </p>
+        <p className="text-sm">App unavailable. Tap Refresh.</p>
       ) : !data ? (
         <p className="text-sm">Loading…</p>
       ) : !latest ? (
-        <p className="text-sm">No version has been published yet.</p>
+        <p className="text-sm">No app update yet.</p>
       ) : (
         <>
           <p
@@ -44,9 +42,7 @@ export function LatestFieldApp() {
             {latest.version_name}
           </p>
           <p className="text-sm text-muted">
-            To check a phone, open the Field app and go to Account. Under This
-            phone, App version should read {latest.version_name}. If it is
-            older, update it from the{" "}
+            Field app &gt; Account · Compare {latest.version_name}. Update from{" "}
             <a
               className="underline"
               href={PLAY_JOIN}

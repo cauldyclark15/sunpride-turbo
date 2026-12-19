@@ -626,7 +626,7 @@ admins, Analysts and Viewers. Choose the **Date**, and if shown the **Branch** a
 
 People are grouped by channel. The cards show **Calls**, **Productive**, **Not started** and
 **To review**. Each person's row shows **Calls** (done against planned), **Productive**,
-**First in**, **Last out**, **Last sync**, **Flags** and **Status**.
+**First in**, **Last out**, **Last received**, **Flags** and **Status**.
 
 Client rule: a call is a store in the day's plan that was visited, order or not. It is
 productive when any one of the listed activities was recorded (order, merchandising,

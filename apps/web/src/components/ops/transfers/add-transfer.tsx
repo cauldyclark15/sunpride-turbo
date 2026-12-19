@@ -67,7 +67,13 @@ export function addTransferProblems(
     try {
       enteredStockQuantity(form.cases, form.pieces, product.units);
     } catch (e) {
-      out.push(e instanceof Error ? e.message : "Check the quantity.");
+      out.push(
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Check the quantity.",
+      );
     }
   return out;
 }
@@ -138,7 +144,8 @@ export function AddTransferFormView({
     </FormField>
   );
   return (
-    <form data-telemetry-id="transfers_add_transfer"
+    <form
+      data-telemetry-id="transfers_add_transfer"
       className="grid gap-4"
       onSubmit={(e) => {
         e.preventDefault();
@@ -267,7 +274,13 @@ export function AddTransferDrawer({
       onSaved?.(res?.id ?? null);
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Try again.");
+      setError(
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Try again.",
+      );
     }
   };
   return (
@@ -295,4 +308,3 @@ export function AddTransferDrawer({
     </Drawer>
   );
 }
-

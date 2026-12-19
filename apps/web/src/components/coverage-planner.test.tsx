@@ -303,14 +303,14 @@ describe("standalone coverage planner", () => {
     );
     expect(submitted).not.toContain("Submit for approval");
     expect(submitted).not.toContain("Save dated slots");
-    expect(submitted).toContain("Read-only submitted");
+    expect(submitted).toContain("Read-only · Submitted");
     const approved = render(
       createElement(PlanEditor, { detail: detail("approved"), canPlan: true }),
     );
     expect(approved).toContain("OLD Frozen Store · OLD-R");
     expect(approved).toContain("OLD-R #3");
     expect(approved).toContain("OLD-T / OLD-R");
-    expect(approved).toContain("Read-only approved");
+    expect(approved).toContain("Read-only · Approved");
     expect(approved).toContain('disabled=""');
     const denied = render(
       createElement(PlanEditor, { detail: detail(), canPlan: false }),

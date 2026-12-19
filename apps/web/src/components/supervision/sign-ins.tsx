@@ -172,7 +172,7 @@ export function SignIns({ date }: { date: string }) {
         </button>
       </div>
       {result.error ? (
-        <p role="alert">{result.error.message}</p>
+        <p role="alert">{result.error.userMessage}</p>
       ) : result.data ? (
         <SignInsView data={result.data} />
       ) : (

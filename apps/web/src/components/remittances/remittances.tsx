@@ -157,7 +157,13 @@ function ReviewActions({ row, decide }: { row: Remittance; decide: Decide }) {
       await decide(row.id, decision, reason.trim() || undefined);
       setRejecting(false);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(
+        cause instanceof Error
+          ? "userMessage" in cause
+            ? String(cause.userMessage)
+            : cause.message
+          : String(cause),
+      );
     } finally {
       setBusy(false);
     }
@@ -514,7 +520,8 @@ export function RemittancesWorkspace() {
       { invalidate: [["remittances"]] },
     );
   };
-  if (query.error) return <Notice tone="danger" title={query.error.message} />;
+  if (query.error)
+    return <Notice tone="danger" title={query.error.userMessage} />;
   if (!query.data) return <Notice title="Loading cash remittances…" />;
   return (
     <>

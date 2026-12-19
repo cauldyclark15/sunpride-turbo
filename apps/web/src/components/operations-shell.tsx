@@ -84,10 +84,7 @@ export function OperationsShell({ children }: { children: ReactNode }) {
           </div>
         </header>
         {current?.role === "sales" && pathname !== "/account" ? (
-          <p className="p-6">
-            Record your assigned work in the existing field app. Your agency
-            coordinator reviews attendance and billing here.
-          </p>
+          <p className="p-6">Record store work in the Field app.</p>
         ) : pathname === "/agency" || pathname === "/account" ? (
           children
         ) : (

@@ -542,7 +542,7 @@ export function CustomerListView({
         onPage={onPage}
         q={q}
         onSearch={onSearch}
-        searchPlaceholder="Search by Customer Code, Customer Name or Registered Name"
+        searchPlaceholder="Name or code"
         onAdd={canAdd ? onAdd : undefined}
         addLabel="Add customer"
         columns={columns}

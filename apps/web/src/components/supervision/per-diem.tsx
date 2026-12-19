@@ -380,8 +380,7 @@ export function PerDiemView({
   return (
     <div className="grid gap-4">
       <p className="text-[13px] text-muted">
-        Only calls in the approved MCP, finished, located and reported count.
-        The rate is set per position outside this system.
+        Approved planned calls only · Rates set separately
       </p>
       {data.selected ? (
         <>

@@ -170,7 +170,12 @@ export function Composer({
       (reason: unknown) =>
         patchUpload(item.key, {
           status: "failed",
-          error: reason instanceof Error ? reason.message : "Upload failed.",
+          error:
+            reason instanceof Error
+              ? "userMessage" in reason
+                ? String(reason.userMessage)
+                : reason.message
+              : "Upload failed.",
         }),
     );
   }
@@ -267,7 +272,7 @@ export function Composer({
       return;
     }
     if (failed) {
-      setError("Some files did not upload. Retry or remove them.");
+      setError("Upload failed. Retry or remove the file.");
       return;
     }
     if (body.length > MAX_BODY_CHARS) {

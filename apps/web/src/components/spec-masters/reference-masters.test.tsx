@@ -1,4 +1,5 @@
 import { createElement, type FormEvent } from "react";
+import { ApiError } from "../../lib/api/errors";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -60,7 +61,12 @@ vi.mock("../../lib/api", () => ({
   mutate: (...args: unknown[]) => state.mutate(...args),
   useLive: vi.fn(),
   useApi: (key: unknown[] | null) => ({
-    error: state.apiError ? new Error("Could not load shared lists") : null,
+    error: state.apiError
+      ? new ApiError({
+          code: "server_error",
+          message: "Could not load shared lists",
+        })
+      : null,
     data: !key
       ? undefined
       : key[1] === "channels"
@@ -165,7 +171,7 @@ describe("SP-0230 field reference maintenance", () => {
     state.national = true;
     state.apiError = true;
     expect(render(<ReferenceMasters other={null} />)).toContain(
-      "Could not load shared lists",
+      "Could not finish. Check details, then try again.",
     );
   });
   it("displays what, why, who and when, with both sides and visible paging", () => {

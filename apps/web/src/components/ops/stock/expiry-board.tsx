@@ -101,7 +101,9 @@ export function ExpiryBoard({ locationId }: { locationId?: string }) {
         }
       />
       {notice ? <Notice title={notice} tone="danger" /> : null}
-      {data.error ? <Notice title={data.error.message} tone="danger" /> : null}
+      {data.error ? (
+        <Notice title={data.error.userMessage} tone="danger" />
+      ) : null}
       <div className="flex gap-1" role="group" aria-label="Look ahead">
         {[30, 60, 90].map((d) => (
           <button

@@ -36,13 +36,10 @@ export function CashHandIn({ trip }: { trip: TripSettlement }) {
       amountMinor = pesosToCentavos(String(data.get("amount") ?? "")),
       reference = String(data.get("reference") ?? "").trim();
     if (amountMinor === null || !reference) {
-      formTelemetry.submitted(
-        "validation_failed",
-        [
-          ...(amountMinor === null ? ["amount"] : []),
-          ...(reference ? [] : ["reference"]),
-        ],
-      );
+      formTelemetry.submitted("validation_failed", [
+        ...(amountMinor === null ? ["amount"] : []),
+        ...(reference ? [] : ["reference"]),
+      ]);
       setError("Enter the received cash and hand-in reference");
       return;
     }
@@ -53,7 +50,13 @@ export function CashHandIn({ trip }: { trip: TripSettlement }) {
         remit({ tripId: trip.tripId, amountMinor, reference }),
       );
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Cash receipt failed");
+      setError(
+        cause instanceof Error
+          ? "userMessage" in cause
+            ? String(cause.userMessage)
+            : cause.message
+          : "Cash receipt failed. Try again.",
+      );
     } finally {
       setBusy(false);
     }
@@ -66,14 +69,9 @@ export function CashHandIn({ trip }: { trip: TripSettlement }) {
       className="mt-4 grid gap-3 rounded-lg border border-separator p-4 print:hidden"
     >
       <strong className="text-sm">Waiting for cash receipt</strong>
-      <p className="text-xs">
-        The seller's phone cannot close this trip until the office confirms
-        it received the cash. After you confirm, the phone sends the close
-        again by itself.
-      </p>
+      <p className="text-xs">Confirm cash received so the phone can close.</p>
       <p className="text-xs text-muted">
-        A seller's count is not a remittance. Confirm only after checking the
-        cash and hand-in reference. A different person must receive it.
+        Check the cash and reference before confirming.
       </p>
       <div className="grid items-end gap-3 sm:grid-cols-3">
         <label className="text-xs">

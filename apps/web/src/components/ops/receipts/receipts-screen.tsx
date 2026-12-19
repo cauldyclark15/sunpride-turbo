@@ -262,7 +262,9 @@ export function ReceiptsScreen({
     }
   }
   if (list.error)
-    return <p role="alert">Receipts could not load. {list.error.message}</p>;
+    return (
+      <p role="alert">Receipts could not load. {list.error.userMessage}</p>
+    );
   return (
     <div className="grid gap-4 bg-[#F5F6F8] p-4 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
       <ReceiptList
@@ -279,7 +281,7 @@ export function ReceiptsScreen({
           </p>
         ) : detail.error ? (
           <p role="alert">
-            Could not open this receipt. {detail.error.message}
+            Could not open this receipt. {detail.error.userMessage}
           </p>
         ) : !detail.data ? (
           <p>Opening receipt…</p>

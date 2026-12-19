@@ -128,7 +128,7 @@ describe("F-221/F-606 integrity review", () => {
     ];
     const html = renderToStaticMarkup(createElement(IntegrityReview));
     expect(html).toContain("SAMPLE agent");
-    expect(html).toContain("not proof of fraud");
+    expect(html).toContain("Review concerns; a signal is not proof");
     expect(html).not.toContain("Confirmed concern");
     expect(html).not.toContain("False alarm");
   });

@@ -296,7 +296,7 @@ export function RetailWorkspace() {
   if (workspace.error)
     return (
       <div role="alert" className={panel}>
-        Could not load retail execution. {workspace.error.message}
+        Could not load retail execution. {workspace.error.userMessage}
         <button className={button} onClick={() => void workspace.refetch()}>
           Try again
         </button>
@@ -351,10 +351,7 @@ export function RetailWorkspace() {
           empty="All accessible stores"
         />
         {!!d.incompleteSections?.length && (
-          <p role="status">
-            A bounded page is shown, not complete totals. Choose a store to
-            narrow equipment, observations and actions.
-          </p>
+          <p role="status">Counts may be incomplete. Choose a store.</p>
         )}
       </section>
       <nav className="flex flex-wrap gap-2" aria-label="Retail views">
@@ -393,12 +390,11 @@ export function RetailWorkspace() {
               </Field>
             </div>
             {scores.error ? (
-              <p role="alert">{scores.error.message}</p>
+              <p role="alert">{scores.error.userMessage}</p>
             ) : scores.data ? (
               <>
                 <p className="text-sm text-muted">
-                  Live preview from canonical observations. Published results
-                  below stay frozen.
+                  Live observations · Published results stay unchanged
                 </p>
                 <PerfectStoreScore
                   current={scores.data.current}
@@ -476,7 +472,7 @@ export function RetailWorkspace() {
             }))}
           />
           {trace.error ? (
-            <p role="alert">{trace.error.message}</p>
+            <p role="alert">{trace.error.userMessage}</p>
           ) : trace.data ? (
             <>
               <BatchTrace trace={trace.data} />
@@ -624,7 +620,7 @@ export function RetailWorkspace() {
                 >
                   <div>
                     <p>
-                      {m.label} · version {m.version} ·{" "}
+                      {m.label} · copy {m.version} ·{" "}
                       {m.source === "sample" ? "Sample" : "Office"}
                     </p>
                     <p className="text-sm text-muted">
@@ -773,13 +769,13 @@ export function RetailWorkspace() {
                     void command("posm/custody", Object.fromEntries(f));
                   }}
                 >
-                  <Field title="POSM catalogue version">
+                  <Field title="POSM catalogue">
                     <select className={input} name="materialVersionId" required>
                       {d.masters
                         .filter((m) => m.kind === "posm")
                         .map((m) => (
                           <option key={m.id} value={m.id}>
-                            {m.label} · version {m.version}
+                            {m.label} · copy {m.version}
                           </option>
                         ))}
                     </select>

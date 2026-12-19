@@ -315,8 +315,7 @@ export function CoverageStandardsReview({ review }: { review: Review }) {
         {review.standardSource
           ? "Uses the office's visit standard for this position."
           : "No position standard configured — calls target is unknown, not zero."}{" "}
-        Activity figures are received evidence, not proof an unsynced phone did
-        nothing.
+        Activity figures include received work only.
       </p>
       <details open>
         <summary>Calls per day</summary>
@@ -356,9 +355,7 @@ export function CoverageStandardsReview({ review }: { review: Review }) {
           <p>No frequency gaps.</p>
         )}
         <p className="text-xs text-muted">
-          Customer visit requirements are set by the office. Complete all
-          required visits and correct their spacing before submitting or
-          approving.
+          Pick visits and activities before approval.
         </p>
       </div>
     </section>

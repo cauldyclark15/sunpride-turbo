@@ -26,8 +26,7 @@ export function CollectionEvidenceView({
     <div className="grid gap-2">
       {items.length === 0 ? (
         <p className="text-xs text-muted">
-          No field capture evidence received. A phone-only queued capture may
-          still exist.
+          Nothing received yet. Check the salesman’s phone.
         </p>
       ) : (
         items.map((i) => (

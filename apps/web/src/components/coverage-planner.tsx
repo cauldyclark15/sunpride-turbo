@@ -277,10 +277,16 @@ export function CoveragePlanner({
     try {
       const plan = await run();
       setSelected(plan._id);
-      setNotice(`Version ${plan.version} draft created.`);
+      setNotice(`Copy ${plan.version} saved as a draft.`);
       setRevisionReason("");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(
+        cause instanceof Error
+          ? "userMessage" in cause
+            ? String(cause.userMessage)
+            : cause.message
+          : String(cause),
+      );
     } finally {
       setBusy(false);
     }
@@ -430,7 +436,7 @@ export function CoveragePlanner({
                 }}
               />
             )}
-            <div className="flex flex-wrap gap-2" aria-label="Plan versions">
+            <div className="flex flex-wrap gap-2" aria-label="Saved plans">
               {plans?.map((plan) => (
                 <button
                   type="button"
@@ -750,7 +756,14 @@ export function PlanEditor({
       await mutate();
       report({ notice: label });
     } catch (cause) {
-      report({ error: cause instanceof Error ? cause.message : String(cause) });
+      report({
+        error:
+          cause instanceof Error
+            ? "userMessage" in cause
+              ? String(cause.userMessage)
+              : cause.message
+            : String(cause),
+      });
     } finally {
       setBusy(false);
     }
@@ -1293,7 +1306,12 @@ export function PlanEditor({
                   throw new Error("Work-With requires a named truck");
               } catch (cause) {
                 report({
-                  error: cause instanceof Error ? cause.message : String(cause),
+                  error:
+                    cause instanceof Error
+                      ? "userMessage" in cause
+                        ? String(cause.userMessage)
+                        : cause.message
+                      : String(cause),
                 });
                 return;
               }
@@ -1388,11 +1406,7 @@ export function PlanEditor({
           ))}
       </ul>
       {plan.status !== "draft" && (
-        <p className="text-sm">
-          Read-only {formatStatus(plan.status).toLowerCase()} version. Approved
-          outlet cells use frozen code/name/route snapshots where available;
-          revisions create a separate draft.
-        </p>
+        <p className="text-sm">Read-only · {formatStatus(plan.status)}</p>
       )}
       {editable && (
         <div className="flex flex-wrap gap-2">

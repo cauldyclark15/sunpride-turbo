@@ -129,7 +129,7 @@ function ScopedPlanPicker({
           {selected &&
             !result?.page.some((row) => row.planId === selected.id) && (
               <option value={selected.id}>
-                {selected.assigneeName} · selected version
+                {selected.assigneeName} · selected copy
               </option>
             )}
           {result?.page.map((row) => (
@@ -529,7 +529,7 @@ export function SalesForcePanels() {
                 ) : coverageTab === "review" ? (
                   <PanelErrorBoundary
                     key={`queue-${month}`}
-                    label="Review queue"
+                    label="Review list"
                   >
                     <ReviewQueue month={month} onOpen={setSelected} />
                   </PanelErrorBoundary>

@@ -55,7 +55,7 @@ export function CustomerExport({
     } catch (cause) {
       if (!controller.signal.aborted)
         setError(
-          `${cause instanceof Error ? cause.message : "Export failed. Please try again."} No file was downloaded.`,
+          `${cause instanceof Error ? ("userMessage" in cause ? String(cause.userMessage) : cause.message) : "Download failed. Try again."} No file was downloaded.`,
         );
     } finally {
       request.current = null;

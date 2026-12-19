@@ -415,9 +415,7 @@ describe("SP-0252 Sales Partner is automatic, not a dropdown", () => {
     expect(html).not.toContain("Other Agent");
   });
   it("a new customer says it is set automatically", () => {
-    expect(form(emptyDraft())).toContain(
-      "Set automatically to the person who adds this customer",
-    );
+    expect(form(emptyDraft())).toContain("Person who added this customer");
   });
   it("never sends Sales Partner when saving", () => {
     const d = fill(completeDraft(), [["salesPartnerCode", "EMP-8"]]);
@@ -494,7 +492,7 @@ describe("conditional required (SPEC rules 5/6)", () => {
   it("SP-0263 shows asterisks and accessible requirements throughout enrollment without browser draft blockers", () => {
     const d = setShipTo(completeDraft(), 0, "sameAsCustomer", false);
     const html = form(d);
-    expect(html).toContain("Required for approval");
+    expect(html).toContain("Complete before approval");
     for (const f of FIELDS.filter((f) => !f.hidden && !f.adp)) {
       const path = f.shipTo ? `shipTos[0].${f.key}` : f.key;
       const id = `cm-${path.replace(/[^a-zA-Z0-9]/g, "-")}${f.kind === "coordinates" ? "-lat" : ""}`;
@@ -816,8 +814,10 @@ describe("approval errors land next to the field", () => {
     expect(html).toContain("Provisional code");
     // SP-0184: no intermediate Admin completion step; the CDM verifies the agent's profile.
     expect(html).toContain('data-testid="customer-review-note"');
-    expect(html).toContain("The agent completes all enrollment details");
-    expect(html).toContain("The CDM reviews");
+    expect(html).toContain(
+      "Review customer details before approving or rejecting",
+    );
+    expect(html).not.toContain("The CDM reviews");
     expect(html).not.toContain("The salesman fills in only what he knows");
     expect(statusLabel(field)).toBe("Waiting for approval");
     expect(statusLabel({ status: "active", enrolmentStatus: "approved" })).toBe(

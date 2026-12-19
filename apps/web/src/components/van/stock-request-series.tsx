@@ -11,7 +11,7 @@ export function StockRequestSeries() {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   if (settings.error)
-    return <Notice title={settings.error.message} tone="danger" />;
+    return <Notice title={settings.error.userMessage} tone="danger" />;
   if (!settings.data) return <p>Loading series…</p>;
   return (
     <Card label="Stock request series">
@@ -38,7 +38,13 @@ export function StockRequestSeries() {
                 );
                 setMessage("Series saved");
               } catch (e) {
-                setMessage(e instanceof Error ? e.message : "Could not save");
+                setMessage(
+                  e instanceof Error
+                    ? "userMessage" in e
+                      ? String(e.userMessage)
+                      : e.message
+                    : "Could not save",
+                );
               } finally {
                 setBusy(false);
               }

@@ -63,7 +63,13 @@ export function SuggestedLoad({ trip }: { trip: TripSettlement }) {
         ),
       );
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Load suggestion failed");
+      setError(
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Load suggestion failed",
+      );
     } finally {
       setBusy(false);
     }
@@ -86,7 +92,13 @@ export function SuggestedLoad({ trip }: { trip: TripSettlement }) {
       });
       setData(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not apply load");
+      setError(
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Could not apply load",
+      );
     } finally {
       setBusy(false);
     }
@@ -125,8 +137,7 @@ export function SuggestedLoad({ trip }: { trip: TripSettlement }) {
           <p className="text-xs text-muted">{data.algorithm}</p>
           {data.manualInitialLoad && (
             <p role="status" className="text-sm">
-              No sales history or open pre-sell demand is available. Stocked
-              depot items start at zero; enter a reviewed initial load.
+              No sales history. Enter a starting load.
             </p>
           )}
           {data.recommendations.map((r) => (

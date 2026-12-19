@@ -87,7 +87,13 @@ function PolicyForm({ trip, kind }: { trip: TripSettlement; kind: string }) {
       });
       setMessage("Future policy saved. Captured evidence was not changed.");
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : "Policy not saved");
+      setMessage(
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Policy not saved",
+      );
     } finally {
       setBusy(false);
     }
@@ -334,7 +340,7 @@ function PolicyForm({ trip, kind }: { trip: TripSettlement; kind: string }) {
         <input name="source" maxLength={200} required />
       </label>
       <Button type="submit" isDisabled={busy}>
-        Save future version
+        Save changes
       </Button>
     </form>
   );

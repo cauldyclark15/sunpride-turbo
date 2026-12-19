@@ -343,7 +343,13 @@ export function TerritoryAdmin() {
       setNotice("Saved.");
       setAction(null);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(
+        cause instanceof Error
+          ? "userMessage" in cause
+            ? String(cause.userMessage)
+            : cause.message
+          : String(cause),
+      );
     } finally {
       setPending(false);
     }

@@ -10,7 +10,7 @@ export function FiscalPosting({
 }: {
   posting?: FiscalSapPosting | null;
 }): ReactNode {
-  if (!posting) return <span>No linked business posting</span>;
+  if (!posting) return <span>No linked record</span>;
   if (
     posting.status === "completed" &&
     posting.reference &&
@@ -23,11 +23,11 @@ export function FiscalPosting({
       </span>
     );
   const words: Record<string, string> = {
-    pending: "Queued for SAP",
-    processing: "Sending to SAP",
-    failed: "SAP retry pending",
-    dead_letter: "SAP refused — open integration exceptions",
-    quarantined: "Posting conflict — open integration exceptions",
+    pending: "Waiting for accounts",
+    processing: "Sending to accounts",
+    failed: "Not sent · Try again",
+    dead_letter: "Refused · Open Integration",
+    quarantined: "Needs checking · Open Integration",
   };
   return <span>{words[posting.status] ?? "SAP result needs review"}</span>;
 }

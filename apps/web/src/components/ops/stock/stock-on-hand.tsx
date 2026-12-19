@@ -106,7 +106,9 @@ export function StockOnHand({
   return (
     <div className="space-y-4" data-screen="stock-on-hand">
       <PageHeader title="Stock on hand" />
-      {data.error ? <Notice title={data.error.message} tone="danger" /> : null}
+      {data.error ? (
+        <Notice title={data.error.userMessage} tone="danger" />
+      ) : null}
       <VisualSummary
         tiles={[
           {
@@ -144,7 +146,7 @@ export function StockOnHand({
           value: rows.filter((r) => (r[key] as StockRow["onHand"]).base > 0)
             .length,
         }))}
-        note="A row may have several statuses. Low = under one case."
+        note="Low stock: under one case."
       />
       {noCost || noPrice ? (
         <details className="rounded-xl border border-border px-4 py-2 text-[13px] text-muted">

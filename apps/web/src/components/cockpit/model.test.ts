@@ -111,7 +111,7 @@ describe("money, percent and unit formatting", () => {
   });
 
   it("server codes become words, never snake_case", () => {
-    expect(humanize("pending_approval")).toBe("Pending approval");
+    expect(humanize("pending_approval")).toBe("To approve");
     expect(humanize("in_call")).toBe("In a call");
     expect(humanize("over_limit")).toBe("Over limit");
     expect(humanize(null)).toBe("—");

@@ -137,7 +137,7 @@ export function TeamExecutionView({
     },
     {
       key: "sync",
-      label: "Last sync",
+      label: "Last received",
       align: "right",
       render: (person) => (
         <span className="font-mono text-[13px]">

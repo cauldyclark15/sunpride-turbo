@@ -53,9 +53,7 @@ export class TelemetryErrorBoundary extends Component<Props, State> {
         <p className="font-medium text-foreground">
           This page stopped working.
         </p>
-        <p className="mt-1 text-muted">
-          The problem was reported. Try again, or open another page.
-        </p>
+        <p className="mt-1 text-muted">Tap Try again.</p>
         <button
           type="button"
           className="mt-3 h-10 rounded-[10px] border border-border bg-surface px-4 font-medium"

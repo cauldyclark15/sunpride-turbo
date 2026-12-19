@@ -169,7 +169,7 @@ export function PjpAdherencePanel({
     ({ signal }) => apiFetch("/api/v1/coverage/adherence", { query, signal }),
   );
   useLive(["coverage", "analytics"], [["coverage", "adherence"]]);
-  if (result.error) return <p role="alert">{result.error.message}</p>;
+  if (result.error) return <p role="alert">{result.error.userMessage}</p>;
   if (!result.data) return <p>Loading journey plan adherence…</p>;
   return <PjpAdherenceView data={result.data} />;
 }

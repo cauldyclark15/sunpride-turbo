@@ -195,7 +195,13 @@ export function OrgAdmin() {
       setAsOf(previewDate ? manilaDateToUtcMs(previewDate) : Date.now());
       setNotice("Organization saved");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(
+        cause instanceof Error
+          ? "userMessage" in cause
+            ? String(cause.userMessage)
+            : cause.message
+          : String(cause),
+      );
     } finally {
       setPending(false);
     }

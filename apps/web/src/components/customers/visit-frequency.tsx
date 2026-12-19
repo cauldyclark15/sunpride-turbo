@@ -108,7 +108,11 @@ export function CustomerFrequencyEditor({
       onDone?.();
     } catch (e) {
       setError(
-        e instanceof Error ? e.message : "Visit frequency could not be saved.",
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "Visit frequency could not be saved.",
       );
     } finally {
       setBusy(false);
@@ -134,12 +138,7 @@ export function CustomerFrequencyEditor({
             onChange={setValue}
             disabled={busy}
           />
-          <p className="text-xs text-muted">
-            Set by the office or Sales Head. Enter the number of visits for the
-            selected period; Bi-Weekly means every two weeks. The monthly
-            planner starts 7-day or 14-day periods on the first of the month;
-            the last shorter period allows up to one visit per remaining day.
-          </p>
+          <p className="text-xs text-muted">Choose how often to visit.</p>
           <div className="flex gap-2">
             <button
               type="button"

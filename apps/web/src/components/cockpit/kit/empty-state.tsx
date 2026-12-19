@@ -33,9 +33,11 @@ export function EmptyState({
           : "border border-dashed border-border"
       }`}
     >
-      <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
-        {HEADINGS[variant]}
-      </p>
+      {!title || variant !== "zero" ? (
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+          {HEADINGS[variant]}
+        </p>
+      ) : null}
       {title ? (
         <p className="mt-1 text-sm font-medium text-foreground">{title}</p>
       ) : null}

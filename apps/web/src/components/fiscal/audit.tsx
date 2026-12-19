@@ -35,7 +35,13 @@ export function FiscalAudit({ allowed }: { allowed: boolean }) {
       setPage(await fetchPage(query));
     } catch (e) {
       setPage(null);
-      setMessage(e instanceof Error ? e.message : "Audit could not be loaded.");
+      setMessage(
+        e instanceof Error
+          ? "userMessage" in e
+            ? String(e.userMessage)
+            : e.message
+          : "History unavailable. Try again.",
+      );
     } finally {
       setBusy(false);
     }

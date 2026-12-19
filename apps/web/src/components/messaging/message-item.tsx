@@ -54,7 +54,11 @@ function InlineEditor({
       onCancel();
     } catch (reason) {
       setError(
-        reason instanceof Error ? reason.message : "Could not save the edit.",
+        reason instanceof Error
+          ? "userMessage" in reason
+            ? String(reason.userMessage)
+            : reason.message
+          : "Could not save the edit.",
       );
       setSaving(false);
     }

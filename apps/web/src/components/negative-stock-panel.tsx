@@ -118,10 +118,10 @@ export function NegativeStockPanel({
     <Card label="Below-zero stock">
       {notice ? <Notice title={notice} tone="danger" /> : null}
       {state.error ? (
-        <Notice title={state.error.message} tone="danger" />
+        <Notice title={state.error.userMessage} tone="danger" />
       ) : null}
       {flags.error ? (
-        <Notice title={flags.error.message} tone="danger" />
+        <Notice title={flags.error.userMessage} tone="danger" />
       ) : null}
       <div className="grid gap-6 xl:grid-cols-2">
         <section aria-label="Below-zero sales to settle">
@@ -174,7 +174,7 @@ export function NegativeStockPanel({
                 </div>
               ) : (
                 <p className="text-xs text-muted">
-                  A different authorized person must settle this posting.
+                  Another approver must check this stock change.
                 </p>
               )}
             </div>

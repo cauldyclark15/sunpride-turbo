@@ -74,8 +74,7 @@ export function ClaimEvidencePreview({
         </article>
       ))}
       <p className="text-xs text-muted">
-        Stored bytes and source records are verified separately from visual
-        compliance. Missing or changed monetary proof cannot be waived.
+        Check amounts against the original records.
       </p>
     </div>
   );

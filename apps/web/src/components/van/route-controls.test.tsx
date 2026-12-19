@@ -71,5 +71,5 @@ it("F-115 policy and product-band pickers have distinct accessible names", () =>
   expect(html).toContain('aria-label="Policy"');
   expect(html).toContain('aria-label="Product for storage band 1"');
   expect(html).toContain("Sample frozen goods");
-  expect(html).toContain("Save future version");
+  expect(html).toContain("Save changes");
 });

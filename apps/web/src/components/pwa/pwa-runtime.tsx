@@ -43,7 +43,7 @@ export function PwaRuntime() {
       role="status"
       className="ck-noprint fixed inset-x-3 z-[60] mx-auto flex max-w-md items-center justify-between gap-3 rounded-xl border border-border bg-foreground px-4 py-2.5 text-[14px] text-background shadow-lg bottom-[calc(var(--phone-tabbar-height,0px)+0.75rem)]"
     >
-      <span>A new version is ready</span>
+      <span>Update ready</span>
       <button
         type="button"
         onClick={applyUpdate}
