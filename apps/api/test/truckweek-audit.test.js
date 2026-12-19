@@ -93,6 +93,7 @@ test("SP-0376 signed checker outbox, variance, remittance, immutable lock and SA
       ["manager", "admin", unit],
       ["approver", "manager", unit],
       ["foreign", "checker", foreign],
+      ["encoder", "sales_encoder", unit],
     ]) {
       const [u] =
         await db`insert into users(email,password_hash) values(${name + "@example.test"},${passwordHash}) returning id`;
@@ -112,6 +113,27 @@ test("SP-0376 signed checker outbox, variance, remittance, immutable lock and SA
         capabilities: new Set(capabilitiesFor(role)),
         cookie: "sp_session=" + token,
       };
+    }
+    // Reapply the exact role-only SQL with BOTH persisted roles present. This models
+    // either lane landing first, not just an empty-schema installation.
+    for (const [name, boundary] of [
+      ["0860_weekly_signed_audit.sql", "alter table truck_weeks"],
+      ["0866_stock_request_encoder.sql", "alter table document_sequences"],
+      ["0868_weekly_checker_encoder_roles.sql", null],
+    ]) {
+      const sql = await Bun.file(
+        new URL(`../../../packages/db/migrations/${name}`, import.meta.url),
+      ).text();
+      await tx(db, async (t) =>
+        t.unsafe(boundary ? sql.split(boundary)[0] : sql),
+      );
+      const constraints =
+        await db`select conname,pg_get_constraintdef(oid) as definition from pg_constraint where conname in ('profiles_role_check','access_invitations_role_check','employee_assignments_role_check')`;
+      expect(constraints).toHaveLength(3);
+      for (const constraint of constraints) {
+        expect(constraint.definition).toContain("checker");
+        expect(constraint.definition).toContain("sales_encoder");
+      }
     }
     /** @param {string} name @param {string} path @param {any} [body] @param {string} [key] */
     async function request(name, path, body, key = crypto.randomUUID()) {

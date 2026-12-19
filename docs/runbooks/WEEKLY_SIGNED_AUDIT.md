@@ -23,6 +23,10 @@ Locking freezes names, units, source quantities, three pen signatures and remitt
 
 “Approved - SAP pending” remains until every linked trip’s existing SAP settlement request has both acknowledged status and acknowledgement evidence. The weekly audit does not create a second SAP posting authority or acknowledge transport itself. A sample acknowledgement in a test is not real SAP certification.
 
+## Checker and encoder coexistence
+
+Checker and Sales encoder are additive app roles. The role constraints on profiles, invitations and assignment history retain both, whether the signed-audit or encoder work is installed first. The convergence migration also repairs an already-installed schema. The audit regression replays each role-only migration with both roles already stored; an empty-schema test alone would miss this upgrade failure.
+
 ## Proof limits and release
 
 The automated proof exercises the public weekly request → independent loading approval → actual depot-to-van posting, then a registered Checker device through signed HTTP pull/push, duplicate replay, changed-role refusal, independent counts, variance, remittance linking, immutable lock, correction and acknowledgement projection. Opening stock uses the canonical movement writer. Sale, warehouse-receipt and confirmed-remittance business records are explicitly labelled source fixtures, with their stock effects posted through the real movement writer. It is not a physical or emulator full-week run and does not prove the selling, receipt and remittance workflows end to end. Web approval input is reset when the selected week, checker count or lock state changes, so a signature from another count cannot be silently reused.
