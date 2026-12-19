@@ -42,7 +42,7 @@ class Wave1OfflineAcceptanceTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
     private val config get() = JSONObject(File(context.filesDir,"wave1-private.json").readText()).also {
-        check(BuildConfig.DEBUG && it.getString("origin").matches(Regex("http://127\\.0\\.0\\.1:50(?:1[0-9]|8[0-9])")))
+        check(BuildConfig.DEBUG && it.getString("origin").matches(Regex("http://127\\.0\\.0\\.1:50(?:40|80)")))
     }
     private var repository: VanRepository? = null
     private fun backend() = LiveFieldBackend(com.sunpride.field.AppEnvironment(config.getString("origin")),SessionVaults.app(context),context) { KeystoreDeviceKey.loadOrCreate(context) }
@@ -103,7 +103,7 @@ class Wave1OfflineAcceptanceTest {
     }
 
     @Test fun captureOffline()=runBlocking {
-        assertFalse("Remove adb reverse AND disable both emulator network interfaces first",reachable())
+        assertFalse("Remove adb reverse AND disable both device network interfaces first",reachable())
         val repo=open();assertTrue(repo.restoredOffline)
         assertEquals(4,repo.customers.first().size)
         repo.recordTemperature(-200,"load_out",null)

@@ -11,16 +11,19 @@ import { validateSpecData } from "../packages/db/seed/programme.js";
 const lane = {
   SP_LANE: "sp377",
   DATABASE_URL: "postgres://test:unused@localhost/sunpride_lane_sp377",
-  SP_TEST_PORT: "5010",
+  SP_TEST_PORT: "5040",
 };
 test("offline acceptance preparation refuses production, cross-lane templates and unreserved ports", () => {
-  expect(proofEnvironment(lane).PORT).toBe("5010");
+  expect(proofEnvironment(lane).PORT).toBe("5040");
   for (const patch of [
     { DATABASE_URL: "postgres://test:unused@localhost/sunpride" },
     { DATABASE_URL: "postgres://test:unused@localhost/sunpride_lane_other" },
     { DATABASE_URL: "invalid" },
     { SP_LANE: undefined },
     { SP_TEST_PORT: "4310" },
+    { SP_TEST_PORT: "5010" },
+    { SP_TEST_PORT: "5039" },
+    { SP_TEST_PORT: "5050" },
     { SP_TEST_PORT: "5080" },
     { SP_TEST_PORT: undefined },
     { SP_TEST_TEMPLATE_DB: "sunpride_lane_other" },

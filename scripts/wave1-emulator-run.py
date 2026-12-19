@@ -37,6 +37,8 @@ def instrumentation_result(text, exit_code):
     return passed, codes
 
 def main():
+    if sys.platform.startswith("linux"):
+        raise RuntimeError("Emulators are prohibited on this host; use the locked USB DEV runner")
     output = Path(sys.argv[1]).resolve()
     if output == ROOT or ROOT in output.parents:
         raise RuntimeError("Evidence must stay outside the repository")
@@ -61,7 +63,7 @@ def main():
             (output / (Path(apk).name + ".install.log")).write_bytes(result.stdout + result.stderr)
             require(result,"Emulator install")
         require(adb("shell", "run-as", PACKAGE, "mkdir", "-p", "files"), "Private app directory")
-        require(adb("shell", "run-as", PACKAGE, "sh", "-c", "cat > files/wave1-private.json", data=(output/"emulator-private.json").read_bytes()), "Private sample configuration")
+        require(adb("shell", "run-as " + PACKAGE + " sh -c 'cat > files/wave1-private.json'", data=(output/"emulator-private.json").read_bytes()), "Private sample configuration")
     ledger=[]
     for name in [phase] if phase else PHASES:
         require(adb("shell", "am", "force-stop", PACKAGE), "Process stop")

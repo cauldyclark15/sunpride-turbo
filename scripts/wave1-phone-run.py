@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import time
 import sys
 from datetime import datetime, timezone
 
@@ -60,7 +61,7 @@ def instrumentation_result(text, exit_code):
 
 def radio_state(adb):
     state = {}
-    for kind, setting in (("wifi", "wifi_on"), ("data", "mobile_data")):
+    for kind, setting in (("wifi", "wifi_on"), ("data", "mobile_data"), ("airplane", "airplane_mode_on")):
         value = adb("shell", "settings", "get", "global", setting).decode().strip()
         if value not in ("0", "1"):
             raise RuntimeError("Cannot safely preserve phone network settings")
@@ -74,13 +75,41 @@ def remove_reverse(adb, port):
         adb("reverse", "--remove", port)
 
 
+def offline_transport(port, transport, radios):
+    # A no-SIM phone can retain mobile_data=1 after svc data disable. Flight mode
+    # cuts the cellular radio without falsifying that saved preference. Wi-Fi and
+    # the USB reverse must also be absent; the device test probes HTTP separately.
+    return port not in transport and not radios["wifi"] and radios["airplane"]
+
+
+def isolate_transport(adb, port):
+    remove_reverse(adb, port)
+    adb("shell", "cmd", "connectivity", "airplane-mode", "enable")
+    adb("shell", "svc", "wifi", "disable")
+    adb("shell", "svc", "data", "disable")
+    deadline = time.monotonic() + 10
+    while True:
+        transport = adb("reverse", "--list").decode()
+        radios = radio_state(adb)
+        if offline_transport(port, transport, radios):
+            return transport, radios
+        if time.monotonic() >= deadline:
+            raise RuntimeError("Phone transport is not isolated: " + json.dumps(radios))
+        time.sleep(0.2)
+
+
 def restore_transport(adb, port, original):
     errors = []
     try:
         remove_reverse(adb, port)
     except (RuntimeError, subprocess.TimeoutExpired):
         errors.append("remove lane reverse")
-    for kind, enabled in original.items():
+    try:
+        adb("shell", "cmd", "connectivity", "airplane-mode", "enable" if original["airplane"] else "disable")
+    except (RuntimeError, subprocess.TimeoutExpired):
+        errors.append("restore flight mode")
+    for kind in ("wifi", "data"):
+        enabled = original[kind]
         args = ("shell", "svc", kind, "enable" if enabled else "disable")
         try:
             adb(*args)
@@ -109,9 +138,13 @@ def main():
     output.mkdir(parents=True, exist_ok=True, mode=0o700)
     cfg_path = output / "emulator-private.json"  # Existing fixture format, credentials never logged.
     cfg = json.loads(cfg_path.read_text())
-    expected_port = "5080" if os.environ["SP_LANE"] == "precheck" else "5010"
+    expected_port = "5080" if os.environ["SP_LANE"] == "precheck" else "5040"
     if cfg.get("origin") != "http://127.0.0.1:" + expected_port:
         raise RuntimeError("Only the assigned lane origin is authorized")
+    if phase and phase != "prepareOnline":
+        previous = json.loads((output / "prepareOnline.result.json").read_text())
+        if not previous.get("passed") or previous.get("serial") != serial:
+            raise RuntimeError("Resume on the same prepared phone, or rerun all phases under one lock")
     port = "tcp:" + expected_port
 
     def adb(*args, data=None, timeout=240):
@@ -133,26 +166,26 @@ def main():
     restored_radios = None
     runtime_touched = False
     try:
-        if not phase or phase == "prepareOnline":
-            for apk in ["app/build/outputs/apk/dev/debug/app-dev-debug.apk", "app/build/outputs/apk/androidTest/dev/debug/app-dev-debug-androidTest.apk"]:
-                path = ROOT / "apps/field-android" / apk
-                flags = ["-r", "-t"] if "androidTest" in apk else ["-r"]
-                log = adb("install", *flags, str(path))
-                (output / (path.name + ".install.log")).write_bytes(log)
-            adb("shell", "run-as", PACKAGE, "mkdir", "-p", "files")
-            adb("shell", "run-as", PACKAGE, "sh", "-c", "cat > files/wave1-private.json", data=cfg_path.read_bytes())
+        # A different worker may have updated DEV after a phase released its lock.
+        # Refresh both exact APKs on every invocation without clearing retained work.
+        for apk in ["app/build/outputs/apk/dev/debug/app-dev-debug.apk", "app/build/outputs/apk/androidTest/dev/debug/app-dev-debug-androidTest.apk"]:
+            path = ROOT / "apps/field-android" / apk
+            flags = ["-r", "-t"] if "androidTest" in apk else ["-r"]
+            log = adb("install", *flags, str(path))
+            (output / (path.name + ".install.log")).write_bytes(log)
+        adb("shell", "run-as", PACKAGE, "mkdir", "-p", "files")
+        # adb joins shell arguments; quote redirection for the inner app-owned shell.
+        adb("shell", "run-as " + PACKAGE + " sh -c 'cat > files/wave1-private.json'", data=cfg_path.read_bytes())
         for name in [phase] if phase else PHASES:
             runtime_touched = True
             adb("shell", "am", "force-stop", PACKAGE)
             if name in ("prepareOnline", "syncAfterReconnect"):
                 adb("reverse", port, port)  # No need to enable the owner's radios for localhost USB.
             else:
-                remove_reverse(adb, port)
-                adb("shell", "svc", "wifi", "disable")
-                adb("shell", "svc", "data", "disable")
+                isolate_transport(adb, port)
             transport = adb("reverse", "--list").decode()
             radios = radio_state(adb)
-            if name in ("captureOffline", "reopenOffline") and (port in transport or any(radios.values())):
+            if name in ("captureOffline", "reopenOffline") and not offline_transport(port, transport, radios):
                 raise RuntimeError("Phone transport is not isolated")
             result = subprocess.run([ADB, "-s", serial, "shell", "am", "instrument", "-w", "-r", "-e", "class", CLASS + "#" + name,
                 PACKAGE + ".test/androidx.test.runner.AndroidJUnitRunner"], capture_output=True, timeout=480)
@@ -161,7 +194,7 @@ def main():
             log_name = attempt + ".instrumentation.log"
             (output / log_name).write_text(text)
             ok, codes = instrumentation_result(text, result.returncode)
-            record = {"phase": name, "passed": ok, "statusCodes": codes, "recordedAt": datetime.now(timezone.utc).isoformat(),
+            record = {"phase": name, "serial": serial, "passed": ok, "statusCodes": codes, "recordedAt": datetime.now(timezone.utc).isoformat(),
                 "reverse": transport, "radios": radios, "log": log_name}
             ledger.append(record)
             with (output / "phone-phase-history.jsonl").open("a") as history:

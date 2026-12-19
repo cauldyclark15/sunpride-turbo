@@ -21,6 +21,12 @@ class RunnerTests(unittest.TestCase):
                            (good + "INSTRUMENTATION_STATUS_CODE: 0\n", 0)]:
             self.assertFalse(result(text, code)[0])
 
+    def test_linux_refuses_before_any_device_access(self):
+        runner = self.load()
+        with patch("sys.platform", "linux"), patch.dict(runner["main"].__globals__, {"adb": lambda *args, **kwargs: self.fail("Device access is prohibited")}):
+            with self.assertRaisesRegex(RuntimeError, "Emulators are prohibited"):
+                runner["main"]()
+
     def test_physical_and_other_operators_targets_are_refused(self):
         for serial in ["HD611L161114", "RFCY111ZNTT", "emulator-5554", "", "emulator-5556;cmd"]:
             with self.assertRaises(RuntimeError):

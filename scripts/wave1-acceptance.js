@@ -51,8 +51,8 @@ export function proofEnvironment(env) {
     [4300, 4310, 4320, 4330, 4340].includes(port)
   )
     throw new Error("Set an explicit permitted SP_TEST_PORT.");
-  if (lane === "sp377" && (port < 5010 || port > 5019))
-    throw new Error("SP-0377 uses ports 5010..5019 only.");
+  if (lane === "sp377" && (port < 5040 || port > 5049))
+    throw new Error("SP-0377 uses ports 5040..5049 only.");
   if (env.SP_TEST_TEMPLATE_DB && env.SP_TEST_TEMPLATE_DB !== db)
     throw new Error("Use only this lane's prepared template.");
   return { ...env, PORT: String(port), SP_TEST_CONCURRENCY: "1" };
