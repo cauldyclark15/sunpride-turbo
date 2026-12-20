@@ -45,7 +45,7 @@ vi.mock("../../lib/api", () => ({
   mutate: vi.fn(),
   useLive: vi.fn(),
   useApi: (key: string[]) => ({
-    data:
+    data: key[1] === "day" ? {day:"2026-11-16",visits:[],totals:{visits:0,salesMinor:"0",collectionsMinor:"0",returnedBase:"0"}} : key[1] === "audit" ? undefined :
       key[1] === "detail"
         ? {
             ...list.rows[0],
@@ -127,8 +127,9 @@ describe("SP-0227 weekly truck stock", () => {
     const html = renderToStaticMarkup(
       <WeekDetail id="w1" canManage onEdit={() => {}} />,
     );
-    expect(html).toMatch(/\[&amp;_th\]:px-2|\[&_th\]:px-2/);
-    expect(html).toContain("<th>Reason</th>");
+    expect(html).toContain('aria-label="Loading request"');
+    expect(html).toContain("Requested</small>");
+    expect(html).toContain("Salesman</small>");
     expect(html).not.toContain(">-24<");
     expect(html).toContain("0 (sold 24 more than loaded)");
     expect(html).toContain("sold more than was loaded");
@@ -167,8 +168,9 @@ describe("SP-0227 weekly truck stock", () => {
     const html = renderToStaticMarkup(<WeeklyTruckStock />);
     expect(html).toContain("SAMPLE seller");
     expect(html).toContain("2 missing");
-    expect(html).toContain("1 without reason");
-    expect(html).toContain("Requested · loaded · sold · counted");
+    expect(html).toContain("Reasons 1");
+    expect(html).toContain("Sold 48");
+    expect(html).toContain("Counted 30");
     expect(html).toContain("format=csv");
   });
   it("shows the four authorized print links and keeps stock value separate from cash due", () => {

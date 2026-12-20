@@ -19,6 +19,7 @@ import {
 import { OfflineDataBanner } from "./pwa/pwa-runtime";
 import { useDecideBadge } from "./ops/decide";
 import { WorkspaceHorizontalScroll } from "./workspace-horizontal-scroll";
+import { useApi, useLive } from "../lib/api";
 
 export function OperationsShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
@@ -43,10 +44,12 @@ export function OperationsShell({ children }: { children: ReactNode }) {
       Boolean(current) &&
       canAccessWebModule("ops-decide", current?.role),
   );
+  const requests = useApi<{ waiting: number }>(!agency && canAccessWebModule("stock-requests", current?.role) ? ["stock-request-count"] : null, "/api/v1/stock-requests/summary");
+  useLive(["van"], [["stock-request-count"]]);
   const navigation = getWebNavigation(
     pathname,
     (slug) => canAccessWebModule(slug, current?.role),
-    { messages: unreadBadgeText(unread), decide: decideCount },
+    { messages: unreadBadgeText(unread), decide: decideCount, "stock-requests": requests.data?.waiting || undefined },
   );
 
   const phone = phoneTabsFor(current?.role, navigation.navGroups);

@@ -14,6 +14,7 @@ export type Loading = {
   lines: {
     productId: string;
     approvedBase: number;
+    confirmedBase?: number | null;
     loadedBase: number | null;
     varianceBase: number | null;
     movementId: string | null;
@@ -159,7 +160,7 @@ export function LoadingForm({
       const requestKey = key ?? crypto.randomUUID();
       setKey(requestKey);
       await mutate(
-        `/api/v1/truck-weeks/${approve ? "approve-loading" : "load"}`,
+        `/api/v1/truck-weeks/${approve ? w.requestStatus === "approved" && canManage ? "prepare-loading" : "approve-loading" : "load"}`,
         body,
         { idempotencyKey: requestKey, invalidate: [["truck-weeks"], ["van"]] },
       );
@@ -263,12 +264,11 @@ export function LoadingForm({
                     : ""}
                 </p>
               </div>
-              <div className="flex flex-wrap justify-between gap-2 text-sm tabular-nums">
-                <span>
-                  {loading ? "Approved" : "Requested"}{" "}
-                  {actual?.approvedBase ?? l.requestedBase}
-                </span>
-                {entered && <span>Loaded {actual.loadedBase}</span>}
+              <div className="grid grid-cols-2 gap-3 text-sm tabular-nums sm:grid-cols-4">
+                <span><small className="block text-muted">Requested</small>{l.requestedBase}</span>
+                <span><small className="block text-muted">Approved</small>{actual?.approvedBase ?? l.approvedBase ?? l.requestedBase}</span>
+                <span><small className="block text-muted">Loaded</small>{actual?.loadedBase ?? "—"}</span>
+                <span className={actual?.confirmedBase != null && actual.confirmedBase !== actual.loadedBase ? "text-warning" : ""}><small className="block text-muted">Salesman</small>{actual?.confirmedBase ?? "Waiting"}</span>
               </div>
               {actual && entered ? (
                 <>
@@ -327,9 +327,9 @@ export function LoadingForm({
             </div>
           );
         })}
-      {!loading && canApprove && w.status === "open" && (
+      {!loading && (canApprove || (canManage && w.requestStatus === "approved")) && w.status === "open" && (
         <>
-          <FormField label="Loading trip">
+          {w.requestFacts?.trips && w.requestFacts.trips.length > 1 && <FormField label="Loading trip">
             <select
               value={tripId}
               onChange={(e) => {
@@ -344,13 +344,13 @@ export function LoadingForm({
                 </option>
               ))}
             </select>
-          </FormField>
+          </FormField>}
           <button
             className={`${button} bg-accent text-accent-foreground`}
-            disabled={busy || !tripId}
+            disabled={busy}
             onClick={() => void send(true)}
           >
-            Approve load
+            {w.requestStatus === "approved" ? "Start loading" : "Approve load"}
           </button>
         </>
       )}

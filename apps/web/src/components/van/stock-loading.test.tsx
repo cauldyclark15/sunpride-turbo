@@ -91,7 +91,7 @@ it("a closed request is read-only including its zero line", () => {
     <LoadingForm week={closed} canManage canApprove />,
   );
   expect(html).toContain("Request closed");
-  expect(html).toContain("Loaded 0");
+  expect(html).toContain('>Loaded</small>0</span>');
   expect(html).not.toContain("Save load");
   expect(html).not.toContain('type="file"');
   expect(loadDifference(0)).toBe("As approved");

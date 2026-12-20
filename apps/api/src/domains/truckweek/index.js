@@ -33,6 +33,7 @@ import {
 import { signature, fieldChecks, installAudit } from "./audit.js";
 import { writeAudit } from "../org/audit.js";
 import { fieldLoads, installPhoneLoading } from "./phone-loading.js";
+import { installOffice, officeCheck, receiveWeekCash, closeOfficeWeek } from "./office.js";
 
 const MAX_LINES = 300;
 const MAX_QTY = 100000000;
@@ -377,7 +378,7 @@ export async function listWeeks(c) {
     [units],
   );
   const trips = await c.db.unsafe(
-    `select id,trip_number as name,service_date::text as "serviceDate",vehicle_id as "vehicleId",salesperson_profile_id as "salespersonProfileId" from van_trips where service_date between $1::date and $1::date+5 and status<>'cancelled' and deleted_at is null and ($2::uuid[] is null or org_unit_id=any($2::uuid[])) order by service_date,id limit 1001`,
+    `select id,trip_number as name,service_date::text as "serviceDate",vehicle_id as "vehicleId",salesperson_profile_id as "salespersonProfileId" from van_trips where    service_date between $1::date and $1::date+6 and status<>'cancelled' and deleted_at is null and ($2::uuid[] is null or org_unit_id=any($2::uuid[])) order by service_date,id limit 1001`,
     [start, units],
   );
   if (
@@ -398,6 +399,7 @@ export async function listWeeks(c) {
     priceChannels: channels.map((/** @type {any} */ r) => r.name),
     weekStart: start,
     canManage: roleHas(c.actor.role, "van.manage"),
+    canLoad: roleHas(c.actor.role, "van.load.record"),
     canApproveLoading: canApproveLoading(c.actor),
     rows: rows.map((r) => ({
       ...r,
@@ -854,6 +856,7 @@ export function install(router, platform) {
   router.get("/api/v1/truck-weeks", weekRead);
   installLoadingMedia(router);
   installPhoneLoading(router, platform);
+  installOffice(router);
   /** @param {string} name @param {(c:any,b:any)=>Promise<any>} handler @param {string} [capability] */
   function command(name, handler, capability = "van.manage") {
     router.post(
@@ -917,5 +920,9 @@ export function install(router, platform) {
   command("save", saveWeek);
   command("review", reviewWeek);
   command("approve-loading", approveLoading, "van.load.approve");
-  command("load", loadWeek);
+  command("prepare-loading", approveLoading, "van.load.record");
+  command("load", loadWeek, "van.load.record");
+  command("check", officeCheck, "van.check");
+  command("receive-cash", receiveWeekCash, "van.cash.approve");
+  command("close", closeOfficeWeek, "van.week.lock");
 }

@@ -40,13 +40,15 @@ async function weekFor(c, id, cap) {
 /** Minimal loading approval over the existing weekly request; does not approve coverage.
  * @param {any} c @param {any} b */
 export async function approveLoading(c, b) {
-  const { w, f, depot } = await weekFor(c, b.id, "van.load.approve");
+  const { w, f, depot } = await weekFor(c, b.id, "van.read");
+  const loadingCapability = w.request_status === "approved" && !roleHas(c.actor.role,"van.load.approve") ? "van.load.record" : "van.load.approve";
+  await requireCapability(c, loadingCapability, w.org_unit_id);
   if (w.status !== "open")
     throw conflict("This stock week is already counted.");
-  if (
+  if (w.request_status !== "approved" && (
     w.created_by === c.actor.profileId ||
     w.salesperson_profile_id === c.actor.profileId
-  )
+  ))
     throw forbidden("Another person must approve this request.");
   const [prior] =
     await c.db`select 1 from truck_week_loading where week_id=${w.id}`;
@@ -62,13 +64,26 @@ export async function approveLoading(c, b) {
     lines.some((/** @type {any} */ l) => Number(l.served_base) !== 0)
   )
     throw invalid("Use an unserved request with products.");
-  const trip = await tripFor(
-    c.db,
-    c.actor,
-    uuid(b.tripId),
-    "van.load.approve",
-    true,
-  );
+  let tripId = b.tripId || f.trips[0]?.id;
+  if (!tripId) {
+    const [vehicle] = await c.db`select * from vehicles where id=${f.vehicleId} and status='active' and deleted_at is null for update`;
+    if (!vehicle || vehicle.truck_location_id !== f.truckLocationId || vehicle.home_location_id !== f.depotId) throw conflict("Check the van and depot.");
+    const day = new Date(c.now + 8 * 3600000).toISOString().slice(0,10);
+    const [existing] = await c.db`select * from van_trips where vehicle_id=${vehicle.id} and status not in ('closed','cancelled') and deleted_at is null order by created_at desc limit 1 for update`;
+    if (existing && (existing.salesperson_profile_id !== w.salesperson_profile_id || existing.source_location_id !== f.depotId)) throw conflict("This van has another open day.");
+    let trip = existing;
+    if (!trip) {
+      const [seller] = await c.db`select user_id,auth_subject from profiles where id=${w.salesperson_profile_id} and status='active' and deleted_at is null`;
+      if (!seller) throw invalid("Choose an active salesman.");
+      const number = `TRIP-${day.replaceAll('-','')}-${vehicle.vehicle_code}-${crypto.randomUUID().slice(0,8)}`;
+      [trip] = await c.db`insert into van_trips(organization_id,org_unit_id,trip_number,vehicle_id,truck_location_id,source_location_id,service_date,salesperson_profile_id,salesperson_subject,status,created_by) values(${depot.organization_id},${w.org_unit_id},${number},${vehicle.id},${f.truckLocationId},${f.depotId},${day},${w.salesperson_profile_id},${seller.user_id ?? seller.auth_subject},'planned',${c.actor.subject}) returning *`;
+    }
+    tripId = trip.id;
+    f.trips = [{id:trip.id,number:trip.trip_number}];
+    await c.db`insert into truck_week_trips(week_id,trip_id) values(${w.id},${trip.id})`;
+    await c.db`update truck_weeks set request_facts=${f} where id=${w.id}`;
+  }
+  const trip = await tripFor(c.db, c.actor, uuid(tripId), loadingCapability, true);
   if (
     !f.trips.some((/** @type {any} */ t) => t.id === trip.id) ||
     trip.vehicle_id !== f.vehicleId ||
@@ -81,7 +96,8 @@ export async function approveLoading(c, b) {
   await assertNotCounted(c.db, trip.id);
   // Loading approval also makes legacy drafts visible to the encoder before any stock moves.
   // An early-approved request retains its existing number and approver.
-  await approveRequest(c, w);
+  if (w.request_status !== "approved") await approveRequest(c, w);
+  const [approved] = await c.db`select request_approval from truck_weeks where id=${w.id}`;
   const number = await nextDocNumber(c.db, depot.organization_id, {
     type: "TRF",
     locationCode: depot.site_code || depot.code,
@@ -109,7 +125,7 @@ export async function approveLoading(c, b) {
 /** Record only newly counted lines, including explicit zeroes. Never convert blank to zero.
  * All rows, posting, outbox, request close and audits share the command transaction.
  * @param {any} c @param {any} b @param {string} [capability] */
-export async function loadWeek(c, b, capability = "van.manage") {
+export async function loadWeek(c, b, capability = "van.load.record") {
   const { w, depot, van } = await weekFor(c, b.id, capability);
   const [load] =
     await c.db`select * from truck_week_loading where week_id=${w.id} for update`;
@@ -243,7 +259,9 @@ export async function loadingDetail(db, id) {
     await db`select l.*,p.name as approver from truck_week_loading l join profiles p on p.id=l.approved_by where week_id=${id}`;
   if (!load) return null;
   const lines =
-    await db`select l.*,p.name as checker,coalesce(b.physical_base,0) as van_on_hand from truck_week_loaded_lines l left join profiles p on p.id=l.loaded_by left join inventory_balances b on b.product_id=l.product_id and b.location_id=${load.facts.truckLocationId} and b.deleted_at is null where week_id=${id} order by product_id`;
+    await db`select l.*,p.name as checker,coalesce(b.physical_base,0) as van_on_hand,
+      (select ll.actual_base from van_trip_load_lines ll join van_trip_loads vl on vl.id=ll.load_id where vl.trip_id=${load.trip_id} and ll.product_id=l.product_id and vl.confirmed_at is not null and vl.deleted_at is null order by vl.confirmed_at desc limit 1) as confirmed_base
+      from truck_week_loaded_lines l left join profiles p on p.id=l.loaded_by left join inventory_balances b on b.product_id=l.product_id and b.location_id=${load.facts.truckLocationId} and b.deleted_at is null where week_id=${id} order by product_id`;
   return {
     number: load.number,
     status: load.status,
@@ -254,6 +272,7 @@ export async function loadingDetail(db, id) {
       productId: l.product_id,
       approvedBase: Number(l.approved_base),
       loadedBase: l.loaded_base === null ? null : Number(l.loaded_base),
+      confirmedBase: l.confirmed_base == null ? null : Number(l.confirmed_base),
       varianceBase:
         l.loaded_base === null
           ? null
@@ -271,7 +290,7 @@ async function uploadLoadingPhoto(c) {
   return tx(c.db, async (db) => {
     const actor = await currentActor(db, c.actor);
     const cc = { ...c, db, actor };
-    const { w } = await weekFor(cc, c.url.searchParams.get("id"), "van.manage");
+    const { w } = await weekFor(cc, c.url.searchParams.get("id"), "van.load.record");
     const [load] =
       await db`select status from truck_week_loading where week_id=${w.id}`;
     if (!load || load.status === "closed")

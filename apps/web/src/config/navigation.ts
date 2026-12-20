@@ -297,6 +297,7 @@ const tailItems: WorkspaceNavGroup["items"] = [
   { id: "reports", label: "Reports", href: "/reports", icon: "reports" },
   { id: "work", label: "Work", href: "/orders", icon: "board" },
   // SP-0216: price-list work must be reachable directly, not hidden under Setup.
+  { id: "stock-requests", label: "Stock requests", href: "/stock-requests", icon: "inventory" },
   { id: "pricing", label: "Prices", href: "/pricing", icon: "commercial" },
   { id: "imports", label: "Imports", href: "/imports", icon: "document" },
   { id: "messages", label: "Messages", href: "/messages", icon: "comment" },
@@ -321,6 +322,7 @@ const tailItems: WorkspaceNavGroup["items"] = [
 const PATH_KEYS: Record<string, string> = { customers: "stores" };
 
 export function primaryIdFor(pathname: string): string {
+  if (pathname.startsWith("/stock-requests")) return "stock-requests";
   const raw = pathname.split("/")[1] ?? "";
   const segment = PATH_KEYS[raw] ?? raw;
   if (Object.hasOwn(LEGACY_REDIRECTS, segment))

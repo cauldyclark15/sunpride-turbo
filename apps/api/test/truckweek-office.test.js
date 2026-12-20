@@ -1,0 +1,71 @@
+import {afterAll,beforeAll,expect,test} from "bun:test";
+import {startHarness} from "./harness.js";
+import {loadingFixture} from "./truck-loading-fixture.js";
+import {postMovement} from "../src/domains/inventory/posting.js";
+import {explainStock} from "../src/domains/van/facts.js";
+import {tx} from "@sunpride/db/client";
+import {install as org} from "../src/domains/org/index.js";
+import {install as truckweek} from "../src/domains/truckweek/index.js";
+import {install as van} from "../src/domains/van/index.js";
+/** @type {import('./harness.js').Harness} */ let h;
+/** @type {Awaited<ReturnType<typeof loadingFixture>>} */ let f;
+beforeAll(async()=>{h=await startHarness({installers:[org,truckweek,van]});f=await loadingFixture(h);},60000);
+afterAll(async()=>{await h?.close();});
+/** @param {string} name @param {string} path @param {any} [body] @param {string} [key] */
+async function call(name,path,body,key=crypto.randomUUID()) {
+  const r=await h.fetch(`/api/v1/${path}`,{method:body===undefined?"GET":"POST",headers:{cookie:f.people[name].cookie,"content-type":"application/json","idempotency-key":key},...(body===undefined?{}:{body:JSON.stringify(body)})});
+  return {status:r.status,body:await r.json()};
+}
+const detail=async()=> (await f.call("checker",`?id=${f.id}`)).body;
+test("SP-0383 office request revision, adjusted approval, loading, count, cash difference and closure without SAP or planning",async()=>{
+  let w=await detail();
+  expect((await call("checker","stock-requests/submit",{id:f.id,baseUpdatedAt:w.updatedAt})).status).toBe(200);
+  expect((await call("approver","stock-requests/summary")).body.waiting).toBe(1);
+  w=await detail();
+  expect((await call("approver","stock-requests/reject",{id:f.id,baseUpdatedAt:w.updatedAt,reason:"Please revise"})).status).toBe(200);
+  w=await detail();
+  expect((await f.call("checker","/save",{...f.request,baseUpdatedAt:w.updatedAt})).status).toBe(200);
+  w=await detail();
+  expect((await call("checker","stock-requests/submit",{id:f.id,baseUpdatedAt:w.updatedAt})).status).toBe(200);
+  w=await detail();
+  const approved=f.products.map((productId,i)=>({productId,approvedBase:8+i}));
+  const payload={id:f.id,baseUpdatedAt:w.updatedAt,lines:approved};
+  const key=crypto.randomUUID();
+  expect((await call("approver","stock-requests/approve",payload,key)).status).toBe(200);
+  expect((await call("approver","stock-requests/approve",payload,key)).status).toBe(200);
+  w=await detail();
+  expect(w.lines.map((/** @type {any} */ l)=>l.requestedBase)).toEqual([10,10]);
+  expect(w.lines.map((/** @type {any} */ l)=>l.approvedBase)).toEqual([8,9]);
+  expect((await call("approver","stock-requests/summary")).body.waiting).toBe(0);
+  expect((await call("checker","stock-requests/encode",{id:f.id,baseUpdatedAt:w.updatedAt,sapOrderReference:"SAMPLE-SO-383"})).status).toBe(200);
+  w=await detail();
+  expect((await f.call("checker","/prepare-loading",{id:f.id,baseUpdatedAt:w.updatedAt})).status).toBe(200);
+  w=await detail();
+  expect(w.loading.lines.map((/** @type {any} */ l)=>l.approvedBase).sort()).toEqual([8,9]);
+  const loaded=await f.call("checker","/load",{id:f.id,lines:approved.map((/** @type {any} */ l)=>({productId:l.productId,loadedBase:l.approvedBase}))});
+  expect(loaded.status,JSON.stringify(loaded)).toBe(200);
+  expect((await detail()).encoderFacts.sapOrderReference).toBe("SAMPLE-SO-383");
+  // Unit-test precondition: canonical unload writer, then the trip's existing source explanation.
+  await tx(h.db,async db=>{
+    const trip=(await db`select * from van_trips where id=${f.trip}`)[0];
+    const moved=await postMovement(db,{kind:"van_unload",sourceType:"sample",sourceId:"SP-0383",idempotencyKey:"SP-0383 unload",organizationId:"sunpride",actor:f.people.checker.actor,occurredAt:Date.now(),lines:approved.map((/** @type {any} */ l)=>({productId:l.productId,quantityBase:l.approvedBase,uom:"PC",fromLocationId:f.van,toLocationId:f.depot}))});
+    await explainStock(db,trip,moved.movementId,"unload",approved.map((/** @type {any} */ l)=>({productId:l.productId,delta:-l.approvedBase,facts:{code:"SAMPLE",name:"SAMPLE stock",quantityScale:"1",uomCode:"PC"}})));
+    await db`update van_trips set status='closed' where id=${f.trip}`;
+  });
+  let audit=(await call("checker",`truck-weeks/audit?id=${f.id}`)).body;
+  const lines=audit.basis.lines.map((/** @type {any} */ l)=>({productId:l.productId,countedBase:l.loadedBase-1,unsoldBase:0,damagedBase:0,expiredBase:0,customerReturnsBase:0,empties:0,remainingBase:0,reason:""}));
+  expect((await f.call("checker","/check",{weekId:f.id,basisHash:audit.basisHash,lines})).status).toBe(200);
+  audit=(await call("approver",`truck-weeks/audit?id=${f.id}`)).body;
+  expect(audit.facts.lines.every((/** @type {any} */ l)=>l.varianceBase===1)).toBe(true);
+  expect((await f.call("approver","/receive-cash",{weekId:f.id,basisHash:audit.basisHash,amountMinor:"100",note:"SAMPLE extra cash"})).status).toBe(200);
+  const closed=await f.call("approver","/close",{weekId:f.id,checkId:audit.check.id});
+  expect(closed.status,JSON.stringify(closed)).toBe(200);
+  audit=(await call("checker",`truck-weeks/audit?id=${f.id}`)).body;
+  expect(audit.locked).toBe(true);expect(audit.status).toBe("Closed");
+  expect(audit.cashReceipt.receivedMinor).toBe("100");
+  expect((await detail()).status).toBe("reviewed");
+  expect((await f.call("checker","/check",{weekId:f.id,basisHash:audit.basisHash,lines})).status).not.toBe(200);
+},60000);
+test("SP-0383 office commands do not grant stock or cash writes to the seller",async()=>{
+  for(const path of ["check","receive-cash","close","prepare-loading"]){expect((await f.call("seller",`/${path}`,{id:f.id,weekId:f.id})).status).toBe(403);}
+});

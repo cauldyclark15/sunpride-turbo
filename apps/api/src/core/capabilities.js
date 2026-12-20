@@ -157,6 +157,7 @@ export const CAPABILITIES = Object.freeze({
     "manager",
     "approver",
   ],
+  "van.load.record": ["super_admin", "admin", "operations", "checker"],
   "van.manage": ["super_admin", "admin", "operations"],
   "van.operate": ["super_admin", "manager", "sales"],
   "van.load.approve": ["super_admin", "manager", "approver"],

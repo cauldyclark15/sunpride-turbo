@@ -48,6 +48,7 @@ export type TruckWeekLine = {
 };
 export type TruckWeekTotals = {
   requestedBase: number;
+  approvedBase?: number;
   servedBase: number;
   shortfallBase: number;
   soldBase: number;
@@ -88,6 +89,7 @@ export type TruckWeek = {
   totals: TruckWeekTotals;
 };
 export type TruckWeekList = {
+  canLoad?: boolean;
   canApproveLoading?: boolean;
   weekStart: string;
   canManage: boolean;
