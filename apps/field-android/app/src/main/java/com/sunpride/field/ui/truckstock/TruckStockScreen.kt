@@ -56,7 +56,7 @@ fun TruckStockScreen(c: FieldController, modifier: Modifier = Modifier) {
         }
     }
     if (d?.optBoolean("canCheck") == true) {
-        CheckerCountScreen(c, d, modifier) { refresh++ }
+        CheckerStockScreen(c, d, modifier) { refresh++ }
         return
     }
     Column(modifier.fillMaxSize().testTag("truck-stock")) {

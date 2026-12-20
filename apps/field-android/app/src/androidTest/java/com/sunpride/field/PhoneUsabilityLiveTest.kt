@@ -58,7 +58,7 @@ class PhoneUsabilityLiveTest {
         assumeTrue("SP-0385 opt-in SAMPLE lane file absent", input.exists())
         check(BuildConfig.DEBUG && BuildConfig.APPLICATION_ID == "com.sunpride.field.dev")
         val f = JSONObject(input.readText()); input.delete()
-        val environment = AppEnvironment(f.getString("origin")); check(environment.apiOrigin == "http://127.0.0.1:5050")
+        val environment = AppEnvironment(f.getString("origin")); check(environment.apiOrigin == "http://127.0.0.1:5010")
         val key = KeystoreDeviceKey.loadOrCreate(context, alias)
         file("key.json").writeText(JSONObject().put("publicKey", key.publicKeyBase64).put("keyId", RequestSigner.bodyDigest(key.publicKeySpki)).toString())
         barrier("registered")

@@ -43,8 +43,9 @@ import org.json.JSONObject
         } else if (audits.isEmpty()) Text("Nothing to count yet. Tap Refresh after the salesman records this week's stock.")
         else audits.forEach { a ->
             val f = a.optJSONObject("facts") ?: a.getJSONObject("basis")
-            FieldButton({ selected = a.getString("weekId") }, Modifier.fillMaxWidth()) {
-                Text("${f.getString("seller")} · ${a.getString("status")}")
+            FieldButton({ selected = a.getString("weekId") }, Modifier.fillMaxWidth().testTag("checker-week-${a.getString("weekId")}")) {
+                val status = if (a.getBoolean("locked")) "Checked by warehouse manager" else if (!a.isNull("check") && a.has("check")) "Count checked" else "Awaiting checker"
+                Text("${f.getString("seller")} · $status")
             }
         }
     }

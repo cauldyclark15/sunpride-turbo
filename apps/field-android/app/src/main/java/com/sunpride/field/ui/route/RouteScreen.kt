@@ -124,7 +124,7 @@ fun RouteScreen(
         if (navigationError) Text("No map. Install a maps app, then tap Navigate.", color = MaterialTheme.colorScheme.error,
             style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("route-navigation-error"))
         if (route.stops.isEmpty()) com.sunpride.field.ui.EmptyState("No visits yet",
-            "", GlyphKind.ROUTE, Modifier.testTag("route-empty"))
+            if (onAddVisit != null) "Tap Add visit to choose a customer." else "Your visits will appear here when they are ready.", GlyphKind.ROUTE, Modifier.testTag("route-empty"))
         route.stops.forEach { stop ->
             val key = stop.visit.plannedVisitId ?: "${stop.number}"
             StopCard(stop, expanded == key, onToggle = { expanded = if (expanded == key) null else key },

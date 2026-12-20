@@ -155,6 +155,7 @@ data class SyncStatus(
             "truckweek.request" -> "Stock request"
             "truckweek.capture" -> "Truck stock count"
             "truckweek.check" -> "Checker count"
+            "truckweek.load" -> "Load check"
             "jointcall.capture" -> "Work-With"
             "workforce.clockIn" -> "Clock in"
             "workforce.clockOut" -> "Clock out"

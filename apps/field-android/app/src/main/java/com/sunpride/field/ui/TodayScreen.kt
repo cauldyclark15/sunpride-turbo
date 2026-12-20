@@ -67,13 +67,16 @@ fun TodayScreen(data: TodayData, busy: Boolean, onSync: () -> Unit, onSignOut: (
                 Modifier.fillMaxWidth().testTag("today-add-store"), glyph = GlyphKind.STORE)
             if (summary.planned > 0) CallProgressCard(summary)
             Column(Modifier.testTag("today-route"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionTitle(summary.routeCode?.let { "Route $it · ${summary.planned} stops" } ?: "Visits · ${summary.planned}",
+                SectionTitle("Visits · ${summary.planned}",
                     trailing = if (onRoute != null && data.visits.isNotEmpty()) ({
                         TextButton(onClick = onRoute, modifier = Modifier.heightIn(min = 48.dp).testTag("route-open")) {
                             Text("Open map", style = MaterialTheme.typography.labelLarge)
                         }
                     }) else null)
-                if (data.visits.isEmpty()) EmptyState("No visits yet", "", GlyphKind.TODAY, Modifier.testTag("today-empty"))
+                if (data.visits.isEmpty()) EmptyState("No visits yet",
+                    if (onCustomers != null) "Tap Find a customer to start a visit. You can visit stores in any order."
+                    else "Your visits will appear here after you start work at a store.",
+                    GlyphKind.TODAY, Modifier.testTag("today-empty"))
                 summary.stops.forEach { stop -> StopRow(summary, stop, diagnosticEnabled, onVisit) }
             }
             if (data.tomorrow.isNotEmpty()) SectionCard("Tomorrow", Modifier.testTag("tomorrow-stops")) {

@@ -108,14 +108,14 @@ export async function approveLoading(c, b) {
 
 /** Record only newly counted lines, including explicit zeroes. Never convert blank to zero.
  * All rows, posting, outbox, request close and audits share the command transaction.
- * @param {any} c @param {any} b */
-export async function loadWeek(c, b) {
-  const { w, depot, van } = await weekFor(c, b.id, "van.manage");
+ * @param {any} c @param {any} b @param {string} [capability] */
+export async function loadWeek(c, b, capability = "van.manage") {
+  const { w, depot, van } = await weekFor(c, b.id, capability);
   const [load] =
     await c.db`select * from truck_week_loading where week_id=${w.id} for update`;
   if (!load || load.status === "closed" || w.status !== "open")
     throw conflict("Open an approved stock request.");
-  const trip = await tripFor(c.db, c.actor, load.trip_id, "van.manage", true);
+  const trip = await tripFor(c.db, c.actor, load.trip_id, capability, true);
   const f = load.facts;
   if (
     ["closed", "cancelled"].includes(trip.status) ||

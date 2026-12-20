@@ -1040,7 +1040,7 @@ class LiveFieldBackend(
         val partition=storedScope()?:error("Sync this account first")
         val life=sapMasterLifetime()?:error("Sign in again")
         val ticket=com.sunpride.field.sync.DomainOutbox.ticket()
-        if(kind in setOf("jointcall.capture","collections.capture","truckweek.capture","truckweek.check","truckweek.request")) checkNotNull(domainForms(kind.substringBefore("."),false)) {"Refresh this authorized form before recording"}
+        if(kind in setOf("jointcall.capture","collections.capture","truckweek.capture","truckweek.check","truckweek.request","truckweek.load")) checkNotNull(domainForms(kind.substringBefore("."),false)) {"Refresh this authorized form before recording"}
         val row=com.sunpride.field.sync.DomainOutbox.intent(partition,kind,payload,aggregate,dependencies)
         withStore { store->store.enqueueDomain(row,System.currentTimeMillis()) {com.sunpride.field.sync.DomainOutbox.current(ticket)&&sapMasterLifetime()==life&&storedScope()==partition} }
         runCatching{com.sunpride.field.sync.work.SyncWork.enqueue(context)}
@@ -1090,7 +1090,7 @@ class LiveFieldBackend(
                 val seen=com.sunpride.field.ui.truckstock.StockRequestNotifications.seen(store)
                 com.sunpride.field.ui.truckstock.StockRequests.objects(data.optJSONArray("requests")).forEach { r -> r.put("unread",com.sunpride.field.ui.truckstock.StockRequests.decisionKey(r)?.let { it !in seen }==true) }
             }
-            data.put("authorizationExpiresAt",cache.getLong("expiresAt")).put("localOperations",JSONArray().apply{for((row,out) in store.history().filter{it.first.kind=="$kind.capture" || (kind=="truckweek"&&it.first.kind=="truckweek.request")})put(JSONObject().put("kind",row.kind).put("requestId",row.requestId).put("aggregateId",row.clientVisitId).put("state",out.state).put("payload",JSONObject(row.serializedOperation).getJSONObject("payload")))})
+            data.put("authorizationExpiresAt",cache.getLong("expiresAt")).put("localOperations",JSONArray().apply{for((row,out) in store.history().filter{com.sunpride.field.sync.DomainOutbox.forForm(kind,it.first.kind)})put(JSONObject().put("kind",row.kind).put("requestId",row.requestId).put("aggregateId",row.clientVisitId).put("state",out.state).put("payload",JSONObject(row.serializedOperation).getJSONObject("payload")))})
         }}finally{store.close()}
     }
     override fun markStockRequestSeen(id:String,revision:Int) {

@@ -51,6 +51,9 @@ class PhoneUsabilityTest(private val screen: String) {
             .put("products", JSONArray().put(product))
             .put("vehicles", JSONArray().put(JSONObject().put("id", "sample-truck").put("name", "Sample truck")))
             .put("requests", if (screen == "request-new") JSONArray() else JSONArray().put(request))
+            .put("loadings", if (screen == "checker-load") JSONArray().put(JSONObject().put("id", "sample-load")
+                .put("seller", "Sample Ana Cruz").put("weekStart", "2026-12-14").put("status", "approved")
+                .put("lines", JSONArray().put(JSONObject(product.toString()).put("approvedBase", 100).put("loadedBase", JSONObject.NULL)))) else JSONArray())
             .put("checks", if (screen == "checker-empty") JSONArray() else JSONArray().put(JSONObject()
                 .put("weekId", "sample-week").put("locked", false).put("status", "Awaiting checker")
                 .put("basisHash", "sample-source").put("basis", week)))
@@ -94,7 +97,9 @@ class PhoneUsabilityTest(private val screen: String) {
             override fun formDraft(key: String) = drafts[key]
             override fun saveFormDraft(key: String, json: String?) { if (json == null) drafts.remove(key) else drafts[key] = json }
             override fun queueDomain(kind: String, payload: JSONObject, aggregate: String, dependencies: List<String>): String {
-                queued += kind to JSONObject(payload.toString()); return "sample-operation"
+                queued += kind to JSONObject(payload.toString())
+                data.getJSONArray("localOperations").put(JSONObject().put("kind", kind).put("aggregateId", aggregate).put("state", "pending").put("payload", payload))
+                return "sample-operation"
             }
         }
         val work = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -136,6 +141,19 @@ class PhoneUsabilityTest(private val screen: String) {
                     }
                     else -> shot(screen)
                 }
+            } else if (screen == "checker-load") {
+                tap("checker-load-sample-load"); waitTag("checker-loaded-sample-product"); shot(screen)
+                rule.onNodeWithTag("checker-load-save").assertIsDisplayed().assertHeightIsAtLeast(androidx.compose.ui.unit.Dp(52f))
+                type("checker-loaded-sample-product", "98"); androidx.test.espresso.Espresso.closeSoftKeyboard()
+                tap("checker-load-save"); rule.waitUntil(10_000) { queued.isNotEmpty() }
+                assertEquals(CheckerLoading.OP, queued.single().first)
+                assertEquals(98L, queued.single().second.getJSONArray("lines").getJSONObject(0).getLong("loadedBase"))
+                shot("checker-load-saved")
+                tap("checker-load-sample-load")
+                rule.onNodeWithTag("checker-load-save").assertDoesNotExist()
+                rule.onNodeWithText("This load is saved on the phone. Send work, then refresh to continue.").assertExists()
+                assertEquals(1, queued.size)
+                shot("checker-load-waiting")
             } else if (screen.startsWith("checker")) {
                 rule.waitUntil(10_000) { rule.onAllNodesWithText("Checker count").fetchSemanticsNodes().isNotEmpty() }
                 if (screen == "checker-count") {
@@ -172,6 +190,6 @@ class PhoneUsabilityTest(private val screen: String) {
     }
     companion object {
         @JvmStatic @Parameterized.Parameters(name = "{0}") fun screens() = listOf(
-            "request-list", "request-new", "request-rejected", "request-unavailable", "truck-count", "checker-list", "checker-count", "checker-empty", "remit")
+            "request-list", "request-new", "request-rejected", "request-unavailable", "truck-count", "checker-list", "checker-count", "checker-load", "checker-empty", "remit")
     }
 }

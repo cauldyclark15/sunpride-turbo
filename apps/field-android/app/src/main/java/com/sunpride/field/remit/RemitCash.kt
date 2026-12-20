@@ -33,7 +33,7 @@ object RemitCash {
         "other" to "Other",
     )
 
-    const val SAVED = "Saved · waiting to send"
+    const val SAVED = "Saved. Sends when connected. Add another remittance below."
     const val GUIDANCE = "Remit cash same/next day. Add the receipt."
 
     /** "2026-11-17 14:05" for now in Manila (the form's starting value). */

@@ -147,7 +147,7 @@ try {
     await Bun.write(
       path,
       JSON.stringify({
-        origin: "http://127.0.0.1:5050",
+        origin: "http://127.0.0.1:5010",
         ...seller,
         profileId: seller.id,
         unit,

@@ -20,9 +20,11 @@ object DomainOutbox {
     fun ticket()=epoch.get()
     fun current(ticket:Long)=epoch.get()==ticket
     fun retire(){epoch.incrementAndGet()}
-    val kinds=setOf("dsr.visit.checkIn","dsr.visit.activity","dsr.visit.checkOut","dsr.availability.record","jointcall.capture","customer.amend","collections.capture",com.sunpride.field.remit.RemitCash.KIND,"truckweek.capture","truckweek.check","truckweek.request")
+    val kinds=setOf("dsr.visit.checkIn","dsr.visit.activity","dsr.visit.checkOut","dsr.availability.record","jointcall.capture","customer.amend","collections.capture",com.sunpride.field.remit.RemitCash.KIND,"truckweek.capture","truckweek.check","truckweek.request","truckweek.load")
     private val flights=java.util.concurrent.ConcurrentHashMap<StoreScope,Mutex>()
     fun isDomain(kind:String)=kind in kinds
+    fun forForm(form:String,kind:String)=kind=="$form.capture" ||
+        (form=="truckweek" && kind in setOf("truckweek.request","truckweek.load","truckweek.check"))
     fun intent(scope:StoreScope,kind:String,payload:JSONObject,aggregateId:String=UUID.randomUUID().toString(),dependsOn:List<String> = emptyList(),at:Long=System.currentTimeMillis()):IntentRow {
         require(isDomain(kind));val id=UUID.randomUUID().toString()
         val p=JSONObject(payload.toString()).put("deviceTime",at)

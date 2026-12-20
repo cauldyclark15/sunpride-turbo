@@ -32,6 +32,7 @@ import {
 } from "./requests.js";
 import { signature, fieldChecks, installAudit } from "./audit.js";
 import { writeAudit } from "../org/audit.js";
+import { fieldLoads, installPhoneLoading } from "./phone-loading.js";
 
 const MAX_LINES = 300;
 const MAX_QTY = 100000000;
@@ -700,6 +701,7 @@ export async function fieldWeek(c) {
       serviceDate: day,
       weekStart: mondayOf(day),
       checks: await fieldChecks(c),
+      loadings: await fieldLoads(c),
       week: null,
       reasons: [],
       canCheck: true,
@@ -855,6 +857,7 @@ export function install(router, platform) {
   platform.registerOp("truckweek.capture", captureCount, guardCount);
   router.get("/api/v1/truck-weeks", weekRead);
   installLoadingMedia(router);
+  installPhoneLoading(router, platform);
   /** @param {string} name @param {(c:any,b:any)=>Promise<any>} handler @param {string} [capability] */
   function command(name, handler, capability = "van.manage") {
     router.post(
