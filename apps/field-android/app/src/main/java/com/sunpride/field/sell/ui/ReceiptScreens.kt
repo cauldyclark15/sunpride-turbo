@@ -132,7 +132,7 @@ import java.time.format.DateTimeFormatter
         saved.prints.count {it.confirmed && it.kind==com.sunpride.field.sell.printing.PrintKind.REPRINT}+1,onPrint,onClose)
 }
 @Composable fun ReprintReasonDialog(summary: String, copy: Int, onPrint: (String) -> Unit, onClose: () -> Unit) {
-    var reason by remember { mutableStateOf<String?>(null) }
+    var reason by remember { mutableStateOf<String?>("customer_copy") }
     Dialog(onDismissRequest = onClose,properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxWidth().padding(16.dp).navigationBarsPadding().statusBarsPadding(),shape = SunprideTokens.shapes.large) {
             Column(Modifier.padding(16.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -220,7 +220,7 @@ import java.time.format.DateTimeFormatter
                 shownError?.let { Text(it,style = MaterialTheme.typography.bodyMedium,color = MaterialTheme.colorScheme.error,modifier = Modifier.testTag("void-error")) }
                 PrimaryBottomButton("Cancel sale",{ reason?.let { triedReason = it; onVoid(it,VoidRules.normalizedNote(note),code.takeIf { it.isNotBlank() }) } },
                     enabled = !busy && !unavailable && reason != null && validNote && (!needsApproval || VoidApprovalCodes.normalize(code) != null),tag = "confirm-void")
-                SecondaryButton("Cancel",onClose,Modifier.testTag("cancel-void"),enabled = !busy)
+                SecondaryButton("Keep sale",onClose,Modifier.testTag("cancel-void"),enabled = !busy)
             }
         }
     }

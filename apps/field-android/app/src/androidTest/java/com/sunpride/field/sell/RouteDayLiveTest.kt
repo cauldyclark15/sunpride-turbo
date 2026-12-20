@@ -143,7 +143,7 @@ class RouteDayLiveTest {
             if(connected) {
                 tap("sale-did-it-print");shot("check-paper");tap("print-yes")
                 waitFor{c.savedSales.first{it.receipt.saleId==c.lastReceipt!!.saleId}.confirmed}
-                tap("sale-reprint");tap("reprint-reason-customer_copy");shot("reprint-reason");tap("confirm-reprint")
+                tap("sale-reprint");tag("reprint-reason-customer_copy").assertIsSelected();tag("confirm-reprint").assertIsEnabled();shot("reprint-reason");tap("confirm-reprint")
                 waitTag("print-yes");shot("reprint-accepted");tap("print-yes")
             } else {
                 tap("fiscal-reprint-preview");tag("fiscal-preview-text").assertTextContains("REPRINT",substring=true)

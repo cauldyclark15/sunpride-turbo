@@ -128,6 +128,7 @@ class ReceiptReprintTest {
     }
 
     @Test fun printFlowKeepsResendingTheOriginalUntilYesPrintedThenMarksReprints() = runBlocking {
+        assertTrue(ReprintRules.REASONS.all {it.label.split(" ").size<=3})
         val log = MemoryLog(receipt, header)
         val printer = SpyPrinter(FakeReceiptPrinter(), log)
         val flow = ReceiptPrintFlow(printer, log) { 1_791_342_000_000L }
@@ -151,7 +152,7 @@ class ReceiptReprintTest {
         val lines = ReceiptLayoutFormatter().format(docs[2]).filterIsInstance<ReceiptCommand.Line>().map { it.text }
         assertEquals("REPRINT", lines.first())
         assertTrue(lines.contains("REPRINT - COPY 1"))
-        assertTrue(lines.contains("Reason: Paper jammed or ran out"))
+        assertTrue(lines.contains("Reason: Paper problem"))
         assertTrue(lines.contains("Reprinted: 2026-10-07 11:00"))
         assertTrue(lines.contains("** REPRINT - NOT ORIGINAL **"))
         assertFalse(ReceiptLayoutFormatter().format(docs[0]).filterIsInstance<ReceiptCommand.Line>().any { it.text.contains("REPRINT") })

@@ -56,10 +56,10 @@ sealed interface PrintDecision {
 object ReprintRules {
     const val MAX_REPRINTS = 3
     val REASONS = listOf(
-        ReprintReason("customer_copy", "Customer needs another copy"),
-        ReprintReason("paper_problem", "Paper jammed or ran out"),
-        ReprintReason("unreadable", "Print is faded or hard to read"),
-        ReprintReason("office_copy", "Copy for the office"),
+        ReprintReason("customer_copy", "Customer copy"),
+        ReprintReason("paper_problem", "Paper problem"),
+        ReprintReason("unreadable", "Faded print"),
+        ReprintReason("office_copy", "Office copy"),
     )
     fun reasonLabel(code: String?): String? = REASONS.firstOrNull { it.code == code }?.label
 
