@@ -1,7 +1,7 @@
 // SP-0376 acceptance journey: one authenticated sample week from loading to the locked, signed audit.
 //
 // load (weekly request + approval + real stock posting)
-//   -> sell (signed Field-app phone, `sale.record`, fiscal receipt, cash payment)
+//   -> sell (signed Van-app phone, `sale.record`, fiscal receipt, cash payment)
 //   -> unload (`unload.record`, local trip completion, office warehouse receipt, settlement sign-off)
 //   -> seller's signed weekly count -> checker's signed count (signed Checker phone)
 //   -> cash remittance with receipt photo (signed Field-app phone) confirmed by Finance
@@ -101,7 +101,7 @@ function receiptPhoto() {
   };
 }
 
-/** @param {string} name @param {string} role @param {string} orgUnitId @param {{device?: string, selling?: boolean}} [o] */
+/** @param {string} name @param {string} role @param {string} orgUnitId @param {{device?: string, selling?: boolean, settlementDevice?: boolean}} [o] */
 async function person(name, role, orgUnitId, o = {}) {
   const email = `${name}@example.test`;
   const hash = await Bun.password.hash(PASSWORD, { algorithm: "argon2id" });
@@ -124,16 +124,20 @@ async function person(name, role, orgUnitId, o = {}) {
     cookie: "sp_session=" + token,
     email,
   };
-  if (o.device) {
+  // Field Route Sales now closes directly (SP-0380). Keep this strict Van
+  // settlement journey, while weekly counts still use the seller's Field phone.
+  for (const app of o.device
+    ? [o.device, ...(o.settlementDevice ? ["van-android"] : [])]
+    : []) {
     const key = await deviceKey();
     const deviceId = await registerDevice(h, {
       profileId: p.id,
       orgUnitId,
       key,
-      app: o.device,
+      app,
     });
     await h.db`insert into device_integrity_assessments(device_id,rooted,tampered,source,observed_at,expires_at,evidence) values (${deviceId},false,false,'android-self-report',now()-interval '1 day',now()+interval '30 days',${{ verified: false }})`;
-    const login = await nativeSignIn(h, email, PASSWORD, o.device, {
+    const login = await nativeSignIn(h, email, PASSWORD, app, {
       keyId: key.keyId,
       publicKeySpki: key.publicKeySpki,
     });
@@ -142,11 +146,11 @@ async function person(name, role, orgUnitId, o = {}) {
     );
     const bound = await bind(h, login.body.accessToken, deviceId, key);
     expect(bound.body.bindingStatus, JSON.stringify(bound.body)).toBe("bound");
-    who.phone = {
+    who[app === o.device ? "phone" : "tripPhone"] = {
       access: login.body.accessToken,
       deviceId,
       key,
-      app: o.device,
+      app,
     };
   }
   return who;
@@ -188,7 +192,9 @@ async function phoneOp(name, type, payload, o = {}) {
       ? { tripId: s.tripId, settlementVersion: 1, deviceTime: at, ...payload }
       : { deviceTime: at, ...payload },
   };
-  const who = people[name].phone;
+  const who = o.trip
+    ? (people[name].tripPhone ?? people[name].phone)
+    : people[name].phone;
   const r = await signedPost(h, who, "/api/sync/push", {
     version: 2,
     app: who.app,
@@ -241,6 +247,7 @@ beforeAll(async () => {
   people.seller = await person("seller", "sales", unit, {
     device: "field-android",
     selling: true,
+    settlementDevice: true,
   });
   people.checker = await person("checker", "checker", unit, {
     device: "field-android",
@@ -426,7 +433,7 @@ test("office requests the week, a second person approves; the depot clerk loads 
   expect(events).toEqual([{ kind: "load", delta: LOADED }]);
 });
 
-test("the seller's signed Field-app phone starts the trip and sells for cash with a fiscal receipt", async () => {
+test("the seller's signed Van-app phone starts the trip and sells for cash with a fiscal receipt", async () => {
   await tripOp("temperature.record", reading("load_out"));
   await tripOp("trip.start", {
     vehicleConfirmed: true,
@@ -437,7 +444,7 @@ test("the seller's signed Field-app phone starts the trip and sells for cash wit
   const allocation = await tx(h.db, async (db) =>
     allocateDocumentNumber(db, {
       actor: await actorFor(db, people.seller.userId),
-      deviceId: people.seller.phone.deviceId,
+      deviceId: people.seller.tripPhone.deviceId,
       seriesId: s.series,
       requestKey: crypto.randomUUID(),
       count: 10,

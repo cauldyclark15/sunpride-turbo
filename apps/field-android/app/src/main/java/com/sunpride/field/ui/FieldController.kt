@@ -1040,9 +1040,10 @@ class LiveFieldBackend(
         val partition=storedScope()?:error("Sync this account first")
         val life=sapMasterLifetime()?:error("Sign in again")
         val ticket=com.sunpride.field.sync.DomainOutbox.ticket()
-        if(kind in setOf("jointcall.capture","collections.capture","truckweek.capture","truckweek.check","truckweek.request")) check(domainForms(kind.substringBefore("."),false)!=null) {"Refresh this authorized form before recording"}
+        val form=if(kind in setOf("jointcall.capture","collections.capture","truckweek.capture","truckweek.check","truckweek.request")) checkNotNull(domainForms(kind.substringBefore("."),false)) {"Refresh this authorized form before recording"} else null
+        val requestUntil=if(kind=="truckweek.request")form!!.getLong("authorizationExpiresAt") else null
         val row=com.sunpride.field.sync.DomainOutbox.intent(partition,kind,payload,aggregate,dependencies)
-        withStore { store->store.enqueueDomain(row,System.currentTimeMillis()) {com.sunpride.field.sync.DomainOutbox.current(ticket)&&sapMasterLifetime()==life&&storedScope()==partition} }
+        withStore { store->store.enqueueDomain(row,System.currentTimeMillis(),requestUntil) {com.sunpride.field.sync.DomainOutbox.current(ticket)&&sapMasterLifetime()==life&&storedScope()==partition} }
         runCatching{com.sunpride.field.sync.work.SyncWork.enqueue(context)}
         return row.requestId
     }
@@ -1078,7 +1079,8 @@ class LiveFieldBackend(
                     } catch(e:Exception) { if(e is kotlinx.coroutines.CancellationException)throw e /* Notification failure is not an authorization refusal. */ }
                 }
             }catch(e:Exception){if(e is kotlinx.coroutines.CancellationException)throw e;if(e !is AuthFailure||e.kind!=AuthFailure.Kind.OFFLINE)refuse()}
-            if(!grant.current()||storedScope()!=partition||!store.isLeaseValid(System.currentTimeMillis()))return@runBlocking null
+            val snapshotCurrent=if(kind=="truckweek") !store.isHeld()&&store.employeeId()!=null else store.isLeaseValid(System.currentTimeMillis())
+            if(!grant.current()||storedScope()!=partition||!snapshotCurrent)return@runBlocking null
             val cache=store.localCache(domainFormsCacheEntity(topic),day)?.json?.let{grant.read(it)}?.let(::JSONObject)?:return@runBlocking null
             if(cache.getLong("expiresAt")<=System.currentTimeMillis())return@runBlocking null
             val data=cache.getJSONObject("data")

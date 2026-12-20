@@ -82,7 +82,7 @@ class StockRequestLiveEmulatorTest {
         backend.signIn(f.getString("email"),f.getString("password"))
         val enrollment=backend.refreshEnrollment(backend.loadSigner()) as EnrollmentState.Ready
         backend.today(enrollment.deviceId,backend.loadSigner(),true)
-        checkNotNull(backend.domainForms("truckweek",true))
+        checkNotNull(backend.domainForms("truckweek",true)) { "Stock request form unavailable after sample setup" }
         val scope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
         val controller=FieldController(backend,scope)
         runBlocking { controller.start().join() }

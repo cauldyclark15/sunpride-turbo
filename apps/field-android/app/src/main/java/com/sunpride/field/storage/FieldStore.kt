@@ -505,11 +505,17 @@ class RoomFieldStore(private val db: StoreDatabase, private val identity: StoreS
         }
     }
     /** F-407/F-223/F-613: bounded domain forms use the existing atomic intent/outbox transaction. */
-    suspend fun enqueueDomain(intent:IntentRow,now:Long,isCurrent:()->Boolean){
+    suspend fun enqueueDomain(intent:IntentRow,now:Long,stockRequestExpiresAt:Long?=null,isCurrent:()->Boolean){
         require(intent.account==a&&intent.deviceId==d&&intent.scope==s&&com.sunpride.field.sync.DomainOutbox.isDomain(intent.kind))
         require(intent.serializedOperation.length in 1..100000)
+        require(stockRequestExpiresAt==null || intent.kind=="truckweek.request")
         db.withTransaction{
-            check(isCurrent()&&isLeaseValid(now)){"Refresh the current account before recording."}
+            // A stock request has its own downloaded permission, not the visit-day window.
+            // Never let that permission unlock counts, visits, or a held/unverified partition.
+            val recordingAllowed=if(stockRequestExpiresAt!=null) metadata().let {
+                !it.held && it.activeGeneration!=null && now<stockRequestExpiresAt
+            } else isLeaseValid(now)
+            check(isCurrent()&&recordingAllowed){"Refresh the current account before recording."}
             check(pending().count{com.sunpride.field.sync.DomainOutbox.isDomain(it.first.kind)}<100){"Sync saved forms first."}
             val ordered=maxOf(intent.createdAt,(dao.latestCreatedAt(a,d,s)?:Long.MIN_VALUE)+1)
             dao.insertIntent(intent.copy(createdAt=ordered));dao.insertOutbox(OutboxRow(a,d,s,intent.requestId,ordered))
