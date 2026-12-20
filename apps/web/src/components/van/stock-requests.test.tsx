@@ -148,6 +148,9 @@ describe("SP-0374 stock request", () => {
     expect(html).toContain(">Approve</button>");
     expect(html).toContain("Rejection reason");
     expect(html).toContain("Approve SAMPLE beef");
+    expect(html.match(/Remaining stock to pull out/g)).toHaveLength(1);
+    expect(html.match(/>Print form<\/a>/g)).toHaveLength(1);
+    expect(html).not.toContain("No earlier count");
     expect(html).not.toContain("Save number");
   });
   it("does not invent condition splits for older unclassified counts", () => {

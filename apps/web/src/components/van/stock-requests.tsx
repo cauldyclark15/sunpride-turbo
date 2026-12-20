@@ -6,7 +6,7 @@ import { Card, FormField, Notice, Pager } from "@sunpride/ui";
 import { mutate, useApi, useLive } from "../../lib/api";
 import { formatDate, formatDateTime } from "../../lib/format";
 import type { TruckWeek, LeftoverFacts } from "./weekly-truck-stock-model";
-import { RequestDecision } from "./stock-request-review";
+import { RequestDecision, PulloutTable } from "./stock-request-review";
 
 const button =
   "h-10 rounded-[10px] border border-border px-3 text-sm disabled:opacity-50";
@@ -220,7 +220,7 @@ export function RequestEditor({
     }
   }
   return (
-    <Card label={w.stockTransferNumber ?? "Stock request"}>
+    <Card label={w.requestNumber ?? w.stockTransferNumber ?? "Stock request"}>
       <div className="grid gap-5">
         <div>
           <h2 className="text-base font-semibold">{w.seller}</h2>
@@ -229,28 +229,38 @@ export function RequestEditor({
             {formatDate(w.weekStart)}
           </p>
         </div>
-        <section>
-          <h3 className="mb-2 text-sm font-semibold">Additional stock</h3>
-          <div className="divide-y divide-border">
-            {w.lines
-              .filter((l) => l.requestedBase > 0)
-              .map((l) => (
-                <div
-                  key={l.productId}
-                  className="flex justify-between gap-4 py-2 text-sm"
-                >
-                  <span>
-                    {l.name}
-                    <span className="block text-xs text-muted">
-                      {l.code} · {l.uom} · scale {l.quantityScale ?? "1"}
-                    </span>
-                  </span>
-                  <span className="tabular-nums">{l.requestedBase}</span>
-                </div>
-              ))}
-          </div>
-        </section>
-        <LeftoverTable facts={w.leftoverFacts} />
+        {(!p.canApprove || !w.requestStatus) && (
+          <>
+            <section>
+              <h3 className="mb-2 text-sm font-semibold">Additional stock</h3>
+              <div className="divide-y divide-border">
+                {w.lines
+                  .filter((l) => l.requestedBase > 0)
+                  .map((l) => (
+                    <div
+                      key={l.productId}
+                      className="flex justify-between gap-4 py-2 text-sm"
+                    >
+                      <span>
+                        {l.name}
+                        <span className="block text-xs text-muted">
+                          {l.code} · {l.uom} · scale {l.quantityScale ?? "1"}
+                        </span>
+                      </span>
+                      <span className="tabular-nums">{l.requestedBase}</span>
+                    </div>
+                  ))}
+              </div>
+            </section>
+            <PulloutTable
+              lines={w.requestFacts?.pullout}
+              notes={w.requestFacts?.notes}
+            />
+          </>
+        )}
+        {(!p.canApprove || !!w.leftoverFacts?.lines.length) && (
+          <LeftoverTable facts={w.leftoverFacts} />
+        )}
         {w.requestApproval && (
           <p className="text-sm text-muted">
             Approved by {w.requestApproval.name}
@@ -262,14 +272,14 @@ export function RequestEditor({
             {formatDateTime(w.encoderFacts.at)}
           </p>
         )}
-        {w.requestRejection && (
+        {!p.canApprove && w.requestRejection && (
           <Notice tone="warning" title={w.requestRejection} />
         )}
         {p.canEncode &&
           w.requestStatus === "approved" &&
           w.status !== "reviewed" && (
             <div className="flex flex-wrap items-end gap-3">
-              <FormField label="SAP SO number">
+              <FormField label="SAP SO number (optional)">
                 <input
                   aria-label="SAP SO number"
                   maxLength={100}
@@ -279,7 +289,7 @@ export function RequestEditor({
               </FormField>
               <button
                 className={button}
-                disabled={busy || !reference.trim()}
+                disabled={busy}
                 onClick={() => act("encode")}
               >
                 Save number
@@ -298,14 +308,16 @@ export function RequestEditor({
                 Submit request
               </button>
             )}
-          <a
-            className={button + " inline-flex items-center"}
-            href={`/api/v1/truck-weeks?id=${w.id}&format=print&report=request`}
-            target="_blank"
-            rel="noreferrer"
-          >
-            Print form
-          </a>
+          {(!p.canApprove || !w.requestStatus) && (
+            <a
+              className={button + " inline-flex items-center"}
+              href={`/api/v1/truck-weeks?id=${w.id}&format=print&report=request`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Print form
+            </a>
+          )}
         </div>
         {message && <p role="status">{message}</p>}
       </div>

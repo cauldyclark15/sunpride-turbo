@@ -99,7 +99,7 @@ class StockRequestLiveEmulatorTest {
         val usbProof = InstrumentationRegistry.getArguments().getString("sp373UsbProof") == "SP-0373" && f.optBoolean("usbProof")
         check(android.os.Build.HARDWARE == "ranchu" || usbProof) { "Explicit SP-0373 USB proof required" }
         val environment=AppEnvironment(f.getString("origin"))
-        check(environment.apiOrigin=="http://127.0.0.1:5000")
+        check(environment.apiOrigin=="http://127.0.0.1:5030")
         val backend=LiveFieldBackend(environment,SessionVaults.app(context),context) { KeystoreDeviceKey.loadOrCreate(context) }
         backend.signIn(f.getString("email"),f.getString("password"))
         val enrollment=backend.refreshEnrollment(backend.loadSigner()) as EnrollmentState.Ready
@@ -115,7 +115,7 @@ class StockRequestLiveEmulatorTest {
         try {
             gate("offline")
             // Removing a reverse alone does not close pooled sockets. The host stops its API too.
-            assertTrue(runCatching { Socket().use { it.connect(InetSocketAddress("127.0.0.1",5000),1000) } }.isFailure)
+            assertTrue(runCatching { Socket().use { it.connect(InetSocketAddress("127.0.0.1",5030),1000) } }.isFailure)
             ageSampleStockCache(enrollment.deviceId,checkNotNull(backend.sapMasterLifetime()).substringBefore('|'))
             // Exercise the real production read body with another backend and no fresh download.
             val reopened=LiveFieldBackend(environment,SessionVaults.app(context),context) { KeystoreDeviceKey.loadOrCreate(context) }
@@ -128,7 +128,10 @@ class StockRequestLiveEmulatorTest {
             rule.onNodeWithText("SAMPLE Van 1").performScrollTo().performClick()
             rule.onNode(hasSetTextAction() and hasText("Week starting Monday")).assertTextContains(StockRequests.weekStart())
             rule.onNodeWithTag("request-qty-SAMPLE-STOCK").performScrollTo().performTextInput("12")
+            rule.onNodeWithTag("request-pullout-SAMPLE-STOCK").performScrollTo().performTextInput("3")
+            rule.onNodeWithTag("request-notes").performScrollTo().performTextInput("SAMPLE remaining stock")
             androidx.test.espresso.Espresso.closeSoftKeyboard()
+            shot("two-part-form")
             rule.onNodeWithTag("stock-request-submit").performScrollTo().performClick()
             allowNotifications()
             waitTag("stock-request-pending")
@@ -136,6 +139,8 @@ class StockRequestLiveEmulatorTest {
             val queued=StockRequests.objects(checkNotNull(backend.domainForms("truckweek",false)).optJSONArray("localOperations")).last { it.getString("kind")==StockRequests.OP }
             val id=queued.getString("aggregateId")
             assertEquals("pending",queued.getString("state"))
+            assertEquals(3,queued.getJSONObject("payload").getJSONArray("pullout").getJSONObject(0).getInt("quantityBase"))
+            assertEquals("SAMPLE remaining stock",queued.getJSONObject("payload").getString("notes"))
             shot("offline-pending")
             gate("submit",JSONObject().put("id",id))
             backend.today(enrollment.deviceId,backend.loadSigner(),true)
@@ -153,6 +158,7 @@ class StockRequestLiveEmulatorTest {
             rule.onNodeWithTag("stock-request-$id").performScrollTo().performClick()
             waitTag("stock-request-reason")
             rule.onNodeWithTag("request-qty-SAMPLE-STOCK").performScrollTo().performTextReplacement("10")
+            rule.onNodeWithTag("request-pullout-SAMPLE-STOCK").performScrollTo().assertTextContains("3").performTextReplacement("2")
             androidx.test.espresso.Espresso.closeSoftKeyboard()
             rule.onNodeWithTag("stock-request-submit").performScrollTo().performClick()
             rule.waitUntil(60_000) { !controller.busy }
@@ -164,6 +170,8 @@ class StockRequestLiveEmulatorTest {
             assertEquals("approved",approved.getString("status"))
             assertEquals(10,approved.getJSONArray("lines").getJSONObject(0).getInt("requestedBase"))
             assertEquals(8,approved.getJSONArray("lines").getJSONObject(0).getInt("approvedBase"))
+            assertEquals(2,approved.getJSONArray("pullout").getJSONObject(0).getInt("quantityBase"))
+            assertEquals("SAMPLE remaining stock",approved.getString("notes"))
             assertTrue(approved.getBoolean("unread"))
             assertTrue(notification().notification.extras.getString("android.title")!!.contains("approved"))
             rule.runOnIdle { redraw++ }
@@ -174,7 +182,7 @@ class StockRequestLiveEmulatorTest {
             try {
                 rule.waitUntil(60_000) {
                     openedText = activeText()
-                    openedText.contains(approved.getString("number")) && openedText.contains("Requested 10 · Approved 8 · Served 0 · Counted —")
+                    openedText.contains(approved.getString("number")) && openedText.contains("Requested 10 · Approved 8 · Served 0 · Counted —") && openedText.contains("Remaining stock to pull out")
                 }
             } finally {
                 shot("notification-open-observed")
@@ -192,7 +200,7 @@ class StockRequestLiveEmulatorTest {
         check(InstrumentationRegistry.getArguments().getString("sp373UsbProof") == "SP-0373")
         val f=JSONObject(input.readText());input.delete()
         val environment=AppEnvironment(f.getString("origin"))
-        check(environment.apiOrigin=="http://127.0.0.1:5000")
+        check(environment.apiOrigin=="http://127.0.0.1:5030")
         val backend=LiveFieldBackend(environment,SessionVaults.app(context),context) {KeystoreDeviceKey.loadOrCreate(context)}
         backend.signIn(f.getString("email"),f.getString("password"))
         val ready=backend.refreshEnrollment(backend.loadSigner()) as EnrollmentState.Ready

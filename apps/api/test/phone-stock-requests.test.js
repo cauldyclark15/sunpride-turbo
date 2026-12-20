@@ -22,6 +22,8 @@ test("SP-0373 signed request, rejection, revision, adjusted approval, same exist
       weekStart: mondayOf(day),
       submit: true,
       lines: [{ productId: f.productId, requestedBase: 12 }],
+      pullout: [{ productId: f.productId, quantityBase: 3 }],
+      notes: "SAMPLE remaining stock",
     };
     /** @param {string} name @param {string} path @param {any} [body] */
     async function office(
@@ -88,6 +90,28 @@ test("SP-0373 signed request, rejection, revision, adjusted approval, same exist
     let r = (await office("cdm", `stock-requests?id=${id}`)).body;
     expect(r).toMatchObject({ status: "submitted", revision: 1 });
     expect(r.number).toMatch(/^SRQ-SUNPRIDE-/);
+    expect(r.pullout).toMatchObject([
+      { productId: f.productId, quantityBase: 3 },
+    ]);
+    expect(r.notes).toBe("SAMPLE remaining stock");
+    expect(
+      (await h.db`select leftover_facts from truck_weeks where id=${id}`)[0]
+        .leftover_facts.lines,
+    ).toEqual([]);
+    const draftPrint = await h.fetch(
+      `/api/v1/truck-weeks?id=${id}&format=print&report=request`,
+      { headers: { cookie: f.people.cdm.cookie } },
+    );
+    expect(draftPrint.status).toBe(200);
+    const paper = await draftPrint.text();
+    for (const text of [
+      r.number,
+      "Remaining stock to pull out",
+      "SAMPLE remaining stock",
+      "Approved",
+      "Counted",
+    ])
+      expect(paper).toContain(text);
     for (const name of ["other", "foreign"]) {
       expect((await office(name, `stock-requests?id=${id}`)).status).toBe(403);
       expect((await office(name, "stock-requests")).body.rows).toEqual([]);
@@ -150,6 +174,17 @@ test("SP-0373 signed request, rejection, revision, adjusted approval, same exist
       ).status,
     ).toBe("applied");
     expect((await pull()).requests[0].status).toBe("revised");
+    for (const pullout of [
+      [{ productId: f.productId, quantityBase: -1 }],
+      [
+        { productId: f.productId, quantityBase: 1 },
+        { productId: f.productId, quantityBase: 2 },
+      ],
+    ])
+      expect(
+        (await push({ ...payload, expectedRevision: 3, pullout })).status,
+      ).toBe("rejected");
+    expect((await pull()).requests[0].revision).toBe(3);
     expect(
       (
         await push({
@@ -213,6 +248,8 @@ test("SP-0373 signed request, rejection, revision, adjusted approval, same exist
             ...payload,
             requestId: delayedId,
             weekStart: "2000-01-03",
+            lines: [],
+            pullout: [{ productId: f.productId, quantityBase: 2 }],
             deviceTime: capturedAt,
           },
           crypto.randomUUID(),
@@ -273,6 +310,18 @@ test("SP-0373 signed request, rejection, revision, adjusted approval, same exist
     });
     expect(linked.status, JSON.stringify(linked.body)).toBe(200);
     expect(linked.body.id).toBe(id);
+    week = (await office("owner", `truck-weeks?id=${id}`)).body;
+    expect(week.requestFacts.pullout).toMatchObject([{ quantityBase: 3 }]);
+    expect(week.requestFacts.notes).toBe("SAMPLE remaining stock");
+    expect(
+      (
+        await office("owner", "stock-requests/encode", {
+          id,
+          baseUpdatedAt: week.updatedAt,
+          sapOrderReference: "",
+        })
+      ).status,
+    ).toBe(200);
     week = (await office("owner", `truck-weeks?id=${id}`)).body;
     const loading = await office("owner", "truck-weeks/approve-loading", {
       id,

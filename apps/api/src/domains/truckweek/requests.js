@@ -379,11 +379,12 @@ export function installRequests(
             } else {
               if (w.request_status !== "approved" || w.status === "reviewed")
                 throw invalid("Open an approved, unclosed request.");
-              const reference = required(
-                b.sapOrderReference,
-                "SAP sales order number",
-                100,
-              );
+              if (
+                typeof b.sapOrderReference !== "string" ||
+                b.sapOrderReference.length > 100
+              )
+                throw invalid("Keep the optional number to 100 characters.");
+              const reference = b.sapOrderReference.trim();
               const encoder = {
                 profileId: actor.profileId,
                 name: actor.name,

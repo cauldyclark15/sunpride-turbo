@@ -73,10 +73,14 @@ fun StockRequestScreen(c: FieldController, modifier: Modifier = Modifier, initia
             var week by remember { mutableStateOf(current?.optString("weekStart") ?: StockRequests.weekStart()) }
             var search by remember { mutableStateOf("") }
             val quantities = remember { mutableStateMapOf<String,String>().apply { StockRequests.objects(current?.optJSONArray("lines")).forEach { put(it.getString("productId"),it.getLong("requestedBase").toString()) } } }
+            var notes by remember { mutableStateOf(current?.optString("notes").orEmpty()) }
+            val pullout = remember { mutableStateMapOf<String,String>().apply { StockRequests.objects(current?.optJSONArray("pullout")).forEach { put(it.getString("productId"),it.getLong("quantityBase").toString()) } } }
             val draft=rememberFormDraft(c,"stock-request:${current?.getString("id") ?: "new"}") { o ->
                 id=o.optString("requestId",id)
                 vehicle=o.optString("vehicleId",vehicle);week=o.optString("weekStart",week)
+                notes=o.optString("notes",notes)
                 o.optJSONObject("quantities")?.let { q -> q.keys().forEach { quantities[it]=q.getString(it) } }
+                o.optJSONObject("pullout")?.let { q -> q.keys().forEach { pullout[it]=q.getString(it) } }
             }
             val editable = current == null || current.optString("status") in StockRequests.editable
             val queued = pending.any { it.optString("aggregateId")==id }
@@ -88,6 +92,11 @@ fun StockRequestScreen(c: FieldController, modifier: Modifier = Modifier, initia
                     Text(l.getString("name"),style=MaterialTheme.typography.titleSmall)
                     Text("Requested ${l.getLong("requestedBase")} · Approved ${if(l.isNull("approvedBase"))"—" else l.getLong("approvedBase")} · Served ${l.getLong("servedBase")} · Counted ${if(l.isNull("countedBase"))"—" else l.getLong("countedBase")}",style=MaterialTheme.typography.bodySmall)
                 }
+                Text("Remaining stock to pull out",style=MaterialTheme.typography.titleMedium)
+                val remaining = StockRequests.objects(current.optJSONArray("pullout"))
+                if (remaining.isEmpty()) Text("None requested")
+                remaining.forEach { l -> Text("${l.getString("name")} · ${l.getLong("quantityBase")} ${l.getString("uomCode")}${if(l.optString("quantityScale","1")!="1")" / ${l.getString("quantityScale")}" else ""}",Modifier.testTag("stock-request-pullout-${l.getString("code")}")) }
+                if (!editable) current.optString("notes").takeIf { it.isNotBlank() }?.let { Text(it) }
             }
             if (editable && !queued) {
                 Text("Truck",style=MaterialTheme.typography.labelLarge)
@@ -96,14 +105,21 @@ fun StockRequestScreen(c: FieldController, modifier: Modifier = Modifier, initia
                 FieldTextField(search,{search=it},label={Text("Find product")},modifier=Modifier.fillMaxWidth())
                 val matches=StockRequests.objects(data!!.optJSONArray("products")).filter {search.isBlank()||it.getString("name").contains(search,true)||it.getString("code").contains(search,true)}
                 if(matches.size>50)Text("${matches.size} products · Search to narrow")
+                Text("Extra stock needed",style=MaterialTheme.typography.titleMedium)
                 matches.take(50).forEach { p ->
                     val pid=p.getString("id")
                     FieldTextField(quantities[pid].orEmpty(),{quantities[pid]=it},label={Text("${p.getString("name")} · ${p.getString("uom")}${if(p.optString("quantityScale","1")!="1")" / ${p.getString("quantityScale")}" else ""}")},modifier=Modifier.fillMaxWidth().testTag("request-qty-${p.getString("code")}"))
                 }
-                FormDraftControls(draft,JSONObject().put("requestId",id).put("vehicleId",vehicle).put("weekStart",week).put("quantities",JSONObject(quantities.toMap())),!c.busy)
+                Text("Remaining stock to pull out",style=MaterialTheme.typography.titleMedium)
+                matches.take(50).forEach { p ->
+                    val pid=p.getString("id")
+                    FieldTextField(pullout[pid].orEmpty(),{pullout[pid]=it},label={Text("${p.getString("name")} · ${p.getString("uom")}${if(p.optString("quantityScale","1")!="1")" / ${p.getString("quantityScale")}" else ""}")},modifier=Modifier.fillMaxWidth().testTag("request-pullout-${p.getString("code")}"))
+                }
+                FieldTextField(notes,{notes=it},label={Text("Notes (optional)")},modifier=Modifier.fillMaxWidth().testTag("request-notes"))
+                FormDraftControls(draft,JSONObject().put("requestId",id).put("vehicleId",vehicle).put("weekStart",week).put("quantities",JSONObject(quantities.toMap())).put("pullout",JSONObject(pullout.toMap())).put("notes",notes),!c.busy)
                 FieldButton({
                     message=null
-                    val payload=try { StockRequests.payload(id,revision,week,vehicle,quantities,true) } catch(e:IllegalArgumentException) {message=e.message;null}
+                    val payload=try { StockRequests.payload(id,revision,week,vehicle,quantities,true,pullout,notes) } catch(e:IllegalArgumentException) {message=e.message;null}
                     if(payload!=null)scope.launch {
                         c.queueDomain(StockRequests.OP,payload,id).join()
                         if(c.error==null){draft.clear();selected=null;message="Request saved";data=withContext(Dispatchers.IO){c.domainForms("truckweek",false)}}else message=c.error

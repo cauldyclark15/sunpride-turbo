@@ -203,6 +203,7 @@ export async function weekDetail(db, week) {
     auditLocked: Boolean(auditLock),
     requestFacts: week.request_facts,
     requestStatus: week.request_status,
+    requestNumber: week.request_number ?? null,
     stockTransferNumber: week.stock_transfer_number,
     requestApproval: week.request_approval,
     requestRejection: week.request_rejection,

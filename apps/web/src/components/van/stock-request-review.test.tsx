@@ -32,6 +32,36 @@ const r: StockRequest = {
   ],
 };
 describe("phone request review", () => {
+  it("shows both request sections and notes with a printable office copy", () => {
+    const html = renderToStaticMarkup(
+      <StockRequestReview
+        request={{
+          ...r,
+          notes: "SAMPLE <notes>",
+          pullout: [
+            {
+              productId: "p",
+              code: "SAMPLE",
+              name: "SAMPLE remaining",
+              uomCode: "PC",
+              quantityScale: "1",
+              quantityBase: 3,
+            },
+          ],
+        }}
+      />,
+    );
+    for (const text of [
+      "Extra stock needed",
+      "Remaining stock to pull out",
+      "SAMPLE remaining",
+      "SAMPLE &lt;notes&gt;",
+      "Print form",
+      "format=print",
+    ])
+      expect(html).toContain(text);
+    expect(html).not.toContain("SAMPLE <notes>");
+  });
   it("keeps requested, approved, served and counted quantities distinct", () => {
     const html = renderToStaticMarkup(<StockRequestReview request={r} />);
     for (const label of [

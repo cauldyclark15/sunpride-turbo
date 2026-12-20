@@ -5,6 +5,7 @@ import { nextDocNumber } from "../../core/docnum.js";
 import { OpRejected } from "../../core/sync.js";
 import { isPlainObject } from "../../core/util.js";
 import { currentActor } from "../van/access.js";
+import { productFor, frozenProduct } from "../van/facts.js";
 import { subtree, scopeFilterForActor } from "../org/scope.js";
 import { uuid } from "../org/model.js";
 import { requestFacts } from "./reports.js";
@@ -51,6 +52,8 @@ export async function requestWire(c, w) {
     status: w.request_status,
     revision: w.request_revision,
     rejectionReason: w.request_rejection,
+    pullout: w.request_facts?.pullout ?? [],
+    notes: w.request_facts?.notes ?? "",
     submittedAt: w.request_submission?.at ?? null,
     canDecide:
       w.request_status === "submitted" &&
@@ -139,11 +142,10 @@ export async function captureRequest(c) {
       throw conflict("Request changed. Sync and try again.");
     if (
       !Array.isArray(p.lines) ||
-      p.lines.length < 1 ||
       p.lines.length > 300 ||
       typeof p.submit !== "boolean"
     )
-      throw invalid("Enter 1 to 300 products");
+      throw invalid("Enter up to 300 products");
     const seen = new Set();
     const lines = p.lines.map((/** @type {any} */ l) => {
       const productId = uuid(l?.productId),
@@ -158,17 +160,54 @@ export async function captureRequest(c) {
       seen.add(productId);
       return { productId, requestedBase: q, servedBase: 0 };
     });
-    if (!lines.some((/** @type {any} */ l) => l.requestedBase > 0))
+    // Pull-out requests are declarations, not counts or carried sellable stock.
+    // Keep them separate from leftover_facts and all inventory postings.
+    const pullout = [];
+    if (p.pullout !== undefined && !Array.isArray(p.pullout))
+      throw invalid("Enter remaining stock quantities");
+    if ((p.pullout?.length ?? 0) > 300)
+      throw invalid("Enter up to 300 remaining products");
+    const pulled = new Set();
+    for (const l of p.pullout ?? []) {
+      const productId = uuid(l?.productId),
+        quantityBase = l.quantityBase;
+      if (
+        pulled.has(productId) ||
+        !Number.isSafeInteger(quantityBase) ||
+        quantityBase < 0 ||
+        quantityBase > 100000000
+      )
+        throw invalid("Enter each remaining quantity once, from 0");
+      pulled.add(productId);
+      const product = await productFor(c.db, productId);
+      if (product.organization_id !== "sunpride")
+        throw invalid("Use products in the vehicle's organization.");
+      if (quantityBase > 0)
+        pullout.push({ ...frozenProduct(product), quantityBase });
+    }
+    if (
+      !lines.some((/** @type {any} */ l) => l.requestedBase > 0) &&
+      !pullout.length
+    )
       throw invalid("Enter at least one quantity");
+    if (
+      p.notes != null &&
+      (typeof p.notes !== "string" || p.notes.length > 500)
+    )
+      throw invalid("Keep notes to 500 characters");
     const seller = { id: c.actor.profileId, name: c.actor.name };
-    const facts = await requestFacts(
-      c,
-      { ...p, tripIds: [] },
-      start,
-      seller,
-      lines,
-      "van.operate",
-    );
+    const facts = {
+      ...(await requestFacts(
+        c,
+        { ...p, tripIds: [] },
+        start,
+        seller,
+        lines,
+        "van.operate",
+      )),
+      pullout,
+      notes: p.notes?.trim() ?? "",
+    };
     const carried = await leftoverFacts(
       c,
       w ?? { salesperson_profile_id: c.actor.profileId },
@@ -192,6 +231,8 @@ export async function captureRequest(c) {
     await requestAudit(c, status, id, {
       previousRevision: w?.request_revision ?? 0,
       lines,
+      pullout,
+      notes: facts.notes,
     });
     if (p.submit) {
       await c.db`update truck_weeks set request_status='submitted',request_submission=${{ profileId: c.actor.profileId, name: c.actor.name, at: c.now }},request_rejection=null,request_approval=null,updated_at=now() where id=${id}`;

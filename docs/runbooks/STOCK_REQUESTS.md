@@ -2,7 +2,8 @@
 
 ## Try it
 
-- Field Android: More > Truck stock > Add request. Choose the truck and quantities. Save as draft keeps unfinished entries on the phone, including across a restart. Submit request queues the immutable request in the existing encrypted outbox.
+- Field Android: More > Truck stock > Add request. Choose the truck, enter Extra stock needed and Remaining stock to pull out on the same request, and add optional notes. Save as draft keeps both sections on the phone, including across a restart. Submit request queues one immutable request in the existing encrypted outbox; either section may be empty.
+- Website: open the request and choose Print form for an A4 office copy with its request number, both sections, quantities and notes. The SAP SO number is optional; no SAP connection or acknowledgement is needed.
 - Website: Decide > Stock request > Open, or Work > Stock requests > Open. Adjust Approved per product and choose Approve. To reject, enter Reason if rejected, then Reject.
 - Field Android: Sync. The decision appears in Truck stock with a new-decision badge. Android also shows a notification if notification permission is granted; tapping it opens that request. Open a rejected request, change its quantities and Resubmit.
 

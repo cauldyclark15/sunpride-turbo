@@ -68,6 +68,7 @@ export type TruckWeek = {
   reviewNote: string | null;
   updatedAt: string;
   requestStatus?: "draft" | "submitted" | "approved" | "rejected" | "revised";
+  requestNumber?: string | null;
   stockTransferNumber?: string | null;
   requestApproval?: { name: string; at: number } | null;
   requestRejection?: string | null;
@@ -76,6 +77,8 @@ export type TruckWeek = {
   salesmanSigned?: boolean;
   auditLocked?: boolean;
   requestFacts?: {
+    pullout?: import("./stock-request-review").StockRequest["pullout"];
+    notes?: string;
     vehicleId: string;
     vehicle: string;
     depot: string;

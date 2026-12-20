@@ -18,17 +18,25 @@ object StockRequests {
     fun decisionKey(r: JSONObject): String? = if (r.optString("status") in setOf("approved", "rejected")) "${r.getString("id")}:${r.getInt("revision")}" else null
     fun unread(rows: List<JSONObject>, seen: Set<String>) = rows.count { decisionKey(it)?.let { k -> k !in seen } == true }
     fun label(status: String) = when(status) { "submitted" -> "Waiting"; "approved" -> "Approved"; "rejected" -> "Rejected"; "revised" -> "Revised"; else -> "Draft" }
-    fun payload(id: String, revision: Int, week: String, vehicle: String, quantities: Map<String,String>, submit: Boolean): JSONObject {
+    fun payload(id: String, revision: Int, week: String, vehicle: String, quantities: Map<String,String>, submit: Boolean,
+                pullout: Map<String,String> = emptyMap(), notes: String = ""): JSONObject {
         require(vehicle.isNotBlank()) { "Choose a truck." }
-        val lines = JSONArray()
-        for ((product, text) in quantities) {
-            if (text.isBlank()) continue
-            val q = text.toLongOrNull()
-            require(q != null && q in 0..100000000 && text.all(Char::isDigit)) { "Enter whole quantities from 0." }
-            lines.put(JSONObject().put("productId",product).put("requestedBase",q))
+        fun entries(values: Map<String,String>, field: String): JSONArray {
+            val result = JSONArray()
+            for ((product, text) in values) {
+                if (text.isBlank()) continue
+                val q = text.toLongOrNull()
+                require(q != null && q in 0..100000000 && text.all(Char::isDigit)) { "Enter whole quantities from 0." }
+                result.put(JSONObject().put("productId",product).put(field,q))
+            }
+            require(result.length() <= 300) { "Enter up to 300 products." }
+            return result
         }
-        require(lines.length() in 1..300 && objects(lines).any { it.getLong("requestedBase") > 0 }) { "Enter at least one quantity." }
+        val lines = entries(quantities,"requestedBase")
+        val remaining = entries(pullout,"quantityBase")
+        require(objects(lines).any { it.getLong("requestedBase") > 0 } || objects(remaining).any { it.getLong("quantityBase") > 0 }) { "Enter at least one quantity." }
+        require(notes.length <= 500) { "Keep notes to 500 characters." }
         return JSONObject().put("requestId",id).put("expectedRevision",revision).put("weekStart",week)
-            .put("vehicleId",vehicle).put("submit",submit).put("lines",lines)
+            .put("vehicleId",vehicle).put("submit",submit).put("lines",lines).put("pullout",remaining).put("notes",notes.trim())
     }
 }

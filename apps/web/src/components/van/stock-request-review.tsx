@@ -12,6 +12,15 @@ export type StockRequest = {
   status: "draft" | "submitted" | "approved" | "rejected" | "revised";
   revision: number;
   rejectionReason: string | null;
+  notes?: string;
+  pullout?: {
+    productId: string;
+    code: string;
+    name: string;
+    uomCode: string;
+    quantityScale: string;
+    quantityBase: number;
+  }[];
   canDecide: boolean;
   lines: {
     productId: string;
@@ -56,6 +65,41 @@ export function requestDecisionBody(
     ...(lines ? { lines } : {}),
   };
 }
+export function PulloutTable({
+  lines = [],
+  notes,
+}: {
+  lines?: StockRequest["pullout"];
+  notes?: string;
+}) {
+  return (
+    <section className="grid gap-2">
+      <h3 className="text-sm font-semibold">Remaining stock to pull out</h3>
+      {lines.length ? (
+        <div className="divide-y divide-border">
+          {lines.map((l) => (
+            <div
+              key={l.productId}
+              className="flex justify-between gap-4 py-2 text-sm"
+            >
+              <span>
+                {l.name}
+                <span className="block text-xs text-muted">
+                  {l.code} · {l.uomCode}
+                  {l.quantityScale !== "1" ? ` / ${l.quantityScale}` : ""}
+                </span>
+              </span>
+              <span className="tabular-nums">{l.quantityBase}</span>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="text-sm text-muted">None requested</p>
+      )}
+      {notes && <p className="whitespace-pre-wrap text-sm">Notes: {notes}</p>}
+    </section>
+  );
+}
 export function StockRequestReview({ request: r }: { request: StockRequest }) {
   const [quantities, setQuantities] = useState<Record<string, string>>({});
   const [reason, setReason] = useState("");
@@ -96,6 +140,7 @@ export function StockRequestReview({ request: r }: { request: StockRequest }) {
         {r.status === "submitted" ? "Waiting" : r.status}
       </p>
       {r.rejectionReason && <Notice tone="warning" title={r.rejectionReason} />}
+      <h3 className="text-sm font-semibold">Extra stock needed</h3>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[560px] text-sm [&_th]:p-2 [&_td]:p-2">
           <thead>
@@ -147,6 +192,15 @@ export function StockRequestReview({ request: r }: { request: StockRequest }) {
           </tbody>
         </table>
       </div>
+      <PulloutTable lines={r.pullout} notes={r.notes} />
+      <a
+        className={`${button} inline-flex w-fit items-center`}
+        href={`/api/v1/truck-weeks?id=${r.id}&format=print&report=request`}
+        target="_blank"
+        rel="noreferrer"
+      >
+        Print form
+      </a>
       {r.canDecide && !done && (
         <>
           <FormField label="Reason if rejected">

@@ -7,6 +7,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class StockRequestsTest {
+    @Test fun twoSectionsShareOneImmutableOutboxAndPermitPulloutOnly() {
+        val p = StockRequests.payload("request",2,"2026-12-14","truck",mapOf("p" to "10"),true,mapOf("p" to "3")," SAMPLE remaining stock ")
+        val row = DomainOutbox.intent(StoreScope("a","d","s"),StockRequests.OP,p,"request",at=1)
+        val wire = JSONObject(row.serializedOperation).getJSONObject("payload")
+        assertEquals(10,wire.getJSONArray("lines").getJSONObject(0).getInt("requestedBase"))
+        assertEquals(3,wire.getJSONArray("pullout").getJSONObject(0).getInt("quantityBase"))
+        assertEquals("SAMPLE remaining stock",wire.getString("notes"))
+        val only = StockRequests.payload("r",0,"2026-12-14","truck",emptyMap(),true,mapOf("p" to "2"))
+        assertEquals(0,only.getJSONArray("lines").length())
+        for (q in listOf("-1","1.5","100000001","abc")) assertTrue(runCatching { StockRequests.payload("r",0,"2026-12-14","truck",mapOf("p" to "10"),true,mapOf("p" to q)) }.isFailure)
+    }
     @Test fun offlineRequestUsesExistingDomainOutboxWithStableDocumentAndQuantities() {
         val p=StockRequests.payload("request",0,"2026-12-14","truck",mapOf("p" to "12"),true)
         val row=DomainOutbox.intent(StoreScope("account","device","scope"),StockRequests.OP,p,"request",at=1000)
