@@ -3,6 +3,7 @@ import { startHarness } from "./harness.js";
 import { install as installInventory } from "../src/domains/inventory/index.js";
 import { install as installVan } from "../src/domains/van/index.js";
 import { install as installDecide } from "../src/domains/decide/index.js";
+import { install as installTruckweek } from "../src/domains/truckweek/index.js";
 import { ensureRoot, identityHooks } from "../src/domains/org/identity.js";
 import { sha256Hex } from "../src/core/util.js";
 
@@ -71,6 +72,7 @@ beforeAll(async () => {
     installers: [
       installInventory,
       installVan,
+      installTruckweek,
       installDecide,
       (/** @type {import('../src/core/router.js').Router} */ router) => {
         // Only wrap the two measured HTTP routes; authentication stays real and unmodified.
