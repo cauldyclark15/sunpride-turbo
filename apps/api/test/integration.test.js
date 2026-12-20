@@ -230,6 +230,7 @@ test("seeded admin, supervisor and agent reconcile nonzero sales within successi
     await Bun.file(`${process.env.HOME}/.sunpride-keys/v2-test-password`).text()
   ).trim();
   const totals = [];
+  const defaultTotals = [];
   for (const account of ["admin", "supervisor", "agent"]) {
     const response = await h.fetch("/api/auth/sign-in", {
       method: "POST",
@@ -239,9 +240,26 @@ test("seeded admin, supervisor and agent reconcile nonzero sales within successi
     expect(response.status).toBe(200);
     const scopedCookie =
       response.headers.get("set-cookie")?.split(";")[0] ?? "";
+    // Office roles intentionally see the whole company. Select each account's
+    // area explicitly to exercise narrower reports without changing role grants.
+    const [profile] =
+      await h.db`select org_unit_id from profiles where email=${`${account}@sunpride.test`}`;
+    const defaultResponse = await h.fetch(
+      `/api/v1/analytics/sales?from=${date}&to=${date}&groupBy=agent`,
+      { headers: { cookie: scopedCookie } },
+    );
+    expect(defaultResponse.status).toBe(200);
+    const defaultSales = /** @type {any} */ (await defaultResponse.json());
+    defaultTotals.push(
+      defaultSales.rows.reduce(
+        (/** @type {number} */ n, /** @type {any} */ row) => n + row.sales,
+        0,
+      ),
+    );
     const [today, sales] = await Promise.all(
       ["today?date=" + date, `sales?from=${date}&to=${date}&groupBy=agent`].map(
         async (path) => {
+          path += `&unitId=${profile.org_unit_id}`;
           const r = await h.fetch("/api/v1/analytics/" + path, {
             headers: { cookie: scopedCookie },
           });
@@ -264,6 +282,10 @@ test("seeded admin, supervisor and agent reconcile nonzero sales within successi
   }
   expect(totals[0]).toBeGreaterThan(totals[1]);
   expect(totals[1]).toBeGreaterThan(totals[2]);
+  expect(defaultTotals[0]).toBe(defaultTotals[1]);
+  expect(defaultTotals[1]).toBeGreaterThan(defaultTotals[2]);
+  expect(totals[0]).toBe(defaultTotals[0]);
+  expect(totals[2]).toBe(defaultTotals[2]);
 });
 test("store drill matches the actual web contract with readable history and exact quantity display", async () => {
   const stores = await get(

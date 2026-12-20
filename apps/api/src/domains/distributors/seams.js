@@ -112,7 +112,9 @@ export async function distributorCallflowConfig(c, d) {
     grants: member?.grants ?? [],
     outlets,
     source: "partner_grants",
-    nativeReady: outlets.length > 0 && configs.size === outlets.length,
+    // Definitions alone are not a usable native bundle. Only dsrBundle adds
+    // the agenda, availability, catalog and captured calls before marking it ready.
+    nativeReady: false,
     fieldApp: "field-android",
     access:
       "Dedicated field invitation or explicitly bound partner field identity; portal grants remain scoped",

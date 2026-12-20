@@ -102,6 +102,7 @@ test("F-407 real signed distributor PJP/MSL/stock/order-intent call uses shared 
     });
     if (pull.res.status !== 200) throw Error(JSON.stringify(pull.body));
     const data = pull.body.bundles[0].data;
+    expect(data.configuration.nativeReady).toBe(true);
     expect(data.agenda.length).toBeGreaterThan(0);
     expect(data.availability[outlet].lines).toHaveLength(1);
     if (process.env.SP_NATIVE_DSR_WIRE)
