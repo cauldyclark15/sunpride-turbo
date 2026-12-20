@@ -34,6 +34,7 @@ import {
 } from "../kit";
 import { TONE_TEXT } from "../kit/tone";
 import { canAccessWebModule } from "@/lib/module-access";
+import { safeHref } from "../url";
 import type { FieldStatus, TodayResponse } from "../types";
 import {
   AttainmentBar,
@@ -306,7 +307,10 @@ export function TodayView({
           {data.exceptions.length ? (
             <ul className="divide-y divide-separator">
               {data.exceptions.map((item) => (
-                <li key={item.id}>
+                <li
+                  key={item.id}
+                  className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2"
+                >
                   <details>
                     <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">
                       <CompactQueueRow
@@ -318,13 +322,21 @@ export function TodayView({
                             : "—"
                         }
                         age={formatAge(item.openedAt, now)}
-                        action={<span className={buttonClass}>Open</span>}
+                        action={<span className={buttonClass}>Details</span>}
                       />
                     </summary>
                     <div className="p-4">
                       <ExceptionList items={[item]} now={now} link={link} />
                     </div>
                   </details>
+                  {safeHref(item.action.href) ? (
+                    <Link
+                      href={link(safeHref(item.action.href)!)}
+                      className={`${buttonClass} my-3 mr-3 min-h-11`}
+                    >
+                      {item.action.label}
+                    </Link>
+                  ) : null}
                 </li>
               ))}
             </ul>

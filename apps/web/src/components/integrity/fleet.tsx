@@ -558,17 +558,28 @@ export function WaitingPhones() {
   }
   if (!allowed) return null;
   return (
-    <section className={box} aria-labelledby="waiting-phones">
-      <h2 id="waiting-phones" className="text-lg font-semibold">
-        Phones waiting to be registered
-      </h2>
+    <section
+      className="grid gap-2 rounded-xl border border-border bg-surface p-4"
+      aria-labelledby="waiting-phones"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="waiting-phones" className="text-lg font-semibold">
+          Phones waiting to be registered
+        </h2>
+        <button
+          type="button"
+          className={`${button} w-fit min-h-11`}
+          disabled={result.isFetching}
+          onClick={() => void result.refetch()}
+        >
+          Check again
+        </button>
+      </div>
       <p className="text-sm text-muted">
-        Ask the person to sign in on the new Field or Van phone, or tap Check
-        again if it is already waiting. Find their name here, then press
-        Register. Their phone opens by itself within a minute. Any older phones
-        for that app are turned off automatically. No asset tag, replacement
-        code or old-phone work check is needed.
+        Ask the person to sign in on the new phone, then choose Register beside
+        their name.
       </p>
+
       {result.error ? <p role="alert">{result.error.userMessage}</p> : null}
       {!result.data ? (
         <p className="text-sm">Loading…</p>

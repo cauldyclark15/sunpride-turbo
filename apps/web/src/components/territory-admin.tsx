@@ -31,6 +31,7 @@ import {
   readCoverageForm,
 } from "./territory-coverage-fields";
 import { useFormTelemetry } from "../lib/telemetry";
+import { manilaToday } from "../lib/outside-calls";
 
 type Action = "create" | "edit" | "transfer" | "assign" | "end" | "deactivate";
 type Mutations = {
@@ -156,7 +157,7 @@ function TerritoryListRow({
       <ListRow
         icon={<WorkspaceIcon name="field" />}
         title={row.name}
-        meta={`${row.code} · ${row.territoryType === "customer_group" ? "Customer group" : "Location"} · ${formatManilaDate(row.effectiveFrom)} · ${salesperson}`}
+        meta={`${row.territoryType === "customer_group" ? "Customer group" : "Location"} · ${salesperson}`}
         value={
           <StatusPill tone={row.status === "active" ? "success" : "neutral"}>
             {formatStatus(row.status)}
@@ -412,7 +413,11 @@ export function TerritoryAdmin() {
               ))}
             </ul>
             {territories && !territories.page.length ? (
-              <p>No territories here</p>
+              <p>
+                {search
+                  ? "No territories match. Change the search or add a territory."
+                  : "Add a territory, then choose its places and salesperson."}
+              </p>
             ) : null}
             <Pager
               page={cursors.length}
@@ -427,9 +432,17 @@ export function TerritoryAdmin() {
             />
             {detail ? (
               <aside className="grid min-w-0 grid-cols-1 gap-2 break-words rounded border p-3">
-                <h3>
-                  {detail.territory.name} · {detail.territory.code}
-                </h3>
+                <Button
+                  variant="outline"
+                  className="min-h-11 justify-self-start"
+                  onPress={() => {
+                    setSelected(null);
+                    setAction(null);
+                  }}
+                >
+                  ← Back to territories
+                </Button>
+                <h3>{detail.territory.name}</h3>
                 <p>
                   Owner:{" "}
                   {units?.find((unit) => unit._id === detail.owner?.orgUnitId)
@@ -547,9 +560,7 @@ export function TerritoryAdmin() {
                     <>
                       {action === "create" && (
                         <p className="text-[13px] text-muted sm:col-span-2">
-                          The territory reference is generated automatically
-                          when you save, for example TR000001. It cannot be
-                          changed.
+                          The territory reference is generated automatically.
                         </p>
                       )}
                       <FormField label="Name">
@@ -574,21 +585,42 @@ export function TerritoryAdmin() {
                           action === "edit" ? detail?.territory.channel : ""
                         }
                       />
-                      <FormField label="Advisory boundary (GeoJSON Polygon)">
-                        <textarea
-                          name="boundaryGeoJson"
-                          defaultValue={
-                            action === "edit"
-                              ? detail?.territory.boundaryGeoJson
-                              : ""
-                          }
-                        />
-                      </FormField>
+                      <details className="sm:col-span-2">
+                        <summary className="cursor-pointer text-sm font-medium">
+                          Map boundary (optional)
+                        </summary>
+                        <FormField label="Boundary file contents">
+                          <textarea
+                            name="boundaryGeoJson"
+                            defaultValue={
+                              action === "edit"
+                                ? detail?.territory.boundaryGeoJson
+                                : ""
+                            }
+                          />
+                        </FormField>
+                      </details>
                     </>
                   )}
                   {(action === "create" || action === "transfer") && (
                     <FormField label="Owning branch">
-                      <select name="orgUnitId" required>
+                      <select
+                        name="orgUnitId"
+                        required
+                        defaultValue={
+                          units?.filter(
+                            (unit) =>
+                              unit.status === "active" &&
+                              permissions?.scopeUnitIds.includes(unit._id),
+                          ).length === 1
+                            ? units.filter(
+                                (unit) =>
+                                  unit.status === "active" &&
+                                  permissions?.scopeUnitIds.includes(unit._id),
+                              )[0]?._id
+                            : ""
+                        }
+                      >
                         <option value="">Select branch</option>
                         {units
                           ?.filter(
@@ -633,7 +665,12 @@ export function TerritoryAdmin() {
                     action !== "assign" &&
                     action !== "end" && (
                       <FormField label="Effective date">
-                        <input type="date" name="effectiveDate" required />
+                        <input
+                          type="date"
+                          name="effectiveDate"
+                          defaultValue={manilaToday()}
+                          required
+                        />
                       </FormField>
                     )}
                   {action === "create" && (

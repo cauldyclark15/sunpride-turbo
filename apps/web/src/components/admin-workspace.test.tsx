@@ -149,6 +149,19 @@ vi.mock("@heroui/react", () => ({
   ),
 }));
 vi.mock("@sunpride/ui", () => ({
+  CompactQueueRow: ({
+    name,
+    meta,
+    amount,
+    age,
+    action,
+  }: {
+    name: string;
+    meta?: string;
+    amount?: React.ReactNode;
+    age?: string;
+    action?: React.ReactNode;
+  }) => createElement("div", null, name, meta, amount, age, action),
   WorkspaceIcon: () => createElement("span"),
   IconTile: ({ icon }: { icon: React.ReactNode }) =>
     createElement("span", null, icon),
@@ -496,7 +509,7 @@ describe("People list", () => {
     const view = html(createElement(PeopleAdmin));
     const card = view.indexOf('data-testid="share-field-app"');
     expect(card).toBeGreaterThan(-1);
-    expect(card).toBeLessThan(view.indexOf('data-testid="list-table"'));
+    expect(card).toBeLessThan(view.indexOf('data-testid="list-compact"'));
     expect(view).toContain(
       'href="https://play.google.com/apps/internaltest/4701513704454726563"',
     );
@@ -515,7 +528,7 @@ describe("People list", () => {
     admin();
     const view = html(createElement(PeopleAdmin));
     const add = view.indexOf('data-testid="list-add"');
-    const table = view.indexOf('data-testid="list-table"');
+    const table = view.indexOf('data-testid="list-compact"');
     expect(view.indexOf('data-testid="list-search"')).toBeGreaterThan(-1);
     expect(add).toBeGreaterThan(-1);
     expect(add).toBeLessThan(table);
@@ -604,9 +617,9 @@ describe("People list", () => {
     expect(view).toContain("Invitation accepted");
     expect(view).not.toMatch(/>Accepted</);
     expect(view).toContain("Phone registration is separate");
-    expect(view).toContain("does not register their phone");
-    expect(view).toContain('href="/setup?section=devices#waiting-phones"');
-    expect(view).toContain("Check again");
+    expect(view).toContain("register the phone after the person signs in");
+    expect(view).toContain('href="/admin?section=devices#waiting-phones"');
+    expect(view).not.toContain('href="/setup?section=devices#waiting-phones"');
     // the super admin's invitation cannot be removed; Jo's can
     expect(view.match(/>Remove<\/button>/g)).toHaveLength(1);
     expect(view.match(/>Reset password<\/button>/g)).toHaveLength(
@@ -949,7 +962,9 @@ describe("People admin", () => {
     expect(view).toContain("Maria Santos");
     expect(view).toContain("EMP-002");
     expect(view).toContain("Sales manager");
-    expect(view.match(/role="columnheader"/g)).toHaveLength(6);
+    expect(view).toContain('data-testid="list-compact"');
+    expect(view).toContain("Employee ID");
+    expect(view).toContain("Supervisor");
     expect(view).not.toContain(">Employee code</span>");
     expect(view).not.toContain(">Supervisor</span>");
     expect(view).toContain("Page 1");

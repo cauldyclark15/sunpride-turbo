@@ -10,6 +10,7 @@ import { collectExport, csvText, downloadCsv } from "./export";
 import { useSetupParam } from "./location";
 import { ListPage, type ListColumn } from "../list-page/list-page";
 import { Drawer } from "../cockpit/kit/drawer";
+import { ShortRow } from "../page-visuals";
 
 type Kind = "products" | "customers" | "outlets";
 type Row = {
@@ -469,6 +470,30 @@ export function MasterDataWorkspace({
         columns={columns}
         rowKey={(r) => r.id}
         rowEnd={rowEnd}
+        compactRow={(row) => (
+          <ShortRow
+            name={row.name}
+            meta={kind === "products" ? row.unit : row.territory}
+            amount=""
+            status={row.status}
+          >
+            <dl className="grid gap-3 sm:grid-cols-2">
+              {columns
+                .filter((column) => !column.primary)
+                .map((column) => (
+                  <div key={column.key}>
+                    <dt className="text-muted">{column.label}</dt>
+                    <dd>{column.render(row)}</dd>
+                  </div>
+                ))}
+            </dl>
+            {kind === "products" ? (
+              <Link href="/pricing" className={editClass}>
+                Set prices
+              </Link>
+            ) : null}
+          </ShortRow>
+        )}
         exportName={NOUN[kind].many}
         loading={page === undefined}
         range={

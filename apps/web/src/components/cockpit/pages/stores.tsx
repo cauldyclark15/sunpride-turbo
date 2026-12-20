@@ -247,15 +247,15 @@ export function StoresPage() {
     ? params.get("edit")
     : null;
   const waiting = useApi<{ total?: number }>(
-    ["masters", "prospects", "waiting-count"],
+    ["customers", "prospects", "waiting-count"],
     "/api/v1/customers?awaitingApproval=true&limit=1&offset=0",
   ).data?.total;
   const drafts = useApi<{ total: number }>(
-    hidden.includes("drafts") ? null : ["masters", "customer-drafts", "count"],
+    hidden.includes("drafts") ? null : ["customers", "drafts", "count"],
     "/api/v1/customers/drafts?countOnly=true",
   );
   useLive(hidden.includes("drafts") ? null : "masters", [
-    ["masters", "customer-drafts"],
+    ["customers", "drafts"],
   ]);
   const go = (next: StoresTab) =>
     set(
@@ -458,6 +458,12 @@ function CustomersListTab({
           ...Object.fromEntries(
             (FILTER_DEPENDENTS[key] ?? []).map((k) => [k, null]),
           ),
+        })
+      }
+      onClearFilters={() =>
+        set({
+          page: null,
+          ...Object.fromEntries(LIST_FILTER_KEYS.map((key) => [key, null])),
         })
       }
       onEdit={onEdit ? (r) => onEdit(r.id) : undefined}

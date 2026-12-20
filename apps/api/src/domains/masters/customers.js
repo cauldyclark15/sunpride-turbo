@@ -1000,7 +1000,11 @@ export async function approveCustomer(c, outletId, b, opts = {}) {
       decision: "approved",
       reason,
     });
-  await c.db`update outlets set status='active' where id=${outletId} and status<>'active'`;
+  // Retained provisional records may no longer have a pending enrolment row.
+  // The approval must clear that marker as well, or the office still sees Waiting.
+  await c.db`update outlets set status='active',
+    enrolment_status=case when enrolment_status='provisional' then 'approved' else enrolment_status end
+    where id=${outletId} and (status<>'active' or enrolment_status='provisional')`;
   await c.db`update customer_profiles set completeness='complete',field_missing=null,updated_by=${c.actor?.subject ?? "system"} where outlet_id=${outletId}`;
   // A decided field enrolment already created the accounting customer (final code) in the
   // enrolment writer; a second interval in the same transaction would overlap it.

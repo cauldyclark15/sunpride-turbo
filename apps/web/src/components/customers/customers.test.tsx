@@ -236,7 +236,9 @@ describe("Customers label (customer = store)", () => {
     expect(html).toContain(">Complete<");
     expect(html).toContain("Channels · this page (1 of 1)");
     expect(html).toMatch(/Awaiting approval<\/dt><dd[^>]*>7<\/dd>/);
-    const summary = html.match(/<summary[^>]*>([\s\S]*?)<\/summary>/)![1]!;
+    const summary = [
+      ...html.matchAll(/<summary[^>]*>([\s\S]*?)<\/summary>/g),
+    ].find((match) => match[1]!.includes("Rosa Dela Cruz"))![1]!;
     expect(summary).toContain("Rosa Dela Cruz");
     expect(summary).not.toContain("Customer Code");
     expect(summary).not.toContain(">Complete<");

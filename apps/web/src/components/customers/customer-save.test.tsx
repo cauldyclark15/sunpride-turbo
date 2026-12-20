@@ -547,7 +547,7 @@ describe("SP-0240 keeps full Customer Name and manual split-name mapping", () =>
       expect(state.mutate.mock.calls[0]?.[0]).toBe(
         "/api/v1/customers/customer/approve",
       );
-      expect(render()).toContain("Approved. Customer Code SAMPLE-213.");
+      expect(render()).toContain("Customer approved. Ready for selling.");
       expect(view().draft.values.customerName).toBe("REYES, María José");
     },
   );

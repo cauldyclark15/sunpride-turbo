@@ -70,6 +70,42 @@ describe("ListPage", () => {
     expect(out).not.toContain('data-testid="list-table"');
     expect(toCsv(columns, rows)).toBe("Name,Note\nAlpha,Evidence");
   });
+  it("keeps the main row action outside folded compact details", () => {
+    const out = html(
+      <ListPage
+        {...base}
+        rows={[{ id: "a", name: "Alpha", note: "x" }]}
+        total={1}
+        compactRow={(r) => (
+          <details>
+            <summary>{r.name}</summary>
+            <p>Details only</p>
+          </details>
+        )}
+        rowEnd={() => <button>Edit Alpha</button>}
+      />,
+    );
+    expect(out).toMatch(
+      /<\/details><div[^>]*data-testid="compact-row-action"><button>Edit Alpha<\/button>/,
+    );
+    expect(out).toContain('aria-label="Select Alpha"');
+  });
+  it("explains empty filtered pages without claiming the whole list is empty", () => {
+    const out = html(
+      <ListPage
+        {...base}
+        rows={[]}
+        total={null}
+        range={{ from: 26, to: 25, more: true }}
+        filter="open"
+        onFilter={() => {}}
+      />,
+    );
+    expect(out).toContain("No things match these filters");
+    expect(out).toContain("Try the next page");
+    expect(out).toContain("Clear filters");
+    expect(out).not.toContain("No things yet");
+  });
   it("renders search, Add, filter chips, rows with checkboxes and pages", () => {
     const out = html(
       <ListPage
@@ -244,8 +280,9 @@ describe("ListPage conventions (WEB-177)", () => {
       />,
     );
     expect(out).toMatch(/aria-expanded="false"[^>]*>Filters/);
-    // hidden below the sm breakpoint until opened, shown from sm up
-    expect(out).toContain('class="hidden sm:block"');
+    // Fold optional filters at laptop and phone widths until requested.
+    expect(out).toContain('class="hidden"');
+    expect(out).not.toContain('class="hidden sm:block"');
     // the search box comes before the filter panel
     expect(out.indexOf('data-testid="list-search"')).toBeLessThan(
       out.indexOf('data-testid="list-filter-panel"'),

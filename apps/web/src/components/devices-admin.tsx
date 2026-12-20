@@ -1,12 +1,11 @@
 "use client";
 
 import { Button } from "@heroui/react";
-import { platformLabel } from "../lib/format";
+import { formatStatus, platformLabel } from "../lib/format";
 import { api } from "./master-data/api";
 import type { Id } from "./master-data/model";
 import {
   Card,
-  DataTable,
   ListRow,
   Notice,
   Pager,
@@ -27,6 +26,7 @@ import { PhoneCode } from "./phone-code";
 import { PhoneCustodyActions } from "./phone-custody-actions";
 import { PhoneControls } from "./phone-controls";
 import { useSetupParam } from "./master-data/location";
+import { ShortRow } from "./page-visuals";
 
 export type DeviceAction = "suspend" | "revoke" | "reinstate";
 type DeviceStatus = "active" | "suspended" | "revoked";
@@ -362,16 +362,32 @@ export function DevicesAdmin() {
       {phonePerson ? (
         <PhoneControls key={phonePerson} profileId={phonePerson} />
       ) : null}
-      <LatestFieldApp />
       <WaitingPhones />
+      <details className="rounded-xl border border-border">
+        <summary className="cursor-pointer px-4 py-3 text-sm font-medium">
+          Field app update
+        </summary>
+        <LatestFieldApp />
+      </details>
       <div className="grid min-w-0 grid-cols-1 gap-4">
         <Card
           label="Phones"
           icon={<WorkspaceIcon name="mobile" />}
           count={devices?.page.length}
+          actions={
+            <a
+              className="inline-flex min-h-11 items-center rounded-lg border border-border px-4 text-sm font-medium"
+              href="#waiting-phones"
+            >
+              Register a phone
+            </a>
+          }
           flush
         >
-          <div className="border-b border-separator p-4">
+          <p className="px-4 pt-3 text-sm text-muted">
+            Search by the person’s name, then open their phone.
+          </p>
+          <div className="grid items-end gap-3 border-b border-separator p-4 sm:grid-cols-3">
             <SetupSearch
               label="Search phones"
               value={search ?? ""}
@@ -380,7 +396,7 @@ export function DevicesAdmin() {
                 setCursors([null]);
               }}
             />
-            <label className="grid gap-1 p-3 text-xs text-muted">
+            <label className="grid gap-1 text-xs text-muted">
               Person
               <input
                 type="search"
@@ -411,19 +427,47 @@ export function DevicesAdmin() {
           </div>
           {devices === undefined ? (
             <p className="p-4 text-sm text-muted">Loading phones…</p>
+          ) : rows.length ? (
+            <ul
+              aria-label="Registered phones"
+              className="divide-y divide-separator"
+            >
+              {rows.map((row) => (
+                <li
+                  key={row.id}
+                  className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start"
+                >
+                  <ShortRow
+                    name={row.employeeName || "Unassigned phone"}
+                    meta={row.model}
+                    amount=""
+                    status={row.lost ? "Lost" : formatStatus(row.status)}
+                  >
+                    <dl className="grid gap-3 sm:grid-cols-2">
+                      {columns
+                        .filter((column) => column.key !== "actions")
+                        .map((column) => (
+                          <div key={column.key}>
+                            <dt className="text-muted">{column.label}</dt>
+                            <dd>{column.render(row)}</dd>
+                          </div>
+                        ))}
+                    </dl>
+                  </ShortRow>
+                  <div className="px-3 pt-3">
+                    {columns
+                      .find((column) => column.key === "actions")
+                      ?.render(row)}
+                  </div>
+                </li>
+              ))}
+            </ul>
           ) : (
-            <DataTable
-              bare
-              rows={rows}
-              columns={columns}
-              empty={
-                <p className="p-4 text-sm text-muted">
-                  {devices.isDone
-                    ? "No phones"
-                    : "No phones on this page. Try the next page."}
-                </p>
-              }
-            />
+            <p className="p-4 text-sm text-muted">
+              {devices.isDone
+                ? "No phones. Ask the person to sign in, then register their phone above."
+                : "No phones on this page. Try the next page."}
+            </p>
           )}
           <Pager
             label="Phone pages"
@@ -442,6 +486,17 @@ export function DevicesAdmin() {
             <Card label="Phone">Loading phone…</Card>
           ) : (
             <Card label="Phone details">
+              <Button
+                variant="outline"
+                className="mb-3 min-h-11"
+                onPress={() => {
+                  setSelectedId(null);
+                  setAction(null);
+                  setError("");
+                }}
+              >
+                ← Back to phones
+              </Button>
               <aside
                 aria-label="Phone detail"
                 ref={detailRef}

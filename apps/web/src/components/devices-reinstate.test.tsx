@@ -79,6 +79,20 @@ vi.mock("./master-data/api", async (original) => ({
 }));
 vi.mock("./master-data/location", () => ({ useSetupParam: () => "" }));
 vi.mock("./integrity/fleet", () => ({ WaitingPhones: () => null }));
+vi.mock("./page-visuals", () => ({
+  ShortRow: ({
+    name,
+    children,
+  }: {
+    name: string;
+    children: React.ReactNode;
+  }) => (
+    <details>
+      <summary>{name}</summary>
+      {children}
+    </details>
+  ),
+}));
 vi.mock("./latest-field-app", () => ({ LatestFieldApp: () => null }));
 vi.mock("./phone-controls", () => ({
   PhoneControls: () => <p>Phone controls</p>,
@@ -195,6 +209,11 @@ beforeEach(() => {
 
 it("SP-0266 offers Reinstate phone directly on a suspended row before opening details", () => {
   const html = render();
+  expect(html).toContain('<ul aria-label="Registered phones"');
+  expect(html).toContain("<summary>Sample Person</summary>");
+  expect(html.match(/<summary[^>]*>[\s\S]*?<\/summary>/)?.[0]).not.toContain(
+    "SAMPLE-PHONE",
+  );
   expect(html).toContain("Reinstate phone");
   expect(html).not.toContain('aria-label="Phone detail"');
   expect(state.submit).toBeUndefined();

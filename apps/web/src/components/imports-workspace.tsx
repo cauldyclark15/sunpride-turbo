@@ -32,6 +32,7 @@ import {
 import { MigrationReview } from "./spec-masters/migration-review";
 import { CustomerUpload } from "./customer-upload/customer-upload";
 import { CUSTOMER_HEADERS } from "../lib/customer-upload";
+import { manilaToday } from "../lib/outside-calls";
 
 type Kind =
   | "products"
@@ -194,10 +195,10 @@ function Loader({ kind }: { kind: Kind }) {
   const [format, setFormat] = useState<McpFormat>("mcp_visits");
   const [planId, setPlanId] = useState("");
   const [fields, setFields] = useState({
-    month: "",
+    month: manilaToday().slice(0, 7),
     priceListCode: "",
     channelKey: "",
-    effectiveFrom: "",
+    effectiveFrom: manilaToday(),
   });
   const [sourceReference, setSource] = useState("");
   const [file, setFile] = useState<
@@ -402,7 +403,7 @@ function Loader({ kind }: { kind: Kind }) {
             ? `${saved} rows loaded.`
             : isMigration(kind)
               ? `${saved} rows staged only. Review the cutover queue below before applying a master or AR replica.`
-              : `${saved} rows confirmed. Repeated file submissions do not add a second copy.`,
+              : `${saved} ${saved === 1 ? "row" : "rows"} saved. Uploading the same file again will not add a second copy.`,
         );
         setPreview(null);
       }
@@ -567,7 +568,8 @@ function Loader({ kind }: { kind: Kind }) {
           </label>
           {file && (
             <p>
-              {file.name} · {file.rows.length} rows
+              {file.name} · {file.rows.length}{" "}
+              {file.rows.length === 1 ? "row" : "rows"}
             </p>
           )}
           {message && <p role="alert">{message}</p>}
@@ -588,9 +590,28 @@ function Loader({ kind }: { kind: Kind }) {
             </>
           )}
           <Errors errors={errors} kind={kind} />
+          {outcome ? (
+            <p className="text-sm text-muted">
+              {isMigration(kind)
+                ? "Next: review the rows below before applying them."
+                : "Finished. Add another file or return to All imports."}
+            </p>
+          ) : preview ? (
+            <p className="text-sm text-muted">
+              {errors.length
+                ? "Fix the listed rows, then choose the file again."
+                : "The file is checked. Save the rows below."}
+            </p>
+          ) : (
+            <p className="text-sm text-muted">
+              {file
+                ? "Next: preview the file before saving."
+                : "Next: choose your completed file."}
+            </p>
+          )}
           <div className="flex flex-wrap gap-2">
             <Button
-              variant="outline"
+              variant={preview || outcome ? "outline" : "primary"}
               isDisabled={
                 !file ||
                 !!file.errors.length ||
@@ -602,7 +623,7 @@ function Loader({ kind }: { kind: Kind }) {
               Preview file
             </Button>
             <Button
-              variant="primary"
+              variant={preview ? "primary" : "outline"}
               isDisabled={
                 !preview?.accepted ||
                 !!errors.length ||
@@ -614,7 +635,7 @@ function Loader({ kind }: { kind: Kind }) {
               {kind === "mcp" ? "Merge rows" : "Load rows"}
             </Button>
             <Button variant="ghost" isDisabled={busy} onPress={reset}>
-              Cancel
+              {outcome ? "Add another file" : "Cancel"}
             </Button>
           </div>
         </div>
@@ -694,12 +715,34 @@ export function ImportsWorkspace(_props: { setupMessage: string }) {
   const active = available.some((t) => t.kind === selected) ? selected : null;
   return (
     <div className="grid gap-6">
-      <header>
-        <h2 className="text-xl font-medium">What do you want to load?</h2>
-        <p className="mt-2 text-sm text-muted">Choose a file to load.</p>
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-xl font-medium">
+          {active
+            ? TASKS.find((task) => task.kind === active)?.label
+            : "What do you want to load?"}
+        </h2>
+        {active ? (
+          <button
+            type="button"
+            aria-label="Choose another file type"
+            className="min-h-11 rounded-lg border border-border px-4 text-sm"
+            onClick={() => setSelected(null)}
+          >
+            ← All imports
+          </button>
+        ) : null}
       </header>
       {options.error && <p role="alert">{options.error.userMessage}</p>}
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      {!active ? (
+        <p className="text-sm text-muted">
+          Choose what to add, download the template, then check your file.
+        </p>
+      ) : null}
+      <div
+        className={
+          active ? "hidden" : "grid gap-3 sm:grid-cols-2 xl:grid-cols-3"
+        }
+      >
         {available.map((task) => (
           <button
             key={task.kind}
@@ -721,6 +764,16 @@ export function ImportsWorkspace(_props: { setupMessage: string }) {
           </button>
         ))}
       </div>
+      {active ? (
+        <ol
+          aria-label="Import steps"
+          className="flex flex-wrap gap-4 rounded-xl border border-border px-4 py-3 text-sm"
+        >
+          <li>1. Fill the template</li>
+          <li>2. Check the file</li>
+          <li>3. Save the rows</li>
+        </ol>
+      ) : null}
       {active === "store_upload" && <CustomerUpload />}
       {active && active !== "store_upload" && (
         <Loader

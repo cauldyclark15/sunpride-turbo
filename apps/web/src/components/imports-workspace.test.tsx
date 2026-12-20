@@ -259,6 +259,22 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("task-based API import workspace", () => {
+  it("ends a saved import with the next task instead of asking to preview it again", async () => {
+    choose("Products");
+    await upload(
+      `${PRODUCT_MASTER_HEADERS.join(",")}\nSAMPLE,Sample product,Food,PC,PC,,none,fifo,,false,false,,`,
+    );
+    await preview();
+    state.buttons["Load rows"]!();
+    await vi.waitFor(() => expect(render()).toContain("1 row saved."));
+    expect(render()).toContain(
+      "Finished. Add another file or return to All imports.",
+    );
+    expect(render()).not.toContain("Next: preview the file before saving.");
+    state.buttons["Add another file"]!();
+    expect(render()).not.toContain("upload.csv");
+    expect(render()).toContain("Next: choose your completed file.");
+  });
   it("offers all seven tasks without exposing technical run ids", () => {
     const html = render();
     for (const label of [

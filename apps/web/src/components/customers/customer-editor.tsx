@@ -607,7 +607,7 @@ function EditorBody({
       setErrors({});
       setMessage({
         tone: "ok",
-        text: `Approved. Customer Code ${approved.code}.`,
+        text: "Customer approved. Ready for selling.",
       });
       onDone?.(approved);
     } catch (e) {
@@ -1082,8 +1082,7 @@ export function ApproveControl({
       aria-label="Confirm approval"
     >
       <span className="text-[13px] text-foreground">
-        Approve {name ? `${name} ` : ""}as a customer? It gets its final
-        Customer Code.
+        Approve {name ? `${name} ` : ""}as a customer?
       </span>
       <button
         type="button"

@@ -73,6 +73,20 @@ vi.mock("./master-data/api", async (original) => ({
   useMutation: () => vi.fn(),
 }));
 vi.mock("./integrity/fleet", () => ({ WaitingPhones: () => null }));
+vi.mock("./page-visuals", () => ({
+  ShortRow: ({
+    name,
+    children,
+  }: {
+    name: string;
+    children: React.ReactNode;
+  }) => (
+    <details>
+      <summary>{name}</summary>
+      {children}
+    </details>
+  ),
+}));
 vi.mock("./org-admin", () => ({
   AdminSelectField: ({
     label,

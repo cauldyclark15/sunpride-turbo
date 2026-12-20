@@ -491,7 +491,10 @@ describe("unmounted territory and route administration", () => {
       expect(html).not.toContain('name="code"');
       if (action === "create") {
         expect(html).toContain("generated automatically");
-        expect(html).toContain("TR000001");
+        expect(html).not.toContain("TR000001");
+        expect(html).toMatch(
+          /name="orgUnitId"[\s\S]*?<option value="unit" selected="">/,
+        );
       }
       for (const name of ["name"]) {
         const field = fields.find((tag) => tag.includes(`name="${name}"`));
@@ -551,7 +554,7 @@ describe("unmounted territory and route administration", () => {
     expect(html).toContain("Metro territory");
     expect(html).toContain("No salesperson assigned");
     expect(html).toMatch(
-      /Metro territory<\/div><div[^>]*>NCR · .* · No salesperson<\/div>/,
+      /Metro territory<\/div><div[^>]*>Location · No salesperson<\/div>/,
     );
     expect(state.calls).toContainEqual({
       name: "territories/queries:list",

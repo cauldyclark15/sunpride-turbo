@@ -25,6 +25,7 @@ import {
 import { AddPosition } from "./people/add-position";
 import { LatestFieldApp } from "./latest-field-app";
 import { useFormTelemetry } from "../lib/telemetry";
+import { ShortRow } from "./page-visuals";
 
 type Person = Doc<"profiles">;
 export type AssignableRole =
@@ -489,7 +490,6 @@ export function PeopleAdmin() {
               name={row.name || row.email}
             />
           ) : null}
-          {editOrHistory(row)}
         </span>
       ),
     },
@@ -647,9 +647,16 @@ export function PeopleAdmin() {
   return (
     <div className="grid gap-4">
       <h2 className="text-[20px] font-semibold text-foreground">People</h2>
-      {canManage ? <AddPosition /> : null}
-      <ShareFieldAppCard />
-      <LatestFieldApp />
+      <details className="rounded-xl border border-border">
+        <summary className="cursor-pointer px-4 py-3 text-sm font-medium">
+          Field app & job titles
+        </summary>
+        <div className="grid gap-3 p-4 pt-0">
+          {canManage ? <AddPosition /> : null}
+          <ShareFieldAppCard />
+          <LatestFieldApp />
+        </div>
+      </details>
       {invited && canManage ? (
         <section
           aria-label="Phone registration is separate"
@@ -657,18 +664,13 @@ export function PeopleAdmin() {
         >
           <h3 className="font-semibold">Phone registration is separate</h3>
           <p className="mt-1 text-muted">
-            Invitation accepted means the person has accepted their account
-            invitation. It does not register their phone. If the Field app says
-            Register phone, open{" "}
             <Link
-              href="/setup?section=devices#waiting-phones"
+              href="/admin?section=devices#waiting-phones"
               className="underline"
             >
               Setup &gt; Phones
-            </Link>
-            , find their name under Phones waiting to be registered, check the
-            phone code matches, then click Register. On the phone, tap Check
-            again.
+            </Link>{" "}
+            — register the phone after the person signs in.
           </p>
         </section>
       ) : null}
@@ -699,6 +701,47 @@ export function PeopleAdmin() {
           range={cursorRange(cursors.length, PEOPLE_PAGE_SIZE, result)}
           columns={columns}
           rowKey={(row) => row._id}
+          rowEnd={editOrHistory}
+          compactRow={(row) => (
+            <ShortRow
+              name={row.name?.trim() || row.email}
+              meta={roleLabel(row.role)}
+              amount=""
+              status={formatStatus(row.status)}
+            >
+              <dl className="grid gap-2 sm:grid-cols-2">
+                {row.name?.trim() ? (
+                  <div>
+                    <dt className="text-muted">Email</dt>
+                    <dd className="break-all">{row.email}</dd>
+                  </div>
+                ) : null}
+                <div>
+                  <dt className="text-muted">Employee ID</dt>
+                  <dd>{row.employeeCode || "—"}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted">Supervisor</dt>
+                  <dd>{supervisorOf(row.supervisorSubject)}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted">Branch</dt>
+                  <dd>{unitOf(row.orgUnitId)}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted">Position</dt>
+                  <dd>{positionOf(row.positionId)}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted">Field app</dt>
+                  <dd>
+                    <span>{appModePill(row)}</span>
+                  </dd>
+                </div>
+              </dl>
+              {columns.find((column) => column.key === "edit")?.render(row)}
+            </ShortRow>
+          )}
           bulkActions={
             canManage
               ? [{ label: "Set app mode", run: (rows) => setBulkPeople(rows) }]
@@ -948,8 +991,13 @@ export function PeopleAdmin() {
             className="grid gap-4"
           >
             <p className="text-sm text-muted">
-              Saving sends an invitation with account instructions. Salespeople
-              and sales managers also receive the Field app links.
+              <Link
+                href="/admin?section=devices#waiting-phones"
+                className="underline"
+              >
+                Register the phone in Setup &gt; Phones
+              </Link>{" "}
+              after the person signs in on it.
             </p>
             <FormField label="Full name">
               <Input

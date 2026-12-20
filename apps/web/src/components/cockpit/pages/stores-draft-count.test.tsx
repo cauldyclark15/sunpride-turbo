@@ -69,11 +69,15 @@ it.each(["list", "new", "drafts"])(
     expect(html).toMatch(/>Prospects<span[^>]*>3<\/span>/);
     expect(html).toContain('href="/customers?tab=drafts"');
     expect(state.reads).toHaveBeenCalledWith(
-      ["masters", "customer-drafts", "count"],
+      ["customers", "drafts", "count"],
       "/api/v1/customers/drafts?countOnly=true",
     );
+    expect(state.reads).toHaveBeenCalledWith(
+      ["customers", "prospects", "waiting-count"],
+      "/api/v1/customers?awaitingApproval=true&limit=1&offset=0",
+    );
     expect(state.live).toHaveBeenCalledWith("masters", [
-      ["masters", "customer-drafts"],
+      ["customers", "drafts"],
     ]);
   },
 );
@@ -116,11 +120,11 @@ it.each([
     role,
   );
   expect(state.reads).toHaveBeenCalledWith(
-    allowed ? ["masters", "customer-drafts", "count"] : null,
+    allowed ? ["customers", "drafts", "count"] : null,
     "/api/v1/customers/drafts?countOnly=true",
   );
   expect(html.includes(">Drafts<span")).toBe(allowed);
   expect(state.live).toHaveBeenCalledWith(allowed ? "masters" : null, [
-    ["masters", "customer-drafts"],
+    ["customers", "drafts"],
   ]);
 });

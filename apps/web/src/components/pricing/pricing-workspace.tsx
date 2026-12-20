@@ -267,6 +267,34 @@ export function PricingWorkspace() {
       setNotice("Price list saved. Add product prices below.");
     }
   }
+  async function addPrice(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!selectedList) return;
+    const form = e.currentTarget;
+    const data = new FormData(form);
+    const product = matrix.data?.rows.find(
+      (row) => `${row.productCode}:${row.uom}` === data.get("product"),
+    );
+    if (!product) return;
+    const result = await save("/api/v1/pricing/price-lists/import", {
+      priceListCode: selectedList.code,
+      channelKey: selectedList.channelKey,
+      effectiveFrom: fromDate(data.get("effectiveFrom")),
+      rows: [
+        {
+          productCode: product.productCode,
+          uom: product.uom,
+          unitPriceCentavos: Math.round(Number(data.get("price")) * 100),
+        },
+      ],
+    });
+    if (result) {
+      form.reset();
+      setNotice(
+        `Price saved for ${product.productName}. Add another price or return to Price lists.`,
+      );
+    }
+  }
   async function editList(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!selectedList) return;
@@ -500,7 +528,6 @@ export function PricingWorkspace() {
               </h2>
               {selectedList ? (
                 <p className="text-sm text-muted">
-                  {selectedList.code} ·{" "}
                   {channelLabel(selectedList.channelKey, "Default channel")} ·{" "}
                   {statusWord(selectedList.status)} · from{" "}
                   {shortDate(selectedList.effectiveFrom)}
@@ -543,35 +570,115 @@ export function PricingWorkspace() {
           {canEditSelectedList && selectedList ? (
             <Card label="Add prices" icon={<WorkspaceIcon name="commercial" />}>
               <form
-                data-telemetry-id="price_list_import"
-                onSubmit={importPrices}
-                className="grid gap-3 p-4"
+                data-telemetry-id="price_add"
+                onSubmit={addPrice}
+                className="grid gap-3 p-4 sm:grid-cols-2"
               >
+                <FormField label="Find product">
+                  <input
+                    type="search"
+                    value={search}
+                    placeholder="Search by name"
+                    onChange={(event) => {
+                      setSearch(event.target.value);
+                      setCursors([]);
+                    }}
+                  />
+                </FormField>
+                <FormField label="Product & pack">
+                  <select name="product" required key={search + cursors.length}>
+                    <option value="">Choose a product</option>
+                    {matrix.data?.rows.map((product) => (
+                      <option
+                        key={`${product.productCode}:${product.uom}`}
+                        value={`${product.productCode}:${product.uom}`}
+                      >
+                        {product.productName} · {product.uom}
+                      </option>
+                    ))}
+                  </select>
+                </FormField>
+                <Pager
+                  label="Price product pages"
+                  page={cursors.length + 1}
+                  canPrevious={cursors.length > 0}
+                  canNext={!!matrix.data?.next}
+                  onPrevious={() => setCursors((old) => old.slice(0, -1))}
+                  onNext={() => {
+                    if (matrix.data?.next)
+                      setCursors((old) => [...old, matrix.data!.next!]);
+                  }}
+                />
+                {matrix.data?.rows.length === 0 ? (
+                  <p className="text-sm text-muted">
+                    No products match. Clear the search or{" "}
+                    <Link href="/master-data" className="underline">
+                      add a product
+                    </Link>
+                    .
+                  </p>
+                ) : null}
+                <FormField label="Price (₱)">
+                  <input
+                    name="price"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    placeholder="12.50"
+                    required
+                  />
+                </FormField>
                 <FormField label="Prices start on">
                   <input
-                    type="date"
                     name="effectiveFrom"
+                    type="date"
                     defaultValue={manilaToday()}
                     required
                   />
                 </FormField>
-                <FormField
-                  label="Product, unit, price"
-                  hint="Example: SKU001,PC,1250 is ₱12.50 a piece."
+                <Button
+                  type="submit"
+                  variant="primary"
+                  isDisabled={busy || !matrix.data?.rows.length}
                 >
-                  <textarea name="rows" rows={5} required />
-                </FormField>
-                {error ? (
-                  <p role="alert" className="text-sm text-danger">
-                    {error}
-                  </p>
-                ) : null}
-                <div>
-                  <Button type="submit" variant="primary" isDisabled={busy}>
-                    Save
-                  </Button>
-                </div>
+                  Save price
+                </Button>
               </form>
+              <details className="border-t border-border p-4">
+                <summary className="cursor-pointer text-sm font-medium">
+                  Paste many prices
+                </summary>
+                <form
+                  data-telemetry-id="price_list_import"
+                  onSubmit={importPrices}
+                  className="grid gap-3 p-4"
+                >
+                  <FormField label="Prices start on">
+                    <input
+                      type="date"
+                      name="effectiveFrom"
+                      defaultValue={manilaToday()}
+                      required
+                    />
+                  </FormField>
+                  <FormField
+                    label="Product, unit, price"
+                    hint="Example: SKU001,PC,1250 is ₱12.50 a piece."
+                  >
+                    <textarea name="rows" rows={5} required />
+                  </FormField>
+                  {error ? (
+                    <p role="alert" className="text-sm text-danger">
+                      {error}
+                    </p>
+                  ) : null}
+                  <div>
+                    <Button type="submit" variant="primary" isDisabled={busy}>
+                      Save
+                    </Button>
+                  </div>
+                </form>
+              </details>
             </Card>
           ) : null}
         </section>

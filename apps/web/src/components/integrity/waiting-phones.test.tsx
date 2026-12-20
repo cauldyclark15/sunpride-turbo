@@ -40,6 +40,7 @@ vi.mock("../../lib/auth", () => ({
 }));
 vi.mock("../../lib/api", () => ({
   useApi: () => ({
+    refetch: vi.fn(),
     data: {
       devices: [],
       assets: [],
@@ -74,9 +75,8 @@ it("SP-0174 Setup > Phones lists phones waiting to be registered with Register a
   expect(html).toContain("Asked Nov 14");
   expect(html).toContain("Replaces Old sales phone");
   expect(html).toContain("Phones guide");
-  expect(html).toContain(
-    "No asset tag, replacement code or old-phone work check is needed.",
-  );
+  expect(html).toContain("Ask the person to sign in on the new phone");
+  expect(html).toContain(">Check again</button>");
   expect(html).toContain(
     "Controlled handover in Fleet &amp; integrity is optional.",
   );

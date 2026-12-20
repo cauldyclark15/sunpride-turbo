@@ -404,6 +404,7 @@ export function CustomerListView({
   onPage,
   onAdd,
   onFilter,
+  onClearFilters,
   onEdit,
   customerHref,
   adders = [],
@@ -435,6 +436,7 @@ export function CustomerListView({
   onAdd: (name: string) => void;
   onStatus: (status: CustomerStatus | null) => void;
   onFilter: (key: keyof CustomerFilters, value: string | null) => void;
+  onClearFilters?: () => void;
   /** Omit when the person may not edit customers. */
   onEdit?: (row: CustomerRow) => void;
   customerHref: (row: CustomerRow) => string;
@@ -466,36 +468,41 @@ export function CustomerListView({
   ];
   return (
     <div className="grid gap-4">
-      <NumberOverview
-        label="Customer summary"
-        tiles={[
-          {
-            label: awaitingApproval ? "Prospects" : "Customers",
-            value: total?.toLocaleString("en-PH") ?? "—",
-            detail: "Current filters",
-          },
-          {
-            label: "Active",
-            value: statusCounts?.active.toLocaleString("en-PH") ?? "—",
-          },
-          {
-            label: "Awaiting approval",
-            value: approvalTotal?.toLocaleString("en-PH") ?? "—",
-            detail: "All prospects",
-          },
-          {
-            label: "Inactive",
-            value: statusCounts?.inactive.toLocaleString("en-PH") ?? "—",
-          },
-        ]}
-        chart={{
-          label: `Channels · this page (${rows?.length ?? 0} of ${total ?? "—"})`,
-          data: categoryCounts(
-            rows ?? [],
-            (r) => r.distributionChannelName || "Not set",
-          ),
-        }}
-      />
+      <details className="rounded-xl border border-border">
+        <summary className="cursor-pointer px-4 py-3 text-sm font-medium">
+          Customer totals
+        </summary>
+        <NumberOverview
+          label="Customer summary"
+          tiles={[
+            {
+              label: awaitingApproval ? "Prospects" : "Customers",
+              value: total?.toLocaleString("en-PH") ?? "—",
+              detail: "Current filters",
+            },
+            {
+              label: "Active",
+              value: statusCounts?.active.toLocaleString("en-PH") ?? "—",
+            },
+            {
+              label: "Awaiting approval",
+              value: approvalTotal?.toLocaleString("en-PH") ?? "—",
+              detail: "All prospects",
+            },
+            {
+              label: "Inactive",
+              value: statusCounts?.inactive.toLocaleString("en-PH") ?? "—",
+            },
+          ]}
+          chart={{
+            label: `Channels · this page (${rows?.length ?? 0} of ${total ?? "—"})`,
+            data: categoryCounts(
+              rows ?? [],
+              (r) => r.distributionChannelName || "Not set",
+            ),
+          }}
+        />
+      </details>
       {canExport ? (
         <CustomerExport
           query={customerListQuery(q, status, filters, awaitingApproval)}
@@ -536,6 +543,7 @@ export function CustomerListView({
             ([key, value]) => key !== "section" && value,
           ).length,
         }}
+        onClearFilters={onClearFilters}
         rows={rows}
         total={total}
         page={page}
@@ -581,10 +589,14 @@ export function CustomerListView({
                 <button
                   type="button"
                   className={rowActionClass}
-                  aria-label={`${awaitsApproval(r) ? "Complete" : "Edit"} ${r.customerName || r.code}`}
+                  aria-label={`${awaitsApproval(r) ? (awaitingApproval ? "Review" : "Complete") : "Edit"} ${r.customerName || r.code}`}
                   onClick={() => onEdit(r)}
                 >
-                  {awaitsApproval(r) ? "Complete" : "Edit"}
+                  {awaitsApproval(r)
+                    ? awaitingApproval
+                      ? "Review"
+                      : "Complete"
+                    : "Edit"}
                 </button>
               )}
             </div>
@@ -612,10 +624,14 @@ export function CustomerListView({
                 <button
                   type="button"
                   className="inline-flex h-9 items-center rounded-lg border border-border px-3 text-[13px] font-medium text-foreground hover:bg-default-soft"
-                  aria-label={`${awaitsApproval(r) ? "Complete" : "Edit"} ${r.customerName || r.code}`}
+                  aria-label={`${awaitsApproval(r) ? (awaitingApproval ? "Review" : "Complete") : "Edit"} ${r.customerName || r.code}`}
                   onClick={() => onEdit(r)}
                 >
-                  {awaitsApproval(r) ? "Complete" : "Edit"}
+                  {awaitsApproval(r)
+                    ? awaitingApproval
+                      ? "Review"
+                      : "Complete"
+                    : "Edit"}
                 </button>
               )
             : undefined

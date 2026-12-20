@@ -235,6 +235,7 @@ export function ListPage<T>({
   allCount,
   filter = null,
   onFilter,
+  onClearFilters,
   columns,
   rowKey,
   rowHref,
@@ -263,6 +264,8 @@ export function ListPage<T>({
   allCount?: number | null;
   filter?: string | null;
   onFilter?: (id: string | null) => void;
+  /** Clears caller-owned dropdown filters as well as the status chip. */
+  onClearFilters?: () => void;
   columns: ListColumn<T>[];
   rowKey: (row: T) => string;
   rowHref?: (row: T) => string;
@@ -274,7 +277,7 @@ export function ListPage<T>({
   /** Cursor lists without a total: the rows shown and whether more follow (L1). */
   range?: { from: number; to: number; more: boolean } | null;
   /**
-   * Extra filter controls (dropdowns). On a phone they fold behind a
+   * Extra filter controls (dropdowns). They fold behind a
    * "Filters" toggle so the search and the rows stay on the first screen.
    */
   filterPanel?: { node: ReactNode; active: number };
@@ -354,7 +357,7 @@ export function ListPage<T>({
             type="button"
             aria-expanded={filtersOpen}
             onClick={() => setFiltersOpen((o) => !o)}
-            className="inline-flex h-10 w-fit items-center gap-2 rounded-xl border border-border px-4 text-[14px] font-medium text-foreground hover:bg-default-soft sm:hidden"
+            className="inline-flex h-11 w-fit items-center gap-2 rounded-xl border border-border px-4 text-[14px] font-medium text-foreground hover:bg-default-soft"
           >
             Filters
             {filterPanel.active ? (
@@ -363,7 +366,7 @@ export function ListPage<T>({
               </span>
             ) : null}
           </button>
-          <div className={filtersOpen ? "block" : "hidden sm:block"}>
+          <div className={filtersOpen ? "block" : "hidden"}>
             {filterPanel.node}
           </div>
         </div>
@@ -442,7 +445,20 @@ export function ListPage<T>({
           data-testid="list-empty"
         >
           <p className="text-[17px] font-semibold text-foreground">
-            {query ? `No ${noun.one} named “${query}”` : `No ${noun.many} yet`}
+            {query
+              ? `No ${noun.one} named “${query}”`
+              : filter || filterPanel?.active
+                ? `No ${noun.many} match these filters`
+                : range?.more
+                  ? `No ${noun.many} on this page`
+                  : `No ${noun.many} yet`}
+          </p>
+          <p className="text-sm text-muted">
+            {range?.more
+              ? "Try the next page or change your search."
+              : onAdd
+                ? `Add a ${noun.one} to get started, or change your search.`
+                : "Try another search or return to the previous view."}
           </p>
           <div className="flex flex-wrap gap-2">
             {onAdd ? (
@@ -465,6 +481,18 @@ export function ListPage<T>({
                 Clear search
               </button>
             ) : null}
+            {(filter && onFilter) || (filterPanel?.active && onClearFilters) ? (
+              <button
+                type="button"
+                className="inline-flex h-12 items-center rounded-xl border border-border px-5 text-[15px] font-medium"
+                onClick={() => {
+                  onFilter?.(null);
+                  onClearFilters?.();
+                }}
+              >
+                Clear filters
+              </button>
+            ) : null}
           </div>
         </div>
       ) : null}
@@ -472,6 +500,7 @@ export function ListPage<T>({
       {rows?.length && compactRow ? (
         <section
           aria-label={noun.many}
+          data-testid="list-compact"
           className="overflow-hidden rounded-xl border border-border bg-surface"
         >
           <label className="flex h-9 items-center gap-3 border-b border-separator px-4 text-[12px] text-muted">
@@ -488,7 +517,7 @@ export function ListPage<T>({
             {rows.map((row) => (
               <li
                 key={rowKey(row)}
-                className="grid grid-cols-[1.25rem_minmax(0,1fr)] items-start pl-4"
+                className={`grid ${rowEnd ? "grid-cols-[1.25rem_minmax(0,1fr)_auto]" : "grid-cols-[1.25rem_minmax(0,1fr)]"} items-start pl-4`}
               >
                 <input
                   type="checkbox"
@@ -498,6 +527,11 @@ export function ListPage<T>({
                   className="mt-5 size-4"
                 />
                 {compactRow(row)}
+                {rowEnd ? (
+                  <div className="px-3 pt-3" data-testid="compact-row-action">
+                    {rowEnd(row)}
+                  </div>
+                ) : null}
               </li>
             ))}
           </ul>

@@ -63,7 +63,8 @@ describe("master data using the real API hooks", () => {
     expect(html).toContain("Export CSV");
     // Add product sits in the header row, before the table
     expect(html).toMatch(/data-testid="list-add"[^>]*>.*Add product/);
-    expect(html.indexOf("list-add")).toBeLessThan(html.indexOf("list-table"));
+    expect(html).toContain('data-testid="list-compact"');
+    expect(html.indexOf("list-add")).toBeLessThan(html.indexOf("list-compact"));
     // a visible Edit on the row; no repeated price jargon, no intro paragraph
     expect(html).toMatch(/aria-label="Edit Sample meat"[^>]*>Edit<\/button>/);
     expect(html).not.toContain("Governed price");

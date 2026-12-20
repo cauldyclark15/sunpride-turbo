@@ -125,6 +125,17 @@ beforeEach(() => {
 });
 
 describe("prices · price lists", () => {
+  it("offers a named product and peso entry with bulk entry folded away", () => {
+    const h = render("list=raw-list");
+    expect(h).toContain('data-telemetry-id="price_add"');
+    expect(h).toContain("Product &amp; pack");
+    expect(h).toContain("Canned food · PC");
+    expect(h).toContain("Price (₱)");
+    expect(h).toContain('name="price"');
+    expect(h).toContain('step="0.01"');
+    expect(h).toContain("Save price");
+    expect(h).toMatch(/<details[^>]*><summary[^>]*>Paste many prices/);
+  });
   it.each([
     ["super_admin", true],
     ["admin", true],

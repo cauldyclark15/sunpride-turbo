@@ -259,7 +259,12 @@ export function PlanActualView({
         </p>
       </ReportDetails>
       {!data.days.length ? (
-        <p>No planned stops or visits match.</p>
+        <div className="grid gap-1 rounded-xl border border-border p-4 text-sm">
+          <p>No planned stops or visits match.</p>
+          <p className="text-muted">
+            Try another date or choose All for the salesman and territory.
+          </p>
+        </div>
       ) : (
         <>
           <h3 className="font-semibold">By salesman</h3>
@@ -485,7 +490,26 @@ export function PlanActualWorkspace() {
         ])}
         {select("groupId", "Customer group", options?.groups)}
         <button
-          className="h-10 rounded-lg border border-border px-4"
+          type="button"
+          className="h-11 rounded-lg border border-border px-4 text-sm"
+          onClick={() => {
+            const reset = {
+              from: today.slice(0, 8) + "01",
+              to: today,
+              profileId: "",
+              unitId: "",
+              territoryId: "",
+              territoryType: "",
+              groupId: "",
+            };
+            setFilters(reset);
+            setQuery(reset);
+          }}
+        >
+          Reset filters
+        </button>
+        <button
+          className="h-11 rounded-lg bg-foreground px-5 font-medium text-background"
           type="submit"
         >
           Show report
