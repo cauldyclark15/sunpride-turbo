@@ -1,6 +1,6 @@
 package com.sunpride.field.sell.storage
 
-/** Legacy fixtures retain their contract; production v2 partitions require a complete current grant. */
+/** A complete downloaded authorization has no offline time limit. Explicit holds still stop use. */
+@Suppress("UNUSED_PARAMETER")
 fun SyncMetaRow.authorizes(now: Long): Boolean = !held && (!fullAuthSubject.startsWith("v2|") ||
-    cursor != null && scopeFingerprint != null && authorizationEpoch != null &&
-    leaseExpiresAt != null && leaseExpiresAt > now && cacheExpiresAt != null && cacheExpiresAt > now)
+    cursor != null && scopeFingerprint != null && authorizationEpoch != null)

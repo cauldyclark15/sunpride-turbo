@@ -472,3 +472,24 @@ test("SP-0380 counts and unloads through the inventory authority without an offi
     )[0].physical_base,
   ).toBe("20");
 });
+
+test("SP-0380 an older approved request feeds its adjusted quantity into an empty van without a checker or new movement", async () => {
+  const nextWeek = crypto.randomUUID();
+  await h.db`insert into truck_weeks(id,week_start,salesperson_profile_id,org_unit_id,status,created_by,updated_by,request_status,request_facts)
+    select ${nextWeek},week_start-7,salesperson_profile_id,org_unit_id,'open',created_by,updated_by,'approved',request_facts from truck_weeks where id=${week}`;
+  await h.db`insert into truck_week_lines(week_id,product_id,requested_base,approved_base,served_base) values(${nextWeek},${product},20,18,0)`;
+  const before = await h.db`select id from inventory_movements`;
+  const opened = await open();
+  expect(opened.status).toBe(200);
+  const [sheet] =
+    await h.db`select * from route_day_stock_sheets where trip_id=${opened.body.tripId}`;
+  expect(sheet.week_id).toBe(nextWeek);
+  expect(sheet.lines[0]).toMatchObject({
+    productId: product,
+    expectedBase: "18",
+    currentBase: "0",
+  });
+  expect(await h.db`select id from inventory_movements`).toHaveLength(
+    before.length,
+  );
+});

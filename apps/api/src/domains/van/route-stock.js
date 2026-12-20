@@ -15,7 +15,7 @@ export async function prepareRouteStock(db, trip, weekId) {
     await db`select trip_id from route_day_stock_sheets where trip_id=${trip.id}`;
   if (old || !["loaded", "loading", "planned"].includes(trip.status)) return;
   const request =
-    await db`select l.product_id,l.requested_base,l.served_base,k.loaded_base from truck_week_lines l
+    await db`select l.product_id,coalesce(l.approved_base,l.requested_base) as requested_base,l.served_base,k.loaded_base from truck_week_lines l
     left join truck_week_loaded_lines k on k.week_id=l.week_id and k.product_id=l.product_id where l.week_id=${weekId} order by l.product_id`;
   const balances =
     await db`select product_id,available_base,damaged_base from inventory_balances where location_id=${trip.truck_location_id} and deleted_at is null`;

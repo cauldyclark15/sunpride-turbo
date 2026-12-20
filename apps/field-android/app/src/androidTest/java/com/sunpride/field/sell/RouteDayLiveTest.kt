@@ -37,7 +37,7 @@ class RouteDayLiveTest {
     private fun tag(name: String) = rule.onNodeWithTag(name)
     private fun waitTag(name: String) = waitFor { rule.onAllNodesWithTag(name).fetchSemanticsNodes().isNotEmpty() }
     private fun tap(name: String) { waitTag(name); runCatching { tag(name).performScrollTo() }; tag(name).performClick();taps++;rule.waitForIdle() }
-    private fun type(name: String, value: String) { waitTag(name);tag(name).performScrollTo().performTextReplacement(value);androidx.test.espresso.Espresso.closeSoftKeyboard() }
+    private fun type(name: String, value: String) { waitTag(name);tag(name).performScrollTo().performClick();taps++;tag(name).performTextReplacement(value);androidx.test.espresso.Espresso.closeSoftKeyboard() }
     private fun shot(name: String) {
         rule.waitForIdle(); Thread.sleep(350)
         val automation=InstrumentationRegistry.getInstrumentation().uiAutomation
@@ -61,6 +61,7 @@ class RouteDayLiveTest {
     @Test fun fullPlanlessDay() {
         val source=file("proof.json");assumeTrue("Opt-in sample lane proof absent",source.exists())
         val f=JSONObject(source.readText());source.delete();mode=f.optString("mode","online");file("result.json").delete();file("screens-dir").delete()
+        listOf("registered","offline","online","checker","audit-offline","final-online").forEach { file(it).delete();file("$it-ready").delete() }
         val environment=AppEnvironment(f.getString("origin"));check(BuildConfig.DEBUG && environment.apiOrigin=="http://127.0.0.1:5000")
         val key=KeystoreDeviceKey.loadOrCreate(context,alias)
         file("key.json").writeText(JSONObject().put("publicKey",key.publicKeyBase64).put("keyId",RequestSigner.bodyDigest(key.publicKeySpki)).toString())
@@ -73,6 +74,7 @@ class RouteDayLiveTest {
         val printer=object: ReceiptPrinter by NoPrinter() {
             override suspend fun connect()=if(connected) checkNotNull(embedded).connect() else PrinterStatus.Unavailable
             override suspend fun status()=if(connected) checkNotNull(embedded).status() else PrinterStatus.Unavailable
+            override suspend fun diagnostics()=if(connected) checkNotNull(embedded).diagnostics() else PrinterDiagnostics(PrinterStatus.Unavailable,PaperState.NOT_REPORTED)
             override suspend fun print(doc: ReceiptDocument):PrintResult {
                 check(connected);return checkNotNull(embedded).print(doc).also {printAccepted=it is PrintResult.Success}
             }
@@ -151,8 +153,13 @@ class RouteDayLiveTest {
         tap("sync-now");waitFor{!c.busy&&c.routeDay?.optJSONObject("audit")!=null}
         tap("sell-tab-today");shot("checker-count")
         tag("route-audit-${product.productId}").assertTextContains("Difference 0",substring=true)
+        if(mode=="offline") {
+            barrier("audit-offline")
+            check(runCatching {java.net.Socket().use{it.connect(java.net.InetSocketAddress("127.0.0.1",5000),1000)}}.isFailure)
+        }
         tap("confirm-route-audit");waitTag("route-audit-confirmed");shot("checker-count-confirmed")
         tap("route-cash-handin");waitTag("route-cash-handed");shot("cash-handed-in")
+        if(mode=="offline") {check(c.sync.queued>0);barrier("final-online")}
         tap("sell-tab-more");tap("sync-now");waitFor{!c.busy&&c.sync.queued==0&&c.sync.sending==0};check(c.sync.review==0)
         check(runBlocking{c.repository.savedSales()}.count{!it.isCollection}==2)
         file("result.json").writeText(JSONObject().put("mode",mode).put("tripId",c.trip!!.tripId).put("receipts",2).put("collections",1)
