@@ -1040,14 +1040,13 @@ class LiveFieldBackend(
         val partition=storedScope()?:error("Sync this account first")
         val life=sapMasterLifetime()?:error("Sign in again")
         val ticket=com.sunpride.field.sync.DomainOutbox.ticket()
-        val form=if(kind in setOf("jointcall.capture","collections.capture","truckweek.capture","truckweek.check","truckweek.request")) checkNotNull(domainForms(kind.substringBefore("."),false)) {"Refresh this authorized form before recording"} else null
-        val requestUntil=if(kind=="truckweek.request")form!!.getLong("authorizationExpiresAt") else null
+        if(kind in setOf("jointcall.capture","collections.capture","truckweek.capture","truckweek.check","truckweek.request")) checkNotNull(domainForms(kind.substringBefore("."),false)) {"Refresh this authorized form before recording"}
         val row=com.sunpride.field.sync.DomainOutbox.intent(partition,kind,payload,aggregate,dependencies)
-        withStore { store->store.enqueueDomain(row,System.currentTimeMillis(),requestUntil) {com.sunpride.field.sync.DomainOutbox.current(ticket)&&sapMasterLifetime()==life&&storedScope()==partition} }
+        withStore { store->store.enqueueDomain(row,System.currentTimeMillis()) {com.sunpride.field.sync.DomainOutbox.current(ticket)&&sapMasterLifetime()==life&&storedScope()==partition} }
         runCatching{com.sunpride.field.sync.work.SyncWork.enqueue(context)}
         return row.requestId
     }
-    /** F-223/F-613 independently granted finite snapshots in the existing encrypted partition. */
+    /** F-223/F-613 scoped snapshots; stock requests are retained without an offline time limit. */
     override fun domainForms(kind:String,refresh:Boolean):JSONObject? =
         if (kind == "truckweek") com.sunpride.field.ui.truckstock.StockRequests.withProjection { readDomainForms(kind,refresh) }
         else readDomainForms(kind,refresh)
@@ -1055,7 +1054,10 @@ class LiveFieldBackend(
         require(kind in setOf("jointcall","collections","truckweek"))
         val partition=storedScope()?:return null
         val day=LocalDate.now(ZoneId.of("Asia/Manila")).toString()
-        val grant=projectionGrant("forms:$kind",day)?:return null
+        // Stock requests must survive day/week changes without a fresh download. The existing
+        // projection fence still retires data on explicit denial, sign-out or scope changes.
+        val cacheKey=if(kind=="truckweek") com.sunpride.field.ui.truckstock.StockRequests.CACHE_KEY else day
+        val grant=projectionGrant("forms:$kind",cacheKey)?:return null
         val topic="field.$kind";val params=JSONObject().put("serviceDate",day)
         val store=EncryptedFieldDatabase.store(context,partition)
         fun refuse(){if(!grant.deny())auth.signOut()}
@@ -1070,10 +1072,10 @@ class LiveFieldBackend(
                 val data=b.getJSONObject("data")
                 check(data.getString("profileId")==store.employeeId())
                 val expires=minOf(b.getJSONObject("authorization").getLong("expiresAt"),b.getJSONObject("offlineLease").getLong("expiresAt"))
-                check(expires>response.getLong("serverTime"))
+                if(kind!="truckweek")check(expires>response.getLong("serverTime"))
                 if(grant.current()&&storedScope()==partition){
                     val text=JSONObject().put("expiresAt",expires).put("data",data).toString()
-                    grant.wrap(text)?.let{store.putLocalCache(domainFormsCacheEntity(topic),day,it,response.getLong("serverTime"),day)}
+                    grant.wrap(text)?.let{store.putLocalCache(domainFormsCacheEntity(topic),cacheKey,it,response.getLong("serverTime"),cacheKey)}
                     if(kind=="truckweek")try {
                         com.sunpride.field.ui.truckstock.StockRequestNotifications.update(context,store,com.sunpride.field.ui.truckstock.StockRequests.objects(data.optJSONArray("requests"))) {grant.current()&&storedScope()==partition}
                     } catch(e:Exception) { if(e is kotlinx.coroutines.CancellationException)throw e /* Notification failure is not an authorization refusal. */ }
@@ -1081,8 +1083,8 @@ class LiveFieldBackend(
             }catch(e:Exception){if(e is kotlinx.coroutines.CancellationException)throw e;if(e !is AuthFailure||e.kind!=AuthFailure.Kind.OFFLINE)refuse()}
             val snapshotCurrent=if(kind=="truckweek") !store.isHeld()&&store.employeeId()!=null else store.isLeaseValid(System.currentTimeMillis())
             if(!grant.current()||storedScope()!=partition||!snapshotCurrent)return@runBlocking null
-            val cache=store.localCache(domainFormsCacheEntity(topic),day)?.json?.let{grant.read(it)}?.let(::JSONObject)?:return@runBlocking null
-            if(cache.getLong("expiresAt")<=System.currentTimeMillis())return@runBlocking null
+            val cache=store.localCache(domainFormsCacheEntity(topic),cacheKey)?.json?.let{grant.read(it)}?.let(::JSONObject)?:return@runBlocking null
+            if(kind!="truckweek"&&cache.getLong("expiresAt")<=System.currentTimeMillis())return@runBlocking null
             val data=cache.getJSONObject("data")
             if(kind=="truckweek") {
                 val seen=com.sunpride.field.ui.truckstock.StockRequestNotifications.seen(store)

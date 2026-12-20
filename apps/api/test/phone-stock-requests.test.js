@@ -203,10 +203,31 @@ test("SP-0373 signed request, rejection, revision, adjusted approval, same exist
       "rejected",
     );
     // Independent midweek requests use the same weekly/encoder/loading authority, not a second table.
+    // A request saved years ago is delivered unchanged when this phone reconnects.
+    const delayedId = crypto.randomUUID(),
+      capturedAt = Date.parse("2000-01-03T00:00:00Z");
     expect(
-      (await push({ ...payload, requestId: crypto.randomUUID() })).status,
+      (
+        await push(
+          {
+            ...payload,
+            requestId: delayedId,
+            weekStart: "2000-01-03",
+            deviceTime: capturedAt,
+          },
+          crypto.randomUUID(),
+          capturedAt,
+        )
+      ).status,
     ).toBe("applied");
-    expect((await pull()).requests).toHaveLength(2);
+    const retained = (await pull()).requests;
+    expect(retained).toHaveLength(2);
+    expect(
+      retained.find((/** @type {any} */ r) => r.id === delayedId),
+    ).toMatchObject({
+      status: "submitted",
+      weekStart: "2000-01-03",
+    });
     expect((await h.db`select count(*)::int n from coverage_plans`)[0].n).toBe(
       0,
     );

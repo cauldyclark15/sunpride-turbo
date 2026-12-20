@@ -16,6 +16,8 @@ import com.sunpride.field.BuildConfig
 import com.sunpride.field.auth.EnrollmentState
 import com.sunpride.field.auth.SessionVaults
 import com.sunpride.field.device.KeystoreDeviceKey
+import com.sunpride.field.storage.EncryptedFieldDatabase
+import com.sunpride.field.storage.StoreScope
 import com.sunpride.field.ui.FieldController
 import com.sunpride.field.ui.LiveFieldBackend
 import kotlinx.coroutines.*
@@ -69,6 +71,26 @@ class StockRequestLiveEmulatorTest {
         }
         return InstrumentationRegistry.getInstrumentation().uiAutomation.rootInActiveWindow?.let(::text).orEmpty()
     }
+    /** Age only the invented DEV partition/cache, never the phone clock or the live beta app. */
+    private fun ageSampleStockCache(device: String, prefix: String) = runBlocking {
+        val index=context.getSharedPreferences("field_v2_cache_index",android.content.Context.MODE_PRIVATE)
+        val partition=StoreScope(checkNotNull(index.getString("$prefix.subject",null)),device,
+            checkNotNull(index.getString("$prefix.scope",null)))
+        val db=EncryptedFieldDatabase.open(context)
+        try {
+            val store=com.sunpride.field.storage.RoomFieldStore(db,partition,closesDatabase=false)
+            val old=java.time.Instant.parse("2000-01-03T00:00:00Z").toEpochMilli()
+            val meta=checkNotNull(db.rows().partition(partition.account,device,partition.fingerprint))
+            db.rows().putPartition(meta.copy(leaseExpiresAt=old,cacheExpiresAt=old))
+            val row=checkNotNull(store.localCache("local.field.truckweek",StockRequests.CACHE_KEY))
+            val envelope=JSONObject(checkNotNull(row.json))
+            val snapshot=JSONObject(envelope.getString("data")).put("expiresAt",old)
+            snapshot.getJSONObject("data").put("weekStart","2000-01-03").put("serviceDate","2000-01-03")
+            envelope.put("data",snapshot.toString())
+            store.putLocalCache("local.field.truckweek",StockRequests.CACHE_KEY,envelope.toString(),old,StockRequests.CACHE_KEY)
+            assertFalse(store.isLeaseValid(System.currentTimeMillis()))
+        } finally { db.close() }
+    }
     @Test fun offlineRequestRejectionRevisionApprovalAndNotificationAfterOneSync() {
         val input=File(context.filesDir,"sp373-proof.json")
         assumeTrue("Opt-in lane file absent",input.exists())
@@ -94,8 +116,17 @@ class StockRequestLiveEmulatorTest {
             gate("offline")
             // Removing a reverse alone does not close pooled sockets. The host stops its API too.
             assertTrue(runCatching { Socket().use { it.connect(InetSocketAddress("127.0.0.1",5000),1000) } }.isFailure)
+            ageSampleStockCache(enrollment.deviceId,checkNotNull(backend.sapMasterLifetime()).substringBefore('|'))
+            // Exercise the real production read body with another backend and no fresh download.
+            val reopened=LiveFieldBackend(environment,SessionVaults.app(context),context) { KeystoreDeviceKey.loadOrCreate(context) }
+            val retained=checkNotNull(reopened.domainForms("truckweek",false))
+            assertEquals("2000-01-03",retained.getString("weekStart"))
+            assertTrue(retained.getLong("authorizationExpiresAt")<System.currentTimeMillis())
+            rule.runOnIdle { redraw++ }
+            waitTag("stock-request-new")
             rule.onNodeWithTag("stock-request-new").performScrollTo().performClick()
             rule.onNodeWithText("SAMPLE Van 1").performScrollTo().performClick()
+            rule.onNode(hasSetTextAction() and hasText("Week starting Monday")).assertTextContains(StockRequests.weekStart())
             rule.onNodeWithTag("request-qty-SAMPLE-STOCK").performScrollTo().performTextInput("12")
             androidx.test.espresso.Espresso.closeSoftKeyboard()
             rule.onNodeWithTag("stock-request-submit").performScrollTo().performClick()
@@ -137,7 +168,7 @@ class StockRequestLiveEmulatorTest {
             assertTrue(notification().notification.extras.getString("android.title")!!.contains("approved"))
             rule.runOnIdle { redraw++ }
             waitTag("stock-request-badge");shot("approved-badge")
-            File(rule.activity.getExternalFilesDir(null),"sp373-result.json").writeText(JSONObject().put("id",id).put("approved",approved).put("notification",true).put("singleSyncAfterEachDecision",true).toString())
+            File(rule.activity.getExternalFilesDir(null),"sp373-result.json").writeText(JSONObject().put("id",id).put("approved",approved).put("notification",true).put("singleSyncAfterEachDecision",true).put("sampleCacheAgedTo","2000-01-03").put("offlineReadThroughReopenedBackend",true).toString())
             notification().notification.contentIntent.send()
             var openedText = ""
             try {

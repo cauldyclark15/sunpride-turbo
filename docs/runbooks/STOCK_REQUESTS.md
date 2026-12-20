@@ -9,7 +9,7 @@
 ## Boundaries
 
 - Any day, including Sunday and midweek. Several requests may belong to the same Monday-start week. No approved coverage plan or trip is required to request stock.
-- Stock requests use their separately downloaded request permission even after the visit day closes. Its expiry, account/device/scope and held-partition checks still apply. Counts and visits keep their existing recording windows.
+- Stock requests have no offline time limit, including across day and week changes. Download the product/truck list once, then capture and retain requests until the phone reconnects. Account/device/scope, sign-out, explicit access refusal and held-partition checks still apply; no new lease, expiry or timed permission is used. Counts and visits are not changed by this issue.
 - Salesmen see only their own requests. A CDM uses the manager role and the current organizational subtree of both the stored request and the salesman. The maker, submitter and salesman cannot approve or reject their own request.
 - Draft/revised saves, submission and decisions write transactional audit rows. Outbox replay, request revisions and office command receipts prevent duplicate or stale decisions.
 - Phone requests extend the existing truck-week record and lines. Requested, approved, actually served and counted quantities remain distinct. The office can add trip membership to that same approved request when preparing its load. Loading uses adjusted approved quantities; physical stock still changes only through the existing loading/postMovement flow.

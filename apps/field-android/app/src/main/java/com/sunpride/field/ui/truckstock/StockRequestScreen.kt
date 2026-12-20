@@ -70,7 +70,7 @@ fun StockRequestScreen(c: FieldController, modifier: Modifier = Modifier, initia
             var id by remember { mutableStateOf(current?.getString("id") ?: UUID.randomUUID().toString()) }
             val revision = current?.optInt("revision") ?: 0
             var vehicle by remember { mutableStateOf(current?.optString("vehicleId").orEmpty()) }
-            var week by remember { mutableStateOf(current?.optString("weekStart") ?: data!!.getString("weekStart")) }
+            var week by remember { mutableStateOf(current?.optString("weekStart") ?: StockRequests.weekStart()) }
             var search by remember { mutableStateOf("") }
             val quantities = remember { mutableStateMapOf<String,String>().apply { StockRequests.objects(current?.optJSONArray("lines")).forEach { put(it.getString("productId"),it.getLong("requestedBase").toString()) } } }
             val draft=rememberFormDraft(c,"stock-request:${current?.getString("id") ?: "new"}") { o ->

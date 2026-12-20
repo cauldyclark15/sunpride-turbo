@@ -32,40 +32,39 @@ class StockRequestStoreTest {
     @Before fun open() { db=EncryptedFieldDatabase.open(context) }
     @After fun close() { db.close() }
 
-    @Test fun stockRequestUsesItsOwnPermissionAfterVisitDayCloseAndSurvivesReopen() = runBlocking {
+    @Test fun stockRequestHasNoOfflineTimeLimitAndSurvivesReopen() = runBlocking {
         ready()
         assertFalse(store().isLeaseValid(at))
         val row=request()
-        store().enqueueDomain(row,at,at+60_000) { true }
+        // Long past both the visit lease and downloaded cache, with no replacement grant.
+        val yearsLater=java.time.Instant.parse("2099-01-01T00:00:00Z").toEpochMilli()
+        store().enqueueDomain(row,yearsLater) { true }
         db.close();db=EncryptedFieldDatabase.open(context)
         assertEquals(row.serializedOperation,store().history().single().first.serializedOperation)
         assertEquals("pending",store().pending().single().second.state)
-        // Neither an ordinary count nor a request lacking its independent grant gets an exemption.
+        // Ordinary counts still use their existing recording checks, not the request exemption.
         assertThrows(IllegalStateException::class.java) { runBlocking {
-            store().enqueueDomain(request("truckweek.capture"),at) { true }
+            store().enqueueDomain(request("truckweek.capture"),yearsLater) { true }
         } }
         assertThrows(IllegalStateException::class.java) { runBlocking {
-            store().enqueueDomain(request(),at) { true }
+            store().enqueueDomain(request("truckweek.check"),yearsLater) { true }
         } }
         assertFalse(store().isLeaseValid(at))
         assertEquals(1,store().history().size)
         Unit
     }
 
-    @Test fun expiredHeldUnverifiedAndOtherFormPermissionsCannotRecord() = runBlocking {
+    @Test fun heldUnverifiedAndWrongPartitionsCannotRecord() = runBlocking {
         assertThrows(IllegalStateException::class.java) { runBlocking {
-            store().enqueueDomain(request(),at,at+60_000) { true }
+            store().enqueueDomain(request(),at) { true }
         } }
         ready()
-        assertThrows(IllegalStateException::class.java) { runBlocking {
-            store().enqueueDomain(request(),at,at) { true }
-        } }
         assertThrows(IllegalArgumentException::class.java) { runBlocking {
-            store().enqueueDomain(request("truckweek.check"),at,at+60_000) { true }
+            store().enqueueDomain(request().copy(scope="other-scope"),at) { true }
         } }
         store().holdForReview()
         assertThrows(IllegalStateException::class.java) { runBlocking {
-            store().enqueueDomain(request(),at,at+60_000) { true }
+            store().enqueueDomain(request(),at) { true }
         } }
         assertTrue(store().history().isEmpty())
         Unit
@@ -75,7 +74,7 @@ class StockRequestStoreTest {
         ready()
         var checks=0
         assertThrows(IllegalStateException::class.java) { runBlocking {
-            store().enqueueDomain(request(),at,at+60_000) { ++checks==1 }
+            store().enqueueDomain(request(),at) { ++checks==1 }
         } }
         assertTrue(store().history().isEmpty())
         assertTrue(store().pending().isEmpty())

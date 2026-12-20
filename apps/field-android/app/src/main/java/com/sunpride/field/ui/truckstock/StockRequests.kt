@@ -6,6 +6,9 @@ import org.json.JSONObject
 /** Pure wire and inbox rules, shared by sync, the screen and JVM tests. */
 object StockRequests {
     const val OP = "truckweek.request"
+    const val CACHE_KEY = "requests"
+    fun weekStart(day: java.time.LocalDate = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Manila"))): String =
+        day.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY)).toString()
     // The screen, unread badge and sync share one ProjectionGrant sequence. A concurrent
     // cache read must not retire another reader (or the verified response being saved).
     private val projectionLock = Any()

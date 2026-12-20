@@ -20,6 +20,11 @@ class StockRequestsTest {
         val p=StockRequests.payload("request",2,"2026-12-14","truck",mapOf("p" to "10"),true)
         assertEquals(2,p.getInt("expectedRevision"));assertTrue(p.getBoolean("submit"))
     }
+    @Test fun newRequestUsesCurrentWeekEvenWhenItsDownloadedListsAreOld() {
+        for(day in listOf("2026-12-21","2026-12-23","2026-12-27"))
+            assertEquals("2026-12-21",StockRequests.weekStart(java.time.LocalDate.parse(day)))
+        assertEquals("2098-12-29",StockRequests.weekStart(java.time.LocalDate.parse("2099-01-01")))
+    }
     @Test fun notificationAndBadgeKeysChangeOncePerDecision() {
         val approved=JSONObject().put("id","r").put("revision",4).put("status","approved")
         val rejected=JSONObject().put("id","r").put("revision",2).put("status","rejected")
@@ -35,7 +40,7 @@ class StockRequestsTest {
         val secondEntered=java.util.concurrent.CountDownLatch(1)
         val grants=java.util.concurrent.ConcurrentHashMap<String,String>()
         fun grant()=com.sunpride.field.auth.ProjectionGrant("sample", "forms:truckweek", grants::get,
-            {key,value->grants[key]=value;true}).also{it.begin("2026-12-20")}
+            {key,value->grants[key]=value;true}).also{it.begin(StockRequests.CACHE_KEY)}
         val packet=StockRequests.withProjection{checkNotNull(grant().wrap("sample stock request"))}
         try {
             val first=pool.submit<String> { StockRequests.withProjection {

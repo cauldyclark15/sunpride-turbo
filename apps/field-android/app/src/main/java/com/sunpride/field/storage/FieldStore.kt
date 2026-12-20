@@ -505,15 +505,14 @@ class RoomFieldStore(private val db: StoreDatabase, private val identity: StoreS
         }
     }
     /** F-407/F-223/F-613: bounded domain forms use the existing atomic intent/outbox transaction. */
-    suspend fun enqueueDomain(intent:IntentRow,now:Long,stockRequestExpiresAt:Long?=null,isCurrent:()->Boolean){
+    suspend fun enqueueDomain(intent:IntentRow,now:Long,isCurrent:()->Boolean){
         require(intent.account==a&&intent.deviceId==d&&intent.scope==s&&com.sunpride.field.sync.DomainOutbox.isDomain(intent.kind))
         require(intent.serializedOperation.length in 1..100000)
-        require(stockRequestExpiresAt==null || intent.kind=="truckweek.request")
         db.withTransaction{
-            // A stock request has its own downloaded permission, not the visit-day window.
-            // Never let that permission unlock counts, visits, or a held/unverified partition.
-            val recordingAllowed=if(stockRequestExpiresAt!=null) metadata().let {
-                !it.held && it.activeGeneration!=null && now<stockRequestExpiresAt
+            // Stock requests have no offline time limit. Keep the verified account/device/scope
+            // and revocation checks, without extending any other form's recording window.
+            val recordingAllowed=if(intent.kind=="truckweek.request") metadata().let {
+                !it.held && it.activeGeneration!=null && it.employeeJson!=null
             } else isLeaseValid(now)
             check(isCurrent()&&recordingAllowed){"Refresh the current account before recording."}
             check(pending().count{com.sunpride.field.sync.DomainOutbox.isDomain(it.first.kind)}<100){"Sync saved forms first."}
