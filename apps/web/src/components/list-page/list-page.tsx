@@ -246,6 +246,7 @@ export function ListPage<T>({
   range,
   filterPanel,
   compactRow,
+  empty,
 }: {
   noun: { one: string; many: string };
   rows: T[] | null;
@@ -283,6 +284,8 @@ export function ListPage<T>({
   filterPanel?: { node: ReactNode; active: number };
   /** Presentation only; retain columns for the unchanged selection/export contract. */
   compactRow?: (row: T) => ReactNode;
+  /** Default empty queue guidance; never replaces a filtered or paged result. */
+  empty?: { title: string; detail: string; action?: ReactNode };
 }) {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const keys = (rows ?? []).map(rowKey);
@@ -301,6 +304,15 @@ export function ListPage<T>({
   const chosen = (rows ?? []).filter((r) => picked.has(rowKey(r)));
   const add = addLabel ?? `Add ${noun.one}`;
   const query = q.trim();
+  const emptyQueue =
+    page === 1 &&
+    !total &&
+    !query &&
+    !filter &&
+    !filterPanel?.active &&
+    !range?.more
+      ? empty
+      : undefined;
   const pages = total ? Math.max(1, Math.ceil(total / pageSize)) : 1;
   const allPicked = keys.length > 0 && keys.every((k) => picked.has(k));
   const actions: BulkAction<T>[] = [
@@ -445,22 +457,25 @@ export function ListPage<T>({
           data-testid="list-empty"
         >
           <p className="text-[17px] font-semibold text-foreground">
-            {query
-              ? `No ${noun.one} named “${query}”`
-              : filter || filterPanel?.active
-                ? `No ${noun.many} match these filters`
-                : range?.more
-                  ? `No ${noun.many} on this page`
-                  : `No ${noun.many} yet`}
+            {emptyQueue?.title ??
+              (query
+                ? `No ${noun.one} named “${query}”`
+                : filter || filterPanel?.active
+                  ? `No ${noun.many} match these filters`
+                  : range?.more
+                    ? `No ${noun.many} on this page`
+                    : `No ${noun.many} yet`)}
           </p>
           <p className="text-sm text-muted">
-            {range?.more
-              ? "Try the next page or change your search."
-              : onAdd
-                ? `Add a ${noun.one} to get started, or change your search.`
-                : "Try another search or return to the previous view."}
+            {emptyQueue?.detail ??
+              (range?.more
+                ? "Try the next page or change your search."
+                : onAdd
+                  ? `Add a ${noun.one} to get started, or change your search.`
+                  : "Try another search or return to the previous view.")}
           </p>
           <div className="flex flex-wrap gap-2">
+            {emptyQueue?.action}
             {onAdd ? (
               <button
                 type="button"

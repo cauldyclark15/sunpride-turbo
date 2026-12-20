@@ -1,4 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
+import Link from "next/link";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("next/link", () => ({
@@ -49,6 +50,47 @@ const html = (el: React.ReactElement) =>
   renderToStaticMarkup(el).replaceAll("&amp;", "&");
 
 describe("ListPage", () => {
+  it("SP-0386 gives an empty approval queue its own next action", () => {
+    const out = html(
+      <ListPage
+        {...base}
+        rows={[]}
+        total={0}
+        empty={{
+          title: "All reviewed",
+          detail: "New requests appear here.",
+          action: <Link href="/customers">View customers</Link>,
+        }}
+      />,
+    );
+    expect(out).toContain("All reviewed");
+    expect(out).toContain("New requests appear here.");
+    expect(out).toContain('href="/customers"');
+    expect(out).not.toContain("No things yet");
+  });
+  it.each([
+    { q: "Alpha" },
+    { filter: "open" },
+    { filterPanel: { node: <span>Branch</span>, active: 1 } },
+    { page: 2, total: 80 },
+    { range: { from: 26, to: 25, more: true } },
+  ])(
+    "SP-0386 keeps filtered and later pages distinct from an empty queue: %j",
+    (props) => {
+      const out = html(
+        <ListPage
+          {...base}
+          rows={[]}
+          total={0}
+          {...props}
+          empty={{ title: "All reviewed", detail: "New requests appear here." }}
+        />,
+      );
+      expect(out).not.toContain("All reviewed");
+      expect(out).not.toContain("New requests appear here.");
+    },
+  );
+
   it("keeps selection, filters, paging and complete CSV columns with compact rows", () => {
     const rows = [{ id: "a", name: "Alpha", note: "Evidence" }];
     const out = html(

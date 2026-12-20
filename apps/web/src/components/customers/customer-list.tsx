@@ -545,6 +545,19 @@ export function CustomerListView({
         }}
         onClearFilters={onClearFilters}
         rows={rows}
+        empty={
+          awaitingApproval
+            ? {
+                title: "No customers waiting for approval",
+                detail: "New requests appear here when they are sent.",
+                action: (
+                  <Link href="/customers" className={rowActionClass}>
+                    View customers
+                  </Link>
+                ),
+              }
+            : undefined
+        }
         total={total}
         page={page}
         onPage={onPage}

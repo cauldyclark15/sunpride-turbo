@@ -132,22 +132,30 @@ export function CustomerEditor({
   return (
     <div className="grid gap-4">
       {loaded.data ? (
-        <CustomerFrequencyEditor
-          key={`${loaded.data.id}-${loaded.data.visitFrequency}`}
-          customerIds={[loaded.data.id]}
-          initialValue={loaded.data.visitFrequency}
-          summary={visitFrequencySummary(
-            loaded.data.visitFrequencyDays,
-            loaded.data.visitFrequencyPerMonth,
-            loaded.data.visitFrequencyPeriod,
-            loaded.data.visitFrequencyCount,
-          )}
-          canManage={
-            can("outlet.frequency.manage") && loaded.data.status !== "inactive"
-          }
-        />
+        <details className="rounded-xl border border-border p-4">
+          <summary className="cursor-pointer text-sm font-medium text-foreground">
+            Visits and prices (optional)
+          </summary>
+          <div className="mt-4 grid gap-4">
+            <CustomerFrequencyEditor
+              key={`${loaded.data.id}-${loaded.data.visitFrequency}`}
+              customerIds={[loaded.data.id]}
+              initialValue={loaded.data.visitFrequency}
+              summary={visitFrequencySummary(
+                loaded.data.visitFrequencyDays,
+                loaded.data.visitFrequencyPerMonth,
+                loaded.data.visitFrequencyPeriod,
+                loaded.data.visitFrequencyCount,
+              )}
+              canManage={
+                can("outlet.frequency.manage") &&
+                loaded.data.status !== "inactive"
+              }
+            />
+            <CustomerPriceList outletId={loaded.data.id} />
+          </div>
+        </details>
       ) : null}
-      {loaded.data ? <CustomerPriceList outletId={loaded.data.id} /> : null}
       <EditorBody
         key={loaded.data ? loaded.data.id : "new"}
         customer={loaded.data ?? null}
@@ -572,7 +580,7 @@ function EditorBody({
             ? awaitsApproval(saved)
               ? "Saved. Still waiting for approval."
               : "Saved."
-            : `Customer ${saved.code} created as a prospect.`,
+            : "Customer saved. Ready for approval.",
       });
       onDone?.(saved);
     }
@@ -798,6 +806,26 @@ export function CustomerEditorView({
   onDeactivateCancel?: () => void;
   onDeactivate?: () => void;
 }) {
+  const formRef = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (message?.tone !== "error") return;
+    const field = formRef.current?.querySelector<HTMLElement>(
+      '[aria-invalid="true"]',
+    );
+    if (field) {
+      let parent = field.parentElement;
+      while (parent && parent !== formRef.current) {
+        if (parent instanceof HTMLDetailsElement) parent.open = true;
+        parent = parent.parentElement;
+      }
+      field.focus({ preventScroll: true });
+      field.scrollIntoView({ block: "center" });
+    } else {
+      formRef.current
+        ?.querySelector('[role="status"]')
+        ?.scrollIntoView({ block: "center" });
+    }
+  }, [message]);
   const canReject =
     !!customer &&
     canApprove &&
@@ -819,6 +847,7 @@ export function CustomerEditorView({
         : "border-[#f1d9a8] bg-[#fdf8ec] text-[#7a4a05]";
   return (
     <form
+      ref={formRef}
       className="grid gap-4"
       noValidate
       onSubmit={(e) => {

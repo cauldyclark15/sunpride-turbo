@@ -162,9 +162,13 @@ describe("Transfers list", () => {
   });
   it("empty list offers Add transfer instead of only another filter", () => {
     const html = view({ transfers: [], filter: "closed" });
-    expect(html).toContain("No transfers yet");
+    expect(html).toContain("No transfers match these filters");
+    expect(html).toContain("Clear filters");
     expect(html).toContain('data-testid="list-add-named"');
     expect(html).not.toContain("Try another filter");
+    const unfiltered = view({ transfers: [], filter: null });
+    expect(unfiltered).toContain("No transfers yet");
+    expect(unfiltered).toContain('data-testid="list-add-named"');
   });
   it("reads filter, search and page from the URL", async () => {
     nav.params = new URLSearchParams("filter=open&q=mandaue");

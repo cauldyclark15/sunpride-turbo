@@ -405,11 +405,12 @@ A submitted customer stays a **Prospect** until approved. Existing customers kee
 
 1. Open **Customers**, then **Prospects**. **Prospects to complete and approve** lists
    customers waiting for approval. Search by Customer Code, Customer Name or Registered Name.
-2. Click **Complete** on a row and review the names. Other details can be added later.
+2. Click **Review** on a row and review the names. Open the optional sections for location,
+   assignment, payment or delivery details when needed.
 3. If you change anything, click **Save**. Missing names are highlighted; fill them in.
-4. Click **Approve**. Approval sets the customer **Active**, even without a location.
+4. Click **Approve**, then **Yes, approve**. Approval sets the customer **Active**, even without a location.
 
-You cannot approve a customer you captured yourself; another approver must do it.
+A Channel Development Manager can review and approve submitted customers.
 To stop serving a customer, open it and click **Deactivate**, give a reason and click
 **Confirm deactivate**.
 
@@ -480,7 +481,7 @@ Field › Coverage › **Setup**.
 ### 11.1 Territories
 
 1. Open Setup › **Territories** and click **Add territory**.
-2. Enter **Name**, optionally **Channel**. The territory reference is generated automatically on save (for example **TR000001**); it cannot be typed or changed. Existing references remain unchanged.
+2. Enter **Name**, optionally **Channel**. The territory reference is generated automatically on save; it cannot be typed or changed. Existing references remain unchanged.
 3. Choose the **Owning branch**.
 4. Set the **Effective date** (and an **End date** only if it has a planned end).
 5. Enter the **Reason (required)** and click **Save**.
@@ -526,7 +527,8 @@ links there.
    them: Sales Organization narrows Sales Office, Distribution Channel and Delivering Plant;
    Distribution Channel narrows Customer Grp 1, which narrows Customer Grp 2 (greyed out when
    the chain has none); Region → Province → Municipality → Barangay → Postal Code.
-3. Customer Address is built from the location parts; type over it if needed.
+3. Open the optional sections to add more information. The address is built from Street 1
+   and the selected places; no separate address field is needed.
 4. Click **Save**. A new customer starts as a **Prospect** (section 9).
 
 To edit: click **Edit** at the end of the customer's row (or open it), change and **Save**.

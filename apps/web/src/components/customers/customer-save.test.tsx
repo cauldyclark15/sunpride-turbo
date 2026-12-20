@@ -648,7 +648,7 @@ describe("SP-0255 optional Street 1 on customer enrollment", () => {
         const html = render();
         expect(view().errors).toEqual({});
         expect(html).not.toContain('aria-describedby="cm-street1-error"');
-        expect(html).toMatch(/Saved\.|created as a prospect\./);
+        expect(html).toMatch(/Saved\.|Customer saved\. Ready for approval\./);
         expect(state.mutate.mock.calls.at(-1)![1].customer).toMatchObject({
           street1: null,
           latitude: 10.3312,
@@ -879,7 +879,8 @@ describe("SP-0213 customer Save required fields", () => {
       email: null,
       creditLimit: null,
     });
-    expect(html).toContain("created as a prospect.");
+    expect(html).toContain("Customer saved. Ready for approval.");
+    expect(html).not.toContain("created as a prospect");
     expect(view().errors).toEqual({});
   });
 });

@@ -40,11 +40,11 @@ export type GeoLists = {
 };
 
 export const inputClass =
-  "w-full rounded-lg border bg-surface px-3 py-2 text-sm disabled:bg-default-soft disabled:text-muted";
+  "min-h-11 w-full rounded-lg border bg-surface px-3 py-2 text-sm disabled:bg-default-soft disabled:text-foreground";
 export const buttonClass =
-  "inline-flex h-9 items-center justify-center rounded-lg border border-border bg-surface px-3 text-[13px] font-medium text-foreground hover:bg-default-soft disabled:opacity-50";
+  "inline-flex min-h-11 items-center justify-center rounded-lg border border-border bg-surface px-4 text-[14px] font-medium text-foreground hover:bg-default-soft disabled:opacity-50";
 export const primaryClass =
-  "inline-flex h-9 items-center justify-center rounded-lg border border-foreground bg-foreground px-3 text-[13px] font-medium text-background hover:opacity-90 disabled:opacity-50";
+  "inline-flex min-h-11 items-center justify-center rounded-lg border border-foreground bg-foreground px-4 text-[14px] font-medium text-background hover:opacity-90 disabled:opacity-50";
 
 const GEO_LIST: Record<string, keyof GeoLists> = {
   regionCode: "regions",
@@ -310,30 +310,41 @@ export function CustomerForm({
       return (
         <div className="grid gap-2">
           <div className="grid grid-cols-2 gap-2">
-            <input
-              id={latId}
-              aria-label="Latitude"
-              placeholder="Latitude"
-              inputMode="decimal"
-              className={`${inputClass} ${invalid ? "border-[#b4101f]" : "border-border"}`}
-              value={draft.latitude}
-              disabled={readOnly}
-              aria-required={marks[f.key] || undefined}
-              aria-invalid={invalid || undefined}
-              onChange={(e) => onChange({ ...draft, latitude: e.target.value })}
-            />
-            <input
-              aria-label="Longitude"
-              placeholder="Longitude"
-              inputMode="decimal"
-              className={`${inputClass} ${invalid ? "border-[#b4101f]" : "border-border"}`}
-              value={draft.longitude}
-              disabled={readOnly}
-              aria-required={marks[f.key] || undefined}
-              onChange={(e) =>
-                onChange({ ...draft, longitude: e.target.value })
-              }
-            />
+            <label className="grid gap-1 text-xs text-foreground">
+              Latitude
+              <input
+                id={latId}
+                aria-label="Latitude"
+                placeholder="Latitude"
+                inputMode="decimal"
+                className={`${inputClass} ${invalid ? "border-[#b4101f]" : "border-border"}`}
+                value={draft.latitude}
+                disabled={readOnly}
+                aria-required={marks[f.key] || undefined}
+                aria-invalid={invalid || undefined}
+                aria-describedby={invalid ? `${id}-error` : undefined}
+                onChange={(e) =>
+                  onChange({ ...draft, latitude: e.target.value })
+                }
+              />
+            </label>
+            <label className="grid gap-1 text-xs text-foreground">
+              Longitude
+              <input
+                aria-label="Longitude"
+                placeholder="Longitude"
+                inputMode="decimal"
+                className={`${inputClass} ${invalid ? "border-[#b4101f]" : "border-border"}`}
+                value={draft.longitude}
+                disabled={readOnly}
+                aria-required={marks[f.key] || undefined}
+                aria-invalid={invalid || undefined}
+                aria-describedby={invalid ? `${id}-error` : undefined}
+                onChange={(e) =>
+                  onChange({ ...draft, longitude: e.target.value })
+                }
+              />
+            </label>
           </div>
           {pinSlot}
         </div>
@@ -406,6 +417,9 @@ export function CustomerForm({
           label={f.label}
           required={Boolean(marks[f.key])}
         />
+        {f.kind === "coordinates" ? (
+          <FieldError id={id} message={errors[f.key]} />
+        ) : null}
         {control(f)}
         {f.key === "tin" ? (
           <p className="text-[12px] text-muted">
@@ -419,7 +433,9 @@ export function CustomerForm({
               : "Built from the location parts. You can type over it."}
           </p>
         ) : null}
-        <FieldError id={id} message={errors[f.key]} />
+        {f.kind !== "coordinates" ? (
+          <FieldError id={id} message={errors[f.key]} />
+        ) : null}
       </div>
     );
   }
@@ -434,31 +450,46 @@ export function CustomerForm({
           </p>
         </div>
       ) : null}
-      <fieldset className="grid gap-1">
-        <Label htmlFor="cm-code" label="Customer Code" required={false} />
-        <input
-          id="cm-code"
-          className={`${inputClass} ${errors.code ? "border-[#b4101f]" : "border-border"} max-w-xs tabular-nums`}
-          value={draft.code}
-          readOnly
-          aria-describedby="cm-code-help"
-          placeholder="Assigned when saved"
-        />
-        <p id="cm-code-help" className="text-[12px] text-muted">
-          Assigned automatically · Cannot be changed
-        </p>
-        <FieldError id="cm-code" message={errors.code} />
-      </fieldset>
+      <details className="rounded-xl border border-border px-4 py-3">
+        <summary className="cursor-pointer text-sm font-medium">
+          Customer reference
+        </summary>
+        <fieldset className="mt-3 grid gap-1">
+          <Label htmlFor="cm-code" label="Customer Code" required={false} />
+          <input
+            id="cm-code"
+            className={`${inputClass} ${errors.code ? "border-[#b4101f]" : "border-border"} max-w-xs tabular-nums`}
+            value={draft.code}
+            readOnly
+            aria-describedby="cm-code-help"
+            placeholder="Assigned when saved"
+          />
+          <p id="cm-code-help" className="text-[12px] text-muted">
+            Assigned automatically · Cannot be changed
+          </p>
+          <FieldError id="cm-code" message={errors.code} />
+        </fieldset>
+      </details>
       {SECTIONS.map((section) => {
         if (section === "ADP Specific" && !a.adp) return null;
         const fields = sectionFields(section);
-        return (
+        const content = (
           <fieldset
             key={section}
-            className="grid gap-3 rounded-2xl border border-border p-4"
+            className={
+              section === "Customer General Information"
+                ? "grid gap-3 rounded-2xl border border-border p-4"
+                : "grid gap-3"
+            }
             data-section={section}
           >
-            <legend className="px-1 text-[14px] font-semibold text-foreground">
+            <legend
+              className={
+                section === "Customer General Information"
+                  ? "px-1 text-[14px] font-semibold text-foreground"
+                  : "sr-only"
+              }
+            >
               {section}
               {section === "ADP Specific" ? (
                 <span className="ml-2 text-[12px] font-normal text-muted">
@@ -479,6 +510,28 @@ export function CustomerForm({
               />
             ) : null}
           </fieldset>
+        );
+        if (section === "Customer General Information") return content;
+        const hasErrors =
+          fields.some((field) => Boolean(errors[field.key])) ||
+          (section === "Delivery Arrangement" &&
+            Object.keys(errors).some((key) => key.startsWith("shipTos[")));
+        return (
+          <details
+            key={section}
+            data-testid="customer-optional-section"
+            className="rounded-xl border border-border p-4"
+            ref={(element) => {
+              // Reveal refused answers without closing a section the user opened.
+              if (element && hasErrors) element.open = true;
+            }}
+          >
+            <summary className="cursor-pointer text-sm font-medium text-foreground">
+              {section}{" "}
+              <span className="font-normal text-muted">· Optional</span>
+            </summary>
+            <div className="mt-4">{content}</div>
+          </details>
         );
       })}
       <EnrollmentFields

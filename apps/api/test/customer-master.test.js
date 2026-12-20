@@ -2270,5 +2270,7 @@ test("SP-0300 disjoint customer sections, unchanged activity status and approved
     (
       await h.db`select enrolment_status,status from outlets where id=${ids["no-location"]}`
     )[0],
-  ).toMatchObject({ enrolment_status: "provisional", status: "active" });
+  ).toMatchObject({ enrolment_status: "approved", status: "active" });
+  // Approval must also remove a retained provisional record from the queue.
+  expect(await section("prospects")).not.toContain(ids["no-location"]);
 });

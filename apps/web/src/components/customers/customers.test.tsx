@@ -296,6 +296,46 @@ describe("SP-0246 optional postal suggestions", () => {
 });
 
 describe("customer form follows the client's sheet", () => {
+  it("SP-0386 puts coordinate feedback beside the inputs instead of below the map", () => {
+    const html = form(emptyDraft(), {
+      errors: { coordinates: "Check this location." },
+      pinSlot: <div>Map preview</div>,
+    });
+    expect(html.indexOf("Check this location.")).toBeLessThan(
+      html.indexOf('aria-label="Latitude"'),
+    );
+    expect(html.indexOf("Check this location.")).toBeLessThan(
+      html.indexOf("Map preview"),
+    );
+    expect([
+      ...html.matchAll(/aria-describedby="cm-coordinates-error"/g),
+    ]).toHaveLength(2);
+    expect([...html.matchAll(/id="cm-coordinates-error"/g)]).toHaveLength(1);
+  });
+
+  it("SP-0386 keeps names visible, folds optional sections and retains every field", () => {
+    const html = form(emptyDraft());
+    const optional = [
+      ...html.matchAll(
+        /<details[^>]*data-testid="customer-optional-section"[^>]*>/g,
+      ),
+    ];
+    expect(optional).toHaveLength(4);
+    for (const [tag] of optional) expect(tag).not.toMatch(/\sopen(?:=|\s|>)/);
+    expect(html).toMatch(/<summary[^>]*>Customer reference<\/summary>/);
+    expect(html).toContain('id="cm-registeredName"');
+    expect(html).toContain('id="cm-customerName"');
+    for (const id of [
+      "street1",
+      "salesOrgCode",
+      "paymentTermsCode",
+      "deliveringPlantCode",
+    ])
+      expect(html).toContain(`id="cm-${id}"`);
+    expect(html).toContain("· Optional");
+    expect(html).toContain("min-h-11");
+  });
+
   it("shows the six sections in order with the client's labels", () => {
     const html = form(fill(emptyDraft(), [["distributionChannelCode", ""]]));
     const order = [
