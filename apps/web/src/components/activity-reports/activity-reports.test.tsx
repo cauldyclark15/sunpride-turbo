@@ -356,7 +356,8 @@ describe("activity report screens", () => {
     state.kind = null;
     state.capabilities = ["visit.read", "visit.record"];
     const html = renderToStaticMarkup(<ActivityReportsWorkspace />);
-    expect(html).toContain("does not file a DAR or ROAR");
+    expect(html).toContain("No daily report for your position");
+    expect(html).toContain("Channel Development Manager");
     expect(html).not.toContain("Team submissions");
   });
 

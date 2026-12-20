@@ -803,6 +803,14 @@ private fun SignInScreen(environment: AppEnvironment, busy: Boolean, error: Stri
     // Never saved: the password and its visibility live only while this screen is shown.
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    val canSignIn = environment.isReady && !busy && email.isNotBlank() && password.isNotEmpty()
+    val submit = {
+        if (canSignIn) {
+            val secret = password; password = ""; showPassword = false
+            focus.clearFocus(); onSignIn(email.trim(), secret)
+        }
+    }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     androidx.compose.runtime.DisposableEffect(lifecycle) {
         // SP-0128: leaving the app (home, recents, screen off) hides the password again.
@@ -824,11 +832,13 @@ private fun SignInScreen(environment: AppEnvironment, busy: Boolean, error: Stri
             if (!environment.isReady) NoticeCard("Setup missing. Ask the office for help.", tone = Look.Tone.BAD,
                 textTag = "environment-error")
             LabeledField("Email", email, { email = it }, Modifier.fillMaxWidth().testTag("email"), !busy,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = androidx.compose.ui.text.input.ImeAction.Next),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onNext = { focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) }))
             LabeledField("Password", password, { password = it }, Modifier.fillMaxWidth().testTag("password"), !busy,
                 visualTransformation = if (showPassword) androidx.compose.ui.text.input.VisualTransformation.None
                     else PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { submit() }),
                 trailingIcon = {
                     val label = if (showPassword) "Hide password" else "Show password"
                     IconButton(onClick = { showPassword = !showPassword },
@@ -859,9 +869,7 @@ private fun SignInScreen(environment: AppEnvironment, busy: Boolean, error: Stri
         }
         ActionBar {
             if (onBiometric != null) SecondaryButton("Fingerprint / face", onBiometric, Modifier.fillMaxWidth().testTag("sign-in-biometric"), !busy)
-            PrimaryBottomButton(if (busy) "Signing in…" else "Sign in", {
-                val secret = password; password = ""; showPassword = false; onSignIn(email.trim(), secret)
-            }, Modifier.testTag("sign-in"), environment.isReady && !busy && email.isNotBlank() && password.isNotEmpty())
+            PrimaryBottomButton(if (busy) "Signing in…" else "Sign in", submit, Modifier.testTag("sign-in"), canSignIn)
         }
     }
 }

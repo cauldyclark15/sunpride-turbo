@@ -28,7 +28,7 @@ class PhoneCheckSessionTest {
     private val now = 1_780_000_000_000L
 
     @Before fun setUp() {
-        server = MockWebServer().apply { start(5002) }
+        server = MockWebServer().apply { start(System.getenv("SP_TEST_PORT")?.toInt() ?: 5002) }
         val signer = JcaDeviceSigner(CryptoVectors.privateKey, CryptoVectors.publicKey, KeyProtection.TEE)
         auth = AuthClient(AppEnvironment(server.url("/").toString()), vault, http = OkHttpClient(),
             clock = { now }, signer = { signer }, phoneReceipt = receipts)

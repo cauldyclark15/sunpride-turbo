@@ -1,6 +1,9 @@
 package com.sunpride.field.ui
 
 import android.Manifest
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
+import androidx.activity.compose.BackHandler
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -81,14 +84,16 @@ fun RemitCashScreen(c: FieldController, modifier: Modifier = Modifier) {
         com.sunpride.field.telemetry.Telemetry.permission(context, android.Manifest.permission.CAMERA, ok) // SP-0277
         camera = ok; if (!ok) error = "Camera access is needed for the receipt photo."
     }
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).testTag("remit-cash"),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    BackHandler(camera) { camera = false }
+    val scroll = rememberScrollState()
+    Column(modifier.fillMaxSize().testTag("remit-cash")) {
+      Column(Modifier.weight(1f).verticalScroll(scroll).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         NoticeCard(RemitCash.GUIDANCE)
         saved?.let { NoticeCard(it, tone = Look.Tone.GOOD, glyph = GlyphKind.CHECK, modifier = Modifier.testTag("remit-saved")) }
         FieldTextField(amount, { amount = it.take(20); saved = null }, Modifier.fillMaxWidth().testTag("remit-amount"),
-            label = { Text("Amount (₱)") }, placeholder = { Text("e.g. 50000") }, singleLine = true,
+            label = { Text("Amount (₱)") }, placeholder = { Text("0.00") }, singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-        Text("Sent through", style = MaterialTheme.typography.titleSmall)
+        Text("Where did you send it?", style = MaterialTheme.typography.titleSmall)
         for ((code, label) in RemitCash.CHANNELS)
             ChoiceRow(label, channel == code, { channel = code; saved = null }, Modifier.testTag("remit-channel-$code"), enabled = !busy)
         if (channel == "other")
@@ -96,8 +101,16 @@ fun RemitCashScreen(c: FieldController, modifier: Modifier = Modifier) {
                 label = { Text("Remittance center") }, singleLine = true)
         FieldTextField(reference, { reference = it.take(80) }, Modifier.fillMaxWidth().testTag("remit-reference"),
             label = { Text("Reference number") }, placeholder = { Text("As printed on the receipt") }, singleLine = true)
-        FieldTextField(at, { at = it.take(16) }, Modifier.fillMaxWidth().testTag("remit-when"),
-            label = { Text("Date / time") }, placeholder = { Text("YYYY-MM-DD HH:MM") }, singleLine = true)
+        val date = runCatching { java.time.LocalDateTime.parse(at, java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")) }
+            .getOrElse { java.time.LocalDateTime.now(java.time.ZoneId.of("Asia/Manila")) }
+        SecondaryButton(date.format(java.time.format.DateTimeFormatter.ofPattern("MMM d, h:mm a", java.util.Locale.ENGLISH)) + " · Change", {
+            DatePickerDialog(context, { _, year, month, day ->
+                TimePickerDialog(context, { _, hour, minute ->
+                    at = java.time.LocalDateTime.of(year, month + 1, day, hour, minute)
+                        .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
+                }, date.hour, date.minute, false).show()
+            }, date.year, date.monthValue - 1, date.dayOfMonth).show()
+        }, Modifier.fillMaxWidth().testTag("remit-when"), !busy)
         SectionCard("Receipt photo") {
             Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (camera) {
@@ -118,6 +131,7 @@ fun RemitCashScreen(c: FieldController, modifier: Modifier = Modifier) {
                                 override fun onError(exception: ImageCaptureException) { busy = false; error = "Could not take the photo. Try again." }
                             })
                     }, Modifier.fillMaxWidth().testTag("remit-shutter"), !busy)
+                    SecondaryButton("Cancel photo", { camera = false }, Modifier.fillMaxWidth(), !busy)
                 } else TonalButton(if (jpeg == null) "Open camera" else "Retake photo", {
                     if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) camera = true
                     else permission.launch(Manifest.permission.CAMERA)
@@ -130,7 +144,9 @@ fun RemitCashScreen(c: FieldController, modifier: Modifier = Modifier) {
         }
         FieldTextField(note, { note = it.take(500) }, Modifier.fillMaxWidth().testTag("remit-note"),
             label = { Text("Note (optional)") }, minLines = 2)
-        error?.let { NoticeCard(it, tone = Look.Tone.BAD, modifier = Modifier.testTag("remit-error")) }
+      }
+      ActionBar {
+        error?.let { NoticeCard(it, tone = Look.Tone.BAD, textTag = "remit-error") }
         c.error?.let { NoticeCard(it, tone = Look.Tone.BAD) }
         FormDraftControls(draft, org.json.JSONObject().put("formId", formId).put("amount", amount).put("channel", channel)
             .put("other", other).put("reference", reference).put("at", at).put("note", note)
@@ -145,9 +161,11 @@ fun RemitCashScreen(c: FieldController, modifier: Modifier = Modifier) {
                 if (c.error == null) {
                     runCatching { draft.clear() }; saved = RemitCash.SAVED; formId = UUID.randomUUID().toString()
                     amount = ""; channel = null; other = ""; reference = ""; at = RemitCash.nowText(); note = ""; jpeg = null
+                    scroll.animateScrollTo(0)
                 }
             }
         }, Modifier.fillMaxWidth().testTag("remit-save"), enabled = !busy && !c.busy, primary = true) { Text("Save remittance") }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(8.dp))
+      }
     }
 }

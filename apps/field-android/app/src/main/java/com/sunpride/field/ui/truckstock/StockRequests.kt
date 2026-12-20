@@ -13,6 +13,9 @@ object StockRequests {
     // cache read must not retire another reader (or the verified response being saved).
     private val projectionLock = Any()
     fun <T> withProjection(block: () -> T): T = synchronized(projectionLock) { block() }
+    fun weekLabel(week: String): String = runCatching {
+        "Week of " + java.time.LocalDate.parse(week).format(java.time.format.DateTimeFormatter.ofPattern("MMM d, yyyy", java.util.Locale.ENGLISH))
+    }.getOrDefault("Choose week")
     val editable = setOf("draft", "rejected", "revised")
     fun objects(a: JSONArray?): List<JSONObject> = if (a == null) emptyList() else (0 until a.length()).map(a::getJSONObject)
     fun decisionKey(r: JSONObject): String? = if (r.optString("status") in setOf("approved", "rejected")) "${r.getString("id")}:${r.getInt("revision")}" else null

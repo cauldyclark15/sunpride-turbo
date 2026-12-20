@@ -89,6 +89,7 @@ class WeeklyAuditScreenTest {
         val data = sample(checker)
         val pair = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair()
         val signer = JcaDeviceSigner(pair.private, pair.public, KeyProtection.SOFTWARE)
+        val drafts = mutableMapOf<String, String>()
         val backend = object : FieldBackend {
             override val isSignedIn = true
             override fun loadSigner() = signer
@@ -97,6 +98,8 @@ class WeeklyAuditScreenTest {
             override fun refreshEnrollment(signer: DeviceSigner) = EnrollmentState.Ready(partition.deviceId)
             override fun sapMasterLifetime() = "sample-sp376-lifetime"
             override fun domainForms(kind: String, refresh: Boolean) = JSONObject(data.toString())
+            override fun formDraft(key: String) = drafts[key]
+            override fun saveFormDraft(key: String, json: String?) { if (json == null) drafts.remove(key) else drafts[key] = json }
             override fun today(deviceId: String, signer: DeviceSigner, sync: Boolean) = TodayData(stale = true)
             override fun queueDomain(kind: String, payload: JSONObject, aggregate: String, dependencies: List<String>): String {
                 val row = DomainOutbox.intent(partition, kind, payload, aggregate, dependencies)
@@ -141,12 +144,12 @@ class WeeklyAuditScreenTest {
         withStore(false) { store, data ->
             rule.onNodeWithTag("truck-count-SAMPLE-STOCK").performScrollTo().performTextInput("30")
             androidx.test.espresso.Espresso.closeSoftKeyboard()
-            rule.onNodeWithTag("truck-stock-save").performScrollTo().performClick()
-            rule.onAllNodesWithText("Sign in the box").assertCountEquals(2)
+            rule.onNodeWithTag("truck-stock-save").assertIsDisplayed().performClick()
+            rule.onAllNodesWithText("Sign in the box").assertCountEquals(1)
             assertTrue(store.pending().isEmpty())
             drawSignature()
             rule.onAllNodesWithText("Sign in the box").assertCountEquals(0)
-            rule.onNodeWithTag("truck-stock-save").performScrollTo().assertIsDisplayed()
+            rule.onNodeWithTag("truck-stock-save").assertIsDisplayed()
             rule.onNodeWithTag("audit-signature").assertIsDisplayed()
             shot("emulator-salesman-signature")
             rule.onNodeWithTag("truck-stock-save").performClick()
@@ -157,9 +160,9 @@ class WeeklyAuditScreenTest {
             // A refreshed next week must not silently reuse the preceding week's signature.
             rule.runOnIdle { data.getJSONObject("week").put("id", "sample-next-week").put("weekStart", "2026-12-21") }
             rule.onNodeWithText("Refresh").performScrollTo().performClick()
-            rule.waitUntil(10_000) { rule.onAllNodesWithText("Week of 2026-12-21", substring = true).fetchSemanticsNodes().isNotEmpty() }
-            rule.onNodeWithTag("truck-stock-save").performScrollTo().performClick()
-            rule.onAllNodesWithText("Sign in the box").assertCountEquals(2)
+            rule.waitUntil(10_000) { rule.onAllNodesWithText(StockRequests.weekLabel("2026-12-21"), substring = true).fetchSemanticsNodes().isNotEmpty() }
+            rule.onNodeWithTag("truck-stock-save").assertIsDisplayed().performClick()
+            rule.onAllNodesWithText("Sign in the box").assertCountEquals(1)
             assertEquals(row.serializedOperation, store.pending().single().first.serializedOperation)
         }
         Unit
@@ -173,12 +176,12 @@ class WeeklyAuditScreenTest {
                 rule.onNode(hasSetTextAction() and hasText(label)).performScrollTo().performTextInput(value)
             }
             androidx.test.espresso.Espresso.closeSoftKeyboard()
-            rule.onNodeWithTag("checker-save").performScrollTo().performClick()
+            rule.onNodeWithTag("checker-save").assertIsDisplayed().performClick()
             rule.onNodeWithTag("checker-message").assertTextEquals("Sign in the box")
             assertTrue(store.pending().isEmpty())
             drawSignature()
             rule.onAllNodesWithTag("checker-message").assertCountEquals(0)
-            rule.onNodeWithTag("checker-save").performScrollTo().assertIsDisplayed()
+            rule.onNodeWithTag("checker-save").assertIsDisplayed()
             rule.onNodeWithTag("audit-signature").assertIsDisplayed()
             shot("emulator-checker-signature")
             rule.onNodeWithTag("checker-save").performClick()

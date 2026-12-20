@@ -196,12 +196,13 @@ fun LabeledField(label: String, value: String, onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier, enabled: Boolean = true,
     visualTransformation: androidx.compose.ui.text.input.VisualTransformation = androidx.compose.ui.text.input.VisualTransformation.None,
     keyboardOptions: androidx.compose.foundation.text.KeyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default,
-    trailingIcon: (@Composable () -> Unit)? = null) {
+    trailingIcon: (@Composable () -> Unit)? = null,
+    keyboardActions: androidx.compose.foundation.text.KeyboardActions = androidx.compose.foundation.text.KeyboardActions.Default) {
     val form = com.sunpride.field.telemetry.LocalTrackedForm.current // SP-0277: the field's NAME (its label) tells the form it was touched; never its value
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(start = 14.dp))
         OutlinedTextField(value, { form?.touch(label); onValueChange(it) }, singleLine = true, enabled = enabled,
-            visualTransformation = visualTransformation, keyboardOptions = keyboardOptions, trailingIcon = trailingIcon,
+            visualTransformation = visualTransformation, keyboardOptions = keyboardOptions, keyboardActions = keyboardActions, trailingIcon = trailingIcon,
             // FLD-086: the visible label is the field's accessible name, so TalkBack and UI Automator can find it.
             modifier = modifier.fillMaxWidth().heightIn(min = 52.dp)
                 .semantics { contentDescription = label }, shape = RoundedCornerShape(Look.pill),

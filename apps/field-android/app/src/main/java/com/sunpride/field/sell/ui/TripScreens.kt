@@ -121,7 +121,7 @@ private data class LoadDraft(val quantity: String, val reason: String?)
         }
     }
     val sent = when {
-        load?.confirmPending == true -> "Sent — waiting for sync"
+        load?.confirmPending == true -> "Saved on phone · waiting to send"
         load?.status == "discrepancy" -> UserMessages.loadDifferenceSent(c.policy?.handheld?.loadApproverName)
         load?.status == "posted" -> "Loaded"
         else -> null
@@ -132,14 +132,13 @@ private data class LoadDraft(val quantity: String, val reason: String?)
         message = sent ?: c.message) {
         if (load?.status == "planned" && load.confirmRequestId != null && !load.confirmPending)
             Text(UserMessages.recountAsked(load.rejectionNote),style = MaterialTheme.typography.bodyLarge,fontWeight = FontWeight.SemiBold,modifier = Modifier.testTag("recount-asked"))
-        Text("Count what is on the truck. Give a reason for any difference.",style = MaterialTheme.typography.bodyMedium)
+        Text("Count the load. Change any quantity that differs.",style = MaterialTheme.typography.bodyMedium)
         if (lines.isEmpty() && c.onHold) Text(com.sunpride.field.sell.vanday.VanDaySteps.holdText(c.setupProblem),modifier = Modifier.testTag("on-hold"))
         else if (lines.isEmpty()) NoTripPanel(c,"No load sheet","no-load-sheet")
         lines.forEach { line ->
             val draft = drafts[line.lineNumber]!!
             val actual = VanRules.parseQuantity(draft.quantity,line.quantityScale)
-            SectionCard(line.productCode) {
-                Text(line.productName,style = MaterialTheme.typography.titleMedium)
+            SectionCard(line.productName) {
                 line.lotNumber?.let { Text("Lot $it",style = MaterialTheme.typography.bodyMedium) }
                 Text("Expected: ${VanRules.quantity(line.expectedBase,line.quantityScale)} ${line.uomCode}")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp),verticalAlignment = Alignment.CenterVertically) {
@@ -149,14 +148,14 @@ private data class LoadDraft(val quantity: String, val reason: String?)
                 }
                 if (actual == null) Text("Enter a valid quantity.")
                 if (VanRules.reasonRequired(line.expectedBase,actual)) {
-                    Text("Reason required",modifier = Modifier.testTag("reason-required-${line.lineNumber}"))
+                    Text("Choose why the count differs",modifier = Modifier.testTag("reason-required-${line.lineNumber}"))
                     if (editable) ReasonPicker(c.policy?.loadDiscrepancyReasons ?: emptyList(),draft.reason,{ drafts[line.lineNumber] = draft.copy(reason = it) },"load-reason-${line.lineNumber}")
                     else Text(draft.reason?.let(VanRules::reasonLabel) ?: "Ask your supervisor")
                 }
             }
         }
-        if (editable) SectionCard("Barcode scan") {
-            Text("A matching scan adds one to the actual count.",style = MaterialTheme.typography.bodyMedium)
+        if (editable) SectionCard("Scan a product") {
+            Text("A scan adds the scanned pack. Check the count before saving.",style = MaterialTheme.typography.bodyMedium)
             WedgeScanField(scanner.inputs)
             scanMessage?.let { Text(it) }
         }

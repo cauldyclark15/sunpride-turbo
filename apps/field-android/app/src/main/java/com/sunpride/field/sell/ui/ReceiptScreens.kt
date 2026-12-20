@@ -98,7 +98,7 @@ import java.time.format.DateTimeFormatter
                 FiscalPreviewButtons(saved)
                 PrintButtons(c,saved,"receipt-$index") { reprinting = it }
                 if (!saved.isCollection && saved.void == null && r.paymentKind == com.sunpride.field.sell.data.PaymentKind.CREDIT && !c.tripClosed)
-                    SecondaryButton("Collect payment & issue OR",{collecting=saved},Modifier.testTag("receipt-$index-collect"),enabled=!c.busy)
+                    SecondaryButton("Collect payment",{collecting=saved},Modifier.testTag("receipt-$index-collect"),enabled=!c.busy)
                 c.refundsBySale[r.saleId]?.let { Text("Refunded ${PosMoney.format(it,r.currency)} · void is closed, refund the items that are left",style = MaterialTheme.typography.bodyLarge,modifier = Modifier.testTag("receipt-$index-refunded")) }
                 // VAN-083: a closed trip voids nothing; say so instead of offering a button that can only be refused.
                 if (!saved.isCollection && saved.void == null && c.tripClosed && c.policy?.let { VoidRules.offered(it).isNotEmpty() } == true)

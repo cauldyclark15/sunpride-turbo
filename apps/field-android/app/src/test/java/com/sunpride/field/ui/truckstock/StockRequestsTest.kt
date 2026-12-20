@@ -7,6 +7,10 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class StockRequestsTest {
+    @Test fun weekUsesPlainMonthNameAndOldUnusableDraftDateCanBeCorrected() {
+        assertEquals("Week of Dec 14, 2026", StockRequests.weekLabel("2026-12-14"))
+        assertEquals("Choose week", StockRequests.weekLabel("not-a-date"))
+    }
     @Test fun offlineRequestUsesExistingDomainOutboxWithStableDocumentAndQuantities() {
         val p=StockRequests.payload("request",0,"2026-12-14","truck",mapOf("p" to "12"),true)
         val row=DomainOutbox.intent(StoreScope("account","device","scope"),StockRequests.OP,p,"request",at=1000)

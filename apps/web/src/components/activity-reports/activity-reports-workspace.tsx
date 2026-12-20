@@ -620,7 +620,7 @@ function MyReport({ serviceDate }: { serviceDate: string }) {
     return (
       <Notice
         tone="neutral"
-        title="Your position does not file a DAR or ROAR"
+        title="No daily report for your position"
         meta="Channel Development Managers and other supervisors file a daily activity report; route salesmen file a route activity report."
       />
     );
