@@ -144,12 +144,11 @@ class OrderSubmissionTest {
         assertNull(store.orderDrafts().single { it.draftId == a.draftId }.submittedRequestId)
     }
 
-    @Test fun reviewChecksReportEndedCallChangedSetupAndExpiredAccess() = runBlocking {
+    @Test fun reviewChecksKeepOldAccessButStillRejectEndedCallsAndChangedSetup() = runBlocking {
         val store = ready(lease = 1_000); val check = checkIn(store)
         val draft = saveOrderDraftIn(store, null, check.clientVisitId, check.requestId, listOf("product-1" to 2), 500)
-        val expired = OrderSubmission.checks(store, draft, 2_000)
-        assertEquals(listOf(OrderDraftFailure.Code.OFFLINE_EXPIRED.text), expired.mapNotNull { it.problem })
-        assertEquals(OrderDraftFailure.Code.OFFLINE_EXPIRED, failure { submitOrderDraftIn(store, scope, draft.draftId, check.requestId, 2_000) })
+        val late = OrderSubmission.checks(store, draft, 45L * 24 * 3_600_000)
+        assertTrue(late.mapNotNull { it.problem }.isEmpty())
         val stale = OrderSubmission.checks(store, draft.copy(catalogRevision = 1), 600)
         assertTrue(stale.any { it.problem == OrderDraftFailure.Code.CATALOG_CHANGED.text })
         store.enqueue(VisitIntentFactory.create(scope, "visit.checkOut", check.clientVisitId, check.requestId,

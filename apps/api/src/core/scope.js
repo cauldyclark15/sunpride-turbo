@@ -54,7 +54,7 @@ export async function scopeOf(db, actor) {
 }
 
 /**
- * Next 22:00 Manila day close strictly after `now` (offline lease/cache expiry).
+ * Next 22:00 Manila reporting boundary strictly after `now`, never an offline access deadline.
  * Manila is UTC+8 with no DST, so 22:00 local = 14:00 UTC.
  * @param {number} now
  */

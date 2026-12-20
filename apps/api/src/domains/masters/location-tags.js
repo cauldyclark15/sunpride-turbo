@@ -96,7 +96,7 @@ export async function tagLocation(c, p) {
   const actor = await requireCapability(c, "outlet.enrol.propose");
   // Serialize with office pin changes and all follow-up operations.
   await c.db`select pg_advisory_xact_lock(4310420)`;
-  const at = integer(p.deviceTime, c.now - 7 * 86400000, c.now + 120000);
+  const at = integer(p.deviceTime, 0, c.now + 120000);
   const l = p.location;
   if (!l || typeof l !== "object") rule("Try Tag location now again.");
   point(l);

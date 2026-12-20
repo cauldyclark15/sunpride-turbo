@@ -95,8 +95,8 @@ class LocationPingStore(private val db: VanDatabase, val scope: StoreScope, priv
         }
     }
 
-    /** Drops refused pings and anything the server would refuse as too old. */
-    suspend fun prune() = dao.pruneLocationPings(s,d,clock()-LocationPolicy.MAX_AGE_MS)
+    /** Only explicitly refused pings may be pruned; unsent locations have no age deadline. */
+    suspend fun prune() = dao.pruneLocationPings(s,d,Long.MIN_VALUE)
 
     companion object {
         /** Server trip states in which van pings are accepted (`location/ingest.ts` DRIVING). */

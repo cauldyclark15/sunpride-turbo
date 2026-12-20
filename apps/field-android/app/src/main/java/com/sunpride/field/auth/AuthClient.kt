@@ -75,7 +75,7 @@ class AuthClient(private val environment: AppEnvironment, private val vault: Ses
         val token = credential(o, "accessToken", "spa_")
         val expiry = o.getLong("accessExpiresAt")
         requireExpiry(o, expiry)
-        saveSignIn(session, token, expiry)
+        saveSignIn(session, token, localExpiry(o, expiry))
         val mustChange = o.optBoolean("mustChangePassword", false)
         PasswordChange.notifyRequired(mustChange)
         return mustChange
@@ -87,7 +87,7 @@ class AuthClient(private val environment: AppEnvironment, private val vault: Ses
         val token = credential(o,"accessToken","spa_")
         val expiry = o.getLong("accessExpiresAt"); requireExpiry(o,expiry)
         if(o.getLong("sessionExpiresAt") <= o.getLong("serverTime")) throw AuthFailure(AuthFailure.Kind.SERVER)
-        saveSignIn(session, token, expiry)
+        saveSignIn(session, token, localExpiry(o, expiry))
     }
     /** The short-lived opaque access token, held in memory and refreshed from the stored session. */
     fun accessToken(forceRefresh: Boolean = false): String {
@@ -109,7 +109,7 @@ class AuthClient(private val environment: AppEnvironment, private val vault: Ses
                 .put("integrity", com.sunpride.integrity.DeviceIntegrity.report()), stamp.token, expectedSession = stamp)
             val token = credential(o, "accessToken", "spa_")
             val expiry = o.getLong("accessExpiresAt"); requireExpiry(o, expiry)
-            SessionRefresh.Access(token, expiry)
+            SessionRefresh.Access(token, localExpiry(o, expiry))
         }
         return withSession(stamp) {
             accessSession = stamp
@@ -265,8 +265,10 @@ class AuthClient(private val environment: AppEnvironment, private val vault: Ses
         (o.opt(name) as? String)?.takeIf { it.startsWith(prefix) && it.length in 5..MAX_SESSION_TOKEN_LENGTH &&
             it.none { c -> c.isWhitespace() || c.isISOControl() } } ?: throw AuthFailure(AuthFailure.Kind.SERVER)
     private fun requireExpiry(o: JSONObject, expiry: Long) {
-        if (expiry <= o.getLong("serverTime") || expiry <= clock()) throw AuthFailure(AuthFailure.Kind.SERVER)
+        if (expiry <= o.getLong("serverTime")) throw AuthFailure(AuthFailure.Kind.SERVER)
     }
+    // Use the received lifetime, not the difference between phone and server clocks.
+    private fun localExpiry(o: JSONObject, expiry: Long): Long = Math.addExact(clock(), expiry - o.getLong("serverTime"))
     companion object {
         const val SIGN_IN = "/api/auth/sign-in"
         const val REFRESH_PATH = "/api/auth/refresh"

@@ -82,8 +82,8 @@ export async function guardCollectionCapture(db, actor, op) {
     if (
       !ACTIONS.includes(p.action) ||
       manilaDate(op.clientTime) !== p.serviceDate ||
-      op.clientTime > c.now + 60000 ||
-      op.clientTime < c.now - 7 * 86400000
+      op.clientTime < 0 ||
+      op.clientTime > c.now + 60000
     )
       throw invalid("Capture must belong to the assigned service day");
     await assigned(c, p, true);

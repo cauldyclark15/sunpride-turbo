@@ -58,7 +58,7 @@ afterAll(async () => {
 
 /** @param {any} [options] */
 async function fixture(options = {}) {
-  const now = Date.now(),
+  const now = options.now ?? Date.now(),
     day = manilaDate(now),
     early = new Date(now - 10 * 86400000),
     unit = options.unit ?? crypto.randomUUID();
@@ -270,6 +270,65 @@ test("full signed check-in → activity → collection → checkout; exact recei
   );
   expect(listing.status).toBe(200);
   expect(listing.body.rows.map((/** @type {any} */ r) => r.id)).toEqual([s.id]);
+});
+
+test("SP-0377 a 45-day offline visit and collection retain capture times and replay unchanged", async () => {
+  const f = await fixture({ now: Date.now() - 45 * DAY });
+  const s = await start(f, {
+    plannedVisitId: null,
+    unplannedReason: "SAMPLE old offline call",
+  });
+  const activity = op(
+    "visit.activity",
+    {
+      visitId: s.id,
+      deviceTime: f.now + 1,
+      activity: { kind: "note", text: "SAMPLE retained offline note" },
+    },
+    [s.operation.clientOpId],
+  );
+  const collection = op(
+    "collection.record",
+    {
+      visitId: s.id,
+      deviceTime: f.now + 2,
+      amountMinor: 100,
+      currency: "PHP",
+      method: "cash",
+      reference: "SAMPLE old collection",
+    },
+    [activity.clientOpId],
+  );
+  const checkout = op(
+    "visit.checkOut",
+    {
+      visitId: s.id,
+      deviceTime: f.now + 3,
+      outcome: "completed",
+      reasonCode: null,
+      location: f.fix,
+    },
+    [collection.clientOpId],
+  );
+  const operations = [activity, collection, checkout];
+  expect(
+    (await push(f, operations)).map((/** @type {any} */ r) => r.status),
+  ).toEqual(["applied", "applied", "applied"]);
+  expect(
+    (await push(f, [s.operation, ...operations])).map(
+      (/** @type {any} */ r) => r.status,
+    ),
+  ).toEqual(["duplicate", "duplicate", "duplicate", "duplicate"]);
+  const [saved] =
+    await h.db`select started_at,ended_at,service_date from visit_executions where id=${s.id}`;
+  expect(new Date(saved.started_at).getTime()).toBe(f.now);
+  expect(new Date(saved.ended_at).getTime()).toBe(f.now + 3);
+  const [note] =
+    await h.db`select device_time from visit_activities where visit_id=${s.id}`;
+  expect(new Date(note.device_time).getTime()).toBe(f.now + 1);
+  const [cash] =
+    await h.db`select device_time from field_collections where visit_id=${s.id}`;
+  expect(new Date(cash.device_time).getTime()).toBe(f.now + 2);
 });
 
 test("missing position rule uses one default for checkout, visit detail and team-day evidence", async () => {

@@ -520,13 +520,13 @@ class ChaosSyncTest {
         assertEquals("All sent", SyncStatus.fromRoom(store.metadata.copy(held = false, syncHealth = "synced"), emptyList()).label(start))
     }
 
-    @Test fun expiredLeaseAndStaleCachePreserveQueuedWorkUntilReconnect() = runBlocking {
-        for (hours in listOf(7L, 16L, 72L, 216L)) {
+    @Test fun timeOfflineNeverWithdrawsAccessOrChangesQueuedBytes() = runBlocking {
+        for (hours in listOf(7L, 16L, 72L, 216L, 1080L)) {
             val store = store("expiry-$hours"); val original = offlineDay(store)
             store.clock = start + hours * 60 * 60 * 1000
             val leaseExpired = !store.isLeaseValid(store.clock)
             assertTrue(store.status().cacheStale(store.clock))
-            assertEquals(hours >= 16, leaseExpired)
+            assertFalse(leaseExpired)
             if (leaseExpired) {
                 assertThrows(IllegalStateException::class.java) { runBlocking {
                     enqueue(store, Ids(1_000L), "visit.checkIn")
@@ -734,22 +734,19 @@ class ChaosSyncTest {
         assertDrained(store, server, transport, original)
     }
 
-    // Regression for a chaos-found crash: lease renewal holds the partition before bootstrapping;
-    // when that bootstrap lost the network, backoff wrote retry_pending into the held partition and
-    // Room threw IllegalStateException. Now the sync returns normally, durable work already pushed
-    // stays done, the hold survives background retries, and a verified bootstrap renews the lease.
-    @Test fun offlineLeaseRenewalStaysHeldWithoutCrashingAndVerifiedBootstrapRenews() = runBlocking {
+    // Elapsed time no longer forces a bootstrap or holds an otherwise authorized partition.
+    @Test fun oldOfflineGrantSyncsWithoutDependingOnARenewalBootstrap() = runBlocking {
         val store = store("failed-renewal"); val original = offlineDay(store)
         store.clock = start + 72 * 60 * 60 * 1000L
         val server = Server(); val transport = Transport(store, server)
         server.bootstrapPages = listOf(envelope(lease = store.clock + 60_000, cache = store.clock + 120_000))
         transport.scripts["/mobile/v1/bootstrap"] = ArrayDeque(listOf(Fault.BEFORE_SERVER))
         assertTrue(engine(store, transport) { bootstrap(store, transport) }.sync())
-        assertTrue(store.metadata.held); assertFalse(store.isLeaseValid(store.clock))
+        assertFalse(store.metadata.held); assertTrue(store.isLeaseValid(store.clock))
         assertEquals(original.map { it.requestId }, server.receipts.keys.toList())
-        val sent = transport.attempts.size
         assertTrue(engine(store, transport) { bootstrap(store, transport) }.sync())
-        assertEquals(sent, transport.attempts.size)
+        assertTrue(transport.attempts.none { it.path.endsWith("bootstrap") })
+        transport.scripts.remove("/mobile/v1/bootstrap")
         bootstrap(store, transport)
         assertFalse(store.metadata.held); assertTrue(store.isLeaseValid(store.clock))
         assertDrained(store, server, transport, original)

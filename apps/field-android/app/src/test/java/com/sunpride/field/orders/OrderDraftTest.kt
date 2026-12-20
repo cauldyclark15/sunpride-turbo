@@ -161,23 +161,19 @@ class OrderDraftTest {
         assertEquals(listOf(draft), store.orderDrafts())
     }
 
-    @Test fun openCallCannotTakeNewOrderWorkAfterTheOfflineLeaseExpires() = runBlocking {
+    @Test fun openCallKeepsRecordingWithoutAnOfflineDeadline() = runBlocking {
         val store = FakeFieldStore(scope).apply { swap(stage(snapshot()), "cursor", 1_000, Long.MAX_VALUE) }
         val check = checkIn(store) // call opened at 100, inside the lease
         val draft = saveOrderDraftIn(store, null, check.clientVisitId, check.requestId, listOf("product-1" to 2), 999)
-        // The call is still open, but the lease ended at 1,000: no new draft and no edit to the saved one.
-        assertEquals(OrderDraftFailure.Code.OFFLINE_EXPIRED, failure {
-            saveOrderDraftIn(store, null, check.clientVisitId, check.requestId, listOf("product-1" to 1), 1_000)
-        })
-        assertEquals(OrderDraftFailure.Code.OFFLINE_EXPIRED, failure {
-            saveOrderDraftIn(store, draft.draftId, check.clientVisitId, check.requestId, listOf("product-1" to 5), 5_000)
-        })
+        val late = 45L * 24 * 3_600_000
+        val edited = saveOrderDraftIn(store, draft.draftId, check.clientVisitId, check.requestId, listOf("product-1" to 5), late)
+        assertEquals(5, edited.lines.single().quantity)
         // A forged early timestamp on a late save is refused too (draft time must equal save time).
         assertTrue(runCatching { store.saveOrderDraft(draft.copy(updatedAt = 999), 5_000) }.isFailure)
-        assertEquals(listOf(draft), store.orderDrafts())
-        // A fresh sync renews the lease and editing resumes.
+        assertEquals(listOf(edited), store.orderDrafts())
+        // A fresh sync replaces the grant without rewinding the saved draft's time.
         store.swap(store.stage(snapshot()), "cursor-2", 10_000, Long.MAX_VALUE)
-        val renewed = saveOrderDraftIn(store, draft.draftId, check.clientVisitId, check.requestId, listOf("product-1" to 5), 5_000)
+        val renewed = saveOrderDraftIn(store, draft.draftId, check.clientVisitId, check.requestId, listOf("product-1" to 5), late + 1)
         assertEquals(listOf(renewed), store.orderDrafts())
     }
 

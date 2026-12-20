@@ -287,7 +287,7 @@ async function captureChange(ctx, actor, p) {
   const unit = await outletOwnerUnit(ctx.db, targetId, ctx.now);
   const batch = await defaultBatch(ctx.db, unit ?? actor.orgUnitId);
   if (!batch) rule("Census batch not found.");
-  const at = integer(p.deviceTime, ctx.now - 7 * 86400000, ctx.now + 120000);
+  const at = integer(p.deviceTime, 0, ctx.now + 120000);
   const parts = await readAddressParts(ctx.db, p.addressParts);
   const id = uuid(p.captureId),
     name = required(p.name, "Store name", 200),
@@ -443,7 +443,7 @@ export async function captureCensus(ctx, p) {
     ) {
       const { l } = readLocation(
         p,
-        integer(p.deviceTime, ctx.now - 7 * 86400000, ctx.now + 120000),
+        integer(p.deviceTime, 0, ctx.now + 120000),
         true,
       );
       // Only the validated phone fix can supply coordinates; unavailable location
@@ -483,7 +483,7 @@ export async function captureCensus(ctx, p) {
     if (!batch) rule("Census batch not found.");
   }
   await requireCapability(ctx, "outlet.enrol.propose", batch.org_unit_id);
-  const at = integer(p.deviceTime, ctx.now - 7 * 86400000, ctx.now + 120000);
+  const at = integer(p.deviceTime, 0, ctx.now + 120000);
   if (
     new Date(batch.effective_from).getTime() > at ||
     (batch.effective_to && new Date(batch.effective_to).getTime() <= at)
@@ -636,7 +636,7 @@ async function captureCustomer(ctx, actor, p) {
   )
     rule("Enter the customer details.");
   const id = uuid(p.captureId);
-  const at = integer(p.deviceTime, ctx.now - 7 * 86400000, ctx.now + 120000);
+  const at = integer(p.deviceTime, 0, ctx.now + 120000);
   // SP-0188: never refuse a salesman's save for blanks. Pre-SP-0183 builds sent the name at
   // the top level (`name`) and fewer customer fields; the office finishes what is missing.
   const name =

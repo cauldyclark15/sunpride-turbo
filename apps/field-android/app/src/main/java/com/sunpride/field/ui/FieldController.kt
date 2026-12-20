@@ -183,7 +183,7 @@ interface FieldBackend {
     fun storeLocationStatus(captureId: String?, outletId: String?): com.sunpride.field.census.StoreLocationTag.Status =
         com.sunpride.field.census.StoreLocationTag.Status.MISSING
     /** SP-0170 Add customer: PSGC geography kept on this phone (national pack + barangays of [provinces] and of
-     * every province fetched before). Downloads what is missing or older than 30 days when online. */
+     * every province fetched before). Refreshes online and retains downloaded lists offline without an age cutoff. */
     fun customerGeography(provinces: List<String>): com.sunpride.field.census.CustomerCapture.Geography? = null
     /** Edit store requests on this phone: (payload, outbox state, created at). */
     fun storeChanges(): List<Triple<JSONObject, String, Long>> = emptyList()
@@ -1074,17 +1074,18 @@ class LiveFieldBackend(
         runCatching{com.sunpride.field.sync.work.SyncWork.enqueue(context)}
         return row.requestId
     }
-    /** F-223/F-613 scoped snapshots; stock requests are retained without an offline time limit. */
+    /** Cached forms retain scope/denial grants across disconnected days; serialize stock readers. */
     override fun domainForms(kind:String,refresh:Boolean):JSONObject? =
         if (kind == "truckweek") com.sunpride.field.ui.truckstock.StockRequests.withProjection { readDomainForms(kind,refresh) }
         else readDomainForms(kind,refresh)
     private fun readDomainForms(kind:String,refresh:Boolean):JSONObject? {
         require(kind in setOf("jointcall","collections","truckweek"))
         val partition=storedScope()?:return null
+        val session=sessionKey()?:return null
         val day=LocalDate.now(ZoneId.of("Asia/Manila")).toString()
-        // Stock requests must survive day/week changes without a fresh download. The existing
-        // projection fence still retires data on explicit denial, sign-out or scope changes.
         val cacheKey=if(kind=="truckweek") com.sunpride.field.ui.truckstock.StockRequests.CACHE_KEY else day
+        val lastDayKey="$session.forms.$kind.day"
+        var readKey=if(kind=="truckweek"||refresh)cacheKey else prefs.getString(lastDayKey,cacheKey)?:cacheKey
         val grant=projectionGrant("forms:$kind",cacheKey)?:return null
         val topic="field.$kind";val params=JSONObject().put("serviceDate",day)
         val store=EncryptedFieldDatabase.store(context,partition)
@@ -1100,25 +1101,25 @@ class LiveFieldBackend(
                 val data=b.getJSONObject("data")
                 check(data.getString("profileId")==store.employeeId())
                 val expires=minOf(b.getJSONObject("authorization").getLong("expiresAt"),b.getJSONObject("offlineLease").getLong("expiresAt"))
-                if(kind!="truckweek")check(expires>response.getLong("serverTime"))
                 if(grant.current()&&storedScope()==partition){
                     val text=JSONObject().put("expiresAt",expires).put("data",data).toString()
-                    grant.wrap(text)?.let{store.putLocalCache(domainFormsCacheEntity(topic),cacheKey,it,response.getLong("serverTime"),cacheKey)}
+                    grant.wrap(text)?.let{
+                        store.putLocalCache(domainFormsCacheEntity(topic),cacheKey,it,response.getLong("serverTime"),cacheKey)
+                        check(prefs.edit().putString(lastDayKey,cacheKey).commit())
+                    }
                     if(kind=="truckweek")try {
                         com.sunpride.field.ui.truckstock.StockRequestNotifications.update(context,store,com.sunpride.field.ui.truckstock.StockRequests.objects(data.optJSONArray("requests"))) {grant.current()&&storedScope()==partition}
                     } catch(e:Exception) { if(e is kotlinx.coroutines.CancellationException)throw e /* Notification failure is not an authorization refusal. */ }
                 }
-            }catch(e:Exception){if(e is kotlinx.coroutines.CancellationException)throw e;if(e !is AuthFailure||e.kind!=AuthFailure.Kind.OFFLINE)refuse()}
-            val snapshotCurrent=if(kind=="truckweek") !store.isHeld()&&store.employeeId()!=null else store.isLeaseValid(System.currentTimeMillis())
-            if(!grant.current()||storedScope()!=partition||!snapshotCurrent)return@runBlocking null
-            val cache=store.localCache(domainFormsCacheEntity(topic),cacheKey)?.json?.let{grant.read(it)}?.let(::JSONObject)?:return@runBlocking null
-            if(kind!="truckweek"&&cache.getLong("expiresAt")<=System.currentTimeMillis())return@runBlocking null
+            }catch(e:Exception){if(e is kotlinx.coroutines.CancellationException)throw e;if(e !is AuthFailure||e.kind!=AuthFailure.Kind.OFFLINE)refuse() else readKey=prefs.getString(lastDayKey,cacheKey)?:cacheKey}
+            if(!grant.current()||storedScope()!=partition||!store.isLeaseValid(System.currentTimeMillis()))return@runBlocking null
+            val cache=store.localCache(domainFormsCacheEntity(topic),readKey)?.json?.let{grant.read(it,readKey)}?.let(::JSONObject)?:return@runBlocking null
             val data=cache.getJSONObject("data")
             if(kind=="truckweek") {
                 val seen=com.sunpride.field.ui.truckstock.StockRequestNotifications.seen(store)
                 com.sunpride.field.ui.truckstock.StockRequests.objects(data.optJSONArray("requests")).forEach { r -> r.put("unread",com.sunpride.field.ui.truckstock.StockRequests.decisionKey(r)?.let { it !in seen }==true) }
             }
-            data.put("authorizationExpiresAt",cache.getLong("expiresAt")).put("localOperations",JSONArray().apply{for((row,out) in store.history().filter{com.sunpride.field.sync.DomainOutbox.forForm(kind,it.first.kind)})put(JSONObject().put("kind",row.kind).put("requestId",row.requestId).put("aggregateId",row.clientVisitId).put("state",out.state).put("payload",JSONObject(row.serializedOperation).getJSONObject("payload")))})
+            data.put("authorizationExpiresAt",Long.MAX_VALUE).put("localOperations",JSONArray().apply{for((row,out) in store.history().filter{com.sunpride.field.sync.DomainOutbox.forForm(kind,it.first.kind)})put(JSONObject().put("kind",row.kind).put("requestId",row.requestId).put("aggregateId",row.clientVisitId).put("state",out.state).put("payload",JSONObject(row.serializedOperation).getJSONObject("payload")))})
         }}finally{store.close()}
     }
     override fun markStockRequestSeen(id:String,revision:Int) {

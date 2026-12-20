@@ -96,7 +96,7 @@ interface FieldStore {
      * offline lease). Unsent intents, acks and photos stay encrypted for supervised recovery.
      */
     suspend fun purgeCacheForReview() = holdForReview()
-    /** F-011 current scope/snapshot grant for offline census setup, never for a held or expired cache. */
+    /** F-011 retained scope/snapshot grant for offline census setup, never for a held partition. */
     suspend fun censusCacheGrant(expected: StoreScope, now: Long): String? = null
     suspend fun history(): List<Pair<IntentRow, OutboxRow>> = emptyList()
     suspend fun intent(requestId: String): IntentRow? = null
@@ -106,7 +106,7 @@ interface FieldStore {
     suspend fun orderDrafts(): List<com.sunpride.field.orders.OrderDraft> = emptyList()
     /**
      * Insert or replace one draft after [com.sunpride.field.orders.OrderDraftRules.validate] in one transaction.
-     * Refused once the offline lease has expired at [now] (the draft's own updatedAt), like every outbox write.
+     * The retained grant has no elapsed-time deadline; an explicit partition hold still refuses new work.
      */
     suspend fun saveOrderDraft(draft: com.sunpride.field.orders.OrderDraft, now: Long): Unit = error("Order drafts unavailable")
     /** The salesperson discards their own unsent draft; a held partition stays frozen. */
@@ -317,8 +317,7 @@ object EncryptedFieldDatabase {
 /** FLD-176: local-only list of refused items the person cleared from To review (kept in the partition's deltas). */
 const val DISMISSED_REVIEWS = "local.review.dismissed"
 
-/** Mirrors the server's LOCATION_POLICY.maxAgeMs. */
-const val PING_MAX_AGE_MS = 7 * 24 * 3_600_000L
+
 
 class RoomFieldStore(private val db: StoreDatabase, private val identity: StoreScope,
     private val closesDatabase: Boolean = true) : FieldStore {
@@ -490,20 +489,20 @@ class RoomFieldStore(private val db: StoreDatabase, private val identity: StoreS
     override suspend fun route(): String? = metadata().takeIf { it.activeGeneration != null }?.routeJson
     override suspend fun censusCacheGrant(expected: StoreScope, now: Long): String? =
         if(expected != identity) null else metadata().let {
-            it.activeGeneration?.takeIf { _ -> !it.held && it.cacheExpiresAt != null && now < it.cacheExpiresAt }
+            it.activeGeneration?.takeIf { _ -> !it.held && it.cacheExpiresAt != null }
         }
     override suspend fun isLeaseValid(now: Long): Boolean = metadata().let {
-        !it.held && it.leaseExpiresAt != null && now < it.leaseExpiresAt && it.activeGeneration != null
+        !it.held && it.leaseExpiresAt != null && it.activeGeneration != null
     }
 
     override suspend fun workforceSnapshotCurrent(): Boolean {
         val m=metadata()
-        return !m.held && m.activeGeneration!=null && m.cacheExpiresAt?.let { System.currentTimeMillis()<it }==true &&
+        return !m.held && m.activeGeneration!=null && m.cacheExpiresAt!=null &&
             m.employeeJson?.let { JSONObject(it).optBoolean("workforceNegotiated",false) }==true
     }
     override suspend fun workforcePolicy(): WorkforcePolicy? {
         val meta=metadata()
-        if(meta.held || meta.activeGeneration==null || meta.cacheExpiresAt==null || System.currentTimeMillis()>=meta.cacheExpiresAt)return null
+        if(meta.held || meta.activeGeneration==null || meta.cacheExpiresAt==null)return null
         return meta.employeeJson?.let { JSONObject(it).optJSONObject("workforce") }?.let(WorkforcePolicy::decode)
     }
     override suspend fun enqueueWorkforce(intent: IntentRow, photo: EvidencePhotoRow?, now: Long, isCurrent: () -> Boolean) {
@@ -752,8 +751,7 @@ class RoomFieldStore(private val db: StoreDatabase, private val identity: StoreS
             val meta = metadata()
             if (meta.held) throw com.sunpride.field.orders.OrderDraftFailure(com.sunpride.field.orders.OrderDraftFailure.Code.HELD)
             check(meta.activeGeneration != null) { "No cached snapshot" }
-            // Same lease gate as enqueue: an already-open call cannot take new order work after expiry.
-            if (!isLeaseValid(now)) throw com.sunpride.field.orders.OrderDraftFailure(com.sunpride.field.orders.OrderDraftFailure.Code.OFFLINE_EXPIRED)
+
             val existing = dao.orderDraft(a, d, s, draft.draftId)?.let { com.sunpride.field.orders.OrderDraftCodec.decode(it.json) }
             com.sunpride.field.orders.OrderDraftRules.validate(this@RoomFieldStore, draft, existing)
             dao.putOrderDraft(OrderDraftRow(a, d, s, draft.draftId, draft.clientVisitId, draft.outletId, draft.serviceDate,
@@ -772,8 +770,7 @@ class RoomFieldStore(private val db: StoreDatabase, private val identity: StoreS
     override suspend fun submitOrderDraft(draftId: String, intent: IntentRow, now: Long) {
         db.withTransaction {
             if (metadata().held) throw com.sunpride.field.orders.OrderDraftFailure(com.sunpride.field.orders.OrderDraftFailure.Code.HELD)
-            if (!isLeaseValid(now))
-                throw com.sunpride.field.orders.OrderDraftFailure(com.sunpride.field.orders.OrderDraftFailure.Code.OFFLINE_EXPIRED)
+
             val existing = dao.orderDraft(a, d, s, draftId)?.let { com.sunpride.field.orders.OrderDraftCodec.decode(it.json) }
                 ?: error("Unknown draft")
             if (existing.submittedRequestId != null)
@@ -794,7 +791,7 @@ class RoomFieldStore(private val db: StoreDatabase, private val identity: StoreS
     override suspend fun employeeId(): String? = metadata().takeIf { it.activeGeneration != null }?.employeeJson
         ?.let { runCatching { JSONObject(it).optString("id") }.getOrNull() }?.takeIf { it.isNotBlank() }
     suspend fun masterScopeId(): String = JSONObject(checkNotNull(metadata().employeeJson)).getString("orgUnitId")
-    suspend fun masterReadUntil(): Long = metadata().let {minOf(it.leaseExpiresAt?:0L,it.cacheExpiresAt?:0L)}
+    suspend fun masterReadUntil(): Long = if (isLeaseValid(System.currentTimeMillis())) Long.MAX_VALUE else 0L
     override suspend fun checkpointForm(entity: String, key: String, json: String?, at: Long, isCurrent: () -> Boolean) {
         val row = FormCheckpoint.row(StoreScope(a, d, s), entity, key, json, at)
         db.withTransaction {
@@ -832,9 +829,7 @@ class RoomFieldStore(private val db: StoreDatabase, private val identity: StoreS
         db.withTransaction {
             val meta = metadata()
             if (meta.held || meta.activeGeneration == null) return@withTransaction false
-            // The server refuses pings older than 7 days (`too_old`); never let the buffer grow past that.
-            dao.deleteOldPings(a, d, s, now - PING_MAX_AGE_MS)
-            if (recordedAt < now - PING_MAX_AGE_MS) return@withTransaction false
+            require(recordedAt >= 0)
             dao.insertPing(LocationPingRow(a, d, s, clientPingId, recordedAt, json))
             true
         }

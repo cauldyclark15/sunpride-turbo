@@ -124,6 +124,35 @@ def beta_identity(adb):
     return [line.strip() for line in text.splitlines() if re.match(r"\s*(versionCode=|versionName=|lastUpdateTime=|firstInstallTime=)", line)]
 
 
+def clock_state(adb):
+    automatic = adb("shell", "settings", "get", "global", "auto_time").decode().strip()
+    if automatic not in ("0", "1"):
+        raise RuntimeError("Cannot preserve the phone's automatic time setting")
+    return {"epochMs": int(adb("shell", "date", "+%s").strip()) * 1000,
+            "automatic": automatic, "monotonic": time.monotonic()}
+
+
+def set_clock(adb, epoch_ms):
+    adb("shell", "settings", "put", "global", "auto_time", "0")
+    adb("shell", "cmd", "alarm", "set-time", str(epoch_ms))
+    actual = int(adb("shell", "date", "+%s").strip()) * 1000
+    if abs(actual - epoch_ms) > 5000:
+        raise RuntimeError("The phone clock did not move to the requested time")
+    return actual
+
+
+def restore_clock(adb, original):
+    expected = original["epochMs"] + int((time.monotonic() - original["monotonic"]) * 1000)
+    try:
+        actual = set_clock(adb, expected)
+    finally:
+        adb("shell", "settings", "put", "global", "auto_time", original["automatic"])
+    automatic = adb("shell", "settings", "get", "global", "auto_time").decode().strip()
+    if automatic != original["automatic"]:
+        raise RuntimeError("Phone automatic time was not restored")
+    return {"expectedMs": expected, "actualMs": actual, "automatic": automatic}
+
+
 def main():
     serial = target(os.environ)
     require_lock(serial)  # Before the first adb command, install or network change.
@@ -135,6 +164,9 @@ def main():
     phase = sys.argv[2] if len(sys.argv) == 3 else None
     if phase and phase not in PHASES:
         raise RuntimeError("Unknown phase")
+    clock_days = int(os.environ.get("SP_WAVE1_CLOCK_FORWARD_DAYS", "0"))
+    if clock_days and (clock_days < 10 or phase):
+        raise RuntimeError("The clock-forward retention proof requires all phases and at least ten days")
     output.mkdir(parents=True, exist_ok=True, mode=0o700)
     cfg_path = output / "emulator-private.json"  # Existing fixture format, credentials never logged.
     cfg = json.loads(cfg_path.read_text())
@@ -165,6 +197,9 @@ def main():
     after_beta = None
     restored_radios = None
     runtime_touched = False
+    original_clock = None
+    clock_evidence = None
+    clock_restoration = None
     try:
         # A different worker may have updated DEV after a phase released its lock.
         # Refresh both exact APKs on every invocation without clearing retained work.
@@ -179,6 +214,15 @@ def main():
         for name in [phase] if phase else PHASES:
             runtime_touched = True
             adb("shell", "am", "force-stop", PACKAGE)
+            if clock_days and name == "reopenOffline":
+                original_clock = clock_state(adb)
+                target_ms = original_clock["epochMs"] + clock_days * 86_400_000
+                actual = set_clock(adb, target_ms)
+                clock_evidence = {"days": clock_days, "beforeMs": original_clock["epochMs"], "afterMs": actual,
+                    "scope": "Retained work and reference access after a physical clock jump; no post-jump sales claimed."}
+                (output / "clock-forward.json").write_text(json.dumps(clock_evidence, indent=2) + "\n")
+            if original_clock and name == "syncAfterReconnect":
+                clock_restoration = restore_clock(adb, original_clock)
             if name in ("prepareOnline", "syncAfterReconnect"):
                 adb("reverse", port, port)  # No need to enable the owner's radios for localhost USB.
             else:
@@ -187,7 +231,7 @@ def main():
             radios = radio_state(adb)
             if name in ("captureOffline", "reopenOffline") and not offline_transport(port, transport, radios):
                 raise RuntimeError("Phone transport is not isolated")
-            result = subprocess.run([ADB, "-s", serial, "shell", "am", "instrument", "-w", "-r", "-e", "class", CLASS + "#" + name,
+            result = subprocess.run([ADB, "-s", serial, "shell", "am", "instrument", "-w", "-r", "-e", "sp377ClockAdvanceDays", str(clock_days if name == "reopenOffline" else 0), "-e", "class", CLASS + "#" + name,
                 PACKAGE + ".test/androidx.test.runner.AndroidJUnitRunner"], capture_output=True, timeout=480)
             text = (result.stdout + result.stderr).decode(errors="replace")
             attempt = name + "-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
@@ -214,6 +258,11 @@ def main():
             except (RuntimeError, subprocess.TimeoutExpired):
                 cleanup_error = "Could not stop DEV instrumentation"
         try:
+            if original_clock:
+                clock_restoration = restore_clock(adb, original_clock)
+        except (RuntimeError, subprocess.TimeoutExpired) as error:
+            cleanup_error = "Clock restoration failed: " + str(error)
+        try:
             restore_transport(adb, port, original)
             restored_radios = radio_state(adb)
             after_beta = beta_identity(adb)
@@ -224,6 +273,7 @@ def main():
         result = {"verdict": "INCOMPLETE", "serial": serial, "package": PACKAGE, "phases": ledger,
             "scope": "One-day DEV sample, real USB runtime, simulated GPS/paper. Not a full week or Play artifact proof.",
             "originalRadios": original, "restoredRadios": restored_radios, "betaBefore": before_beta, "betaAfter": after_beta,
+            "clockForward": clock_evidence, "clockRestoration": clock_restoration,
             "failure": failure, "cleanupError": cleanup_error}
         result_json = json.dumps(result, indent=2) + "\n"
         (output / ("phone-attempt-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ") + ".json")).write_text(result_json)

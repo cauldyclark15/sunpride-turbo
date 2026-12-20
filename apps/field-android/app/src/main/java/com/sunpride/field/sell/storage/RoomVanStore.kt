@@ -652,7 +652,7 @@ class RoomVanStore(val db: VanDatabase, override val scope: StoreScope, private 
         val b = VanBootstrapCodec.decode(text); val o = JSONObject(text)
         val grant = o.optJSONObject("_v2")
         if (s.startsWith("v2|")) {
-            check(grant != null && grant.getString("subject") == s && grant.getLong("leaseExpiresAt") > clock())
+            check(grant != null && grant.getString("subject") == s && grant.getLong("leaseExpiresAt") > 0)
             dao.holdOtherScopes(s,d)
         }
         val previous = dao.meta(s,d)

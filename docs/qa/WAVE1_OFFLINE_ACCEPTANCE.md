@@ -12,7 +12,7 @@ The target is Field Android: `apps/field-android/app/build.gradle.kts` sets
 Its selling code is `apps/field-android/app/src/main/java/com/sunpride/field/sell/`.
 The separate `apps/van-sales-android` also implements selling; it is not a substitute for proving
 `com.sunpride.field.beta`. DEV is the separate test flavor of that Field source, not the Play release artifact.
-Only opt-in Android instrumentation is added; no production Android behavior, separate Van app source or iOS source is changed by SP-0377.
+The 20 December continuation changes Field Android's offline authorization, retained references and session renewal as well as opt-in instrumentation. The separate Van app source and all iOS targets remain unchanged. The shared native-catalogue grant reader has an additive cached-filter argument, with existing default behavior preserved.
 
 ## Current combined-candidate result (20 December)
 
@@ -20,7 +20,7 @@ Rebased onto `994fde19`, preserving the earlier commits and evidence. The curren
 
 The separate public-workflow server sample now proves the linked weekly loading → sale → unload/warehouse receipt → signed salesman/checker counts → confirmed remittance → manager lock → labelled SAP-mock acknowledgement. Acceptance caught and fixed an integration regression that sent weekly Field trips through the simple automatic close. Weekly-linked version-1 trips now retain warehouse receipt and supervisor settlement; ordinary planless route days still use their existing simple close. A Sunday request is accepted within its seven-day stock week, while a next-week trip is refused without request/audit writes.
 
-This remains one device service date plus a server sample, not a fully disconnected week from phone request through remote approval and remittance. SP-0373 phone requesting is still absent, and the real authorization grant still expires before seven days. Production catalog inspection confirms the enabled UPDATE/DELETE audit guard; the shared-index/TRUNCATE additions and new weekly capture remain pending production integration. No publication is claimed.
+This remains one device service date plus a server sample, not a fully disconnected week from phone request through remote approval and remittance. SP-0373 phone requesting is still absent. JC's later 20 December decision removes every elapsed-time offline deadline; the continuation implements non-expiring downloaded grants and accepts old captured work. Do not use the earlier finite-grant result below as current policy. Production catalog inspection confirms the enabled UPDATE/DELETE audit guard; the shared-index/TRUNCATE additions and new weekly capture remain pending production integration. No publication is claimed.
 
 ## Earlier one-day USB sample
 
@@ -41,7 +41,7 @@ From the worktree:
 
     bun scripts/wave1-acceptance.js --server-proof --output <private-evidence-directory>
 
-The script runs five exact files in separate processes, serially:
+The script runs eleven exact files in separate processes, serially:
 
 - `apps/api/test/w0w1-audit.test.js`: missing-audit regression, safe before/after, attribution,
   all five override kinds, replay, rollback and UPDATE/DELETE/TRUNCATE refusal.
@@ -51,6 +51,12 @@ The script runs five exact files in separate processes, serially:
   checks its corresponding `audit_logs` entry.
 - `apps/api/test/stock-requests.test.js`: request submission, independent approval, encoder/reference and numbering behavior.
 - `apps/api/test/truckweek-journey.test.js`: sample public loading → sale → unload → signed salesman/checker counts → confirmed remittance → manager lock → labelled SAP-mock acknowledgement. It checks the loading, signed-count, lock, remittance-link and amendment rows in the shared safe audit index. This is server workflow coverage, not a week on a phone.
+- `apps/api/test/auth-refresh.test.js`: bound Android sessions after ninety days, silent renewal and retained explicit office controls.
+- `apps/api/test/fieldsync.test.js`: forty-five-day captured locations retain their timestamp, deduplicate and never rewind the live head; non-expiring downloaded grants.
+- `apps/api/test/remittances.test.js`: forty-five-day captured remittances retain their timestamp and are posted/audited once.
+- `apps/api/test/visits.test.js`: forty-five-day planless visit, note, collection and checkout preserve actual captured times and exact replay.
+- `apps/api/test/orders.test.js`: a forty-five-day outside PO retains its date under the office-order path's existing commercial-plan prerequisite; this is not planless Field-route evidence.
+- `apps/api/test/finish-native-jointcall.test.js`: current and forty-five-day retained coaching forms, including current office edits and scope reauthorization before replay.
 
 Exit 1 means a proof failed. Exit 2 means INCOMPLETE (including green server tests): emulator and
 full-week acceptance are still not performed by this script. It never issues a DONE verdict.
@@ -81,7 +87,9 @@ The runner requires the wrapper's inherited phone lock before its first adb comm
 
 The current SP-0377 reservation is 5010..5019. Evidence collected under the previous 5040/5041 reservation is historical; do not reuse those ports. Before updating DEV, compare the installed APK's public signing certificate with the build. If they differ, use the original authorized debug key for both DEV APKs rather than clearing the app; never replace a machine-wide key or sign DEV with the production key.
 
-The scripted offline sample attempts C → A → B sales/collections, frozen receipt formatting to an explicitly simulated printer, a retained return and evidence, a fourth store with a controlled zero-sale reason, unloading, stock/cash counts and local close. It mounts the real selling views for screenshots. GPS coordinates and paper are explicit adapters; this does not prove physical paper, real GPS integrity, independent weekly signatures, office remittance or a full week. The seven-day check must respect the existing grant rather than extending it in a fixture. Every device phase remains NOT RUN until its actual instrumentation log proves otherwise.
+The scripted offline sample attempts C → A → B sales/collections, frozen receipt formatting to an explicitly simulated printer, a retained return and evidence, a fourth store with a controlled zero-sale reason, unloading, stock/cash counts and local close. It mounts the real selling views for screenshots. GPS coordinates and paper are explicit adapters; this does not prove physical paper, real GPS integrity, independent weekly signatures, office remittance or a full week. Every device phase remains NOT RUN until its actual instrumentation log proves otherwise.
+
+For the physical clock-retention regression, set `SP_WAVE1_CLOCK_FORWARD_DAYS=10` on the complete four-phase runner invocation. Under the same USB lock it captures the real offline journal, advances the actual phone clock by ten days before a fresh-process reopen, reads back that change, checks that reference data and every original byte remain available, restores the original clock plus elapsed time before reconnecting, and verifies restoration of automatic time and network preferences. It also restores the clock on failure. This proves retention and reference access across a physical clock jump, NOT sales captured on ten distinct dates, an expired real session, signed weekly checking or remittance. It deliberately does not send future-dated sales to an unshifted office clock; separate historical API tests exercise genuinely old captured times.
 
 For the Wed/Sat run, use `SP_LANE=precheck`, API 5080 and the same phone wrapper, never a running emulator. The runner accepts only the matching precheck origin. Do not treat four phase names, mocked runner unit tests or a compiled APK as completed acceptance. The phone wrapper releases its lock after a run: a later phase must acquire it again.
 
@@ -117,7 +125,7 @@ Store passwords/cookies only in private temporary files, not in the evidence led
 7. Capture one customer return and retained evidence/acknowledgement; verify the original receipt
    is unchanged. Reprint it after a downloaded master rename when connectivity is later restored.
 8. Continue the same sample week with retained offline work. Record every tested date; a single
-   one-day route is not a week. Respect the actual lease/day-boundary behavior and report refusal.
+   one-day route is not a week. There is no offline time limit: cached authority remains until the next sync replaces it. Record any remaining refusal as a defect, not an invented daily-renewal requirement. Preserve actual capture times on reconnect.
 9. Unload into unsold, customer returns, damaged/expired and empties. Checker and salesman counts
    remain distinct; collect the required signatures. Check the read-only variance equation, zero
    ending balance or explained variance, then settle and record remittance with its receipt.

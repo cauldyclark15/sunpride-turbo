@@ -194,10 +194,7 @@ async function requireFieldBundle(ctx) {
 /** Empty work projection for stock counters; their separately authorized weekly form supplies stock.
  * @param {ProjectionCtx} ctx @param {any} person */
 function checkingBundle(ctx, person) {
-  const lease =
-    ctx.params.includeWorkforce === true
-      ? midnight(ctx.params.dayFrom) + DAY_MS
-      : closeAt(ctx.params.dayFrom);
+  const lease = Number.MAX_SAFE_INTEGER;
   return {
     permissions: [...ctx.actor.capabilities],
     employee: {
@@ -859,24 +856,13 @@ async function bundleData(ctx, quotedAt) {
       ? permitted.has(r.outlet_id)
       : outlets.has(r.outlet_id) || r.planned_visit_id,
   );
-  const lease = Math.min(
-    closeAt(date),
-    ...[
-      partner?.effective_to,
-      partner?.partner_until,
-      ...partnerGrants.map((/** @type {any} */ g) => g.effective_to),
-    ]
-      .filter(Boolean)
-      .map((t) => new Date(t).getTime()),
-  );
-  // F-209/F-222: independently authorized non-call forms can have a different day window.
-  // Only a negotiated new client gets this cache grant; its visit lease remains unchanged.
+  // Cached work remains available until a subsequent authorized sync replaces it.
+  const lease = Number.MAX_SAFE_INTEGER;
   const workforce =
     ctx.params.includeWorkforce === true
       ? await workforceContext(ctx.db, person.id, ctx.now)
       : null;
-  const cacheLease =
-    ctx.params.includeWorkforce === true ? midnight(date) + DAY_MS : lease;
+  const cacheLease = lease;
   return {
     permissions: partner
       ? ["visit.record", "visit.read", "outlet.read", "mcp.read"]

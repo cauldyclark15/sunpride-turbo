@@ -22,7 +22,6 @@ import { CHANNELS, STATUSES } from "./model.js";
 export const OP = "remittance.submit";
 export { CHANNELS, STATUSES };
 const MAX_MINOR = 99_999_999_999;
-const DAY = 86_400_000;
 
 /** @param {any} raw */
 function receipt(raw) {
@@ -76,10 +75,10 @@ export function readRemittance(p, now) {
   const referenceNumber = required(p.referenceNumber, "Reference number", 80);
   if (
     !Number.isSafeInteger(p.remittedAt) ||
-    p.remittedAt > now + 10 * 60_000 ||
-    p.remittedAt < now - 30 * DAY
+    p.remittedAt < 0 ||
+    p.remittedAt > now + 10 * 60_000
   )
-    throw invalid("Enter when the cash was remitted (within the last 30 days)");
+    throw invalid("Enter when the cash was remitted");
   const note = optional(p.note, "Note", 500);
   return {
     id,
@@ -191,13 +190,16 @@ export async function listRemittances(ctx) {
   const from = day(q.get("from"), "From date");
   const to = day(q.get("to"), "To date");
   const unit = q.get("unit") ? uuid(q.get("unit"), "Branch") : null;
-  const salesman = q.get("salesman") ? uuid(q.get("salesman"), "Salesman") : null;
+  const salesman = q.get("salesman")
+    ? uuid(q.get("salesman"), "Salesman")
+    : null;
   const status = q.get("status") || null;
   if (status && !STATUSES.includes(status)) throw invalid("Status is invalid");
   if (unit) await requireCapability(ctx, "remittance.read", unit);
   const { unitIds } = await scopeFilterForActor(ctx.db, actor);
   const db = ctx.db;
-  const rows = await db`select r.*,p.name salesman_name,u.name unit_name,rv.name reviewer_name
+  const rows =
+    await db`select r.*,p.name salesman_name,u.name unit_name,rv.name reviewer_name
     from field_cash_remittances r
     join profiles p on p.id=r.salesman_profile_id
     join org_units u on u.id=r.org_unit_id

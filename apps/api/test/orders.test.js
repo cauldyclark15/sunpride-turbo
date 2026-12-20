@@ -462,19 +462,29 @@ describe("orders and governed prices on Postgres", () => {
     });
     expect(r.status).toBe(403);
   });
-  test("outside PO is credited, only credited person records, never makes a call", async () => {
+  test("SP-0377 a 45-day outside PO keeps its date and credit; only credited person records, never makes a call", async () => {
     const body = {
       clientRequestId: crypto.randomUUID(),
       outletId: outlet,
       salespersonProfileId: sales.id,
-      serviceDate: today(),
+      serviceDate: new Date(Date.now() - 45 * 86_400_000 + 8 * 3_600_000)
+        .toISOString()
+        .slice(0, 10),
       poNumber: "PO-1",
       receivedVia: "viber",
       lines: [{ productId: product, quantity: 2 }],
     };
+    // This office-order path has its own existing commercial-plan prerequisite,
+    // unrelated to the planless Field route proof. Give the historical fixture its matching month.
+    await seedApprovedMcp(h.db, sales.id, unit, body.serviceDate);
     const r = await api(admin, "orders/outside-calls/encode", body);
-    expect(r.status).toBe(200);
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
     expect(r.body.commercialOrderId).toBeTruthy();
+    const [saved] =
+      await h.db`select service_date from outside_call_orders where id=${r.body.orderId}`;
+    expect(new Date(saved.service_date).toISOString().slice(0, 10)).toBe(
+      body.serviceDate,
+    );
     expect(
       (await api(admin, "orders/outside-calls/encode", body)).body.orderId,
     ).toBe(r.body.orderId);

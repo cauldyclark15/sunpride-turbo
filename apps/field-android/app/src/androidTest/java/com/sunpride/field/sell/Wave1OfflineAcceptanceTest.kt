@@ -92,12 +92,12 @@ class Wave1OfflineAcceptanceTest {
         assertEquals(0,rows(repo).size)
         val scope=checkNotNull(repo.storeScope.first());val db=EncryptedFieldDatabase.shared(context)
         val meta=checkNotNull(db.sellRows().meta(scope.fullAuthSubject,scope.deviceId))
-        // Do NOT lengthen the real grant to manufacture a week. Probe its existing bound with a read-only clock.
-        val afterAWeek=RoomVanStore(db,scope,clock={System.currentTimeMillis()+7L*24*60*60*1000})
-        assertFalse("A seven-day proof cannot assume the existing day lease is a weekly grant",afterAWeek.canSync())
+        // Read-only clock regression, not the required physical clock-shift journey.
+        val afterAWeek=RoomVanStore(db,scope,clock={System.currentTimeMillis()+45L*24*60*60*1000})
+        assertTrue("A downloaded grant has no offline deadline",afterAWeek.canSync())
         save("online",JSONObject().put("tripId",config.getString("tripId")).put("customers",4).put("networkReachable",true)
             .put("deviceApp","field-android").put("package",context.packageName).put("sourceBuild",BuildConfig.VERSION_NAME)
-            .put("sevenDayGrant",false).put("meta",JSONObject().put("lastBootstrapTime",meta.lastBootstrapTime)))
+            .put("unlimitedGrantClockProbe",true).put("meta",JSONObject().put("lastBootstrapTime",meta.lastBootstrapTime)))
         mount(repo,Page.HOME);shot("01-downloaded-load")
         Unit
     }
@@ -167,18 +167,24 @@ class Wave1OfflineAcceptanceTest {
         assertEquals(1,ops.count {it.kind=="return.record"})
         assertFalse(reachable())
         save("offline",JSONObject().put("networkReachable",false).put("storeOrder",JSONArray(order)).put("zeroSaleStore",zero.outletId)
-            .put("operationCount",ops.size).put("journal",journal(repo)).put("closeExceptions",close.checklist.exceptions.size))
+            .put("capturedAt",System.currentTimeMillis()).put("operationCount",ops.size).put("journal",journal(repo)).put("closeExceptions",close.checklist.exceptions.size))
         mount(repo,Page.CLOSE_TRIP);shot("02-saved-offline-close")
         Unit
     }
 
     @Test fun reopenOffline()=runBlocking {
         assertFalse(reachable())
-        val repo=open();val before=JSONObject(File(evidence,"offline.json").readText()).getJSONArray("journal")
+        val repo=open();val captured=JSONObject(File(evidence,"offline.json").readText());val before=captured.getJSONArray("journal")
+        val advancedDays=InstrumentationRegistry.getArguments().getString("sp377ClockAdvanceDays","0").toLong()
+        val elapsed=System.currentTimeMillis()-captured.getLong("capturedAt")
+        if(advancedDays>0) assertTrue("The actual device clock must have crossed the requested disconnected period",elapsed>=advancedDays*86_400_000-5_000)
+        assertEquals(4,repo.customers.first().size)
+        assertTrue(checkNotNull(repo.storeScope.first()).let {scope ->RoomVanStore(EncryptedFieldDatabase.shared(context),scope).canSync()})
         assertEquals("Every original operation survives a process stop",before.toString(),journal(repo).toString())
         assertEquals(3,repo.savedSales().size)
         assertNotNull(repo.closeSummary()?.saved)
-        save("reopened",JSONObject().put("operationCount",before.length()).put("allBytesUnchanged",true).put("networkReachable",false))
+        save("reopened",JSONObject().put("operationCount",before.length()).put("allBytesUnchanged",true).put("networkReachable",false)
+            .put("elapsedClockMillis",elapsed).put("requestedClockAdvanceDays",advancedDays).put("cachedCustomers",4))
         mount(repo,Page.RECEIPTS);shot("03-reopened-offline-receipts")
         Unit
     }

@@ -20,13 +20,26 @@ import { sha256Hex } from "./util.js";
 
 export const SESSION_COOKIE = "sp_session";
 
+/** Bound Android sessions survive disconnected weeks. Revocation, user disable,
+ * custody and device authorization remain separate checks; access tokens stay short-lived.
+ * All callers use the sessions alias `s`. @param {any} db */
+export const sessionTimeValid = (db) => db`(s.expires_at > now() or (
+  s.app in ('field-android','van-android') and s.device_key_id is not null and exists (
+    select 1 from registered_devices sd join profiles sp on sp.id=sd.profile_id
+    where sp.user_id=s.user_id and sp.status='active' and sp.deleted_at is null
+      and sd.key_id=s.device_key_id and sd.app=s.app and sd.status='active'
+      and sd.bound_subject=s.user_id::text and sd.credential_id is not null)))`;
+
 /** SP-0185: while a person must set a new password, only these signed-in routes answer
  * (every `/api/auth/*` route is either public or one of me/change-password/sign-out/refresh). */
-export function passwordChangeBlocks(/** @type {any} */ user, /** @type {string} */ pathname) {
+export function passwordChangeBlocks(
+  /** @type {any} */ user,
+  /** @type {string} */ pathname,
+) {
   return Boolean(
     user?.mustChangePassword &&
-      pathname !== "/api/me" &&
-      !pathname.startsWith("/api/auth/"),
+    pathname !== "/api/me" &&
+    !pathname.startsWith("/api/auth/"),
   );
 }
 
@@ -84,7 +97,7 @@ export async function sessionByToken(db, token) {
   const rows = await db`
     select s.id as session_id, s.user_id, s.app, s.device_key_id, s.expires_at, s.last_seen_at, u.email, u.must_change_password
     from sessions s join users u on u.id = s.user_id
-    where s.token_hash = ${sha256Hex(token)} and s.revoked_at is null and s.expires_at > now() and u.disabled_at is null`;
+    where s.token_hash = ${sha256Hex(token)} and s.revoked_at is null and ${sessionTimeValid(db)} and u.disabled_at is null`;
   return rows[0] ?? null;
 }
 
@@ -106,7 +119,7 @@ export async function resolveAuth(db, req) {
              a.expires_at as access_expires_at
       from access_tokens a join sessions s on s.id = a.session_id join users u on u.id = s.user_id
       where a.token_hash = ${sha256Hex(bearer)} and a.expires_at > now()
-        and s.revoked_at is null and s.expires_at > now() and u.disabled_at is null`;
+        and s.revoked_at is null and ${sessionTimeValid(db)} and u.disabled_at is null`;
     row = rows[0] ?? null;
     if (row) {
       via = "access";

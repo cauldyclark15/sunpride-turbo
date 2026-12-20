@@ -1,5 +1,5 @@
 import { tx } from "@sunpride/db/client";
-import { actorFor } from "../../core/context.js";
+import { actorFor, sessionTimeValid } from "../../core/context.js";
 import { requireCapability } from "../../core/capabilities.js";
 import {
   ApiError,
@@ -114,7 +114,7 @@ export async function command(ctx, fn) {
     const actor = ctx.user ? await actorFor(t, ctx.user.id) : null;
     if (!actor) throw unauthenticated();
     const [session] = ctx.session
-      ? await t`select id from sessions where id=${ctx.session.id} and revoked_at is null and expires_at>now()`
+      ? await t`select s.id from sessions s where s.id=${ctx.session.id} and s.revoked_at is null and ${sessionTimeValid(t)}`
       : [];
     if (!session) throw unauthenticated();
     return fn({ ...ctx, db: t, actor });

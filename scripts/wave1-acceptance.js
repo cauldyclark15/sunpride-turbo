@@ -11,6 +11,12 @@ export const SERVER_SUITES = [
   "vanops.test.js",
   "stock-requests.test.js",
   "truckweek-journey.test.js",
+  "auth-refresh.test.js",
+  "fieldsync.test.js",
+  "remittances.test.js",
+  "visits.test.js",
+  "orders.test.js",
+  "finish-native-jointcall.test.js",
 ];
 export const TRIP_STEPS = [
   "stock_request",

@@ -126,14 +126,15 @@ class StoreLocationAttemptsTest {
         assertTrue(StoreLocationAttempts.stop(store, at + 4, "gps_unavailable", first.ref).reports.isEmpty())
         assertNotEquals(first.ref, retry.ref); assertEquals(bytes, session(store).toString())
     }
-    @Test fun expiredRecordingAccessStopsTheAttemptWithoutQueuingAReading() = runBlocking {
+    @Test fun elapsedGrantTimeDoesNotStopARecordingAttempt() = runBlocking {
         val store = store(at + 1)
         val first = StoreLocationAttempts.begin(store, "capture", null, null, at)
         val stopped = StoreLocationAttempts.advance(store, partition, fix(at + 2), at + 2)
-        assertFalse(stopped.active); assertFalse(stopped.queued)
-        assertEquals(listOf(failed(first.ref!!, "access_expired")), stopped.reports)
-        assertTrue(store.pending().isEmpty()); assertFalse(session(store).has("best"))
+        assertTrue(stopped.active); assertTrue(stopped.queued)
+        assertTrue(stopped.reports.isEmpty())
+        assertEquals(1, store.pending().size); assertTrue(session(store).has("best"))
         assertTrue(StoreLocationAttempts.advance(store, partition, null, at + 3).reports.isEmpty())
+        assertEquals(first.ref, StoreLocationAttempts.begin(store, "capture", null, null, at + 3).ref)
     }
     @Test fun heldPartitionDoesNotRecordPublishOrReplaceAnAttempt() = runBlocking {
         val store = store()

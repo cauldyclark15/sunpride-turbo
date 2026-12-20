@@ -51,6 +51,22 @@ class AuthClientTest {
         .put("accessExpiresAt", now + 900000).toString()
     private fun take() = server.takeRequest(1, TimeUnit.SECONDS)!!
 
+    @Test fun longOfflineClockChangeRefreshesTheSameSessionWithoutSigningIn() {
+        server.enqueue(MockResponse().setBody(tokens()))
+        auth.signIn("seller@example.test", "fake-password")
+        take()
+        val response = tokens(access = "spa_renewed") // Server clock stays at the real capture day.
+        now += 45L * 24 * 3_600_000
+        server.enqueue(MockResponse().setBody(response))
+        assertEquals("spa_renewed", auth.accessToken())
+        val request = take()
+        assertEquals(AuthClient.REFRESH_PATH, request.path)
+        assertEquals("Bearer sps_session", request.getHeader("Authorization"))
+        assertEquals("sps_session", vault.readSession())
+        assertEquals("spa_renewed", auth.accessToken())
+        assertEquals(2, server.requestCount)
+    }
+
     @Test fun signInPostsJsonWithoutOriginAndStoresSetAuthToken() {
         server.enqueue(MockResponse().setResponseCode(200).setHeader("set-auth-token", "sps_fake-session-1")
             .setBody(tokens()))

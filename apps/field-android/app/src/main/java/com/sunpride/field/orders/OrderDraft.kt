@@ -121,7 +121,7 @@ class OrderDraftFailure(val code: Code) : IllegalStateException(code.name) {
         INVALID_QUANTITY("Use whole numbers from 1 to 99,999."),
         HELD("This phone is still sending earlier work. Tap Sync now when you have signal."),
         SUBMITTED("This order was sent. It can no longer be changed."),
-        OFFLINE_EXPIRED("Today's offline access has ended. Sync to continue."),
+
     }
 }
 

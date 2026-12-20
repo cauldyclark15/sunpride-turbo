@@ -179,8 +179,8 @@ object OrderSubmission {
                 if (draft.lines.isEmpty()) OrderDraftFailure.Code.EMPTY.text
                 else if (draft.lines.size > OrderDraftRules.MAX_LINES || draft.lines.any { it.quantity !in 1..OrderDraftRules.MAX_QUANTITY }) OrderDraftFailure.Code.INVALID_QUANTITY.text
                 else null),
-            OrderCheck("Phone can still record today's work",
-                if (store.isLeaseValid(now)) null else OrderDraftFailure.Code.OFFLINE_EXPIRED.text),
+            OrderCheck("Phone can record work",
+                if (store.isHeld()) OrderDraftFailure.Code.HELD.text else null),
             OrderCheck("Not sent yet", if (draft.submittedRequestId != null) OrderDraftFailure.Code.SUBMITTED.text else null),
         ).let { list ->
             // Any other rule failure (forged association, etc.) still blocks submission visibly.

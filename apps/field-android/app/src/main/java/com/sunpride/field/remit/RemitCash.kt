@@ -50,12 +50,12 @@ object RemitCash {
         return n
     }
 
-    /** "YYYY-MM-DD HH:MM" in Manila → epoch ms; not in the future and within the last 30 days. */
+    /** "YYYY-MM-DD HH:MM" in Manila → epoch ms; retain old remittances without an age cutoff. */
     fun remittedAt(text: String, now: Long = System.currentTimeMillis()): Long {
         val at = try { LocalDateTime.parse(text.trim(), WHEN).atZone(ZONE).toInstant().toEpochMilli() }
         catch (_: DateTimeParseException) { throw IllegalArgumentException("Enter date / time as YYYY-MM-DD HH:MM.") }
         require(at <= now + 10 * 60_000L) { "Remittance time is ahead. Check Date / time." }
-        require(at >= now - 30L * 86_400_000L) { "Record remittances from the last 30 days only" }
+        require(at >= 0) { "Check the remittance date" }
         return at
     }
 

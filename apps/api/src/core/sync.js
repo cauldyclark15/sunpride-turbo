@@ -9,7 +9,7 @@ import { reauthorizeDevice, verifyDeviceProof } from "./devices.js";
 import { ApiError, conflict, invalid } from "./errors.js";
 import { publish as publishTopic } from "./realtime.js";
 import { enqueue as enqueueJob } from "./jobs.js";
-import { nextDayClose, scopeOf } from "./scope.js";
+import { scopeOf } from "./scope.js";
 import {
   b64url,
   canonicalJson,
@@ -601,7 +601,7 @@ async function pull(ctx) {
   )
     throw invalid("Send since or pageCursor, not both");
   const isDelta = body.since !== null && body.since !== undefined;
-  const partner = await enforcePartnerPull(ctx.db, actor, scopes, isDelta);
+  await enforcePartnerPull(ctx.db, actor, scopes, isDelta);
   const maxLimit = isDelta ? MAX_DELTA_LIMIT : MAX_SNAPSHOT_LIMIT;
   const rawLimit = /** @type {unknown} */ (body.limit);
   let limit = maxLimit;
@@ -637,17 +637,11 @@ async function pull(ctx) {
     scope,
     now,
   });
-  /** @param {typeof scopes[number]} s @param {ProjectionCtx} p */
-  const leaseOf = (s, p) =>
-    Math.min(
-      partner?.leaseExpiresAt ?? Number.MAX_SAFE_INTEGER,
-      s.handler.leaseExpiresAt
-        ? s.handler.leaseExpiresAt(p)
-        : nextDayClose(now),
-    );
   /** @param {typeof scopes[number]} s @param {ProjectionCtx} p @param {'snapshot'|'delta'} mode @param {boolean} complete @param {any} data @param {any[]} changes */
   const bundle = (s, p, mode, complete, data, changes) => {
-    const lease = leaseOf(s, p);
+    // Wire-compatible non-expiring grant. The next authorized sync replaces it;
+    // calendar day boundaries must never revoke already-downloaded offline work.
+    const lease = Number.MAX_SAFE_INTEGER;
     return {
       scopeId: s.scopeId,
       scopeFingerprint: scope.fingerprint,

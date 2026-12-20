@@ -381,7 +381,7 @@ test("F-322 withdrawal denies existing sessions and even accepted operation repl
     (await h.fetch("/api/me", { headers: { cookie: f.staff.cookie } })).status,
   ).toBe(403);
 });
-test("F-322 native authorization fingerprint and leases change at membership and assignment boundaries", async () => {
+test("F-322 membership changes replace the scope but never impose an offline deadline", async () => {
   const f = await fixture(),
     actor = await actorFor(h.db, f.staff.userId);
   if (!actor) throw new Error("No actor");
@@ -401,8 +401,8 @@ test("F-322 native authorization fingerprint and leases change at membership and
     ],
   });
   expect(r.res.status).toBe(200);
-  expect(r.body.bundles[0].offlineLease.expiresAt).toBeLessThanOrEqual(
-    until.getTime(),
+  expect(r.body.bundles[0].offlineLease.expiresAt).toBe(
+    Number.MAX_SAFE_INTEGER,
   );
 });
 test("F-319 immutable billing export reauthorizes, replays and requires independent exact-hash approval", async () => {

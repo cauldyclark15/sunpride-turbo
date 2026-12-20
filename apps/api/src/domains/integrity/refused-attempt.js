@@ -16,7 +16,8 @@ export async function refusedCheckIn(c) {
     p.mockSignal !== true ||
     !isUuid(p.outletId) ||
     !Number.isSafeInteger(p.deviceTime) ||
-    Math.abs(p.deviceTime - Date.now()) > 7 * 86400_000
+    p.deviceTime < 0 ||
+    p.deviceTime > Date.now() + 60000
   )
     throw invalid("Invalid refused attempt");
   await requireCapability({ ...c, actor }, "visit.record", actor.orgUnitId);

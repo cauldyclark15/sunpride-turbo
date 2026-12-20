@@ -53,8 +53,14 @@ class RemitCashTest {
         refused("Take a photo of the receipt") { form(photo = null) }
         refused("Retake the receipt photo") { form(photo = byteArrayOf(1, 2, 3, 4)) }
         refused("Remittance time is ahead. Check Date / time.") { form(at = "2026-11-18 09:00") }
-        refused("Record remittances from the last 30 days only") { form(at = "2026-09-01 09:00") }
+        refused("Check the remittance date") { form(at = "1960-01-01 09:00") }
         assertThrows(IllegalArgumentException::class.java) { form(at = "17/11/2026") }
+    }
+
+    @Test fun aFortyFiveDayOldRemittanceKeepsItsActualTime() {
+        val at = now - 45L * 86_400_000L
+        val text = RemitCash.nowText(at)
+        assertEquals(at, form(at = text).getLong("remittedAt"))
     }
 
     @Test fun queuesThroughTheSharedOutboxWithAFrozenCopy() {

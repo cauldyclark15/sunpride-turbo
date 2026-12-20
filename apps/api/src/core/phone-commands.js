@@ -1,5 +1,5 @@
 import { tx } from "@sunpride/db/client";
-import { readBearer } from "./context.js";
+import { readBearer, sessionTimeValid } from "./context.js";
 import { invalid, unauthenticated } from "./errors.js";
 import { isUuid, sha256Hex } from "./util.js";
 import { phoneHardware } from "./phone-hardware.js";
@@ -22,7 +22,7 @@ export async function queuePhoneCommand(db, phone, kind, subject) {
     const sessions =
       await db`select s.id from sessions s join profiles p on p.user_id=s.user_id
       where p.id=${phone.profile_id} and s.app=${phone.app} and s.device_key_id=${phone.key_id}
-      and s.revoked_at is null and s.expires_at>now() for update of s`;
+      and s.revoked_at is null and ${sessionTimeValid(db)} for update of s`;
     for (const s of sessions) {
       await db`insert into phone_command_sessions(command_id,session_id) values(${command.id},${s.id})`;
       await db`update sessions set revoked_at=now() where id=${s.id}`;
@@ -63,7 +63,7 @@ export function installPhoneChecks(router) {
           await t`select s.*,p.id as profile_id from sessions s join profiles p on p.user_id=s.user_id
         join users u on u.id=s.user_id where s.token_hash=${sha256Hex(token)} and s.app=${b.app}
         and s.device_key_id=${b.keyId}
-        and (s.expires_at>now() or (s.revoked_at is not null and exists(
+        and (${sessionTimeValid(t)} or (s.revoked_at is not null and exists(
           select 1 from phone_command_sessions pcs where pcs.session_id=s.id)))
         and u.disabled_at is null and p.deleted_at is null for no key update of s`;
         // Serialize checks with revocation and each other, but allow the FK key-share

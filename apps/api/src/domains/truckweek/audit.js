@@ -418,8 +418,8 @@ export function installAudit(router, platform) {
     try {
       if (
         !isPlainObject(op.payload) ||
-        op.clientTime > Date.now() + 60000 ||
-        op.clientTime < Date.now() - 14 * 86400000
+        op.clientTime < 0 ||
+        op.clientTime > Date.now() + 60000
       )
         throw invalid("Refresh the count.");
       const fresh = await currentActor(db, actor);

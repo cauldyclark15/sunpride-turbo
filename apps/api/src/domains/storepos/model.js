@@ -65,13 +65,10 @@ export function captureTime(c) {
   if (
     !Number.isSafeInteger(at) ||
     at !== c.op.clientTime ||
-    at > c.now + 60000 ||
-    at < c.now - 7 * 86400000
+    at < 0 ||
+    at > c.now + 60000
   )
-    refuse(
-      "Capture time is outside the supported offline window",
-      "wrong_date",
-    );
+    refuse("Check the capture date", "wrong_date");
   return Number(at);
 }
 /** F-R01: configuration rides the existing authorized van bundle, even with no trip.

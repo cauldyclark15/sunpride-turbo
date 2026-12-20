@@ -123,7 +123,8 @@ class CallSheetPayloadTest {
         assertNotNull(store.ack(first.requestId))
         store.recordAck(first.requestId, "activity-1", "[]", 200)
         assertThrows(IllegalStateException::class.java) { runBlocking { store.recordAck(first.requestId, "different", "[]", 200) } }
-        assertThrows(IllegalStateException::class.java) { runBlocking { store.enqueue(activity(check), 1000) } }
+        store.enqueue(activity(check), 45L * 24 * 3_600_000)
+        assertEquals(4, store.history().size)
         store.holdForReview()
         assertThrows(IllegalStateException::class.java) { runBlocking { store.enqueue(activity(check), 100) } }
         assertEquals(first.serializedOperation, store.intent(first.requestId)!!.serializedOperation)

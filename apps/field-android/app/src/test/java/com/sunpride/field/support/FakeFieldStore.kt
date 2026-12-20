@@ -118,7 +118,7 @@ class FakeFieldStore(val identity: StoreScope) : FieldStore {
     }
     override suspend fun activityRules() = active?.activityRules ?: emptyList()
     override suspend fun isHeld() = held
-    override suspend fun isLeaseValid(now: Long) = !held && active != null && now < lease
+    override suspend fun isLeaseValid(now: Long) = !held && active != null
     override suspend fun enqueue(intent: IntentRow, now: Long) {
         require(intent.account == identity.account && intent.deviceId == identity.deviceId && intent.scope == identity.fingerprint)
         require(intent.requestId.isNotBlank() && intent.clientVisitId.isNotBlank() &&
@@ -177,7 +177,7 @@ class FakeFieldStore(val identity: StoreScope) : FieldStore {
         require(draft.updatedAt == now)
         if (held) throw com.sunpride.field.orders.OrderDraftFailure(com.sunpride.field.orders.OrderDraftFailure.Code.HELD)
         check(active != null)
-        if (!isLeaseValid(now)) throw com.sunpride.field.orders.OrderDraftFailure(com.sunpride.field.orders.OrderDraftFailure.Code.OFFLINE_EXPIRED)
+
         com.sunpride.field.orders.OrderDraftRules.validate(this, draft, drafts[draft.draftId])
         drafts[draft.draftId] = draft
     }
@@ -191,8 +191,7 @@ class FakeFieldStore(val identity: StoreScope) : FieldStore {
     /** Same all-or-nothing contract as Room: a failed enqueue leaves the draft editable. */
     override suspend fun submitOrderDraft(draftId: String, intent: IntentRow, now: Long) {
         if (held) throw com.sunpride.field.orders.OrderDraftFailure(com.sunpride.field.orders.OrderDraftFailure.Code.HELD)
-        if (!isLeaseValid(now))
-            throw com.sunpride.field.orders.OrderDraftFailure(com.sunpride.field.orders.OrderDraftFailure.Code.OFFLINE_EXPIRED)
+
         val existing = drafts[draftId] ?: error("Unknown draft")
         if (existing.submittedRequestId != null)
             throw com.sunpride.field.orders.OrderDraftFailure(com.sunpride.field.orders.OrderDraftFailure.Code.SUBMITTED)

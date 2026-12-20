@@ -32,8 +32,7 @@ object LocationPolicy {
     const val FIX_REQUEST_MS = 15_000L
     /** Pings per upload (server maxBatch). */
     const val MAX_BATCH = 100
-    /** The server refuses buffered pings older than 7 days; the phone drops them then. */
-    const val MAX_AGE_MS = 7 * 24 * 3_600_000L
+
     /** Ask for an upload after this many waiting pings, or this long after the last one. */
     const val UPLOAD_AFTER_PINGS = 5
     const val UPLOAD_AFTER_MS = 5 * 60_000L

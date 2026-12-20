@@ -16,6 +16,7 @@ import {
   readBearer,
   readCookie,
   sessionByToken,
+  sessionTimeValid,
 } from "./context.js";
 import {
   ApiError,
@@ -412,7 +413,7 @@ export function installAuth(router) {
       const [stored] =
         await t`select password_hash, disabled_at from users where id=${user.id} for update`;
       const [active] =
-        await t`select id from sessions where id=${session.id} and user_id=${user.id} and revoked_at is null and expires_at > now()`;
+        await t`select s.id from sessions s where s.id=${session.id} and s.user_id=${user.id} and s.revoked_at is null and ${sessionTimeValid(t)}`;
       if (!stored || stored.disabled_at || !active) throw unauthenticated();
       if (
         typeof currentPassword !== "string" ||

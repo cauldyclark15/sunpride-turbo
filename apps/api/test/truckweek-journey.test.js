@@ -77,9 +77,9 @@ const truck = crypto.randomUUID();
 const vehicle = crypto.randomUUID();
 const outlet = crypto.randomUUID();
 // The weekly audit covers Monday-Saturday trips and the planner refuses past days, so the journey runs on the Monday of
-// the week that contains yesterday (always a Monday-Saturday day, at most 7 days back = the delayed-upload window).
-// Phone operations carry that day's capture times; this keeps the proof independent of the weekday it runs on.
-const weekStart = mondayOf(today(Date.now() - 86_400_000));
+// a week more than 30 days ago. SP-0377: delivery age cannot refuse retained work.
+// Phone operations carry sample capture times, not the reconnection time.
+const weekStart = mondayOf(today(Date.now() - 45 * 86_400_000));
 let tick = 0;
 const clock = () => Date.parse(`${weekStart}T09:00:00+08:00`) + ++tick * 60_000;
 
@@ -287,13 +287,13 @@ beforeAll(async () => {
     returnables: { items: [{ code: "crate", label: "SAMPLE crate" }] },
     return_reasons: { items: [{ code: "damaged", label: "SAMPLE damaged" }] },
   }))
-    await db`insert into van_policy_versions(org_unit_id,kind,effective_from,source_ref,facts,created_by) values(${unit},${kind},now()-interval '10 days','SAMPLE',${facts},${people.manager.profileId})`;
+    await db`insert into van_policy_versions(org_unit_id,kind,effective_from,source_ref,facts,created_by) values(${unit},${kind},'2020-01-01','SAMPLE',${facts},${people.manager.profileId})`;
   for (const method of PAYMENT_METHODS)
-    await db`insert into fiscal_tender_rules(org_unit_id,method,label,reference_label,enabled,effective_from,sample,entered_by) values(${unit},${method.code},${method.label},${method.referenceLabel},true,now()-interval '30 days',true,${people.manager.profileId})`;
+    await db`insert into fiscal_tender_rules(org_unit_id,method,label,reference_label,enabled,effective_from,sample,entered_by) values(${unit},${method.code},${method.label},${method.referenceLabel},true,'2020-01-01',true,${people.manager.profileId})`;
   const [reg] =
-    await db`insert into fiscal_registrations(org_unit_id,entity_name,branch_name,tin,address,document_type,status,effective_from,entered_by,sample) values(${unit},'SAMPLE','SAMPLE branch','SAMPLE TIN','SAMPLE address','sales_invoice','sample_not_filed',now()-interval '30 days',${people.manager.profileId},true) returning id`;
+    await db`insert into fiscal_registrations(org_unit_id,entity_name,branch_name,tin,address,document_type,status,effective_from,entered_by,sample) values(${unit},'SAMPLE','SAMPLE branch','SAMPLE TIN','SAMPLE address','sales_invoice','sample_not_filed','2020-01-01',${people.manager.profileId},true) returning id`;
   const [series] =
-    await db`insert into fiscal_series(registration_id,prefix,first_serial,last_serial,next_allocate,effective_from) values(${reg.id},'SAMPLE-JNY',1,1000,1,now()-interval '30 days') returning id`;
+    await db`insert into fiscal_series(registration_id,prefix,first_serial,last_serial,next_allocate,effective_from) values(${reg.id},'SAMPLE-JNY',1,1000,1,'2020-01-01') returning id`;
   s.series = series.id;
   await ingestMaster(
     db,
@@ -454,7 +454,7 @@ test("the seller's signed Van-app phone starts the trip and sells for cash with 
     await h.db`select a.id,a.next_issue,s.prefix from fiscal_allocations a join fiscal_series s on s.id=a.series_id where a.id=${allocation.allocationId}`;
   s.saleId = crypto.randomUUID();
   s.receiptNumber = `${a.prefix}-${String(a.next_issue).padStart(9, "0")}`;
-  await tripOp("sale.record", {
+  const sale = await tripOp("sale.record", {
     saleId: s.saleId,
     receiptNumber: s.receiptNumber,
     fiscal: { allocationId: a.id, serial: String(a.next_issue) },
@@ -495,6 +495,13 @@ test("the seller's signed Van-app phone starts the trip and sells for cash with 
     await h.db`select method,amount_centavos::text as amount from van_payments where sale_id=${s.saleId}`;
   expect(pay).toEqual({ method: "cash", amount: CASH });
   expect(await trucks()).toBe(LOADED - SOLD);
+  const [savedSale] =
+    await h.db`select captured_request,receipt from van_sales where id=${s.saleId}`;
+  expect(savedSale.captured_request.deviceTime).toBe(sale.clientTime);
+  expect(savedSale.receipt.soldAt).toBe(sale.clientTime);
+  expect(Date.now() - savedSale.captured_request.deviceTime).toBeGreaterThan(
+    30 * 86_400_000,
+  );
 });
 
 test("the seller counts cash and stock, scans the unsold stock for unload and completes the trip locally", async () => {
@@ -694,7 +701,7 @@ test(
           op ?? {
             clientOpId: crypto.randomUUID(),
             opType: "truckweek.check",
-            clientTime: Date.now(),
+            clientTime: clock(),
             dependsOn: [],
             payload: p,
           },
@@ -714,7 +721,7 @@ test(
     const op = {
       clientOpId: crypto.randomUUID(),
       opType: "truckweek.check",
-      clientTime: Date.now(),
+      clientTime: clock(),
       dependsOn: [],
       payload,
     };
@@ -767,7 +774,7 @@ test("the salesman remits the cash from the phone with a receipt photo; Finance 
     amountMinor: Number(CASH),
     channel: "palawan",
     referenceNumber: "SAMPLE-PALAWAN-REF",
-    remittedAt: Date.now() - 60_000,
+    remittedAt: clock(),
     note: "SAMPLE week cash",
     photo: receiptPhoto(),
   });

@@ -179,8 +179,9 @@ test("a salesman's remittance is stored with branch, photo and audit; a retry cr
   expect(file.status).toBe("stored");
   expect(file.purpose).toBe("remittance-receipt");
   const audit =
-    await h.db`select action from audit_logs where entity_id=${first.remittanceId}`;
+    await h.db`select action from audit_logs where entity_id=${first.remittanceId} order by action`;
   expect(audit.map((/** @type {any} */ a) => a.action)).toEqual([
+    "data.insert",
     "remittance.submitted",
   ]);
   // Same op again: duplicate. Same remittance under a new op id: same record.
@@ -192,6 +193,24 @@ test("a salesman's remittance is stored with branch, photo and audit; a retry cr
   const [{ n }] =
     await h.db`select count(*)::int n from field_cash_remittances where id=${first.remittanceId}`;
   expect(n).toBe(1);
+});
+
+test("SP-0377 remittance captured 45 days ago retains its date and uploads exactly once", async () => {
+  const at = Date.now() - 45 * 86_400_000;
+  const payload = remit({
+    remittedAt: at,
+    deviceTime: at,
+    referenceNumber: "SAMPLE-OLD-45",
+  });
+  const id = crypto.randomUUID();
+  expect((await push(sellerNorth, payload, id)).status).toBe("applied");
+  expect((await push(sellerNorth, payload, id)).status).toBe("duplicate");
+  const [row] =
+    await h.db`select remitted_at from field_cash_remittances where id=${payload.remittanceId}`;
+  expect(new Date(row.remitted_at).getTime()).toBe(at);
+  const [audit] =
+    await h.db`select count(*)::int n from audit_logs where entity_id=${payload.remittanceId} and action='remittance.submitted'`;
+  expect(audit.n).toBe(1);
 });
 
 test("missing photo, bad amount and 'other' without a name are refused; a salesman with Selling off can remit (loosened, jc)", async () => {
@@ -224,9 +243,9 @@ test("scope (loosened, jc): managers and Finance see every branch; sales cannot 
   const all = await web(finance, "remittances");
   expect(all.status, JSON.stringify(all.data)).toBe(200);
   expect(all.data.canReview).toBe(true);
-  expect(all.data.items.length).toBe(4);
+  expect(all.data.items.length).toBe(5);
   const n = await web(managerNorth, "remittances");
-  expect(n.data.items.length).toBe(4);
+  expect(n.data.items.length).toBe(5);
   expect(n.data.canReview).toBe(false);
   const s = await web(managerSouth, "remittances");
   expect(s.data.items.map((/** @type {any} */ i) => i.id)).toContain(
@@ -235,7 +254,9 @@ test("scope (loosened, jc): managers and Finance see every branch; sales cannot 
   const northOnly = await web(managerSouth, `remittances?unit=${north.id}`);
   expect(northOnly.status).toBe(200);
   expect(
-    northOnly.data.items.every((/** @type {any} */ i) => i.branch === "Sample N228"),
+    northOnly.data.items.every(
+      (/** @type {any} */ i) => i.branch === "Sample N228",
+    ),
   ).toBe(true);
   // Filters.
   const filtered = await web(
@@ -245,8 +266,8 @@ test("scope (loosened, jc): managers and Finance see every branch; sales cannot 
   expect(filtered.data.items.length).toBe(1);
   const today = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
   expect(
-    (await web(finance, `remittances?from=2020-01-01&to=2020-01-02`)).data
-      .items.length,
+    (await web(finance, `remittances?from=2020-01-01&to=2020-01-02`)).data.items
+      .length,
   ).toBe(0);
   expect(
     (await web(finance, `remittances?from=${today}&to=${today}`)).data.items
@@ -269,7 +290,11 @@ test("Finance confirms or rejects with a reason, once; managers and out-of-scope
     (await web(managerNorth, `remittances/${first.remittanceId}/confirm`, {}))
       .status,
   ).toBe(403);
-  const ok = await web(finance, `remittances/${first.remittanceId}/confirm`, {});
+  const ok = await web(
+    finance,
+    `remittances/${first.remittanceId}/confirm`,
+    {},
+  );
   expect(ok.status, JSON.stringify(ok.data)).toBe(200);
   expect(ok.data.status).toBe("confirmed");
   // Repeat is a no-op; a different decision afterwards is refused.
@@ -311,7 +336,11 @@ test("loosened (jc): a branch Administrator reviews any branch's remittance (no 
   const list = await web(branchAdmin, "remittances");
   expect(list.status).toBe(200);
   expect(list.data.canReview).toBe(true);
-  const ok = await web(branchAdmin, `remittances/${fresh.remittanceId}/confirm`, {});
+  const ok = await web(
+    branchAdmin,
+    `remittances/${fresh.remittanceId}/confirm`,
+    {},
+  );
   expect(ok.status, JSON.stringify(ok.data)).toBe(200);
   expect(ok.data.status).toBe("confirmed");
 });

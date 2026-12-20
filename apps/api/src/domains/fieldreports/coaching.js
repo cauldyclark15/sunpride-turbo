@@ -176,11 +176,8 @@ export function sessionSummary(s) {
 /** @param {any} c @param {any} a */
 export async function startSession(c, a) {
   date(a.serviceDate);
-  if (
-    Math.abs(Date.parse(a.serviceDate) - Date.parse(today(c.now))) >
-    7 * 86400000
-  )
-    fail("Work-With must be within 7 days of today");
+  if (Date.parse(a.serviceDate) - Date.parse(today(c.now)) > 7 * 86400000)
+    fail("Work-With cannot be more than 7 days ahead");
   const trainer = await person(c, c.actor.profileId, "visit.record");
   const trainee = await person(c, a.traineeProfileId, "visit.record");
   if (trainer.id === trainee.id) fail("Choose a different trainee");

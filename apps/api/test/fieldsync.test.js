@@ -343,7 +343,7 @@ describe("FIELDSYNC projections through real core proof/cursor harness", () => {
     });
     expect(b.data.productCatalog[0].baseUom.code).toBe("PC");
     expect(b.data.orderTerms[0].lines[0].unitPriceMinor).toBe(1250);
-    expect(b.offlineLease.expiresAt).toBe(closeAt(date));
+    expect(b.offlineLease.expiresAt).toBe(Number.MAX_SAFE_INTEGER);
     expect(b.data.appConfig.orderCaptureEnabled).toBe(false);
     // NF-4: the Field phone's visit-photo watermark needs the person's name from this header.
     const [me] =
@@ -751,6 +751,27 @@ describe("location work/consent boundary and retention", () => {
     expect(live.body.positions).toEqual([]);
     expect(live.body.trend.at(-1).planned).toBe(1);
   });
+  test("SP-0377 a 45-day buffered location uploads unchanged without rewinding the live head", async () => {
+    expect(
+      (await push([ping({ trigger: "start" })])).body.results[0].status,
+    ).toBe("applied");
+    const at = now - 45 * DAY_MS;
+    const oldDay = manilaDate(at);
+    await h.db`update fieldsync_location_consents set effective_from=${new Date(at - 2 * 3_600_000)} where profile_id=${who.profile.id}`;
+    await h.db`update visit_executions set service_date=${oldDay},checked_in_at=${new Date(at - 3_600_000)} where id=${f.visit}`;
+    const op = ping({ recordedAt: at, trigger: "start" });
+    const accepted = await push([op]);
+    expect(accepted.body.results[0].status, JSON.stringify(accepted.body)).toBe(
+      "applied",
+    );
+    expect((await push([op])).body.results[0].status).toBe("duplicate");
+    const [saved] =
+      await h.db`select recorded_at from location_pings where client_ping_id=${op.clientOpId}`;
+    expect(new Date(saved.recorded_at).getTime()).toBe(at);
+    const [head] = await h.db`select recorded_at from live_locations`;
+    expect(new Date(head.recorded_at).getTime()).toBe(now);
+  });
+
   test("refuses before first check-in, after End day, and at 22:00", async () => {
     const before = await push([ping({ recordedAt: now - 2 * 3_600_000 })]);
     expect(before.body.results[0].status).toBe("rejected");

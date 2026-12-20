@@ -36,11 +36,13 @@ class CustomerGeographyCacheTest {
             fetch = { throw IllegalStateException("offline") }, save = {}))
     }
 
-    @Test fun barangaysKeepTheirCacheAndRefreshOnlyWhenExpired() = runBlocking {
+    @Test fun barangaysRefreshOnlineAndKeepTheirCacheWithoutAnOfflineDeadline() = runBlocking {
         assertEquals("cached", CustomerGeographyCache.load("brgy:0702200000", 1000, "cached", 999,
-            fetch = { fail("Do not download every barangay list"); "unused" }, save = {}))
+            fetch = { throw java.io.IOException("offline") }, save = {}))
         assertEquals("updated", CustomerGeographyCache.load("brgy:0702200000", 31L * 24 * 3600_000, "cached", 0,
             fetch = { "updated" }, save = {}))
+        assertEquals("cached", CustomerGeographyCache.load("brgy:0702200000", Long.MAX_VALUE, "cached", 0,
+            fetch = { throw java.io.IOException("offline") }, save = {}))
     }
 
     @Test fun cacheWriteFailureDoesNotHideTheDownloadedPostalEntries() = runBlocking {

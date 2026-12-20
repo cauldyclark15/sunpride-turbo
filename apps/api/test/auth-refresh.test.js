@@ -65,6 +65,55 @@ function refresh(who, headers = hardware, body = {}) {
 }
 
 for (const app of ["field-android", "van-android"]) {
+  test(`SP-0377 ${app}: bound session survives 90 days and office sign-out still ends it`, async () => {
+    const who = await phone(app);
+    // Binding is labelled fixture setup; refresh and control HTTP paths below are real.
+    await h.db`update registered_devices set bound_subject=${who.userId},credential_id=${"SAMPLE-" + who.deviceId} where id=${who.deviceId}`;
+    await h.db`update sessions set expires_at=now()-interval '90 days' where user_id=${who.userId}`;
+    await h.db`update access_tokens set expires_at=now()-interval '90 days' where session_id in (select id from sessions where user_id=${who.userId})`;
+    const response = await refresh(who);
+    expect(response.status).toBe(200);
+    const fresh = await response.json();
+    expect(
+      (
+        await h.fetch("/api/me", {
+          headers: {
+            authorization: `Bearer ${fresh.accessToken}`,
+            "x-app": app,
+          },
+        })
+      ).status,
+    ).toBe(200);
+    expect((await phoneCheck(who)).status).toBe(200);
+    await tx(h.db, (t) =>
+      queuePhoneCommand(
+        t,
+        {
+          profile_id: who.profileId,
+          device_id: who.deviceId,
+          app,
+          key_id: who.key.keyId,
+        },
+        "sign_out",
+        "SAMPLE office",
+      ),
+    );
+    expect((await refresh(who)).status).toBe(401);
+    expect(
+      (
+        await h.fetch("/api/me", {
+          headers: {
+            authorization: `Bearer ${fresh.accessToken}`,
+            "x-app": app,
+          },
+        })
+      ).status,
+    ).toBe(401);
+    const terminal = await phoneCheck(who);
+    expect(terminal.status).toBe(200);
+    expect((await terminal.json()).commands[0].kind).toBe("sign_out");
+  });
+
   test(`SP-0285 ${app}: unchanged phone details do not wait for an in-flight sync's shared row lock`, async () => {
     const who = await phone(app);
     const [before] =

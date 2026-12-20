@@ -31,12 +31,11 @@ class VanRepository private constructor(private val context: Context, private va
     private var identity: NativeIdentity? = null
     private val index = context.getSharedPreferences(if(stubMode != null) "sell_stub_identity_index" else "sell_identity_index",Context.MODE_PRIVATE)
     private val current = MutableStateFlow<RoomVanStore?>(null)
-    // A cached trip is not a grant. Expiry also withdraws already-visible reference data without a network.
-    private val pulse: Flow<Long> = flow { while (currentCoroutineContext().isActive) { emit(System.currentTimeMillis()); delay(1_000) } }
+    // Keep the verified trip, stock and references offline until an explicit office response replaces them.
     private val visible: Flow<RoomVanStore?> = current.flatMapLatest { st ->
         if (st == null || !st.scope.fullAuthSubject.startsWith("v2|")) flowOf(st)
-        else combine(st.db.sellRows().observeSyncMeta(st.scope.fullAuthSubject,st.scope.deviceId),pulse) { metas,now ->
-            if (metas.singleOrNull()?.authorizes(now) == true && st.canSync()) st else null
+        else st.db.sellRows().observeSyncMeta(st.scope.fullAuthSubject,st.scope.deviceId).map { metas ->
+            if (metas.singleOrNull()?.authorizes(System.currentTimeMillis()) == true && st.canSync()) st else null
         }
     }.distinctUntilChanged()
     private val session = MutableStateFlow(SessionState())
@@ -83,7 +82,7 @@ class VanRepository private constructor(private val context: Context, private va
     val customers: Flow<List<Customer>> = visible.flatMapLatest { it?.customers ?: flowOf(emptyList()) }.offMain()
     val priceLines: Flow<List<PriceLine>> = visible.flatMapLatest { it?.priceLines ?: flowOf(emptyList()) }.offMain()
     val promotions: Flow<List<Promotion>> = visible.flatMapLatest { it?.promotions ?: flowOf(emptyList()) }.offMain()
-    /** Signed in with a store whose office grant is held or expired: reference data is hidden, saved work is kept. */
+    /** An explicit office hold hides reference data; saved work is kept. Time offline never holds it. */
     val onHold: Flow<Boolean> = combine(current,visible) { all,shown -> all != null && shown == null }.offMain()
     val syncStatus: Flow<SyncStatus> = current.flatMapLatest { it?.syncStatus ?: flowOf(SyncStatus()) }.offMain()
     /** VAN-022: the current trip's cash is counted on this phone. */
@@ -186,7 +185,7 @@ class VanRepository private constructor(private val context: Context, private va
             try { enroll() } catch (e: AuthFailure) {
                 if (e.kind == AuthFailure.Kind.PASSWORD_CHANGE_REQUIRED) { current.value?.resetSending(); return@withContext }
                 if (e.kind !in setOf(AuthFailure.Kind.OFFLINE,AuthFailure.Kind.PAUSED)) { current.value?.hold(); current.value = null; if (!access.isSignedIn) session.value = SessionState(); throw e }
-                // Previously verified finite lease, not a new grant. Never unhold retained evidence offline.
+                // Retain the downloaded grant without an offline deadline. Never remove an explicit hold offline.
                 if (current.value?.canSync() == true && gateway != null && device != null) enrollment.value = EnrollmentState.Ready(device)
                 if (e.kind == AuthFailure.Kind.PAUSED) { runCatching { current.value?.setHealth(com.sunpride.field.sell.sync.SyncHealth.PAUSED_HEALTH, null) }; throw e }
                 restoredOffline = true

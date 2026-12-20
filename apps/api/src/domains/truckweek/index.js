@@ -731,12 +731,8 @@ export async function guardCount(db, actor, op) {
   try {
     const p = op.payload,
       now = Date.now();
-    if (
-      !isPlainObject(p) ||
-      op.clientTime > now + 60000 ||
-      op.clientTime < now - 14 * 86400000
-    )
-      throw invalid("Count must be recent");
+    if (!isPlainObject(p) || op.clientTime < 0 || op.clientTime > now + 60000)
+      throw invalid("Check the count date");
     actor = await currentActor(db, actor);
     const c = { db, actor, now };
     const w = await visibleWeek(

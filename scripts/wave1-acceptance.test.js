@@ -49,6 +49,13 @@ test("preflight inventories the actual current blockers, never calls a planned r
   expect(found.every((f) => f.evidence.startsWith("apps/"))).toBe(true);
   expect(new Set(TRIP_STEPS).size).toBe(TRIP_STEPS.length);
   expect(TRIP_STEPS).toHaveLength(14);
+  expect(SERVER_SUITES).toEqual(
+    expect.arrayContaining([
+      "auth-refresh.test.js",
+      "fieldsync.test.js",
+      "remittances.test.js",
+    ]),
+  );
   for (const name of SERVER_SUITES)
     expect(
       await Bun.file(

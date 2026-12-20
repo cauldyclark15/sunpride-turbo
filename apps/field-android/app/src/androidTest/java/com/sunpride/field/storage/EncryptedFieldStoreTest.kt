@@ -270,8 +270,7 @@ class EncryptedFieldStoreTest {
             assertFalse(store(other).isLeaseValid(100))
         }
         assertTrue(store().isLeaseValid(1999))
-        assertFalse(store().isLeaseValid(2000))
-        assertThrows(IllegalStateException::class.java) { runBlocking { store().enqueue(intent(), 2000) } }
+        assertTrue(store().isLeaseValid(45L * 24 * 3_600_000))
         store().holdForReview()
         assertEquals("held_for_review", store().syncHealth())
         assertFalse(store().isLeaseValid(100))
@@ -581,18 +580,18 @@ class EncryptedFieldStoreTest {
         assertEquals(listOf(updated), store().orderDrafts())
     }
 
-    @Test fun leaseExpiryRefusesOrderWorkOnAnAlreadyOpenCallInTheTransaction() = runBlocking {
+    @Test fun oldGrantKeepsOrderWorkAcrossARealEncryptedReopen() = runBlocking {
         val check = orderReady() // lease ends at 2,000; the call opened at 100
         val draft = com.sunpride.field.ui.saveOrderDraftIn(store(), null, check.clientVisitId, check.requestId,
             listOf("product-1" to 3), 1_999)
-        for (now in listOf(2_000L, 9_000L)) {
-            val failure = runCatching { com.sunpride.field.ui.saveOrderDraftIn(store(), draft.draftId, check.clientVisitId,
-                check.requestId, listOf("product-1" to 4), now) }.exceptionOrNull() as com.sunpride.field.orders.OrderDraftFailure
-            assertEquals(com.sunpride.field.orders.OrderDraftFailure.Code.OFFLINE_EXPIRED, failure.code)
-            assertTrue(runCatching { com.sunpride.field.ui.saveOrderDraftIn(store(), null, check.clientVisitId,
-                check.requestId, listOf("product-1" to 1), now) }.isFailure)
-        }
-        assertEquals(listOf(draft), store().orderDrafts())
+        val late = 45L * 24 * 3_600_000
+        val edited = com.sunpride.field.ui.saveOrderDraftIn(store(), draft.draftId, check.clientVisitId,
+            check.requestId, listOf("product-1" to 4), late)
+        db.close(); db = EncryptedFieldDatabase.open(context)
+        assertEquals(listOf(edited), store().orderDrafts())
+        assertTrue(store().isLeaseValid(late))
+        store().holdForReview()
+        assertFalse(store().isLeaseValid(late))
     }
 
     @Test fun discardRemovesOnlyThatDraft() = runBlocking {

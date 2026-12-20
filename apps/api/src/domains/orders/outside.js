@@ -188,11 +188,8 @@ export function installOutsideRoutes(router) {
         },
         async (cc) => {
           const info = await candidates(cc, b.outletId, date(b.serviceDate));
-          if (
-            b.serviceDate > manilaDate(c.now) ||
-            b.serviceDate < manilaDate(c.now - 31 * 86400_000)
-          )
-            fail("PO date must be today or in the last 31 days");
+          if (b.serviceDate > manilaDate(c.now))
+            fail("PO date cannot be in the future");
           const person = info.salespeople.find(
             (/** @type {any} */ p) => p.profileId === b.salespersonProfileId,
           );

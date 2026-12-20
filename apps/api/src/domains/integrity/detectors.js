@@ -94,7 +94,8 @@ export async function observePush(ctx, operations) {
     if (
       op.opType !== "visit.checkIn" ||
       !Number.isSafeInteger(op.payload?.deviceTime) ||
-      Math.abs(op.payload.deviceTime - Date.now()) > 7 * 86400_000
+      op.payload.deviceTime < 0 ||
+      op.payload.deviceTime > Date.now() + 60000
     )
       continue;
     const p = op.payload;

@@ -24,7 +24,7 @@ import com.sunpride.field.auth.EnrollmentState
 import com.sunpride.field.device.DeviceSigner
 import com.sunpride.field.device.KeystoreDeviceKey
 import com.sunpride.field.storage.EncryptedFieldDatabase
-import com.sunpride.field.storage.PING_MAX_AGE_MS
+
 import com.sunpride.field.storage.RoomFieldStore
 import com.sunpride.field.storage.ScopedSnapshot
 import com.sunpride.field.storage.SnapshotItem
@@ -77,13 +77,13 @@ class LiveLocationDeviceTest {
                 listOf(SnapshotItem("outlet-1", "outlet")), emptyList(), emptyList())), "cursor", Long.MAX_VALUE, Long.MAX_VALUE)
             assertTrue(store.addPing("p1", now - 60_000, "{\"n\":1}", now))
             assertTrue(store.addPing("p2", now, "{\"n\":2}", now))
-            assertFalse("older than the server's 7-day limit", store.addPing("p3", now - PING_MAX_AGE_MS - 1, "{}", now))
+            assertTrue("Old unsent locations must be kept", store.addPing("p3", now - 45L * 24 * 3_600_000, "{}", now))
             assertEquals(0, RoomFieldStore(db, scope.copy(fingerprint = "other")).pendingPingCount())
             db.close(); db = EncryptedFieldDatabase.open(context)
             val reopened = RoomFieldStore(db, scope)
-            assertEquals(listOf("p1", "p2"), reopened.pendingPings(100).map { it.clientPingId })
-            assertEquals(listOf("p1"), reopened.pendingPings(1).map { it.clientPingId })
-            reopened.removePings(listOf("p1"))
+            assertEquals(listOf("p3", "p1", "p2"), reopened.pendingPings(100).map { it.clientPingId })
+            assertEquals(listOf("p3"), reopened.pendingPings(1).map { it.clientPingId })
+            reopened.removePings(listOf("p1", "p3"))
             assertEquals(listOf("{\"n\":2}"), reopened.pendingPings(100).map { it.json })
             reopened.holdForReview()
             assertTrue(reopened.isHeld())

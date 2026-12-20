@@ -25,7 +25,7 @@ import {
 
 export const LOCATION_POLICY = Object.freeze({
   retentionMs: 90 * DAY_MS,
-  maxAgeMs: 7 * DAY_MS,
+
   maxFutureSkewMs: 300_000,
   minSpacingMs: 10_000,
   idleFlagMs: 45 * 60_000,
@@ -70,7 +70,7 @@ export async function recordLocation(ctx) {
   )
     ctx.reject("invalid_request");
   if (
-    ctx.now - p.recordedAt > LOCATION_POLICY.maxAgeMs ||
+    p.recordedAt < 0 ||
     p.recordedAt > ctx.now + LOCATION_POLICY.maxFutureSkewMs
   )
     ctx.reject("wrong_date");
@@ -214,7 +214,7 @@ export async function consent(ctx) {
       !actor.orgUnitId ||
       !Number.isSafeInteger(startedAt) ||
       startedAt > ctx.now + LOCATION_POLICY.maxFutureSkewMs ||
-      ctx.now - startedAt > LOCATION_POLICY.maxAgeMs ||
+      startedAt < 0 ||
       new Date(startedAt + 28_800_000).getUTCHours() < 5 ||
       startedAt >= closeAt(manilaDate(startedAt)))
   )

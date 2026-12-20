@@ -3,6 +3,7 @@ import { access } from "./readers.js";
 import { uuid, rule } from "./model.js";
 import { registerWaitingPhone } from "../integrity/waiting-phones.js";
 import { phoneModelLabel } from "../../core/phone-hardware.js";
+import { sessionTimeValid } from "../../core/context.js";
 
 /** @param {any} c @param {any} p */
 export async function phoneControls(c, p) {
@@ -22,8 +23,8 @@ export async function phoneControls(c, p) {
     const [check] =
       await c.db`select * from phone_checkins where profile_id=${person.id} and app=${phone.app} and key_id=${phone.key_id}`;
     const [session] =
-      await c.db`select 1 from sessions where user_id=${person.user_id} and app=${phone.app}
-      and device_key_id=${phone.key_id} and revoked_at is null and expires_at>now() limit 1`;
+      await c.db`select 1 from sessions s where s.user_id=${person.user_id} and s.app=${phone.app}
+      and s.device_key_id=${phone.key_id} and s.revoked_at is null and ${sessionTimeValid(c.db)} limit 1`;
     const history = await c.db`select h.*,p.name as who from (
       select pc.id,pc.kind,pc.created_at,pc.completed_at,pc.requested_by from phone_commands pc
         where pc.profile_id=${person.id} and pc.app=${phone.app} and pc.key_id=${phone.key_id}
@@ -97,8 +98,8 @@ export async function phoneControlCommand(c, b) {
   }
   if (b.action === "sign_out_all") {
     const sessions =
-      await c.db`select distinct app,device_key_id as key_id from sessions where user_id=${person.user_id}
-      and app in ('field-android','van-android','field-ios') and device_key_id is not null and revoked_at is null and expires_at>now()`;
+      await c.db`select distinct s.app,s.device_key_id as key_id from sessions s where s.user_id=${person.user_id}
+      and s.app in ('field-android','van-android','field-ios') and s.device_key_id is not null and s.revoked_at is null and ${sessionTimeValid(c.db)}`;
     for (const s of sessions) {
       const [d] =
         await c.db`select id from registered_devices where profile_id=${person.id} and app=${s.app} and key_id=${s.key_id} order by created_at desc limit 1`;

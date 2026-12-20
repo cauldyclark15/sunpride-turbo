@@ -14,6 +14,33 @@ RUNNER = runpy.run_path(str(Path(__file__).with_name("wave1-phone-run.py")))
 
 
 class PhoneRunnerTests(unittest.TestCase):
+    def test_clock_jump_is_read_back_and_original_time_mode_is_restored(self):
+        state = {"ms": 1_800_000_000_000, "automatic": "1"}
+        def adb(*args):
+            if args[:4] == ("shell", "settings", "get", "global"):
+                return state["automatic"].encode()
+            if args[:4] == ("shell", "settings", "put", "global"):
+                state["automatic"] = args[-1]
+            if args[:4] == ("shell", "cmd", "alarm", "set-time"):
+                state["ms"] = int(args[-1])
+            if args == ("shell", "date", "+%s"):
+                return str(state["ms"] // 1000).encode()
+            return b""
+        with patch("time.monotonic", return_value=100):
+            original = RUNNER["clock_state"](adb)
+            self.assertEqual(original["epochMs"] + 10 * 86_400_000,
+                             RUNNER["set_clock"](adb, original["epochMs"] + 10 * 86_400_000))
+        with patch("time.monotonic", return_value=160):
+            restored = RUNNER["restore_clock"](adb, original)
+        self.assertEqual(original["epochMs"] + 60_000, restored["actualMs"])
+        self.assertEqual("1", state["automatic"])
+
+    def test_successful_clock_command_is_not_proof_without_matching_readback(self):
+        def adb(*args):
+            return b"1800000000" if args == ("shell", "date", "+%s") else b""
+        with self.assertRaisesRegex(RuntimeError, "did not move"):
+            RUNNER["set_clock"](adb, 1_800_000_000_000 + 10 * 86_400_000)
+
     def test_targets_are_explicit_locked_usb_only(self):
         target = RUNNER["target"]
         for serial in ("HD611L161114", "H10P758268A0123"):

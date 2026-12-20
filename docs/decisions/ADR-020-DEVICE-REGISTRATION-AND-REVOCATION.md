@@ -14,7 +14,9 @@ An administrator registers an inventory-tagged device to one employee and allowe
 
 Store refresh credentials/key references in iOS Keychain (`ThisDeviceOnly`, after first unlock) or Android hardware-backed Keystore with encrypted app storage; keep access tokens in memory, rotate refresh tokens and invalidate their family on compromise. Encrypt local database and queued evidence with a per-install key protected by the platform secure store; exclude credentials and operational cache from cloud backup. MDM-managed wipe is preferred; application wipe is best effort only. Do not log tokens or sensitive pricing.
 
-**Offline authorization:** after an online check, keep a signed, scope- and device-bound 24-hour offline lease (engineering default, provisional pending client security approval). The app can unlock cached work until the earlier of lease expiry or ADR-019's cache expiry. Server still revalidates every upload; an offline stolen device cannot be instantly disabled by remote action. Require reauthentication online after lease expiry, employment/assignment changes or suspicious device state. A clock rollback cannot extend the lease: compare wall clock with persisted monotonic elapsed time and fail closed if integrity cannot be established.
+**Offline authorization — superseded 20 December 2026 by JC:** after an online check, retain the scope- and device-bound downloaded grant until a subsequent sync replaces it. There is no elapsed-time offline deadline or time-driven sign-in requirement. Bound Android sessions may renew after a prolonged disconnection while the same person and phone remain authorized; short-lived access tokens, signed-request proof, nonce/skew checks and explicit revocation remain unchanged. Clock changes must not erase pending work or hide the downloaded route and stock. An offline stolen device cannot be instantly disabled by remote action.
+
+**Pre-disable work — required, not yet proven by this candidate:** JC requires work captured before office disable to be accepted before the disable takes effect locally. Current immediate-revocation paths still refuse business uploads. Do not report that preservation is complete merely because local work remains encrypted; this needs a separately verified recovery path that does not restore general reads or new-work authority to a revoked credential.
 
 **Replacement:** on a working device, first sync and reconcile all outbox entries and POS route/cash/stock; close the route online, revoke old binding, register and bootstrap the replacement, then assign/open the replacement route. Never copy its local database, tokens or sequence counter. If an old device is broken but recoverable, quarantine it, recover and upload its signed outbox under supervised one-time recovery authorization before revocation; do not bypass idempotency or route ordering. A route cannot be active on both devices or transfer an unsynced sequence silently (ADR-003).
 
@@ -22,9 +24,9 @@ Store refresh credentials/key references in iOS Keychain (`ThisDeviceOnly`, afte
 
 ## Consequences
 
-- Add device registry, enrollment approval, device-key verification, lease enforcement, scoped bootstrap, session rotation, revoke/suspend UI, audit and MDM incident runbook (`CVX-018`–`CVX-021` and platform workstreams). The current POS `deviceId`/route assignment alone is not a registered-device trust boundary.
-- Test stolen/offline behavior, expired lease and clock rollback, token replay, replacement with pending outbox, rejected old-device push, and route sequence recovery. Audit enrollment, assignment, suspension, revocation, wipe request and recovery decisions (blueprint §50).
+- Add device registry, enrollment approval, device-key verification, retained scope grants, scoped bootstrap, session rotation, revoke/suspend UI, audit and MDM incident runbook (`CVX-018`–`CVX-021` and platform workstreams). The current POS `deviceId`/route assignment alone is not a registered-device trust boundary.
+- Test stolen/offline behavior, prolonged disconnection and clock changes, token replay, replacement with pending outbox, explicit withdrawal and pre-disable-work recovery. Audit enrollment, assignment, suspension, revocation, wipe request and recovery decisions (blueprint §50).
 
 ## Open questions
 
-- Sunpride must confirm managed-device ownership, actual iOS/Android/printer fleet and MDM, minimum patch policy, security owner, offline lease duration, and legal incident/data-retention handling. These are new questions beyond Client questions 1–12.
+- Sunpride must confirm managed-device ownership, actual iOS/Android/printer fleet and MDM, minimum patch policy, security owner, and legal incident/data-retention handling. Offline duration is not an open question; it is unlimited.

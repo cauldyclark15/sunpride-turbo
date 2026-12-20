@@ -18,10 +18,10 @@ class ProjectionGrant(private val account: String, private val projection: Strin
         epoch = lifetime
         ticket = ++s.sequence
     }
-    fun read(text: String): String? = synchronized(states) {
+    fun read(text: String, filter: String = key): String? = synchronized(states) {
         if (!current()) return null
         val o = runCatching { JSONObject(text) }.getOrNull() ?: return null
-        val grant = get("$root|$key") ?: return null
+        val grant = get("$root|$filter") ?: return null
         if (o.optString("grant") != grant || o.optString("denialEpoch") != (get("$root|denial") ?: "")) return null
         o.optString("data").takeIf { it.isNotBlank() }
     }

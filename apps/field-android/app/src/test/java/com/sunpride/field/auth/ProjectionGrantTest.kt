@@ -14,6 +14,16 @@ class ProjectionGrantTest {
         val a = grant("direct"); val text = a.wrap("saved summary")!!
         assertEquals("saved summary", grant("direct").read(text))
     }
+    @Test fun lastDownloadedDayRemainsReadableButNeverEscapesANewerDenial() {
+        val retained = grant("2026-11-01").wrap("downloaded form")!!
+        val today = grant("2026-12-20")
+        assertEquals("downloaded form", today.read(retained, "2026-11-01"))
+        assertNull(today.read(retained, "never-authorized-day"))
+        val staleRequest = today
+        grant("2026-12-20").deny()
+        assertNull(staleRequest.read(retained, "2026-11-01"))
+        assertNull(grant("2026-12-20").read(retained, "2026-11-01"))
+    }
     @Test fun denialWithdrawsEveryFilterAndOneRenewalDoesNotUnlockAnother() {
         val direct = grant("direct").wrap("direct")!!
         val all = grant("all").wrap("all")!!
