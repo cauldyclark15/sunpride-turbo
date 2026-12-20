@@ -244,7 +244,12 @@ test("SP-0373 signed request, rejection, revision, adjusted approval, same exist
     });
     const audits =
       await h.db`select action from audit_logs where entity_id=${id}`;
-    expect(audits.map((/** @type {any} */ x) => x.action).sort()).toEqual(
+    expect(
+      audits
+        .filter((/** @type {any} */ x) => x.action.startsWith("stock_request."))
+        .map((/** @type {any} */ x) => x.action)
+        .sort(),
+    ).toEqual(
       [
         "draft",
         "submitted",
@@ -257,6 +262,14 @@ test("SP-0373 signed request, rejection, revision, adjusted approval, same exist
         .map((x) => "stock_request." + x)
         .sort(),
     );
+    // Shared-index capture includes the two labelled self-decision fixture updates above.
+    // Keep exact command and row-change counts independently; neither may disappear.
+    expect(
+      audits
+        .filter((/** @type {any} */ x) => x.action.startsWith("data."))
+        .map((/** @type {any} */ x) => x.action)
+        .sort(),
+    ).toEqual(["data.insert", ...Array(8).fill("data.update")]);
     // The office adds a trip to this same approved phone request; adjusted approval is used by loading.
     const trip = crypto.randomUUID();
     const [vehicle] = await h.db`select * from vehicles where id=${f.vehicle}`;

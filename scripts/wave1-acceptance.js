@@ -10,6 +10,7 @@ export const SERVER_SUITES = [
   "fiscal.test.js",
   "vanops.test.js",
   "stock-requests.test.js",
+  "phone-stock-requests.test.js",
   "truckweek-journey.test.js",
   "auth-refresh.test.js",
   "fieldsync.test.js",
@@ -236,7 +237,11 @@ export async function run(args = process.argv.slice(2)) {
       "Three or more stores visited without a coverage plan",
       "Week-long local persistence and automatic reconnect",
       "Web screenshots reviewed with vision",
-      "Real printer and SAP/PTU acceptance are not simulated by these server tests",
+      "Acceptance of retained work captured before office disable, without restoring ordinary access",
+    ],
+    sampleAdapters: [
+      "GPS coordinates, receipt paper and sample photo inputs are not physical field evidence",
+      "No SAP connection or PTU approval is an acceptance prerequisite; a disconnected printer must not prevent a sale",
     ],
   };
   await Bun.write(

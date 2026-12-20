@@ -264,15 +264,20 @@ test("scope (loosened, jc): managers and Finance see every branch; sales cannot 
     `remittances?salesman=${sellerSouth.id}&status=submitted`,
   );
   expect(filtered.data.items.length).toBe(1);
-  const today = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
+  // Filter the known captured day, not upload time: this fixture deliberately remits
+  // one hour earlier and may cross Manila midnight while the suite is running.
+  const capturedDay = new Date(south1.remittedAt + 8 * 3600_000)
+    .toISOString()
+    .slice(0, 10);
   expect(
     (await web(finance, `remittances?from=2020-01-01&to=2020-01-02`)).data.items
       .length,
   ).toBe(0);
   expect(
-    (await web(finance, `remittances?from=${today}&to=${today}`)).data.items
-      .length,
-  ).toBeGreaterThan(0);
+    (
+      await web(finance, `remittances?from=${capturedDay}&to=${capturedDay}`)
+    ).data.items.map((/** @type {any} */ row) => row.id),
+  ).toContain(south1.remittanceId);
   // Receipt photo.
   const photo = await web(finance, `remittances/${first.remittanceId}/receipt`);
   expect(photo.status).toBe(200);

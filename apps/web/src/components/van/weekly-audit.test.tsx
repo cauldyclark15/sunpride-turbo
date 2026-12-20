@@ -78,6 +78,7 @@ it("shows independent counts, server variance, signatures and immutable state wi
     "Print variance",
   ])
     expect(html).toContain(text);
+  expect(html).not.toContain("SAP pending");
   expect(html.match(/<polyline/g)).toHaveLength(3);
   expect(html).not.toContain("<input");
   expect(html).not.toContain("contenteditable");

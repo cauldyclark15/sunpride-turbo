@@ -84,6 +84,9 @@ class Wave1OfflineAcceptanceTest {
         val b=backend();b.signIn(config.getString("email"),config.getString("password"))
         val enrollment=b.refreshEnrollment(b.loadSigner())
         check(enrollment is EnrollmentState.Ready) {"Real sample device binding did not finish"}
+        b.today(enrollment.deviceId,b.loadSigner(),true)
+        val stockForm=checkNotNull(b.domainForms("truckweek",true))
+        save("stock-form",JSONObject().put("serviceDate",stockForm.getString("serviceDate")))
         val repo=VanRepository.forWorker(context,b.sellAccess(),false);repository=repo
         repo.restoreSession();repo.syncNow()
         assertEquals(config.getString("tripId"),repo.currentTrip.first()?.tripId)
@@ -106,6 +109,17 @@ class Wave1OfflineAcceptanceTest {
         assertFalse("Remove adb reverse AND disable both device network interfaces first",reachable())
         val repo=open();assertTrue(repo.restoredOffline)
         assertEquals(4,repo.customers.first().size)
+        // Independent phone-origin request: no office approval is invented while disconnected.
+        val b=backend();checkNotNull(b.domainForms("truckweek",false))
+        val requestId=UUID.randomUUID().toString()
+        val requestPayload=com.sunpride.field.ui.truckstock.StockRequests.payload(requestId,0,
+            com.sunpride.field.ui.truckstock.StockRequests.weekStart(),config.getString("vehicleId"),
+            mapOf(config.getString("productId") to "1"),true)
+        val operationId=b.queueDomain("truckweek.request",requestPayload,requestId,emptyList())
+        val queued=b.visitStates().single {it.first.requestId==operationId}
+        assertEquals("pending",queued.second)
+        save("stock-request",JSONObject().put("requestId",requestId).put("operationId",operationId)
+            .put("bytes",queued.first.serializedOperation).put("officeDecision","Not requested while disconnected"))
         repo.recordTemperature(-200,"load_out",null)
         val load=checkNotNull(repo.load.first())
         repo.confirmLoad(load.lines.map {com.sunpride.field.sell.data.LoadActual(it.lineNumber,it.expectedBase,null)})
@@ -181,6 +195,12 @@ class Wave1OfflineAcceptanceTest {
         assertEquals(4,repo.customers.first().size)
         assertTrue(checkNotNull(repo.storeScope.first()).let {scope ->RoomVanStore(EncryptedFieldDatabase.shared(context),scope).canSync()})
         assertEquals("Every original operation survives a process stop",before.toString(),journal(repo).toString())
+        val b=backend();val form=checkNotNull(b.domainForms("truckweek",false))
+        assertEquals(JSONObject(File(evidence,"stock-form.json").readText()).getString("serviceDate"),form.getString("serviceDate"))
+        val request=JSONObject(File(evidence,"stock-request.json").readText())
+        val retained=b.visitStates().single {it.first.requestId==request.getString("operationId")}
+        assertEquals("pending",retained.second)
+        assertEquals(request.getString("bytes"),retained.first.serializedOperation)
         assertEquals(3,repo.savedSales().size)
         assertNotNull(repo.closeSummary()?.saved)
         save("reopened",JSONObject().put("operationCount",before.length()).put("allBytesUnchanged",true).put("networkReachable",false)
@@ -192,6 +212,14 @@ class Wave1OfflineAcceptanceTest {
     @Test fun syncAfterReconnect()=runBlocking {
         assertTrue(reachable())
         val repo=open()
+        val b=backend();val enrollment=b.refreshEnrollment(b.loadSigner()) as EnrollmentState.Ready
+        b.today(enrollment.deviceId,b.loadSigner(),true)
+        val request=JSONObject(File(evidence,"stock-request.json").readText())
+        val sent=b.visitStates().single {it.first.requestId==request.getString("operationId")}
+        assertEquals("done",sent.second)
+        assertEquals(request.getString("bytes"),sent.first.serializedOperation)
+        save("stock-request-synced",JSONObject().put("operationId",sent.first.requestId).put("state",sent.second)
+            .put("requestId",request.getString("requestId")))
         // Exactly the ordinary production sender; no queue changes, recapture, force-acks or direct business SQL.
         repo.syncNow()
         val after=rows(repo)

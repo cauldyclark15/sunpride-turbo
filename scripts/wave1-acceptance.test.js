@@ -52,6 +52,7 @@ test("preflight inventories the actual current blockers, never calls a planned r
   expect(SERVER_SUITES).toEqual(
     expect.arrayContaining([
       "auth-refresh.test.js",
+      "phone-stock-requests.test.js",
       "fieldsync.test.js",
       "remittances.test.js",
     ]),

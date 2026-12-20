@@ -283,6 +283,8 @@ export async function readAudit(c, w) {
   const [check] =
     await c.db`select * from truck_week_checks where week_id=${w.id} order by created_at desc,id desc limit 1`;
   const basis = locked ? null : await auditBasis(c.db, w);
+  // The signed week is approved when the manager locks it. SAP transport is not
+  // a Wave 1 prerequisite (JC, 20 December); legacy posting rows cannot delay it.
   const amendments =
     await c.db`select a.id,a.note,p.name as author,a.created_at as "createdAt" from truck_week_amendments a join profiles p on p.id=a.actor_id where a.week_id=${w.id} order by a.created_at,a.id limit 501`;
   if (amendments.length > 500)

@@ -14,7 +14,15 @@ The separate `apps/van-sales-android` also implements selling; it is not a subst
 `com.sunpride.field.beta`. DEV is the separate test flavor of that Field source, not the Play release artifact.
 The 20 December continuation changes Field Android's offline authorization, retained references and session renewal as well as opt-in instrumentation. The separate Van app source and all iOS targets remain unchanged. The shared native-catalogue grant reader has an additive cached-filter argument, with existing default behavior preserved.
 
-## Current combined-candidate result (20 December)
+## Rebased continuation (21 December 2026, Manila)
+
+The candidate is rebased onto `a93b29bd`, so SP-0373 phone stock requests are now present. Earlier statements below that phone requesting is absent describe historical candidates, not this one. The merged form reader preserves SP-0373's serialized stock readers, unread markers and notification behavior while retaining other authorized forms across day changes without expiry. The opt-in USB packet now queues an independent stock request offline, keeps its bytes and downloaded form through a physical ten-day clock jump, and sends it through the ordinary Field sender after reconnect. That request is separate from the pre-prepared route load; remote approval is never fabricated while transport is off.
+
+The complete acceptance remains unproved. Remote request approval needs the office to receive the request, and the checker currently signs a server-derived basis that changes when retained sales/counts arrive (`truckweek/audit.js:captureCheck`). The current sender still refuses work queued before an office suspension; a real signed sample request captured 45 days earlier succeeds while active but receives HTTP 401 and no receipt after the ordinary office Suspend phone action. Preserving its bytes is not acceptance. See the lane report for the actual current phone phases and exact limitations rather than treating this packet as a full-week verdict.
+
+The 20 December decisions override earlier SAP/PTU statements below: no SAP connection or acknowledgement and no PTU approval is a Wave 1 prerequisite. A printer is optional; no connected printer must not prevent completing a sale. The weekly report now says Approved once signed and locked, regardless of absent, pending or acknowledged legacy SAP records; the signed facts remain unchanged. Added meeting-screen checks (one two-part request, batch return with optional photo/store signature and disposal/warehouse choices, receipt reprint/cancellation, and nonblocking location observations) must each be reported as run, not built or not run; this packet does not silently mark them passed.
+
+## Historical combined-candidate result (20 December)
 
 Rebased onto `994fde19`, preserving the earlier commits and evidence. The current brief reserves only 5010..5019; no emulator was started. A fresh locked H10 DEV run passed the online, disconnected-capture, fresh-process offline-reopen and ordinary-reconnect phases with no skips. It retained 38 operation byte strings and received exactly 38 applied receipts; all 41 trip audit events had exactly one shared-index row. Buying order was C → A → B, with one returned unit and a fourth Store closed visit, and persisted coverage-plan count was zero. GPS, receipt paper and the return photo remain explicit sample adapters. The original failed attempt used a retired no-sale code; the final instrumentation selects Store closed from the actual downloaded controlled list and still proves that omitting the reason is refused. No queue was erased; the failed sample and its work remain retained separately.
 
@@ -41,7 +49,7 @@ From the worktree:
 
     bun scripts/wave1-acceptance.js --server-proof --output <private-evidence-directory>
 
-The script runs eleven exact files in separate processes, serially:
+The script runs twelve exact files in separate processes, serially:
 
 - `apps/api/test/w0w1-audit.test.js`: missing-audit regression, safe before/after, attribution,
   all five override kinds, replay, rollback and UPDATE/DELETE/TRUNCATE refusal.
@@ -50,6 +58,7 @@ The script runs eleven exact files in separate processes, serially:
   unload, cash/stock count, settlement, office approval and retry. Each accepted route operation now
   checks its corresponding `audit_logs` entry.
 - `apps/api/test/stock-requests.test.js`: request submission, independent approval, encoder/reference and numbering behavior.
+- `apps/api/test/phone-stock-requests.test.js`: signed phone capture, rejection/revision, adjusted CDM approval, retained old requests, no coverage plan and linking the same request into actual loading. Command audits and row-change audits are asserted independently and exactly.
 - `apps/api/test/truckweek-journey.test.js`: sample public loading → sale → unload → signed salesman/checker counts → confirmed remittance → manager lock → labelled SAP-mock acknowledgement. It checks the loading, signed-count, lock, remittance-link and amendment rows in the shared safe audit index. This is server workflow coverage, not a week on a phone.
 - `apps/api/test/auth-refresh.test.js`: bound Android sessions after ninety days, silent renewal and retained explicit office controls.
 - `apps/api/test/fieldsync.test.js`: forty-five-day captured locations retain their timestamp, deduplicate and never rewind the live head; non-expiring downloaded grants.

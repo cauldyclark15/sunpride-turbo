@@ -21,7 +21,7 @@ The checker’s unsold + damaged + expired count is compared with the posted war
 
 Locking freezes names, units, source quantities, three pen signatures and remittance details. Database triggers protect the signed report, its lines and links. Add correction records a new immutable note and audit event; it does not replace signed quantities. Physical corrections still use the existing inventory correction/approval workflow and their own audited movements.
 
-“Approved - SAP pending” remains until every linked trip’s existing SAP settlement request has both acknowledged status and acknowledgement evidence. The weekly audit does not create a second SAP posting authority or acknowledge transport itself. A sample acknowledgement in a test is not real SAP certification.
+The report says “Approved” as soon as the warehouse manager signs and locks it. No SAP connection or acknowledgement is needed (JC, 20 December 2026); an optional typed SAP reference is not approval authority. Retained integration records cannot delay or change the signed week's approval. Legacy SAP-mock tests remain compatibility checks, not Wave 1 acceptance prerequisites.
 
 ## Checker and encoder coexistence
 

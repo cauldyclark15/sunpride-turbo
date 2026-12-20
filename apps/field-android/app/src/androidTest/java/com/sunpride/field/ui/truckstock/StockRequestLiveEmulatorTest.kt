@@ -88,7 +88,7 @@ class StockRequestLiveEmulatorTest {
             snapshot.getJSONObject("data").put("weekStart","2000-01-03").put("serviceDate","2000-01-03")
             envelope.put("data",snapshot.toString())
             store.putLocalCache("local.field.truckweek",StockRequests.CACHE_KEY,envelope.toString(),old,StockRequests.CACHE_KEY)
-            assertFalse(store.isLeaseValid(System.currentTimeMillis()))
+            assertTrue("An old complete grant remains usable offline",store.isLeaseValid(System.currentTimeMillis()))
         } finally { db.close() }
     }
     @Test fun offlineRequestRejectionRevisionApprovalAndNotificationAfterOneSync() {
@@ -121,7 +121,7 @@ class StockRequestLiveEmulatorTest {
             val reopened=LiveFieldBackend(environment,SessionVaults.app(context),context) { KeystoreDeviceKey.loadOrCreate(context) }
             val retained=checkNotNull(reopened.domainForms("truckweek",false))
             assertEquals("2000-01-03",retained.getString("weekStart"))
-            assertTrue(retained.getLong("authorizationExpiresAt")<System.currentTimeMillis())
+            assertEquals(Long.MAX_VALUE,retained.getLong("authorizationExpiresAt"))
             rule.runOnIdle { redraw++ }
             waitTag("stock-request-new")
             rule.onNodeWithTag("stock-request-new").performScrollTo().performClick()
