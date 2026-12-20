@@ -47,11 +47,12 @@ class VanCallStore(private val store: RoomVanStore) {
         val id=start.getString("clientCallId")
         val activities=rows().filter {payload(it).optString("clientCallId")==id}
         val parts=mutableListOf<String>()
-        val sales=activities.filter {it.kind=="sale.record"}.sumOf {payload(it).getString("totalMinor").toLong()}
+        val voided=dao.salevoidRows(s,d).map {it.saleId}.toSet()
+        val sales=activities.filter {it.kind=="sale.record"&&payload(it).getString("saleId") !in voided}.sumOf {payload(it).getString("totalMinor").toLong()}
         val collected=activities.filter {it.kind=="payment.record"}.sumOf {payload(it).getString("amountMinor").toLong()}
         val returns=activities.count {it.kind=="return.record"}
         if(sales>0)parts.add("Sale ${com.sunpride.field.sell.pos.PosMoney.format(sales,"PHP")}")
-        if(collected>0)parts.add("Old bills ${com.sunpride.field.sell.pos.PosMoney.format(collected,"PHP")}")
+        if(collected>0)parts.add("Collected ${com.sunpride.field.sell.pos.PosMoney.format(collected,"PHP")}")
         if(returns>0)parts.add("Return $returns")
         return parts.joinToString(" · ")
     }

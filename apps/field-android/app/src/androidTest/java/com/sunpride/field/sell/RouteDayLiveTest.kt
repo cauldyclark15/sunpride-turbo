@@ -38,6 +38,10 @@ class RouteDayLiveTest {
     private fun waitTag(name: String) = waitFor { rule.onAllNodesWithTag(name).fetchSemanticsNodes().isNotEmpty() }
     private fun tap(name: String) { waitTag(name); runCatching { tag(name).performScrollTo() }; tag(name).performClick();taps++;rule.waitForIdle() }
     private fun type(name: String, value: String) { waitTag(name);tag(name).performScrollTo().performClick();taps++;tag(name).performTextReplacement(value);androidx.test.espresso.Espresso.closeSoftKeyboard() }
+    private fun chooseStore(name: String) {
+        waitFor { host?.controller?.let {it.page==Page.CUSTOMERS&&!it.busy}==true && rule.onAllNodesWithText(name).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText(name).performScrollTo().performClick();taps++
+    }
     private fun shot(name: String) {
         rule.waitForIdle(); Thread.sleep(350)
         val automation=InstrumentationRegistry.getInstrumentation().uiAutomation
@@ -149,9 +153,11 @@ class RouteDayLiveTest {
             tap("sale-done");tap("sell-tab-receipts");waitFor{!c.busy&&c.savedSales.firstOrNull()?.receipt?.saleId==cancelled}
             tap("receipt-0-void-sale");tap("void-reason-wrong_items");tag("void-code").assertDoesNotExist();shot("cancel-sale")
             tap("confirm-void");waitFor{!c.busy&&!c.printing&&c.savedSales.any{it.receipt.saleId==cancelled&&it.void!=null}};shot("sale-cancelled")
-            tap("sell-tab-sell");rule.onNodeWithText("Sample new store").performScrollTo().performClick();waitFor{c.currentCall!=null}
-            sale("gcash");tap("new-sale")
-            rule.onNodeWithText("Sample Z store").performScrollTo().performClick();waitFor{c.callFlow!=null}
+            tap("sell-tab-sell");chooseStore("Sample new store");waitFor{c.currentCall!=null}
+            sale("gcash")
+            check(runBlocking{c.repository.callSummary()}=="Sale ${com.sunpride.field.sell.pos.PosMoney.format(200,"PHP")}") {"Cancelled sale remained in the visit total."}
+            tap("new-sale")
+            chooseStore("Sample Z store");waitFor{c.callFlow!=null}
             tap("callflow-start");waitFor{c.currentCall!=null&&!c.busy}
             fun returned(reason:String,disposition:String) {
                 tap("start-return");waitFor{c.returnFacts!=null};tap("return-sale-${receipt.receiptNumber}")
@@ -162,7 +168,7 @@ class RouteDayLiveTest {
                 shot("$disposition-signed");tap("save-return");waitFor{c.page==Page.RETURN_DONE&&!c.busy};shot("$disposition-saved")
             }
             returned("wrong_item","bad_stock")
-            tap("sell-tab-sell");rule.onNodeWithText("Sample Z store").performScrollTo().performClick();waitFor{c.currentCall!=null}
+            tap("sell-tab-sell");chooseStore("Sample Z store");waitFor{c.currentCall!=null}
             tap("start-return");waitFor{c.returnFacts!=null};tap("return-sale-none")
             tap("return-add-product");tap("return-pick-0");type("return-quantity","1")
             tap("return-reason-expired");tap("return-disposition-disposed_at_outlet");type("return-lot","SAMPLE-BATCH-380")
@@ -174,7 +180,10 @@ class RouteDayLiveTest {
         waitFor{c.page==Page.CUSTOMERS&&!c.busy}
         rule.onNodeWithText("Sample A store").performScrollTo().performClick();taps++;waitFor{c.callFlow!=null}
         tap("callflow-start");waitFor{c.currentCall?.optString("outletId")==c.selectedCustomer?.outletId&&!c.busy}
-        tap("callflow-no-sale");tap("callflow-zero-closed");tag("start-sale").assertDoesNotExist();shot("no-sale")
+        tap("callflow-no-sale");tap("callflow-zero-closed");tag("start-sale").assertDoesNotExist()
+        tag("callflow-close").performScrollTo()
+        check(tag("callflow-close").fetchSemanticsNode().boundsInRoot.bottom<=tag("sell-tab-sell").fetchSemanticsNode().boundsInRoot.top) {"Next store overlaps navigation."}
+        shot("no-sale")
         tap("callflow-close");waitFor{c.page==Page.CUSTOMERS&&!c.busy}
         tap("sell-tab-today");tap("open-close-trip");waitFor{c.closeSummary!=null};shot("end-day")
         tap("close-go-cash");waitFor{c.cashSummary!=null};type("pieces-100","3");shot("cash-count")

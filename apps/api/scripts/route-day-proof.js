@@ -318,7 +318,7 @@ try {
           "Full-day readback did not match acceptance; see result file",
         );
       console.log(
-        "VERIFIED: closed day, 2 receipts, old bill collected, 1 return, 3 closed visits, 1 new store, stock/audit/cash confirmed, no plan/refusals, 16 unloaded.",
+        `VERIFIED: closed day, ${sales.length} saved sales (${voids.length} cancelled), old bill collected, ${returns.length} returns, ${calls.filter((c) => c.state === "closed").length} closed visits, ${captures.length} new store, stock/audit/cash confirmed, ${plans.length} plans, ${refused.length} refusals.`,
       );
     } else throw Error("Use seed, register or verify");
   }

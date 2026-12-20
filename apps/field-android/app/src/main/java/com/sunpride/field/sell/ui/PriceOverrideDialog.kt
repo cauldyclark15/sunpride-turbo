@@ -38,15 +38,14 @@ import java.math.BigDecimal
 }
 @Composable fun FinancialApprovalCard(c:VanController,kind:String){
     val input=if(kind=="price")c.sale?.priceOverride?.authorization else c.sale?.creditOverride
-    if(input==null)return
-    var code by remember(c.sale?.saleId,kind,input.requestId){mutableStateOf("")}
+    var code by remember(c.sale?.saleId,kind,input?.requestId){mutableStateOf("")}
     SectionCard(if(kind=="price")"Price approval"else"Credit approval"){
         Text("Office approval above your limit.")
-        if(kind=="credit") LabeledField("Reason",input.reason,c::setCreditExceptionReason,"credit-exception-reason",enabled=!c.busy,maxLength=300)
+        if(kind=="credit") LabeledField("Reason",input?.reason.orEmpty(),c::setCreditExceptionReason,"credit-exception-reason",enabled=!c.busy,maxLength=300)
         c.financialMessage?.let{Text(it)}
-        SecondaryButton("Request approval",{c.requestCartOverride(kind)},enabled=!c.busy&&input.reason.trim().isNotEmpty())
-        SecondaryButton("Check approval",{c.checkCartOverride(kind)},enabled=!c.busy)
+        SecondaryButton("Request approval",{c.requestCartOverride(kind)},enabled=!c.busy&&input?.reason?.trim()?.isNotEmpty()==true)
+        SecondaryButton("Check approval",{c.checkCartOverride(kind)},enabled=!c.busy&&input!=null)
         LabeledField("Approval · optional",code,{code=it},"$kind-exception-code",enabled=!c.busy,maxLength=6000)
-        SecondaryButton("Use approval",{c.acceptCartOverride(kind,code)},enabled=!c.busy&&code.isNotBlank())
+        SecondaryButton("Use approval",{c.acceptCartOverride(kind,code)},enabled=!c.busy&&input!=null&&code.isNotBlank())
     }
 }
