@@ -997,7 +997,7 @@ test("SP-0243 weak, old and absent location save through signed sync, including 
       expect(customer.latitude).toBeNull();
       expect(customer.longitude).toBeNull();
       expect(customer.pinStatus).toBeNull();
-      expect(customer.completeness).toBe("draft");
+      expect(customer.completeness).toBe("complete");
       expect(
         (await h.db`select id from outlet_pins where outlet_id=${e.outlet_id}`)
           .length,
@@ -1229,12 +1229,22 @@ test("SP-0188 missing agent fields are kept as an incomplete customer for the of
       const r = await keepRep.push({ ...p, customer });
       expect(r).toMatchObject({ status: "applied" });
       const c = await readCustomer(h.db, r.ack.entityId);
-      expect(c.completeness).toBe("draft");
+      const required =
+        key === "registeredName" ||
+        key === "regionCode" ||
+        key === "distributionChannelCode";
+      expect(c.completeness).toBe(required ? "draft" : "complete");
       expect(c.enrolmentStatus).toBe("provisional");
-      expect(c.fieldMissing.map((/** @type {any} */ m) => m.field)).toContain(
-        key === "regionCode" ? "regionCode" : key,
-      );
-      expect(c.fieldSubmitted.customerName).toBe("Aling Nena Store");
+      if (required) {
+        expect(c.fieldMissing.map((/** @type {any} */ m) => m.field)).toContain(
+          key === "regionCode"
+            ? "provinceCode"
+            : key === "distributionChannelCode"
+              ? "customerGroup1Code"
+              : key,
+        );
+        expect(c.fieldSubmitted.customerName).toBe("Aling Nena Store");
+      } else expect(c.fieldMissing).toBeNull();
     }
   }
   // A blank top-level contact is kept too.
@@ -1334,7 +1344,9 @@ test("SP-0188 a pre-SP-0183 payload (name at the top level, few customer fields)
     pinStatus: "pending",
   });
   expect(c.fieldSubmitted).toMatchObject({ oldBuildKey: "x" });
-  expect(c.fieldMissing.length).toBeGreaterThan(3);
+  expect(c.fieldMissing.map((/** @type {any} */ m) => m.field)).toEqual([
+    "registeredName",
+  ]);
   // The office list shows it as incomplete from the field app.
   const [enrol] =
     await h.db`select status from outlet_enrolments where client_request_id=${p.captureId}`;
@@ -1584,7 +1596,7 @@ test("SP-0244 draft, submit, correct, approve keep separate lists and lock the a
     customerDraftId: draftId,
     draftRevision: 1,
     submitForApproval: true,
-    customer: { registeredName: "SP244 workflow", customerName: "Ana" },
+    customer: { registeredName: "", customerName: "Ana" },
     location: null,
     photoJpegBase64: null,
   });
@@ -1620,7 +1632,7 @@ test("SP-0244 draft, submit, correct, approve keep separate lists and lock the a
   expect(before.approvalRequested).toBe(true);
   // A pending correction can be saved in pieces without silently withdrawing submission.
   const corrected = await own.post(`/api/v1/customers/${id}/amend`, {
-    edits: { taxClassificationCode: "" },
+    edits: { registeredName: "" },
     expectedUpdatedAt: before.updatedAt,
   });
   expect(corrected.status, JSON.stringify(corrected.body)).toBe(200);
@@ -1635,7 +1647,7 @@ test("SP-0244 draft, submit, correct, approve keep separate lists and lock the a
   expect(
     (
       await own.post(`/api/v1/customers/${id}/amend`, {
-        edits: { taxClassificationCode: "1" },
+        edits: { registeredName: before.registeredName },
         expectedUpdatedAt: current.updatedAt,
       })
     ).status,
@@ -1661,7 +1673,7 @@ test("SP-0244 draft, submit, correct, approve keep separate lists and lock the a
   expect((await readCustomer(h.db, id)).tradeName).toBe(before.tradeName);
 });
 
-test("SP-0300 old best-effort GPS submissions are retained as drafts without allowing other incomplete answers", async () => {
+test("SP-0384 best-effort GPS submissions enter approval without a location; invalid supplied answers still refuse", async () => {
   const own = await fieldRep();
   const p = capture({
     submitForApproval: true,
@@ -1673,43 +1685,49 @@ test("SP-0300 old best-effort GPS submissions are retained as drafts without all
   expect(result.status, JSON.stringify(result)).toBe("applied");
   expect((await own.push(p, retryKey)).status).toBe("duplicate");
   const saved = await readCustomer(h.db, result.ack.entityId);
-  expect(saved.approvalRequested).toBe(false);
-  expect(saved.customerState).toBe("draft");
+  expect(saved.approvalRequested).toBe(true);
+  expect(saved.customerState).toBe("prospect");
   expect(saved.latitude).toBeNull();
   const pending = await own.get("/api/v1/customers?awaitingApproval=true");
-  expect(pending.body.rows.map((/** @type {any} */ r) => r.id)).not.toContain(
+  expect(pending.body.rows.map((/** @type {any} */ r) => r.id)).toContain(
     saved.id,
   );
   const unfinished = await own.get("/api/v1/customers/unfinished");
-  expect(unfinished.body.rows.map((/** @type {any} */ r) => r.id)).toContain(
-    saved.id,
-  );
+  expect(
+    unfinished.body.rows.map((/** @type {any} */ r) => r.id),
+  ).not.toContain(saved.id);
   const refused = await locationOffice(
     "manager",
     `/api/v1/customers/${saved.id}/approve`,
     {},
   );
-  expect(refused.status).toBe(422);
+  expect(refused.status).toBe(200);
+  const legacyCapture = capture({
+    submitForApproval: true,
+    location: null,
+    photoJpegBase64: null,
+  });
+  const legacySaved = await own.push(legacyCapture);
+  expect(legacySaved.status).toBe("applied");
   const [enrollment] =
-    await h.db`select id from outlet_enrolments where outlet_id=${saved.id}`;
+    await h.db`select id from outlet_enrolments where outlet_id=${legacySaved.ack.entityId}`;
   const legacy = await locationOffice(
     "manager",
     "/api/v1/outlets/enrolment/decide",
     {
       enrolmentId: enrollment.id,
       decision: "approved",
-      reason: "Missing location must be refused",
+      reason: "Location can be added later",
     },
   );
-  expect(legacy.status).toBe(422);
+  expect(legacy.status).toBe(200);
   const officeDrafts = await locationOffice(
     "manager",
     "/api/v1/customers/drafts",
   );
   expect(
-    officeDrafts.body.rows.find((/** @type {any} */ r) => r.id === saved.id)
-      ?.addedByName,
-  ).toBe("Capture rep");
+    officeDrafts.body.rows.some((/** @type {any} */ r) => r.id === saved.id),
+  ).toBe(false);
   const another = await fieldRep();
   expect(
     (await another.get("/api/v1/customers/unfinished")).body.rows.map(
@@ -1718,7 +1736,7 @@ test("SP-0300 old best-effort GPS submissions are retained as drafts without all
   ).not.toContain(saved.id);
   for (const customer of [
     { ...p.customer, email: "unfinished@" },
-    { ...p.customer, mobileNo: "" },
+    { ...p.customer, registeredName: "" },
   ]) {
     const invalid = capture({ submitForApproval: true, customer });
     expect((await own.push(invalid)).status).toBe("rejected");
@@ -1741,8 +1759,8 @@ test("SP-0300 recover a previously acknowledged no-location submission without c
   const first = await own.push(p, p.captureId);
   expect(first.status).toBe("applied");
   const id = first.ack.entityId;
-  // Historical applications could mark this submitted and discard their local editable copy.
-  await h.db`update customer_profiles set approval_requested=true where outlet_id=${id}`;
+  // The old service withheld submission without GPS, after the phone discarded its editable copy.
+  await h.db`update customer_profiles set approval_requested=false where outlet_id=${id}`;
   const state = await own.post("/api/v1/customers/draft-states", {
     draftIds: [draftId],
   });
@@ -1796,7 +1814,6 @@ test("SP-0244 older incomplete saves are drafts, not waiting or approved custome
       photoJpegBase64: null,
       customer: {
         customerName: "SP244 older draft",
-        registeredName: "SP244 older draft",
       },
     }),
   );
@@ -1926,13 +1943,9 @@ test("SP-0241 missing additional required answers are saved for completion, not 
     const result = await own.push(p);
     expect(result.status).toBe("applied");
     const stored = await readCustomer(h.db, result.ack.entityId);
-    expect(stored.completeness).toBe("draft");
-    expect(
-      stored.fieldMissing.some(
-        (/** @type {any} */ e) => e.field === `customFields.${key}`,
-      ),
-    ).toBe(true);
-    expect(stored.fieldSubmitted.customerName).toBe(p.customer.customerName);
+    expect(stored.completeness).toBe("complete");
+    expect(stored.fieldMissing).toBeNull();
+    expect(stored.customerName).toBe(p.customer.customerName);
   } finally {
     await h.db`update enrollment_forms set fields=${JSON.stringify(prior.fields)}::text::jsonb where id='customer'`;
   }
@@ -2258,7 +2271,7 @@ test("SP-0241 editable capture revisions update one customer, finish Draft and r
     draftRevision: 1,
     location: null,
     photoJpegBase64: null,
-    customer: { registeredName: "Revision Store", customerName: "Ana Cruz" },
+    customer: { customerName: "Ana Cruz" },
   });
   const created = await own.push(first, first.captureId);
   expect(created.status).toBe("applied");
@@ -2347,7 +2360,7 @@ test("SP-0241 signed customer amendments save partial details once and refuse st
   expect((await own.pushOperation(op)).status).toBe("applied");
   expect((await own.pushOperation(op)).status).toBe("duplicate");
   expect((await readCustomer(h.db, id)).mobileNo).toBe("09175550101");
-  expect((await readCustomer(h.db, id)).completeness).toBe("draft");
+  expect((await readCustomer(h.db, id)).completeness).toBe("complete");
   expect(
     (
       await own.pushOperation({
@@ -2374,6 +2387,8 @@ test("SP-0241 older incomplete customers page completely and join revisions with
   const created = await own.push(original);
   expect(created.status).toBe("applied");
   const id = created.ack.entityId;
+  // Retained pre-SP-0384 state: the old service withheld submission without GPS.
+  await h.db`update customer_profiles set approval_requested=false,completeness='draft' where outlet_id=${id}`;
   const before = await readCustomer(h.db, id);
   const initial = await own.get("/api/v1/customers/unfinished");
   expect(initial.status).toBe(200);
@@ -2411,7 +2426,7 @@ test("SP-0241 older incomplete customers page completely and join revisions with
   expect(after.code).toBe(before.code);
   expect(after.fieldSubmitted).toEqual(before.fieldSubmitted);
   expect(after.mobileNo).toBe("09175550101");
-  expect(after.completeness).toBe("draft");
+  expect(after.completeness).toBe("complete");
   expect((await own.get("/api/v1/customers/unfinished")).body.rows).toEqual([]);
   // More than one page, with a different person's store excluded. These are
   // minimal fixture rows, not user/customer data or a physical phone proof.

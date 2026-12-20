@@ -73,7 +73,7 @@ internal fun ProvinceField(g: CustomerCapture.Geography?, form: CustomerCapture.
                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("$tag-no-match"))
         }
         if (form.provinceCode.isNotBlank()) TextButton({ choose("") }, Modifier.testTag("$tag-clear-draft")) {
-            Text("Clear for draft")
+            Text("Leave blank")
         }
     }
 }

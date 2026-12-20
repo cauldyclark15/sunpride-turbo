@@ -621,7 +621,7 @@ function MyReport({ serviceDate }: { serviceDate: string }) {
       <Notice
         tone="neutral"
         title="Your position does not file a DAR or ROAR"
-        meta="The memo asks supervisors (SCDM, CDM, DS) for a DAR and route sellers for a ROAR."
+        meta="The memo asks Channel Development Managers and the other supervisory positions for a DAR, and route sellers for a ROAR."
       />
     );
   return (

@@ -44,8 +44,8 @@ describe("SP-0229 enrollment form", () => {
     expect(required).toContain('type="file"');
     expect(required).toContain('accept="image/jpeg"');
     expect(required).toContain('value="false" selected=""');
-    expect(required).toContain('title="Required"> *</span>');
-    expect(required).toContain("Sample text<span");
+    expect(required).not.toContain('title="Required"> *</span>');
+    expect(required).toContain("Sample text (optional)");
     expect(render("41")).toContain("Sample text (optional)");
     expect(reorderEnrollment(fields, 5, 0).map((f) => f.key)).toEqual([
       key(5),
@@ -81,8 +81,8 @@ describe("SP-0229 enrollment form", () => {
       const control = html.match(
         new RegExp(`<(?:input|select)[^>]*id="enrollment-${f.key}"[^>]*>`),
       )?.[0];
-      expect(label).toContain('title="Required"');
-      expect(control).toContain('aria-required="true"');
+      expect(label).not.toContain('title="Required"');
+      expect(control).not.toContain('aria-required="true"');
       expect(control).not.toMatch(/\srequired(?:=""|(?=[ >]))/);
     }
     const pending = checkDraft(indexReference([]), draft, "pending");
@@ -91,7 +91,7 @@ describe("SP-0229 enrollment form", () => {
     ).toEqual([]);
     const complete = checkDraft(indexReference([]), draft, "complete");
     for (const f of fields)
-      expect(complete[`customFields.${f.key}`]).toContain("required");
+      expect(complete[`customFields.${f.key}`]).toBeUndefined();
   });
 
   it("preserves answers through customer restore, edits and payload; checks the selected customer", () => {
@@ -112,7 +112,7 @@ describe("SP-0229 enrollment form", () => {
       { ...draft, values: { ...draft.values, distributionChannelCode: "10" } },
       "complete",
     );
-    expect(errors[`customFields.${key(2)}`]).toContain("required");
+    expect(errors[`customFields.${key(2)}`]).toBeUndefined();
     expect(errors[`customFields.${key(4)}`]).toBeUndefined();
     const optional = checkDraft(
       indexReference([]),

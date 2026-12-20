@@ -8,7 +8,7 @@ import java.time.LocalDate
 object EnrollmentFields {
     data class Field(val key: String, val label: String, val kind: String, val choices: List<String>,
         val requiredChannels: List<String>, val requiredTypes: List<String>) {
-        fun required(form: CustomerCapture.Form) = form.distributionChannelCode in requiredChannels || form.typeOfBusiness in requiredTypes
+        fun required(@Suppress("UNUSED_PARAMETER") form: CustomerCapture.Form) = false
     }
     private fun strings(a: JSONArray?) = if (a == null) emptyList() else (0 until a.length()).map { a.getString(it) }
     fun parse(a: JSONArray?): List<Field> = if (a == null) emptyList() else (0 until a.length()).map { i ->

@@ -718,7 +718,11 @@ export async function enrolmentCommand(c, action, b) {
           contactPerson: b.contactName,
           reason: "New store enrolment",
         },
-        { outletId: outlet.id, fieldCapture: true },
+        {
+          outletId: outlet.id,
+          fieldCapture: true,
+          requestApproval: b.submitForApproval,
+        },
       );
     }
     return {
@@ -749,8 +753,6 @@ export async function enrolmentCommand(c, action, b) {
       rule("This customer is a draft. Submit it for approval first.");
     const [profile] =
       await c.db`select 1 from customer_profiles where outlet_id=${outlet.id} and deleted_at is null`;
-    if (customer.latitude == null || customer.longitude == null)
-      rule("Add the customer's location before approval.");
     if (profile) await requestCustomerApproval(c, outlet.id);
     else await checkEnrollment(c.db, customer);
     assigned = await allocate(c, "customer");

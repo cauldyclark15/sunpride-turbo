@@ -496,13 +496,14 @@ export function DailySalesView({ report }: { report: DsrReport }) {
       </div>
 
       <div className="daily-sales-signatures grid gap-6 pt-6 text-sm sm:grid-cols-2">
-        {["Salesman signature / date", "CDM / COM signature / date"].map(
-          (label) => (
-            <div key={label} className="border-t border-border pt-1 text-muted">
-              {label}
-            </div>
-          ),
-        )}
+        {[
+          "Salesman signature / date",
+          "Channel Development Manager / COM signature / date",
+        ].map((label) => (
+          <div key={label} className="border-t border-border pt-1 text-muted">
+            {label}
+          </div>
+        ))}
       </div>
     </section>
   );

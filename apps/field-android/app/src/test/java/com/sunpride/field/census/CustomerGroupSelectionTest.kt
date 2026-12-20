@@ -84,7 +84,7 @@ class CustomerGroupSelectionTest {
     @Test fun changingParentsClearsOldGroupsAndRequiredRulesStillFollowTheChain() {
         val changed = form.withGroup1("RSD")
         assertEquals("", changed.customerGroup2Code)
-        assertTrue(CustomerCapture.missing(changed, setup, null, false, false).any { it.key == "customerGroup2Code" })
+        assertFalse(CustomerCapture.missing(changed, setup, null, false, false).any { it.key == "customerGroup2Code" })
         assertFalse(CustomerCapture.missing(form.withChannel("50"), setup, null, false, false).any { it.key == "customerGroup2Code" })
         assertEquals(listOf("RDS"), CustomerCapture.group2s(setup, changed).map { it.code })
         assertTrue(CustomerCapture.group2s(setup, form.copy(customerGroup1Code = "")).isEmpty())

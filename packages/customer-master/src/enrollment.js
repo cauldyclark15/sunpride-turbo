@@ -11,10 +11,10 @@ export const ENROLLMENT_KINDS = [
 export const ENROLLMENT_PHOTO_MAX = 100 * 1024;
 /** @param {EnrollmentField} f @param {Record<string,any>} customer */
 export function enrollmentRequired(f, customer) {
-  return (
-    f.requiredChannels.includes(customer.distributionChannelCode) ||
-    f.requiredTypes.includes(customer.typeOfBusiness)
-  );
+  // SP-0384: extra answers are optional, including existing channel/type settings.
+  void f;
+  void customer;
+  return false;
 }
 /** @param {unknown} raw @returns {EnrollmentField[]} */
 export function enrollmentFields(raw) {

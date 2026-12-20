@@ -1438,18 +1438,20 @@ export function PlanEditor({
             type="button"
             disabled={busy}
             onClick={() =>
-              void run("Submitted for CDM approval.", () =>
-                saveCoverageDraft(
-                  plan._id,
-                  outlets,
-                  slots.filter(
-                    (s) =>
-                      !s.outletId ||
-                      outlets.some((o) => o.outletId === s.outletId),
+              void run(
+                "Submitted for Channel Development Manager approval.",
+                () =>
+                  saveCoverageDraft(
+                    plan._id,
+                    outlets,
+                    slots.filter(
+                      (s) =>
+                        !s.outletId ||
+                        outlets.some((o) => o.outletId === s.outletId),
+                    ),
+                    true,
+                    saveDraft,
                   ),
-                  true,
-                  saveDraft,
-                ),
               )
             }
           >

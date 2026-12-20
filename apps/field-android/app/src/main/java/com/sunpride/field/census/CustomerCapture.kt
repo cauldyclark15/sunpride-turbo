@@ -279,8 +279,8 @@ object CustomerCapture {
     const val TAX_CLASSIFICATION_REQUIRED = "Tax choice missing. Tap a classification or Save as draft."
 
     fun taxClassificationHelp(s: Setup?): String = if (s?.options("tax_classification").isNullOrEmpty())
-        "List missing. Connect, then reopen Add customer."
-        else "Tap a tax choice."
+        "Optional. You can add this later."
+        else "Optional. Choose if known, or leave blank."
 
     /** SP-0328: offer an explicit copy, never infer a contact from the ship-to checkbox or store name.
      * Preserve an existing contact and never truncate a longer customer name into a different identity. */
@@ -527,12 +527,12 @@ object CustomerCapture {
 
     fun isComplete(f: Form, s: Setup?, g: Geography?, fix: JSONObject?): Boolean {
         val f = resolveGeography(f, g)
-        if (s == null) return false
         val input = HashMap<String, Any?>(f.values()); input["customerName"] = customerName(f)
         input["latitude"] = fix?.optDouble("latitude"); input["longitude"] = fix?.optDouble("longitude")
         input["shipTos"] = listOf(shipTo(f,g))
-        return CustomerMaster.validate(input, "complete", s.index, g?.resolve(f)).errors.isEmpty() &&
-            EnrollmentFields.errors(s.enrollmentFields,f).isEmpty()
+        val available = s ?: Setup("", emptyList(), CustomerMaster.ReferenceIndex(emptyList()))
+        return CustomerMaster.validate(input, "complete", available.index, g?.resolve(f)).errors.isEmpty() &&
+            EnrollmentFields.errors(available.enrollmentFields,f).isEmpty()
     }
     /** Only size/identity mistakes block an incomplete save. Supplied nonessential values
      * are preserved verbatim for later correction, not silently lost when lists are absent. */
@@ -560,17 +560,7 @@ object CustomerCapture {
     }
     /** SP-0262: completion guidance, not a new Save/save-as-draft restriction.
      * GPS remains best effort (SP-0243); optional sheet fields keep no asterisk. */
-    fun requiredForCompletion(key: String, s: Setup? = null, f: Form = Form()): Boolean {
-        val field = formField(key)
-        if (!field.required || key == "coordinates") return false
-        if (field.adp) return f.distributionChannelCode == CustomerMaster.ADP_CHANNEL
-        val app = s?.let { applicability(it, f) }
-        return when (key) {
-            "customerGroup1Code" -> app?.group1 != false
-            "customerGroup2Code" -> app?.group1 != false && app?.group2 != false
-            else -> true
-        }
-    }
+    fun requiredForCompletion(key: String, s: Setup? = null, f: Form = Form()): Boolean = formField(key).required
     fun formLabel(key: String, s: Setup? = null, f: Form = Form()): String =
         label(key) + if (requiredForCompletion(key, s, f)) " *" else ""
     fun shipTo(f: Form, g: Geography?): Map<String, Any?> = linkedMapOf(
@@ -655,7 +645,8 @@ object CustomerCapture {
         require(p.getString("address").trim().length in 1..500) { "Fill in the customer location." }
         val incomplete = p.optBoolean("allowIncomplete")
         require(!p.optBoolean("submitForApproval") || !incomplete) { "Complete the required fields before submitting for approval." }
-        require(p.optString("ownerName").trim().length <= CONTACT_PERSON_MAX && (incomplete || p.optString("ownerName").isNotBlank())) { "Contact Person is required." }
+        // SP-0384: contact and delivery details can be collected later.
+        require(p.optString("ownerName").trim().length <= CONTACT_PERSON_MAX) { "Shorten the contact name." }
         if (incomplete) {
             require((c.opt("registeredName") as? String)?.trim()?.isNotEmpty() == true) { "Registered Name is required." }
             require((c.opt("customerName") as? String)?.trim()?.isNotEmpty() == true) { "Enter the person's name." }

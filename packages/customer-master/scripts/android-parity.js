@@ -349,9 +349,7 @@ export async function buildParity() {
       cebu,
       "field",
     ],
-    ...FIELDS.filter(
-      (f) => !f.shipTo && f.required && FIELD_CAPTURE.includes(f.key),
-    ).map(
+    ...FIELDS.filter((f) => !f.shipTo && FIELD_CAPTURE.includes(f.key)).map(
       (f) =>
         /** @type {typeof CASES[number]} */ ([
           `field missing ${f.key}`,

@@ -168,7 +168,7 @@ test("SP-0250 original salesman and CDM save partial profiles without approving 
       viewed.body.missingFields.some(
         (/** @type {any} */ e) => e.field === "taxClassificationCode",
       ),
-    ).toBe(true);
+    ).toBe(false);
     const saved = await call(who, "PUT", `/${id}`, {
       customer: { tradeName: `Sample completed by ${who}` },
     });
@@ -177,7 +177,7 @@ test("SP-0250 original salesman and CDM save partial profiles without approving 
     expect(saved.body.code).toBe(before.code);
     expect(saved.body.id).toBe(id);
     expect(saved.body.accountingCustomerId).toBeNull();
-    expect(saved.body.missingFields.length).toBeGreaterThan(0);
+    expect(saved.body.missingFields).toEqual([]);
     expect(saved.body.history[0]).toMatchObject({
       actor: who,
       changes: expect.arrayContaining([

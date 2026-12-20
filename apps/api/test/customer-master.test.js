@@ -501,19 +501,7 @@ describe("SP-0170 customer writer", () => {
       )[0];
     const before = await counts();
     // Empty, explicit cleared values and whitespace must not bypass any section.
-    const cases = [
-      { registeredName: null },
-      { mobileNo: "" },
-      { taxClassificationCode: "   " },
-      { regionCode: null },
-      { postalCode: "123" },
-      { salesOfficeCode: null },
-      { customerGroup2Code: " " },
-      { paymentTermsCode: "" },
-      { deliveringPlantCode: null },
-      { latitude: null, longitude: null },
-      { shipTos: [{ sameAsCustomer: true, contactPerson: "  " }] },
-    ];
+    const cases = [{ registeredName: null }, { postalCode: "123" }];
     const saved = await readCustomer(h.db, id);
     for (const missing of cases) {
       const create = await call(
@@ -624,8 +612,8 @@ describe("SP-0170 customer writer", () => {
       (/** @type {any} */ e) => e.label,
     );
     expect(labels).toContain("Registered Name");
-    expect(labels).toContain("Terms of payment");
-    expect(labels).toContain("Geographical Coordinates");
+    expect(labels).not.toContain("Terms of payment");
+    expect(labels).not.toContain("Geographical Coordinates");
     const filled = await call("admin", "POST", "/api/v1/customers", {
       custodianOrgUnitId: UNIT,
       customer: customer({
@@ -699,7 +687,7 @@ describe("SP-0170 customer writer", () => {
       "PUT",
       `/api/v1/customers/${draftId}`,
       {
-        customer: { registeredName: "Sample Registration" },
+        customer: { tradeName: "Still missing registered name" },
       },
     );
     expect(ordinary.status).toBe(422);
@@ -711,7 +699,7 @@ describe("SP-0170 customer writer", () => {
     expect(partial.status, JSON.stringify(partial.body)).toBe(200);
     expect(partial.body).toMatchObject({
       id: draftId,
-      completeness: "draft",
+      completeness: "complete",
       registeredName: "Sample Registration",
     });
     const invalid = await call("admin", "PUT", `/api/v1/customers/${draftId}`, {
@@ -804,10 +792,9 @@ describe("SP-0170 customer writer", () => {
         customerGroup2Code: "DSS",
       }),
     });
-    expect(missing.status).toBe(422);
-    expect(
-      missing.body.error.details.errors.map((/** @type {any} */ e) => e.label),
-    ).toContain("Cluster #");
+    expect(missing.status).toBe(200);
+    expect(missing.body.completeness).toBe("complete");
+    expect(missing.body.fieldMissing).toBeNull();
   });
   test("deactivate takes the accounting customer with it", async () => {
     const r = await call(
@@ -1060,10 +1047,8 @@ describe("SP-0170 customer writer", () => {
       }),
     });
     expect(v.body).toMatchObject({
-      ok: false,
-      errors: [
-        expect.objectContaining({ code: "required", label: "Customer Grp 2" }),
-      ],
+      ok: true,
+      errors: [],
     });
   });
   test("field capture: enrolment carries all fields; optional office edits; approval allocates the code for both records", async () => {
@@ -1508,7 +1493,7 @@ describe("SP-0240 separate customer names", () => {
       expect(bad.status).toBe(422);
       expect(
         bad.body.error.details.errors.map((/** @type {any} */ e) => e.field),
-      ).toEqual(["firstName", "lastName", "shipTos[0].shipToParty"]);
+      ).toEqual(["firstName", "lastName"]);
     }
     expect((await h.db`select count(*)::int n from outlets`)[0].n).toBe(before);
     const made = await call("admin", "POST", "/api/v1/customers", {
@@ -1836,7 +1821,7 @@ describe("SP-0240 separate customer names", () => {
     });
     expect(saved.body.shipTos[0].shipToParty).toBe(name);
     expect((await accounting(id))[0].name).toBe(name);
-    await h.db`update customer_profiles set tax_classification_code=null,completeness='draft' where outlet_id=${id}`;
+    await h.db`update customer_profiles set registered_name=null,completeness='draft' where outlet_id=${id}`;
     const refused = await call(
       "admin",
       "POST",
@@ -1846,10 +1831,13 @@ describe("SP-0240 separate customer names", () => {
     expect(refused.status).toBe(422);
     expect(
       refused.body.error.details.errors.map((/** @type {any} */ e) => e.field),
-    ).toContain("taxClassificationCode");
+    ).toContain("registeredName");
     expect((await readCustomer(h.db, id)).status).toBe("prospect");
     const corrected = await call("admin", "PUT", `/api/v1/customers/${id}`, {
-      customer: { customerName: "Ana Reyes", taxClassificationCode: "1" },
+      customer: {
+        customerName: "Ana Reyes",
+        registeredName: made.body.registeredName,
+      },
     });
     expect(corrected.status, JSON.stringify(corrected.body)).toBe(200);
     expect(corrected.body).toMatchObject({
@@ -1946,7 +1934,7 @@ describe("SP-0240 separate customer names", () => {
     });
     expect(incomplete.completeness).toBe("draft");
     expect((await readCustomer(h.db, ids[2])).completeness).toBe("complete");
-    expect(incomplete.fieldMissing).toHaveLength(3);
+    expect(incomplete.fieldMissing).toHaveLength(2);
     const listed = await call(
       "admin",
       "GET",
@@ -2120,6 +2108,46 @@ describe("SP-0239 automatic customer numbers", () => {
   });
 });
 
+test("SP-0384 only names create, reopen and approve without location or office details", async () => {
+  const made = await call("admin", "POST", "/api/v1/customers", {
+    custodianOrgUnitId: UNIT,
+    customer: {
+      registeredName: "SP384 Sample shop",
+      customerName: "Sample Owner",
+    },
+  });
+  expect(made.status, JSON.stringify(made.body)).toBe(200);
+  const id = made.body.id;
+  const opened = await call("manager", "GET", `/api/v1/customers/${id}`);
+  expect(opened.body).toMatchObject({
+    completeness: "complete",
+    customerState: "prospect",
+    approvalRequested: true,
+    latitude: null,
+    longitude: null,
+    street1: null,
+    mobileNo: null,
+    taxClassificationCode: null,
+  });
+  const approved = await call(
+    "manager",
+    "POST",
+    `/api/v1/customers/${id}/approve`,
+    {},
+  );
+  expect(approved.status, JSON.stringify(approved.body)).toBe(200);
+  const stored = await readCustomer(h.db, id);
+  expect(stored).toMatchObject({
+    status: "active",
+    completeness: "complete",
+    latitude: null,
+    longitude: null,
+  });
+  expect(
+    await h.db`select id from outlet_pins where outlet_id=${id}`,
+  ).toHaveLength(0);
+});
+
 // SP-0300: synthetic state fixtures, exercised through the real authorized readers.
 test("SP-0300 disjoint customer sections, unchanged activity status and approved verified locations", async () => {
   const prefix = "SP300 lifecycle fixture";
@@ -2164,17 +2192,17 @@ test("SP-0300 disjoint customer sections, unchanged activity status and approved
   };
   const summaries = await customerMasterSummaries(h.db, Object.values(ids));
   expect(summaries.get(ids.active)?.customerState).toBe("active");
-  expect(summaries.get(ids["no-location"])?.customerState).toBe("draft");
+  expect(summaries.get(ids["no-location"])?.customerState).toBe("prospect");
   expect(summaries.get(ids["not-approved"])?.customerState).toBe(
     "not_approved",
   );
   expect(await section("approved")).toEqual(
     [ids.active, ids.inactive, ids.unverified].sort(),
   );
-  expect(await section("prospects")).toEqual([ids.prospect]);
-  expect(await section("drafts")).toEqual(
-    [ids.draft, ids["no-location"]].sort(),
+  expect(await section("prospects")).toEqual(
+    [ids.prospect, ids["no-location"]].sort(),
   );
+  expect(await section("drafts")).toEqual([ids.draft]);
   expect(await section("not_approved")).toEqual([ids["not-approved"]]);
   const rejected = await call(
     "manager",
@@ -2196,7 +2224,7 @@ test("SP-0300 disjoint customer sections, unchanged activity status and approved
     true,
   );
   const drafts = await call("manager", "GET", "/api/v1/customers/drafts");
-  expect(drafts.body.rows.map((/** @type {any} */ r) => r.id)).toContain(
+  expect(drafts.body.rows.map((/** @type {any} */ r) => r.id)).not.toContain(
     ids["no-location"],
   );
   const denied = await call(
@@ -2237,7 +2265,7 @@ test("SP-0300 disjoint customer sections, unchanged activity status and approved
     `/api/v1/customers/${ids["no-location"]}/approve`,
     {},
   );
-  expect(noLocation.status).toBe(422);
+  expect(noLocation.status).toBe(200);
   expect(
     (
       await h.db`select enrolment_status,status from outlets where id=${ids["no-location"]}`

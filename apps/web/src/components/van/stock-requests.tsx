@@ -102,6 +102,9 @@ export function StockRequests() {
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted">
+          Your Channel Development Manager reviews submitted requests.
+        </p>
+        <p className="text-sm text-muted">
           {waiting} to approve · {encoding} to prepare
         </p>
         {data.canManage && (

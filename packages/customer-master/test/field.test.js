@@ -18,7 +18,7 @@ const validate = (input) =>
     lists: fixture.lists,
     geography: sample.geography,
   });
-const required = [
+const formerlyRequired = [
   "registeredName",
   "customerName",
   "mobileNo",
@@ -41,54 +41,48 @@ const required = [
 ];
 
 test("SP-0220 field save no longer requires the separate Customer Address", () => {
-  for (const blank of [undefined, null, "", " \t "]) {
-    const r = validate({ ...sample.input, customerAddress: blank });
-    expect(r.errors.map((e) => e.field)).not.toContain("customerAddress");
-  }
+  for (const blank of [undefined, null, "", " \t "])
+    expect(
+      validate({ ...sample.input, customerAddress: blank }).errors.map(
+        (e) => e.field,
+      ),
+    ).not.toContain("customerAddress");
 });
-
-for (const key of required) {
-  test(`field save refuses missing, empty and whitespace ${key}`, () => {
+for (const key of formerlyRequired) {
+  test(`SP-0384 missing, empty and whitespace ${key} follows name-only requirements`, () => {
     for (const blank of [undefined, null, "", " \t "]) {
       const r = validate({ ...sample.input, [key]: blank });
-      expect(r.ok).toBe(false);
-      expect(r.errors).toContainEqual(
-        expect.objectContaining({ field: key, code: "required" }),
+      const errors = r.errors.filter(
+        (e) => e.field === key && e.code === "required",
+      );
+      expect(errors.length).toBe(
+        ["registeredName", "customerName"].includes(key) ? 1 : 0,
       );
     }
   });
 }
-
 test("SP-0184 field capture covers the full sheet and uses complete-level checks", () => {
-  expect(FIELD_CAPTURE).toEqual(CUSTOMER_FIELDS.map((field) => field.key));
+  expect(FIELD_CAPTURE).toEqual(CUSTOMER_FIELDS.map((f) => f.key));
   for (const example of fixture.cases.filter((c) => c.level === "field")) {
-    const field = validateCustomer(example.input, {
-      level: "field",
-      lists: fixture.lists,
-      geography: example.geography,
-    });
+    const ctx = { lists: fixture.lists, geography: example.geography };
+    const field = validateCustomer(example.input, { ...ctx, level: "field" });
     const complete = validateCustomer(example.input, {
+      ...ctx,
       level: "complete",
-      lists: fixture.lists,
-      geography: example.geography,
     });
-    expect(field.ok).toBe(complete.ok);
-    expect(field.errors).toEqual(complete.errors);
-    expect(field.value).toEqual(complete.value);
+    expect(field).toEqual({ ...complete, level: "field" });
   }
 });
-
-test("field requires coordinates and all former office fields, but not optional fields", () => {
+test("SP-0384 location and former office fields can be collected later", () => {
   expect(validate(sample.input).errors).toEqual([]);
-  const r = validate({ ...sample.input, latitude: null, longitude: null });
-  expect(r.errors.map((e) => [e.field, e.code])).toEqual([
-    ["coordinates", "required"],
-  ]);
+  expect(
+    validate({ ...sample.input, latitude: null, longitude: null }).errors,
+  ).toEqual([]);
   expect(FIELD_CAPTURE).toContain("taxClassificationCode");
-  const old = fixture.cases.find(
-    (c) => c.name === "field complete without office fields",
-  );
-  expect(old?.expected.ok).toBe(false);
+  expect(
+    fixture.cases.find((c) => c.name === "field complete without office fields")
+      ?.expected.ok,
+  ).toBe(true);
   expect(
     validateCustomer(sample.input, { level: "complete", lists: fixture.lists })
       .ok,
@@ -100,75 +94,31 @@ test("field requires coordinates and all former office fields, but not optional 
     ).ok,
   ).toBe(true);
 });
-
-test("field groups are required only when applicable; agents must complete conditional ADP", () => {
-  const services = {
-    ...sample.input,
-    distributionChannelCode: "50",
-    customerGroup1Code: null,
-    customerGroup2Code: null,
-  };
-  expect(validate(services).errors).toEqual([]);
-  const food = {
-    ...services,
-    distributionChannelCode: "20",
-    customerGroup1Code: "FRT",
-  };
-  expect(validate(food).errors).toEqual([]);
-  // Use the actual configured chain.
-  const g1 = fixture.lists.find(
-    (r) =>
-      r.list === "customer_group_1" &&
-      r.channelCode === "40" &&
-      r.salesOrgCode === "1000",
-  );
-  const g2 = fixture.lists.find(
-    (r) =>
-      r.list === "customer_group_2" &&
-      r.channelCode === "40" &&
-      r.salesOrgCode === "1000" &&
-      r.group1Code === g1?.code,
-  );
-  const adp = {
-    ...services,
-    distributionChannelCode: "40",
-    customerGroup1Code: g1?.code ?? null,
-    customerGroup2Code: g2?.code ?? null,
-  };
-  expect(
-    validate(adp)
-      .errors.filter((e) => e.code === "required")
-      .map((e) => e.field),
-  ).toEqual(fixture.fields.filter((f) => f.adp).map((f) => f.key));
-  const completeAdp = fixture.cases.find(
-    (c) => c.name === "field complete ADP",
-  );
-  if (!completeAdp) throw new Error("Missing ADP fixture");
-  for (const field of fixture.fields.filter((f) => f.adp))
+test("SP-0384 groups and ADP fields are optional for every channel", () => {
+  for (const channel of ["50", "20", "40"]) {
+    const c = {
+      ...sample.input,
+      distributionChannelCode: channel,
+      customerGroup1Code: null,
+      customerGroup2Code: null,
+    };
+    expect(validate(c).errors).toEqual([]);
+  }
+  const adp = fixture.cases.find((c) => c.name === "field complete ADP");
+  if (!adp) throw new Error("Missing ADP fixture");
+  for (const f of fixture.fields.filter((f) => f.adp))
     for (const blank of [undefined, null, "", " "])
-      expect(
-        validate({ ...completeAdp.input, [field.key]: blank }).errors,
-      ).toContainEqual(
-        expect.objectContaining({ field: field.key, code: "required" }),
-      );
+      expect(validate({ ...adp.input, [f.key]: blank }).errors).toEqual([]);
 });
-
-test("field requires valid nested delivery entries, including explicit JSON nulls", () => {
-  for (const blank of [undefined, null, []])
-    expect(validate({ ...sample.input, shipTos: blank }).errors).toContainEqual(
-      expect.objectContaining({ code: "ship_to_required" }),
-    );
-  for (const field of fixture.fields.filter((f) => f.shipTo && f.required))
-    for (const blank of [undefined, null, "", " "])
-      expect(
-        validate({
-          ...sample.input,
-          shipTos: [{ ...sample.input.shipTos[0], [field.key]: blank }],
-        }).errors,
-      ).toContainEqual(
-        expect.objectContaining({
-          field: `shipTos[0].${field.key}`,
-          code: "required",
-        }),
-      );
+test("SP-0384 delivery entries may be omitted or left blank; supplied formats still checked", () => {
+  for (const shipTos of [undefined, null, [], [{}]])
+    expect(validate({ ...sample.input, shipTos }).errors).toEqual([]);
+  expect(
+    validate({ ...sample.input, shipTos: [{ mobileNo: "123" }] }).errors,
+  ).toContainEqual(
+    expect.objectContaining({
+      field: "shipTos[0].mobileNo",
+      code: "invalid_mobile",
+    }),
+  );
 });

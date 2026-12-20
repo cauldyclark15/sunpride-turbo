@@ -297,7 +297,11 @@ function currentFieldMissing(raw) {
   const missing = asJsonValue(raw);
   if (!Array.isArray(missing)) return missing;
   const current = missing.filter(
-    (m) => !(m.field === "street1" && m.message === "Street 1 is required."),
+    (m) =>
+      !String(m.message ?? "").includes("is required") ||
+      ["registeredName", "customerName", "firstName", "lastName"].includes(
+        m.field,
+      ),
   );
   return current.length ? current : null;
 }
@@ -538,7 +542,7 @@ export async function derive(db, merged, input, existing) {
  * required field. Explicit office drafts and pending field edits keep unfinished details;
  * approval always checks full completeness. Field captures also retain the submitted values.
  * Stores full completeness separately. Returns the customer id.
- * @param {any} c @param {Record<string, any>} b @param {{outletId?:string, fieldCapture?:boolean, importedCode?:string, fromUpload?:boolean, saveAsDraft?:boolean}} [opts]
+ * @param {any} c @param {Record<string, any>} b @param {{outletId?:string, fieldCapture?:boolean, importedCode?:string, fromUpload?:boolean, saveAsDraft?:boolean, requestApproval?:boolean}} [opts]
  */
 export async function saveCustomer(c, b, opts = {}) {
   const input = b.customer ?? b;
@@ -787,14 +791,15 @@ export async function saveCustomer(c, b, opts = {}) {
   // Field capture never changes the office-owned visit requirement. Omission preserves it.
   if (!opts.fieldCapture && input.visitFrequency !== undefined)
     await setCustomerFrequency(c, [outletId], input.visitFrequency);
+  const ready = complete.ok && !custom.errors.length && !fieldMissing?.length;
   const row = /** @type {Record<string, any>} */ ({
     outlet_id: outletId,
     custom_fields: customFields,
-    completeness: complete.ok && !custom.errors.length ? "complete" : "draft",
+    completeness: ready ? "complete" : "draft",
     // Completeness can change during a pending correction; submission does not.
     approval_requested:
       (!!hadProfile && existing?.approvalRequested === true) ||
-      (!officeDraft && complete.ok && !custom.errors.length),
+      (!officeDraft && opts.requestApproval !== false && ready),
     source: existing ? undefined : opts.fieldCapture ? "field" : "api",
     updated_by: actor?.subject ?? actor?.userId ?? "system:customer-master",
     region_name: merged.regionName,
@@ -949,19 +954,9 @@ export async function requestCustomerApproval(c, outletId, opts = {}) {
     lists: await referenceRows(c.db),
     geography: await resolveGeography(c.db, customer),
   });
-  const errors = result.errors.filter(
-    (e) =>
-      !(
-        opts.allowMissingLocation &&
-        e.field === "coordinates" &&
-        e.code === "required"
-      ),
-  );
-  if (errors.length) invalid({ errors });
-  // Older queued submissions without GPS are acknowledged and retained as drafts.
-  // Actual approval still checks every required field, including location.
-  const hasLocation = customer.latitude != null && customer.longitude != null;
-  await c.db`update customer_profiles set approval_requested=${hasLocation} where outlet_id=${outletId}`;
+  // SP-0384: location is best effort; submission is independent of a pin.
+  if (result.errors.length) invalid({ errors: result.errors });
+  await c.db`update customer_profiles set approval_requested=true where outlet_id=${outletId}`;
 }
 
 /** Approval/activation: only a `complete` customer becomes active (SPEC rule 10). A pending

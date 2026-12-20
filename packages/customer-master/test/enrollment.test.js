@@ -18,10 +18,10 @@ const fields = ["text", "number", "date", "choice", "boolean", "photo"].map(
 test("SP-0229 six types; explicit No and zero; blanks optional outside either selected audience", () => {
   expect(enrollmentFields(fields)).toEqual(fields);
   expect(enrollmentRequired(fields[0], { distributionChannelCode: "10" })).toBe(
-    true,
+    false,
   );
   expect(enrollmentRequired(fields[0], { typeOfBusiness: "Corporate" })).toBe(
-    true,
+    false,
   );
   expect(
     validateEnrollment(
@@ -32,7 +32,7 @@ test("SP-0229 six types; explicit No and zero; blanks optional outside either se
   ).toEqual([]);
   expect(
     validateEnrollment(fields, {}, { distributionChannelCode: "10" }).errors,
-  ).toHaveLength(6);
+  ).toHaveLength(0);
   const values = {
     [key(0)]: "Desk",
     [key(1)]: "0",

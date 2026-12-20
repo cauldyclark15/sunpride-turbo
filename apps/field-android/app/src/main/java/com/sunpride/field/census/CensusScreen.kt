@@ -460,8 +460,8 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
                             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
                             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                         reset(); draftRestored = false
-                        savedNotice = if (!complete) "Saved in Drafts. Add location, then submit."
-                            else if (isOnline(context)) SAVED_ONLINE else SAVED_OFFLINE
+                        savedNotice = if (!complete) "Fill in the names, then submit for Channel Development Manager approval."
+                            else SAVED_OFFLINE
                     }
                 }
                 Telemetry.formSubmit(telemetryForm, if (isOnline(context)) "success" else "queued_offline")
@@ -469,13 +469,15 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
                 else CustomerEnrollmentProgress.queued(p).record()
                 onQueued?.invoke()
                 history = runCatching { withContext(Dispatchers.IO) { backendNow.censusSaved() } }.getOrDefault(history)
+                if (complete && savedNotice != null) savedNotice = if (history.any { it.captureId == p.optString("captureId") && it.state == "done" })
+                    SAVED_ONLINE else SAVED_OFFLINE
                 if (CensusRules.isChange(p)) {
                     message = "Saved · awaiting approval"
                     onChangeSaved?.invoke()
                     return@launch
                 }
-                message = if (complete) "Saved · awaiting approval"
-                    else "Saved in Drafts. Add location, then submit."
+                message = if (complete) savedNotice ?: SAVED_OFFLINE
+                    else "Fill in the names, then submit for Channel Development Manager approval."
 
             } catch (e: Exception) {
                 Telemetry.formSubmit(telemetryForm, if (e is IllegalArgumentException) "validation_failed" else "error")
@@ -497,7 +499,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
             fix, jpeg?.let { Base64.getEncoder().encodeToString(it) }, acknowledged).also { p ->
                 keep.customers.activeId?.let { p.put("customerDraftId", it) }
                 keep.customers.preparePayload(p)
-                p.put("submitForApproval", !p.isNull("location"))
+                p.put("submitForApproval", true)
             }
         if (edit) return CensusRules.changePayload(CensusRules.captureId(), editing!!.outletId, name,
             CensusRules.addressLine(form, geography).ifEmpty { form.street1 }, owner, phone,
@@ -519,12 +521,11 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
         if (!edit) {
             // Leave room for the missing-field guidance and choices, not the last text field's keyboard.
             focus.clearFocus(); keyboard?.hide()
-            if (setup == null) { saveNote = "Lists missing. Connect, then reopen Add customer."
-                Telemetry.formSubmit(telemetryForm, "error"); return }
-            // Resolve recognizable typed answers before both validation and payload creation.
-            form = CustomerCapture.resolveBarangay(CustomerCapture.resolveMunicipality(CustomerCapture.resolveAssignment(form, setup), geography), geography)
+            val availableSetup = setup ?: CustomerCapture.Setup("", emptyList(), CustomerMaster.ReferenceIndex(emptyList()))
+            // Lists and GPS are optional; a name-only customer can be sent offline.
+            form = CustomerCapture.resolveBarangay(CustomerCapture.resolveMunicipality(CustomerCapture.resolveAssignment(form, availableSetup), geography), geography)
             val miss = customerMissing()
-            val errors = CustomerCapture.draftErrors(form, setup, geography, fix?.optDouble("latitude"), fix?.optDouble("longitude"))
+            val errors = CustomerCapture.draftErrors(form, availableSetup, geography, fix?.optDouble("latitude"), fix?.optDouble("longitude"))
                 .associate { it.field to it.message }
             formErrors = errors
             if (miss.isNotEmpty() || errors.isNotEmpty()) {
@@ -778,7 +779,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
     }
 }
 internal const val SAVED_ONLINE = "Sent · awaiting approval"
-internal const val SAVED_OFFLINE = "Saved · waiting for signal"
+internal const val SAVED_OFFLINE = "Saved on phone · will send when connected"
 internal const val DRAFT_KEPT = "Draft restored"
 internal const val DRAFT_SAVED = "Draft saved"
 private fun isOnline(context: android.content.Context): Boolean = runCatching {
@@ -1002,7 +1003,7 @@ private fun AddressFields(geography: CustomerCapture.Geography?, form: CustomerC
         // Enrollment uses official selections. Edit retains its missing-list typed-place recovery.
         CmPicker("regionCode", geoOptions(g?.regions.orEmpty().map { it.code to it.name }), form.regionCode,
             { onChange(form.withRegion(it)) }, marks, requester, label = label("regionCode"),
-            selectionOnly = completionIndicators, requiredForSubmission = completionIndicators)
+            selectionOnly = completionIndicators, requiredForSubmission = false)
         if (completionIndicators) {
             ProvinceField(g, form) { onChange(form.withProvince(it)) }
             KeyMark("provinceCode", marks, requester)
@@ -1012,14 +1013,14 @@ private fun AddressFields(geography: CustomerCapture.Geography?, form: CustomerC
         CmPicker("municipalityCode", geoOptions(g?.municipalitiesOf(form.provinceCode).orEmpty().map { it.code to it.name }),
             form.municipalityCode, { onChange(form.withMunicipality(it, g)) }, marks, requester,
             if (form.provinceCode.isEmpty()) "Choose Province first" else "Choose…", label("municipalityCode"),
-            enabled = !completionIndicators || validProvince, selectionOnly = completionIndicators, requiredForSubmission = completionIndicators)
+            enabled = !completionIndicators || validProvince, selectionOnly = completionIndicators, requiredForSubmission = false)
         if (completionIndicators) Text(CustomerCapture.municipalityHelp(form, g), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("customer-municipalityCode-help"))
         val barangays = g?.barangaysOf(form.municipalityCode)
         CmPicker("barangayCode", geoOptions(barangays.orEmpty().map { it.code to it.name }), form.barangayCode,
             { onChange(form.withBarangay(it, g)) }, marks, requester,
             when { form.municipalityCode.isEmpty() -> "Choose Municipality first"; barangays == null -> "Not on this phone yet"; else -> "Choose…" }, label("barangayCode"),
-            enabled = !completionIndicators || validMunicipality, selectionOnly = completionIndicators, requiredForSubmission = completionIndicators)
+            enabled = !completionIndicators || validMunicipality, selectionOnly = completionIndicators, requiredForSubmission = false)
         if (completionIndicators) Text(CustomerCapture.barangayHelp(form, g), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("customer-barangayCode-help"))
         CmText("houseNo", form.houseNo, { onChange(form.copy(houseNo = it)) }, marks, requester, 60)
@@ -1047,7 +1048,7 @@ private fun CustomerSections(setup: CustomerCapture.Setup?, geography: CustomerC
     geoNote: String?, fix: JSONObject?, busy: Boolean, locating: Boolean, useMyLocation: () -> Unit, locationNote: String?, searchedName: String?) {
     val pad = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
     val phone = androidx.compose.ui.text.input.KeyboardType.Phone
-    Text("* Required · drafts allowed",
+    Text("Only names are required. Location and other details can be added later.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.testTag("customer-required-help"))
     SectionCard(CustomerMaster.GENERAL) {

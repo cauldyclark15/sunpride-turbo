@@ -294,9 +294,7 @@ export function mapHeader(header) {
   const missing = CUSTOMER_COLUMNS.filter(
     // Customer Code may be left out (the client's form has none): new customers are numbered
     // automatically, the same as on the web form.
-    (c) =>
-      !used.has(c.id) &&
-      !["code", "visitFrequency", "priceListCode"].includes(c.id),
+    (c) => c.required && !used.has(c.id),
   ).map((c) =>
     c.shipTo && CUSTOMER_COLUMNS.some((o) => !o.shipTo && o.label === c.label)
       ? `${c.label} (Delivery Arrangement)`
@@ -1164,8 +1162,8 @@ export function instructionLines() {
     "The columns follow Sunpride's Customer Information template: Customer General Information, Customer Location, Customer Assignment, Payment Arrangement, Delivery Arrangement (the first ship-to), ADP Specific.",
     "Customer Code: an existing code updates that customer; a new code adds a customer; leave it blank (or leave the column out) to add a new customer numbered automatically. Blank optional cells on an existing customer keep its current values. Sunpride's own Customer Enrollment Form (Template tab, with Longitude and Latitude columns) can be uploaded as it is.",
     "Yellow headings are required. Hover over a heading to read the rule and Sunpride's remark.",
-    "Customer Grp 1 is required when the Distribution Channel has Grp 1 values (not 50 Services); Customer Grp 2 when the chosen Grp 1 has Grp 2 values.",
-    `ADP Specific (the last 13 columns) is required only for Distribution Channel ${ADP_CHANNEL} (Distributive Trade).`,
+    "Only Registered Name and Customer Name are required. Leave other columns or answers blank if not known; location can be tagged later.",
+    "Customer groups and ADP details are optional, including for Distributive Trade.",
     "Sales Office, Distribution Channel and Delivering Plant must belong to the Sales Organization; Customer Grp 1 to the Distribution Channel; Customer Grp 2 to Customer Grp 1. The dropdowns list every value; the upload checks the chain.",
     'Dropdown cells accept "Description (Code)" (e.g. "General Trade (30)"), the code alone ("30") or the description alone ("General Trade").',
     "Region, Province, Municipality and Barangay: the PSGC name (e.g. Cebu, City of Cebu, Apas) or the 10-digit PSGC code. Capitals and accents do not matter.",

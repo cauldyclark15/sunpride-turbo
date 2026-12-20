@@ -46,7 +46,7 @@ class SafeSurfacesAuditTest {
         assertFalse(action.contains("queue("))
         assertFalse(action.contains("saveMissing("))
         assertFalse(census.contains("PrimaryBottomButton(\"Save customer\""))
-        assertTrue(census.contains("p.put(\"submitForApproval\", !p.isNull(\"location\"))"))
+        assertTrue(census.contains("p.put(\"submitForApproval\", true)"))
         assertTrue(census.contains("val complete = !CensusRules.isChange(p) && p.optBoolean(\"submitForApproval\")"))
     }
 

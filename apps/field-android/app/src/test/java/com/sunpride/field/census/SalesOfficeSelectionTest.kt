@@ -38,8 +38,8 @@ class SalesOfficeSelectionTest {
         assertNull(state.selected)
         assertEquals("", form.detail("salesOfficeCode"))
         assertTrue(state.guidance.contains("Tap a sales office"))
-        assertTrue(CustomerCapture.missing(form, setup, null, false, false).any { it.key == "salesOfficeCode" })
-        assertTrue(CustomerCapture.requiredForCompletion("salesOfficeCode", setup, form))
+        assertFalse(CustomerCapture.missing(form, setup, null, false, false).any { it.key == "salesOfficeCode" })
+        assertFalse(CustomerCapture.requiredForCompletion("salesOfficeCode", setup, form))
     }
 
     @Test fun missingListsAndUnknownSavedAnswersOfferDraftRecoveryWithoutReplacingTheAnswer() {
@@ -73,7 +73,7 @@ class SalesOfficeSelectionTest {
         val cleared = reopened.withDetail("salesOfficeCode", "")
         val restored = CustomerCapture.parseDraft(CustomerCapture.draftJson(CustomerCapture.Draft(cleared, null, null)))!!.form
         assertNull(SalesOfficeSelection.state(setup, restored).selected)
-        assertTrue(CustomerCapture.missing(restored, setup, null, false, false).any { it.key == "salesOfficeCode" })
+        assertFalse(CustomerCapture.missing(restored, setup, null, false, false).any { it.key == "salesOfficeCode" })
         val changed = reopened.withSalesOrg("2000")
         assertEquals("", changed.detail("salesOfficeCode"))
         assertTrue(SalesOfficeSelection.state(setup, changed).guidance.contains("Tap a sales office"))

@@ -205,7 +205,7 @@ it("SP-0263 saves an incomplete new customer only through Save as draft, then re
   state.mutate.mockResolvedValue(saved);
   let html = render();
   expect(html).toContain("Save as draft");
-  expect(html).toContain("Complete before approval");
+  expect(html).toContain("Only names are required");
   expect(html).toContain('noValidate=""');
   view().onChange(draft);
   render();
@@ -703,10 +703,12 @@ describe("SP-0255 optional Street 1 on customer enrollment", () => {
       render();
       await view().onSave?.();
       render();
-      expect(state.mutate).toHaveBeenCalledTimes(1);
-      expect(view().errors).toEqual({
-        coordinates: "Geographical Coordinates is required.",
+      expect(state.mutate).toHaveBeenCalledTimes(2);
+      expect(state.mutate.mock.calls[1]![1].customer).toMatchObject({
+        latitude: null,
+        longitude: null,
       });
+      expect(view().errors).toEqual({});
     },
   );
 });
@@ -825,13 +827,13 @@ describe("SP-0213 customer Save required fields", () => {
     await view().onSave?.();
     const html = render();
     expect(state.mutate).not.toHaveBeenCalled();
+    expect(html).toContain("Registered Name is required.");
     for (const message of [
-      "Registered Name is required.",
       "Terms of payment is required.",
       "Geographical Coordinates is required.",
       "Contact Person is required.",
     ])
-      expect(html).toContain(message);
+      expect(html).not.toContain(message);
     expect(html).toContain('aria-invalid="true"');
   });
 
@@ -849,19 +851,18 @@ describe("SP-0213 customer Save required fields", () => {
       render();
       expect(state.mutate).not.toHaveBeenCalled();
       expect(view().errors.registeredName).toBe("Registered Name is required.");
-      expect(view().errors.paymentTermsCode).toBe(
-        "Terms of payment is required.",
-      );
+      expect(view().errors.paymentTermsCode).toBeUndefined();
       // Fixing just one highlighted field must not clear the other missing field.
       draft.values.registeredName = "Sample Registered Name";
       view().onChange({ ...draft, values: { ...draft.values } });
       render();
       expect(view().errors.registeredName).toBeUndefined();
-      expect(view().errors.paymentTermsCode).toBe(
-        "Terms of payment is required.",
-      );
+      expect(view().errors.paymentTermsCode).toBeUndefined();
       await view().onSave?.();
-      expect(state.mutate).not.toHaveBeenCalled();
+      expect(state.mutate).toHaveBeenCalledTimes(1);
+      expect(
+        state.mutate.mock.calls[0]![1].customer.paymentTermsCode,
+      ).toBeNull();
     },
   );
 

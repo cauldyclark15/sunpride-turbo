@@ -85,10 +85,7 @@ describe("client field list", () => {
       json.fields.map((/** @type {any} */ f) => [
         f.section,
         f.field,
-        // SP-0255 restores optional Street 1; SP-0220 dropped the separate Customer Address.
-        ["Street 1", "Customer Address", "Postal Code"].includes(f.field)
-          ? false
-          : f.required,
+        ["Registered Name", "Customer Name"].includes(f.field),
       ]),
     );
     expect([...SECTIONS]).toEqual([
@@ -212,7 +209,7 @@ describe("SP-0255 optional Street 1", () => {
   test("field and complete still require valid coordinates without Street 1", () => {
     for (const level of /** @type {const} */ (["field", "complete"])) {
       for (const [latitude, longitude, code] of [
-        [null, null, "required"],
+        [null, null, null],
         [91, 123.9, "invalid_coordinates"],
       ]) {
         const r = validateCustomer(
@@ -223,7 +220,7 @@ describe("SP-0255 optional Street 1", () => {
             geography: cebu,
           },
         );
-        expect(codes(r)).toEqual([`coordinates:${code}`]);
+        expect(codes(r)).toEqual(code ? [`coordinates:${code}`] : []);
       }
     }
   });
@@ -292,7 +289,7 @@ describe("conditional required fields (rules 5, 6)", () => {
       }),
       { lists, geography: cebu },
     );
-    expect(codes(missing)).toEqual(["customerGroup1Code:required"]);
+    expect(codes(missing)).toEqual([]);
   });
   test("Services (50) needs neither group", () => {
     const r = validateCustomer(
@@ -310,12 +307,8 @@ describe("conditional required fields (rules 5, 6)", () => {
       lists,
       geography: cebu,
     });
-    expect(codes(r)).toEqual(["customerGroup2Code:required"]);
-    expect(r.errors[0]).toMatchObject({
-      label: "Customer Grp 2",
-      section: "Customer Assignment",
-      message: "Customer Grp 2 is required.",
-    });
+    expect(codes(r)).toEqual([]);
+    expect(r.value.customerGroup2Code).toBeNull();
   });
   test("ADP block required only for Distributive Trade (40)", () => {
     const r = validateCustomer(
@@ -326,21 +319,7 @@ describe("conditional required fields (rules 5, 6)", () => {
       }),
       { lists, geography: cebu },
     );
-    expect(r.errors.map((e) => e.label)).toEqual([
-      "Distributor Code",
-      "Distributor Name",
-      "Distributor Customer Code",
-      "Distribution Mode",
-      "Sub-Distributor Code",
-      "Sub-Distributor Name",
-      "Distributor Salesman",
-      "Distributor Salesman Code",
-      "Truck Serving",
-      "Truck Code",
-      "Distributor Hub",
-      "Cluster #",
-      "Cluster Name",
-    ]);
+    expect(r.errors.map((e) => e.label)).toEqual([]);
     expect(
       validateCustomer(complete(), { lists, geography: cebu }).errors,
     ).toEqual([]);
@@ -364,10 +343,7 @@ describe("conditional required fields (rules 5, 6)", () => {
       complete({ latitude: null, longitude: null, shipTos: [] }),
       { lists, geography: cebu },
     );
-    expect(codes(r)).toEqual([
-      "coordinates:required",
-      "shipToParty:ship_to_required",
-    ]);
+    expect(codes(r)).toEqual([]);
   });
   test("ship-to entries are each validated", () => {
     const r = validateCustomer(
@@ -379,11 +355,7 @@ describe("conditional required fields (rules 5, 6)", () => {
       }),
       { lists, geography: cebu },
     );
-    expect(codes(r)).toEqual([
-      "shipTos[1].contactPerson:required",
-      "shipTos[1].mobileNo:invalid_mobile",
-      "shipTos[1].shipToAddress:required",
-    ]);
+    expect(codes(r)).toEqual(["shipTos[1].mobileNo:invalid_mobile"]);
   });
 });
 
@@ -470,7 +442,7 @@ describe("formats (rule 10)", () => {
         } else {
           const blank = input == null || String(input).trim() === "";
           expect(codes(r)).toEqual(
-            blank && level === "draft"
+            blank
               ? []
               : [
                   `mobileNo:${blank ? "required" : "invalid_mobile"}`,

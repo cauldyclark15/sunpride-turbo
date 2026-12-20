@@ -22,7 +22,7 @@ object CustomerMaster {
     const val ADP_CHANNEL = "40"
 
     private fun f(key: String, label: String, section: String, required: Boolean, kind: Kind, list: String? = null,
-        max: Int? = null, shipTo: Boolean = false, adp: Boolean = false) = Field(key, label, section, required, kind, list, max, shipTo, adp)
+        max: Int? = null, shipTo: Boolean = false, adp: Boolean = false) = Field(key, label, section, required && !shipTo && key in setOf("registeredName", "customerName", "firstName", "lastName"), kind, list, max, shipTo, adp)
     private fun adp(key: String, label: String, max: Int) = f(key, label, ADP, true, Kind.TEXT, max = max, adp = true)
 
     val FIELDS: List<Field> = listOf(
@@ -253,6 +253,7 @@ object CustomerMaster {
             value[f.key] = scalar(f, input[f.key])
         }
         fun member(key: String, parent: Map<String, String?>? = null, parentCode: String? = null, parentField: Field? = null) {
+            if (index.isEmpty) return // Lists can arrive later; the office checks supplied selections.
             val f = field(key); val v = value[key] as String? ?: return
             if (parentField != null && parent != null && parent.values.any { it.isNullOrEmpty() }) {
                 fail("choose_parent_first", f, "Choose ${parentField.label} before ${f.label}."); return
@@ -313,7 +314,6 @@ object CustomerMaster {
         val cf = field("coordinates")
         val lat = input["latitude"]; val lng = input["longitude"]
         if (blank(lat) && blank(lng)) {
-            if (level != "draft") fail("required", cf, "${cf.label} is required.")
             value["latitude"] = null; value["longitude"] = null
         } else {
             val la = (lat as? Number)?.toDouble() ?: lat?.toString()?.trim()?.toDoubleOrNull()
@@ -332,8 +332,6 @@ object CustomerMaster {
                 for (f in SHIP_TO_FIELDS) out[f.key] = scalar(f, s[f.key], i)
             }
         }
-        if (level != "draft" && shipTos.isEmpty())
-            fail("ship_to_required", SHIP_TO_FIELDS[0], "Add at least one ship-to (Ship-to Party, Ship-to Address, Contact Person, Mobile No.).")
         return Result(errors.isEmpty(), level, errors, value)
     }
 }

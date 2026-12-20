@@ -100,7 +100,7 @@ describe("SP-0170 template = the client's Customer Information template", () => 
       // SP-0255 restores optional Street 1; Postal Code is also optional.
       sheet.push({
         label,
-        required: !["Street 1", "Postal Code"].includes(label) && req === "Y",
+        required: ["Registered Name", "Customer Name"].includes(label),
         remark: remark ?? "",
       });
     }
@@ -202,9 +202,7 @@ describe("SP-0170 template = the client's Customer Information template", () => 
     expect(JSON.stringify(reg.note)).toContain("Sunpride remark: manual input");
     expect(ws.getCell(1, 3).font?.bold).toBeFalsy(); // Trade Name optional
     const grp2 = ws.getCell(1, CUSTOMER_HEADERS.indexOf("Customer Grp 2") + 1);
-    expect(JSON.stringify(grp2.note)).toContain(
-      "Required when the chosen Customer Grp 1",
-    );
+    expect(JSON.stringify(grp2.note)).toContain("Optional.");
     // Dropdowns point at the list sheets.
     const model = /** @type {any} */ (
       buildCustomerTemplateWorkbook(REFERENCE).getWorksheet("Customers")
@@ -317,17 +315,17 @@ describe("SP-0170 reading files", () => {
   });
   test("missing / unknown columns are listed", () => {
     const parsed = parseCustomerCsv(
-      `${CUSTOMER_HEADERS.filter((h) => h !== "Region").join(",")},Area\r\n`,
+      `${CUSTOMER_HEADERS.filter((h) => h !== "Registered Name").join(",")},Area\r\n`,
     );
     expect(parsed.fileErrors[0]?.code).toBe("header_mismatch");
-    expect(parsed.fileErrors[0]?.message).toContain("missing columns: Region");
+    expect(parsed.fileErrors[0]?.message).toContain(
+      "missing columns: Registered Name",
+    );
     expect(parsed.fileErrors[0]?.message).toContain("unknown columns: Area");
     const noShip = parseCustomerCsv(
       `${CUSTOMER_HEADERS.slice(0, CUSTOMER_HEADERS.indexOf("Delivering Plant") + 2).join(",")}\r\n`,
     );
-    expect(noShip.fileErrors[0]?.message).toContain(
-      "Mobile No. (Delivery Arrangement)",
-    );
+    expect(noShip.fileErrors.map((e) => e.code)).toEqual(["empty_file"]);
   });
   test("xlsx: numbers that lost leading zeros, rich text and a renamed sheet still read", async () => {
     const wb = buildCustomerTemplateWorkbook(REFERENCE);
@@ -425,7 +423,6 @@ describe("SP-0170 values", () => {
         index,
       ).errors.map((e) => `${e.label}:${e.code}`);
     expect(check({ customerGroup1Code: "" })).toEqual([
-      "Customer Grp 1:required",
       "Customer Grp 2:choose_parent_first",
     ]);
     expect(
@@ -453,8 +450,7 @@ describe("SP-0170 values", () => {
       customerGroup1Code: "ADP",
       customerGroup2Code: "DGS",
     });
-    expect(adp.length).toBe(13);
-    expect(adp.every((x) => x.endsWith(":required"))).toBe(true);
+    expect(adp).toEqual([]);
     expect(check({ salesOrgCode: "2000" })).toEqual(
       expect.arrayContaining([
         "Sales Office:not_for_sales_org",
@@ -723,8 +719,6 @@ describe("Customer Enrollment Form layout (client's own Template tab)", () => {
     const { missing } = mapHeader(LABELS);
     expect(missing).toEqual([]);
     const half = mapHeader(LABELS.filter((l) => l !== "Latitude"));
-    expect(half.missing).toContain(
-      "Geographical Coordinates (or Latitude and Longitude)",
-    );
+    expect(half.missing).toEqual([]);
   });
 });

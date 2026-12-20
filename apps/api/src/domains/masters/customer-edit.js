@@ -84,7 +84,7 @@ export async function customerEditAccess(
       "forbidden",
       403,
       waiting
-        ? "Only the salesman who submitted this customer, a CDM or an admin can edit it."
+        ? "Only the salesman who submitted this customer, a Channel Development Manager or an admin can edit it."
         : "This customer is approved. Only admins can edit it.",
     );
   return canEdit;

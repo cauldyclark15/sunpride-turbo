@@ -429,8 +429,8 @@ export function CustomerForm({
       {!readOnly ? (
         <div className="grid gap-1 text-[12px] text-muted">
           <p>
-            <span className="text-[#b4101f]">*</span> Complete before approval.
-            Drafts can be unfinished.
+            <span className="text-[#b4101f]">*</span> Only names are required.
+            Location and other details can be added later.
           </p>
         </div>
       ) : null}

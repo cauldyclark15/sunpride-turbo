@@ -672,10 +672,11 @@ async function captureCustomer(ctx, actor, p) {
     photoStorageIds: file ? [file.id] : [],
     clientRequestId: id,
     note: "Captured through Add customer on the field app",
+    submitForApproval: p.submitForApproval,
     customer: { ...p.customer, customerName: name },
   });
   if (!result) rule("The customer was not saved.");
-  await ctx.db`insert into audit_logs(subject,action,entity_type,entity_id,details) values(${actor.userId},'SP-0170.customer.capture','outlet',${result.outletId},'New customer captured on the field app; awaiting CDM review and verification')`;
+  await ctx.db`insert into audit_logs(subject,action,entity_type,entity_id,details) values(${actor.userId},'SP-0170.customer.capture','outlet',${result.outletId},'New customer captured on the field app; awaiting Channel Development Manager review and verification')`;
   ctx.publish("outlets");
   ctx.publish("masters");
   return { entityId: result.outletId, eventIds: [] };

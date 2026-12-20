@@ -8,7 +8,6 @@ import {
 import {
   ADP_CHANNEL,
   CUSTOMER_FIELDS,
-  FIELD_CAPTURE,
   SHIP_TO_FIELDS,
   field,
 } from "./fields.js";
@@ -226,14 +225,7 @@ export function validateCustomer(input, ctx) {
   const isRequired = (f) => {
     if (f.key === "customerName" && structuredName) return false;
     if (level === "draft") return f.key === "customerName";
-    if (level === "field" && !f.shipTo && !FIELD_CAPTURE.includes(f.key))
-      return false;
-    if (!f.required) return false;
-    if (f.adp) return app.adp;
-    if (f.key === "customerGroup1Code") return app.group1 !== false;
-    if (f.key === "customerGroup2Code")
-      return app.group1 !== false && app.group2 !== false;
-    return true;
+    return f.required;
   };
 
   /** Scalar fields: required + format. @param {FieldSpecRef} f @param {any} raw @param {number} [i] */
@@ -491,7 +483,6 @@ export function validateCustomer(input, ctx) {
   const lat = input.latitude,
     lng = input.longitude;
   if (blank(lat) && blank(lng)) {
-    if (level !== "draft") fail("required", cf, `${cf.label} is required.`);
     value.latitude = null;
     value.longitude = null;
   } else {
@@ -532,14 +523,6 @@ export function validateCustomer(input, ctx) {
       return out;
     },
   );
-  if (level !== "draft" && value.shipTos.length === 0) {
-    const f = /** @type {FieldSpecRef} */ (SHIP_TO_FIELDS[0]);
-    fail(
-      "ship_to_required",
-      f,
-      "Add at least one ship-to (Ship-to Party, Ship-to Address, Contact Person, Mobile No.).",
-    );
-  }
   return { ok: errors.length === 0, level, errors, value };
 }
 

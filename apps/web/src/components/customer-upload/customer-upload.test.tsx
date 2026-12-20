@@ -233,7 +233,7 @@ describe("customer upload — reading and synchronous validation", () => {
   it("lists missing and unknown columns", async () => {
     // Customer Code may be left out (new customers are numbered automatically); Region may not.
     const header = [
-      ...CUSTOMER_HEADERS.slice(1).filter((h) => h !== "Region"),
+      ...CUSTOMER_HEADERS.slice(1).filter((h) => h !== "Registered Name"),
       "Area",
     ].join(",");
     const parsed = await parseCustomerFile("c.csv", bytes(`${header}\r\n`));
@@ -242,7 +242,9 @@ describe("customer upload — reading and synchronous validation", () => {
       rowNumber: 1,
       code: "header_mismatch",
     });
-    expect(result.fileErrors[0]?.message).toContain("missing columns: Region");
+    expect(result.fileErrors[0]?.message).toContain(
+      "missing columns: Registered Name",
+    );
     expect(result.fileErrors[0]?.message).not.toContain("Customer Code");
     expect(result.fileErrors[0]?.message).toContain("unknown columns: Area");
   });
@@ -269,7 +271,6 @@ describe("customer upload — reading and synchronous validation", () => {
         "3:Mobile No.:invalid_mobile",
         "3:Sales Office:not_for_sales_org",
         "3:Distribution Channel:not_for_sales_org",
-        "3:Contact Person:required",
       ]),
     );
     expect(rowErrors.find((e) => e.code === "invalid_mobile")?.value).toBe(

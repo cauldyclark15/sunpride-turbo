@@ -301,7 +301,7 @@ describe("SP-0170 customer upload — validation", () => {
         }),
         // Grp 2 not under the chosen Grp 1
         row(4, { customerGroup2Code: "Key Accts. National (KAN)" }),
-        // Channel 40 needs the ADP block
+        // Channel 40 also accepts blank ADP details.
         row(5, {
           distributionChannelCode: "Distributive Trade (40)",
           customerGroup1Code: "ADP",
@@ -341,8 +341,7 @@ describe("SP-0170 customer upload — validation", () => {
     });
     expect(by(3)).toEqual([]);
     expect(by(4)).toEqual(["Customer Grp 2:not_for_group1"]);
-    expect(by(5)).toContain("Distributor Code:required");
-    expect(by(5).length).toBe(13);
+    expect(by(5)).toEqual([]);
     expect(by(6)).toEqual(
       expect.arrayContaining([
         "Registered Name:required",
@@ -366,7 +365,7 @@ describe("SP-0170 customer upload — validation", () => {
       ]),
     );
     expect(by(8).length).toBe(1);
-    expect(r.body.validCount).toBe(1);
+    expect(r.body.validCount).toBe(2);
   });
 
   test("ship-to columns map to their own cells (the second Mobile No.)", async () => {
@@ -378,21 +377,49 @@ describe("SP-0170 customer upload — validation", () => {
     const cells = r.body.errors.map(
       (/** @type {any} */ e) => `${e.column}:${e.code}`,
     );
-    expect(cells).toEqual([
-      "shipTo.contactPerson:required",
-      "shipTo.mobileNo:invalid_mobile",
-    ]);
+    expect(cells).toEqual(["shipTo.mobileNo:invalid_mobile"]);
   });
 
+  test("SP-0384 a two-name-column file previews and imports without any other details", async () => {
+    const body = {
+      fileName: "SP384-sample-names-only.xlsx",
+      header: ["Registered Name", "Customer Name"],
+      rows: [
+        {
+          rowNumber: 2,
+          values: {
+            registeredName: "SP384 Sample import",
+            customerName: "Sample Owner",
+          },
+        },
+      ],
+    };
+    const preview = await call("boss", "/preview", body);
+    expect(preview.status, JSON.stringify(preview.body)).toBe(200);
+    expect(preview.body.errors).toEqual([]);
+    const started = await call("boss", "/runs", body);
+    expect(started.status, JSON.stringify(started.body)).toBe(200);
+    expect((await finish(started.body.id)).succeeded_count).toBe(1);
+    const [row] =
+      await h.db`select outlet_id as id from customer_profiles where lower(registered_name)=lower('SP384 Sample import') and deleted_at is null`;
+    expect(await readCustomer(h.db, row.id)).toMatchObject({
+      completeness: "complete",
+      street1: null,
+      mobileNo: null,
+      taxClassificationCode: null,
+      latitude: null,
+      longitude: null,
+    });
+  });
   test("a header with missing/unknown columns is refused with both lists", async () => {
     const header = [
-      ...CUSTOMER_HEADERS.slice(1).filter((x) => x !== "Region"),
+      ...CUSTOMER_HEADERS.slice(1).filter((x) => x !== "Registered Name"),
       "Area",
     ];
     const r = await call("boss", "/preview", { ...file([row(2)]), header });
     expect(r.status).toBe(400);
     expect(r.body.error.code).toBe("header_mismatch");
-    expect(r.body.error.message).toContain("missing columns: Region");
+    expect(r.body.error.message).toContain("missing columns: Registered Name");
     expect(r.body.error.message).not.toContain("Customer Code");
     expect(r.body.error.message).toContain("unknown columns: Area");
   });

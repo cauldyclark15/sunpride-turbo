@@ -48,6 +48,7 @@ fun StockRequestScreen(c: FieldController, modifier: Modifier = Modifier, initia
     val pending = StockRequests.objects(data?.optJSONArray("localOperations")).filter { it.optString("kind") == StockRequests.OP && it.optString("state") != "done" }
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         Text("Stock requests",style=MaterialTheme.typography.titleLarge)
+        Text("Your Channel Development Manager reviews submitted requests.",style=MaterialTheme.typography.bodyMedium)
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             SecondaryButton("Refresh", { refresh++ })
             SecondaryButton("Truck count", { counts = true })

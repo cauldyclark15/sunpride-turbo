@@ -168,7 +168,9 @@ describe("daily sales report screens", () => {
     expect(html).toContain("New products");
     expect(html).toContain("PROMO-SEPT");
     expect(html).toContain("Salesman signature / date");
-    expect(html).toContain("CDM / COM signature / date");
+    expect(html).toContain(
+      "Channel Development Manager / COM signature / date",
+    );
   });
 
   it("hides the empty New products placeholder for the beta", () => {

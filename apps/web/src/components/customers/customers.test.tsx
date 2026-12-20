@@ -492,7 +492,7 @@ describe("conditional required (SPEC rules 5/6)", () => {
   it("SP-0263 shows asterisks and accessible requirements throughout enrollment without browser draft blockers", () => {
     const d = setShipTo(completeDraft(), 0, "sameAsCustomer", false);
     const html = form(d);
-    expect(html).toContain("Complete before approval");
+    expect(html).toContain("Only names are required");
     for (const f of FIELDS.filter((f) => !f.hidden && !f.adp)) {
       const path = f.shipTo ? `shipTos[0].${f.key}` : f.key;
       const id = `cm-${path.replace(/[^a-zA-Z0-9]/g, "-")}${f.kind === "coordinates" ? "-lat" : ""}`;
@@ -555,7 +555,7 @@ describe("conditional required (SPEC rules 5/6)", () => {
       ).toBe(f.required);
     }
     expect(SHIP_TO_FIELDS.filter((f) => !f.required).map((f) => f.key)).toEqual(
-      ["email"],
+      SHIP_TO_FIELDS.map((f) => f.key),
     );
     expect(marks.street1).toBe(false);
     expect(marks.postalCode).toBe(false);
@@ -576,8 +576,8 @@ describe("conditional required (SPEC rules 5/6)", () => {
       index,
       setField(base, "distributionChannelCode", "30"),
     );
-    expect(gt.customerGroup1Code).toBe(true);
-    expect(gt.customerGroup2Code).toBe(true);
+    expect(gt.customerGroup1Code).toBe(false);
+    expect(gt.customerGroup2Code).toBe(false);
     expect(gt.distributorCode).toBe(false);
     const sv = requiredMarks(
       index,
@@ -589,7 +589,7 @@ describe("conditional required (SPEC rules 5/6)", () => {
       index,
       setField(base, "distributionChannelCode", "40"),
     );
-    for (const k of ADP_KEYS) expect(dt[k], k).toBe(true);
+    for (const k of ADP_KEYS) expect(dt[k], k).toBe(false);
     const fs = requiredMarks(
       index,
       fill(emptyDraft(), [
@@ -598,7 +598,7 @@ describe("conditional required (SPEC rules 5/6)", () => {
         ["customerGroup1Code", "FSR"],
       ]),
     );
-    expect(fs.customerGroup1Code).toBe(true);
+    expect(fs.customerGroup1Code).toBe(false);
     expect(fs.customerGroup2Code).toBe(false);
     // Optional sheet fields never carry a marker.
     expect(gt.tradeName).toBe(false);
@@ -609,9 +609,7 @@ describe("conditional required (SPEC rules 5/6)", () => {
     const d = completeDraft();
     expect(checkDraft(index, d, "complete")).toEqual({});
     const noG2 = setField(d, "customerGroup2Code", "");
-    expect(checkDraft(index, noG2, "complete")).toEqual({
-      customerGroup2Code: "Customer Grp 2 is required.",
-    });
+    expect(checkDraft(index, noG2, "complete")).toEqual({});
     const services = fill(d, [["distributionChannelCode", "50"]]);
     const errs = checkDraft(index, services, "complete");
     expect(errs.customerGroup1Code).toBeUndefined();
@@ -621,9 +619,7 @@ describe("conditional required (SPEC rules 5/6)", () => {
       ["customerGroup1Code", "DTD"],
       ["customerGroup2Code", "DTS"],
     ]);
-    expect(checkDraft(index, dt, "complete").distributorCode).toBe(
-      "Distributor Code is required.",
-    );
+    expect(checkDraft(index, dt, "complete").distributorCode).toBeUndefined();
     // A bad customer mobile is reported once, not again on the "same as customer" ship-to.
     const bad = checkDraft(index, setField(d, "mobileNo", "12345"), "draft");
     expect(Object.keys(bad)).toEqual(["mobileNo"]);

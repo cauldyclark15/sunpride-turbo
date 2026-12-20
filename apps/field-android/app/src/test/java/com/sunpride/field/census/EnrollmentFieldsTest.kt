@@ -11,8 +11,8 @@ class EnrollmentFieldsTest {
         EnrollmentFields.Field(key(i),"Sample $kind",kind,if(kind=="choice") listOf("Red","Blue") else emptyList(),listOf("10"),listOf("Corporate"))
     }
     @Test fun requiredOnlyForEitherChosenAudienceAndNoAndZeroAreNotBlank() {
-        assertEquals(6,EnrollmentFields.errors(fields,CustomerCapture.Form(distributionChannelCode="10")).size)
-        assertEquals(6,EnrollmentFields.errors(fields,CustomerCapture.Form(typeOfBusiness="Corporate")).size)
+        assertEquals(0,EnrollmentFields.errors(fields,CustomerCapture.Form(distributionChannelCode="10")).size)
+        assertEquals(0,EnrollmentFields.errors(fields,CustomerCapture.Form(typeOfBusiness="Corporate")).size)
         assertTrue(EnrollmentFields.errors(fields,CustomerCapture.Form(distributionChannelCode="41")).isEmpty())
         val values=mapOf(key(0) to "Front desk",key(1) to "0",key(2) to "2024-02-29",key(3) to "Red",key(4) to "false",key(5) to "data:image/jpeg;base64,/9j/2Q==")
         val f=CustomerCapture.Form(distributionChannelCode="10",customFields=values)

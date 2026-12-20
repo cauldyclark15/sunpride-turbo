@@ -459,9 +459,9 @@ export function requiredMarks(
   for (const f of EDITOR_FIELDS) {
     let r = f.required;
     if (f.adp) r = r && a.adp;
-    if (f.key === "customerGroup1Code") r = a.group1 !== false;
+    if (f.key === "customerGroup1Code") r = r && a.group1 !== false;
     if (f.key === "customerGroup2Code")
-      r = a.group1 !== false && a.group2 !== false;
+      r = r && a.group1 !== false && a.group2 !== false;
     if (CUSTOMER_NAME_FIELDS.some((part) => part.key === f.key))
       r = f.required && !d.values.customerName?.trim();
     out[f.key] = r;

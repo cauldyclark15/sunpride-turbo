@@ -102,9 +102,9 @@ class PricingProcedureChoicesTest {
             assertEquals(code, restored.detail("pricingProcedureCode"))
             assertNull(choices.selected(restored.detail("pricingProcedureCode")))
             if (code.isBlank()) {
-                assertTrue(CustomerCapture.missing(restored, setup, null, false, false).any { it.key == "pricingProcedureCode" })
+                assertFalse(CustomerCapture.missing(restored, setup, null, false, false).any { it.key == "pricingProcedureCode" })
                 val payload = CustomerCapture.payload(UUID.randomUUID().toString(), restored, null, 5000L, null, null)
-                assertThrows(IllegalArgumentException::class.java) { CensusRules.intent(StoreScope("a", "d", "s"), payload, 5000L) }
+                CensusRules.intent(StoreScope("a", "d", "s"), payload, 5000L)
             } else assertTrue(CustomerCapture.draftErrors(restored, setup, null, null, null)
                 .any { it.field == "pricingProcedureCode" && it.code == "invalid_option" })
         }

@@ -219,16 +219,12 @@ class CustomerCaptureTest {
                 shipToParty = "Sample warehouse", shipToAddress = "Sample delivery address", shipToMobileNo = "09175550202")
             val book = CustomerDrafts().save(CustomerCapture.Draft(form, fix, null))
             val reopened = CustomerDrafts.parse(book.json()).open(book.saved.single().id).active!!.form
-            val missing = CustomerCapture.missing(reopened, setup, geography, true, false).single()
-            assertEquals("contactPerson", missing.key)
-            assertEquals(CustomerCapture.CONTACT_PERSON_REQUIRED, missing.message)
-            assertTrue(missing.message.contains("Use customer name"))
-            assertTrue(missing.message.split(Regex("\\s+")).size < 12)
+            assertTrue(CustomerCapture.missing(reopened, setup, geography, true, false).isEmpty())
             assertTrue(reopened.contactPerson.isBlank())
-            assertFalse(CustomerCapture.isComplete(reopened, setup, geography, fix))
+            assertTrue(CustomerCapture.isComplete(reopened, setup, geography, fix))
             val payload = CustomerCapture.payload(UUID.randomUUID().toString(), reopened, geography, 5000L, fix, null)
                 .put("submitForApproval", true)
-            assertThrows(IllegalArgumentException::class.java) { CensusRules.validate(payload) }
+            CensusRules.validate(payload)
             val corrected = CustomerCapture.useCustomerNameAsContact(reopened)
             assertTrue(CustomerCapture.missing(corrected, setup, geography, true, false).isEmpty())
             assertTrue(CustomerCapture.isComplete(corrected, setup, geography, fix))
@@ -347,8 +343,8 @@ class CustomerCaptureTest {
             val book = CustomerDrafts.parse(CustomerDrafts().save(CustomerCapture.Draft(form, fix, null)).json())
             val restored = book.open(book.saved.single().id).active!!.form
             assertEquals(term, restored.detail("paymentTermsCode"))
-            assertFalse(CustomerCapture.isComplete(restored, setup, geography, fix))
-            if (term.isBlank()) assertTrue(CustomerCapture.missing(restored, setup, geography, true, false).any { it.key == "paymentTermsCode" })
+            assertEquals(term.isBlank(), CustomerCapture.isComplete(restored, setup, geography, fix))
+            if (term.isBlank()) assertFalse(CustomerCapture.missing(restored, setup, geography, true, false).any { it.key == "paymentTermsCode" })
             else assertTrue(CustomerCapture.draftErrors(restored, setup, geography, 10.3312, 123.9056)
                 .any { it.field == "paymentTermsCode" && it.code == "invalid_option" })
             val corrected = restored.withDetail("paymentTermsCode", "0003")
@@ -370,7 +366,7 @@ class CustomerCaptureTest {
         assertEquals("", form.detail("paymentTermsCode"))
         val saved = CustomerCapture.parseDraft(CustomerCapture.draftJson(CustomerCapture.Draft(form, null, null)))!!.form
         assertEquals(form, saved)
-        assertTrue(CustomerCapture.missing(saved, unavailable, geography, false, false).any { it.key == "paymentTermsCode" })
+        assertFalse(CustomerCapture.missing(saved, unavailable, geography, false, false).any { it.key == "paymentTermsCode" })
         assertFalse(CustomerCapture.isComplete(complete(), unavailable, geography, fix))
     }
 
@@ -518,15 +514,13 @@ class CustomerCaptureTest {
             val restored = CustomerCapture.parseDraft(CustomerCapture.draftJson(CustomerCapture.Draft(form, null, null)))!!.form
             assertEquals(blank, restored.municipalityCode)
             assertSame(restored, CustomerCapture.resolveMunicipality(restored, oneOption))
-            assertTrue(CustomerCapture.missing(restored, setup, geography, true, false).any { it.key == "municipalityCode" })
-            assertThrows(IllegalArgumentException::class.java) {
-                CensusRules.validate(CustomerCapture.payload(UUID.randomUUID().toString(), restored, geography, 5000L, fix, null))
-            }
+            assertFalse(CustomerCapture.missing(restored, setup, geography, true, false).any { it.key == "municipalityCode" })
+            CensusRules.validate(CustomerCapture.payload(UUID.randomUUID().toString(), restored, geography, 5000L, fix, null))
         }
         for (blank in listOf(null, JSONObject.NULL, "", " ")) {
             val payload = CustomerCapture.payload(UUID.randomUUID().toString(), complete(), geography, 5000L, fix, null)
             if (blank == null) payload.getJSONObject("customer").remove("municipalityCode") else payload.getJSONObject("customer").put("municipalityCode", blank)
-            assertThrows(IllegalArgumentException::class.java) { CensusRules.validate(payload) }
+            CensusRules.validate(payload)
         }
     }
 
@@ -593,7 +587,7 @@ class CustomerCaptureTest {
         assertEquals("Cebu", CustomerCapture.customer(complete().copy(provinceCode = "Cebu"), ambiguous).getString("provinceCode"))
         assertEquals("Cebu", CustomerCapture.customer(complete().copy(provinceCode = "Cebu"), null).getString("provinceCode"))
         val noParent = complete().copy(regionCode = "", provinceCode = "Cebu")
-        assertTrue(CustomerCapture.missing(noParent, setup, geography, true, false).any { it.key == "regionCode" })
+        assertFalse(CustomerCapture.missing(noParent, setup, geography, true, false).any { it.key == "regionCode" })
         assertEquals("Cebu", CustomerCapture.customer(noParent, geography).getString("provinceCode"))
     }
 
@@ -616,15 +610,13 @@ class CustomerCaptureTest {
             val f = complete().copy(provinceCode = blank)
             val restored = CustomerCapture.parseDraft(CustomerCapture.draftJson(CustomerCapture.Draft(f, null, null)))!!.form
             assertEquals(blank, restored.provinceCode)
-            assertTrue(CustomerCapture.missing(restored, setup, geography, true, false).any { it.key == "provinceCode" })
-            assertThrows(IllegalArgumentException::class.java) {
-                CensusRules.validate(CustomerCapture.payload(UUID.randomUUID().toString(), restored, geography, 5000L, fix, null))
-            }
+            assertFalse(CustomerCapture.missing(restored, setup, geography, true, false).any { it.key == "provinceCode" })
+            CensusRules.validate(CustomerCapture.payload(UUID.randomUUID().toString(), restored, geography, 5000L, fix, null))
         }
         for (blank in listOf(null, JSONObject.NULL, "", " ")) {
             val payload = CustomerCapture.payload(UUID.randomUUID().toString(), complete(), geography, 5000L, fix, null)
             if (blank == null) payload.getJSONObject("customer").remove("provinceCode") else payload.getJSONObject("customer").put("provinceCode", blank)
-            assertThrows(IllegalArgumentException::class.java) { CensusRules.validate(payload) }
+            CensusRules.validate(payload)
         }
         val changedRegion = complete().withRegion("1300000000")
         assertEquals("", changedRegion.provinceCode)
@@ -763,15 +755,13 @@ class CustomerCaptureTest {
             val input = complete().copy(barangayCode = answer)
             val reopened = CustomerCapture.parseDraft(CustomerCapture.draftJson(CustomerCapture.Draft(input, null, null)))!!.form
             assertEquals(answer, reopened.barangayCode)
-            assertTrue(CustomerCapture.missing(reopened, setup, geography, true, false).any { it.key == "barangayCode" })
-            assertThrows(IllegalArgumentException::class.java) {
-                CensusRules.validate(CustomerCapture.payload(UUID.randomUUID().toString(), reopened, geography, 5000L, fix, null))
-            }
+            assertFalse(CustomerCapture.missing(reopened, setup, geography, true, false).any { it.key == "barangayCode" })
+            CensusRules.validate(CustomerCapture.payload(UUID.randomUUID().toString(), reopened, geography, 5000L, fix, null))
         }
         for (answer in listOf(null, JSONObject.NULL)) {
             val payload = CustomerCapture.payload(UUID.randomUUID().toString(), complete(), geography, 5000L, fix, null)
             if (answer == null) payload.getJSONObject("customer").remove("barangayCode") else payload.getJSONObject("customer").put("barangayCode", answer)
-            assertThrows(IllegalArgumentException::class.java) { CensusRules.validate(payload) }
+            CensusRules.validate(payload)
         }
     }
 
@@ -858,24 +848,22 @@ class CustomerCaptureTest {
         fun missing(f: CustomerCapture.Form) = CustomerCapture.missing(f, setup, geography, hasFix = true, hasPhoto = true).map { it.key }
         assertEquals(emptyList<String>(), missing(complete()))
         val route = complete().copy(customerGroup1Code = "", customerGroup2Code = "")
-        assertEquals(listOf("customerGroup1Code", "customerGroup2Code"), missing(route))
+        assertEquals(emptyList<String>(), missing(route))
         // Services (50): no Grp 1 and no Grp 2.
         assertEquals(emptyList<String>(), missing(complete().withChannel("50")))
         // Food Service (20): Grp 1 but no Grp 2.
         val food = complete().withChannel("20")
-        assertEquals(listOf("customerGroup1Code"), missing(food))
+        assertEquals(emptyList<String>(), missing(food))
         val g1 = CustomerCapture.group1s(setup, food).first().code
         assertEquals(emptyList<String>(), missing(food.withGroup1(g1)))
         // SP-0184: missing offline geography must not submit an incomplete profile for an Admin.
         val bohol = complete().withProvince("0704600000").withMunicipality("0701200000", geography)
-        assertEquals(listOf("barangayCode"), missing(bohol))
-        assertEquals(listOf("barangayCode"), missing(complete().copy(barangayCode = "")))
+        assertEquals(emptyList<String>(), missing(bohol))
+        assertEquals(emptyList<String>(), missing(complete().copy(barangayCode = "")))
         val blank = CustomerCapture.missing(CustomerCapture.Form(), setup, geography, hasFix = false, hasPhoto = false)
-        assertEquals(listOf("registeredName", "firstName", "lastName", "mobileNo", "taxClassificationCode", "regionCode", "provinceCode", "municipalityCode", "barangayCode",
-            "salesOrgCode", "salesOfficeCode", "distributionChannelCode", "customerGroup1Code", "customerGroup2Code", "customerGroupCode", "typeOfBusiness",
-            "paymentTermsCode", "pricingProcedureCode", "deliveringPlantCode", "contactPerson"), blank.map { it.key })
+        assertEquals(listOf("registeredName", "firstName", "lastName"), blank.map { it.key })
         assertEquals(CustomerCapture.REGISTERED_NAME_REQUIRED, blank.first().message)
-        assertEquals(CustomerCapture.CONTACT_PERSON_REQUIRED, blank.first { it.key == "contactPerson" }.message)
+        assertTrue(blank.none { it.key == "contactPerson" })
     }
 
     @Test fun longerTinBranchesSurviveDraftPayloadAndOutbox() {
@@ -920,11 +908,9 @@ class CustomerCaptureTest {
     @Test fun missingMobileGuidanceIdentifiesTheCustomerOrDeliverySection() {
         val customerMissing = complete().copy(mobileNo = "", sameAsCustomer = false, shipToParty = "Sample delivery",
             shipToAddress = "Sample address", shipToMobileNo = "09175550202")
-        assertEquals(listOf(CustomerCapture.Missing("mobileNo", CustomerCapture.CUSTOMER_MOBILE_REQUIRED)),
-            CustomerCapture.missing(customerMissing, setup, geography, true, false))
+        assertTrue(CustomerCapture.missing(customerMissing, setup, geography, true, false).isEmpty())
         val deliveryMissing = customerMissing.copy(mobileNo = "09175550101", shipToMobileNo = "")
-        assertEquals(listOf(CustomerCapture.Missing("shipToMobileNo", CustomerCapture.DELIVERY_MOBILE_REQUIRED)),
-            CustomerCapture.missing(deliveryMissing, setup, geography, true, false))
+        assertTrue(CustomerCapture.missing(deliveryMissing, setup, geography, true, false).isEmpty())
         assertTrue(CustomerCapture.mobileHelp("mobileNo", customerMissing).contains("Customer's mobile number"))
         assertTrue(CustomerCapture.mobileHelp("shipToMobileNo", customerMissing).contains("Delivery contact's mobile number"))
         assertTrue(CustomerCapture.mobileHelp("shipToMobileNo", customerMissing.copy(sameAsCustomer = true))
@@ -940,7 +926,7 @@ class CustomerCaptureTest {
                 val saved = CustomerDrafts.parse(CustomerDrafts().save(CustomerCapture.Draft(original, fix, null)).json())
                 val opened = saved.open(saved.saved.single().id).active!!.form
                 assertEquals(original, opened) // no implicit copy during restoration or validation
-                assertEquals(listOf(key), CustomerCapture.missing(opened, setup, geography, true, false).map { it.key })
+                assertTrue(CustomerCapture.missing(opened, setup, geography, true, false).isEmpty())
                 assertEquals(number, CustomerCapture.mobileCopySource(opened, key))
                 val corrected = CustomerCapture.useMobileCopy(opened, key)
                 assertEquals(number, corrected.mobileNo); assertEquals(number, corrected.shipToMobileNo)
@@ -998,11 +984,12 @@ class CustomerCaptureTest {
                 val book = CustomerDrafts.parse(CustomerDrafts().save(CustomerCapture.Draft(f, fix, null)).json())
                 val reopened = book.open(book.saved.single().id).active!!.form
                 assertEquals(f, reopened)
-                if (mobile.isBlank()) assertTrue(CustomerCapture.missing(reopened, setup, geography, true, false).any { it.key == key })
+                if (mobile.isBlank()) assertFalse(CustomerCapture.missing(reopened, setup, geography, true, false).any { it.key == key })
                 else assertTrue(CustomerCapture.draftErrors(reopened, setup, geography, 10.3312, 123.9056).any { it.field == key })
-                assertFalse(CustomerCapture.isComplete(reopened, setup, geography, fix))
+                assertEquals(mobile.isBlank(), CustomerCapture.isComplete(reopened, setup, geography, fix))
                 val p = CustomerCapture.payload(UUID.randomUUID().toString(), reopened, geography, 5000L, fix, null)
-                assertThrows(IllegalArgumentException::class.java) { CensusRules.validate(p) }
+                if (mobile.isBlank()) CensusRules.validate(p)
+                else assertThrows(IllegalArgumentException::class.java) { CensusRules.validate(p) }
             }
         }
     }
@@ -1113,15 +1100,14 @@ class CustomerCaptureTest {
             val opened = stored.open(id)
             val reopened = opened.active!!.form
             assertEquals(blank, reopened.detail(key))
-            val missing = CustomerCapture.missing(reopened, setup, geography, true, false).single()
-            assertEquals(key, missing.key)
-            assertEquals(CustomerCapture.TAX_CLASSIFICATION_REQUIRED, missing.message)
-            assertTrue(CustomerCapture.taxClassificationHelp(setup).contains("Tap a tax choice"))
+            val missing = CustomerCapture.missing(reopened, setup, geography, true, false)
+            assertTrue(missing.isEmpty())
+            assertTrue(CustomerCapture.taxClassificationHelp(setup).contains("Optional"))
             assertTrue(CustomerCapture.saveErrors(reopened, setup, geography).isEmpty())
             val premature = CustomerCapture.payload(UUID.randomUUID().toString(), reopened, geography, 5000L, fix, null)
-            assertThrows(IllegalArgumentException::class.java) { CensusRules.validate(premature) }
+            CensusRules.validate(premature)
             // Repeated checks must not guess a value or change the saved work.
-            assertEquals(listOf(missing), CustomerCapture.missing(reopened, setup, geography, true, false))
+            assertEquals(missing, CustomerCapture.missing(reopened, setup, geography, true, false))
             assertEquals(blank, reopened.detail(key))
             val corrected = reopened.withDetail(key, "0")
             val saved = CustomerDrafts.parse(opened.save(CustomerCapture.Draft(corrected, fix, null)).json())
@@ -1139,9 +1125,8 @@ class CustomerCaptureTest {
         val noTax = setup.copy(index = CustomerMaster.ReferenceIndex(setup.index.all("sales_organization")))
         for (s in listOf(null, noTax)) {
             val missing = CustomerCapture.missing(complete().withDetail("taxClassificationCode", ""), s, geography, true, false)
-                .single { it.key == "taxClassificationCode" }
-            assertEquals("List missing. Connect, then reopen Add customer.", missing.message)
-            assertFalse(missing.message.contains("Tap the circle"))
+            assertTrue(missing.none { it.key == "taxClassificationCode" })
+            assertEquals("Optional. You can add this later.", CustomerCapture.taxClassificationHelp(s))
             assertEquals("", CustomerCapture.start(s).detail("taxClassificationCode"))
         }
     }
@@ -1156,9 +1141,9 @@ class CustomerCaptureTest {
             assertTrue(CustomerCapture.saveMissing(reopened).isEmpty())
             assertTrue(CustomerCapture.saveErrors(reopened, noTaxLists, geography).isEmpty())
             if (value.isBlank()) {
-                assertTrue(CustomerCapture.missing(reopened, setup, geography, false, false).any { it.key == "taxClassificationCode" })
+                assertFalse(CustomerCapture.missing(reopened, setup, geography, false, false).any { it.key == "taxClassificationCode" })
                 val payload = CustomerCapture.payload(UUID.randomUUID().toString(), reopened, geography, 5000L, null, null)
-                assertThrows(IllegalArgumentException::class.java) { CensusRules.validate(payload) }
+                CensusRules.validate(payload)
             } else {
                 assertTrue(CustomerCapture.draftErrors(reopened, setup, geography, null, null)
                     .any { it.field == "taxClassificationCode" && it.code == "invalid_option" })
@@ -1195,13 +1180,13 @@ class CustomerCaptureTest {
     @Test fun missingDeliveringPlantCanBeKeptInDraftThenEveryListedPlantSubmitsUnchanged() {
         for (blank in listOf("", " \t ")) {
             val f = complete().withDetail("deliveringPlantCode", blank)
-            assertEquals(listOf("deliveringPlantCode"), CustomerCapture.missing(f, setup, geography, true, true).map { it.key })
+            assertTrue(CustomerCapture.missing(f, setup, geography, true, true).isEmpty())
             val book = CustomerDrafts().save(CustomerCapture.Draft(f, fix, null))
             val reopenedBook = CustomerDrafts.parse(book.json()).open(book.saved.single().id)
             val reopened = reopenedBook.active!!.form
             assertTrue(reopened.detail("deliveringPlantCode").isBlank())
             val incomplete = CustomerCapture.payload(UUID.randomUUID().toString(), reopened, geography, 5000L, fix, null)
-            assertThrows(IllegalArgumentException::class.java) { CensusRules.validate(incomplete) }
+            CensusRules.validate(incomplete)
             for (plant in DeliveringPlantChoices(setup, reopened).matching("")) {
                 val corrected = reopened.withDetail("deliveringPlantCode", plant.code)
                 val selected = DeliveringPlantChoices(setup, corrected)
@@ -1222,13 +1207,13 @@ class CustomerCaptureTest {
         // No automatic plant or invented number when a reference list has not been downloaded.
         val withoutLists = setup.copy(index = CustomerMaster.ReferenceIndex(emptyList()))
         assertTrue(CustomerCapture.detailOptions("deliveringPlantCode", withoutLists, complete()).isEmpty())
-        assertTrue(CustomerCapture.missing(complete().withDetail("deliveringPlantCode", ""), withoutLists, geography, true, true)
+        assertFalse(CustomerCapture.missing(complete().withDetail("deliveringPlantCode", ""), withoutLists, geography, true, true)
             .any { it.key == "deliveringPlantCode" })
     }
 
     @Test fun salesOfficeSelectionSurvivesDraftReopenAndCompleteOutboxWithoutChangingItsCode() {
         val blank = complete().withDetail("salesOfficeCode", "")
-        assertTrue(CustomerCapture.missing(blank, setup, geography, true, true).any { it.key == "salesOfficeCode" })
+        assertFalse(CustomerCapture.missing(blank, setup, geography, true, true).any { it.key == "salesOfficeCode" })
         val options = SalesOfficeSelection.state(setup, blank).options
         val selected = SalesOfficeSelection.search(options, "100").single { it.code == "100" }
         val form = blank.withDetail("salesOfficeCode", selected.code)
@@ -1246,7 +1231,7 @@ class CustomerCaptureTest {
         assertEquals("100", queued.getJSONObject("customer").getString("salesOfficeCode"))
         val changedOrg = reopened.withSalesOrg("2000")
         assertEquals("", changedOrg.detail("salesOfficeCode"))
-        assertTrue(CustomerCapture.missing(changedOrg, setup, geography, true, true).any { it.key == "salesOfficeCode" })
+        assertFalse(CustomerCapture.missing(changedOrg, setup, geography, true, true).any { it.key == "salesOfficeCode" })
         assertTrue(CustomerCapture.draftErrors(changedOrg.withDetail("salesOfficeCode", "100"), setup, geography, 10.3312, 123.9056)
             .any { it.field == "salesOfficeCode" && it.code == "not_for_sales_org" })
     }
@@ -1254,13 +1239,12 @@ class CustomerCaptureTest {
     @Test fun formerOfficeFieldsAreRequiredAndValidatedAndDependentSelectionsClear() {
         val f = complete()
         for (key in listOf("taxClassificationCode", "salesOfficeCode", "paymentTermsCode", "pricingProcedureCode", "deliveringPlantCode")) {
-            assertTrue(key, CustomerCapture.missing(f.withDetail(key, ""), setup, geography, true, true).any { it.key == key })
+            assertFalse(key, CustomerCapture.missing(f.withDetail(key, ""), setup, geography, true, true).any { it.key == key })
             assertTrue(key, CustomerCapture.draftErrors(f.withDetail(key, "NOPE"), setup, geography, 10.33, 123.9).any { it.field == key })
         }
         assertTrue(CustomerCapture.draftErrors(f.withDetail("creditLimit", "-1"), setup, geography, 10.33, 123.9).any { it.code == "invalid_credit_limit" })
         val adp = f.withChannel("40").copy(customerGroup1Code = "ADP", customerGroup2Code = "DAW")
-        assertEquals(CustomerMaster.CUSTOMER_FIELDS.filter { it.adp }.map { it.key },
-            CustomerCapture.missing(adp, setup, geography, true, true).map { it.key })
+        assertTrue(CustomerCapture.missing(adp, setup, geography, true, true).isEmpty())
         val filled = adp.withDetail("distributorCode", "D001")
         assertFalse(filled.withChannel("41").values().containsKey("distributorCode"))
         assertFalse(filled.withChannel("41").details.containsKey("distributorCode"))
@@ -1276,7 +1260,7 @@ class CustomerCaptureTest {
         assertEquals(f.customerName, ship.getString("shipToParty"))
         assertEquals(f.email, ship.getString("email"))
         val separate = f.copy(sameAsCustomer = false, shipToMobileNo = "123", shipToEmail = "bad")
-        assertEquals(listOf("shipToParty", "shipToAddress"), CustomerCapture.missing(separate, setup, geography, true, true).map { it.key })
+        assertTrue(CustomerCapture.missing(separate, setup, geography, true, true).isEmpty())
         assertEquals(listOf("shipToMobileNo", "shipToEmail"), CustomerCapture.draftErrors(separate, setup, geography, 10.33, 123.9).map { it.field })
         val bad = CustomerCapture.payload(UUID.randomUUID().toString(), separate, geography, 5000L, fix, jpeg)
         assertTrue(runCatching { CensusRules.validate(bad) }.isFailure)
@@ -1294,9 +1278,9 @@ class CustomerCaptureTest {
             val draft = JSONObject(CustomerCapture.draftJson(CustomerCapture.Draft(complete(), fix, null)))
             draft.getJSONObject("form").put(key, blank)
             val f = CustomerCapture.parseDraft(draft.toString())!!.form
-            assertTrue(key, CustomerCapture.missing(f, setup, geography, true, true).any { it.key == key })
+            assertEquals(key, key in listOf("registeredName", "firstName", "lastName"), CustomerCapture.missing(f, setup, geography, true, true).any { it.key == key })
         }
-        assertTrue(CustomerCapture.missing(complete().copy(barangayCode = ""), setup,
+        assertFalse(CustomerCapture.missing(complete().copy(barangayCode = ""), setup,
             CustomerCapture.Geography.parse(pack), true, true).any { it.key == "barangayCode" })
         assertEquals("Registered Name *", CustomerCapture.formLabel("registeredName"))
         assertEquals("Trade Name", CustomerCapture.formLabel("tradeName"))
@@ -1330,8 +1314,8 @@ class CustomerCaptureTest {
             assertEquals(CustomerCapture.label(key) + if (required) " *" else "", CustomerCapture.formLabel(key, setup, form))
         }
         val partial = CustomerCapture.Form(registeredName = "Sample Store", firstName = "Ana")
-        assertEquals("Region *", CustomerCapture.formLabel("regionCode"))
-        assertEquals("Terms of payment *", CustomerCapture.formLabel("paymentTermsCode"))
+        assertEquals("Region", CustomerCapture.formLabel("regionCode"))
+        assertEquals("Terms of payment", CustomerCapture.formLabel("paymentTermsCode"))
         assertTrue(CustomerCapture.saveMissing(partial).isEmpty())
         assertTrue(CustomerCapture.saveErrors(partial, null, null).isEmpty())
         CensusRules.validate(CustomerCapture.payload(UUID.randomUUID().toString(), partial, null, 5000L, null, null)
@@ -1369,7 +1353,7 @@ class CustomerCaptureTest {
             for (blank in listOf(null, JSONObject.NULL, "", " \t ")) {
                 val p = JSONObject(ok.toString())
                 if (blank == null) p.getJSONObject("customer").remove(key) else p.getJSONObject("customer").put(key, blank)
-                assertTrue(key, runCatching { CensusRules.validate(p) }.isFailure)
+                assertEquals(key, key in listOf("registeredName", "customerName", "firstName", "lastName"), runCatching { CensusRules.validate(p) }.isFailure)
             }
         }
         CensusRules.validate(ok)
@@ -1381,15 +1365,15 @@ class CustomerCaptureTest {
         for (key in listOf("tradeName", "email", "telNo", "tin", "creditLimit", "salesPartnerCode")) optional.getJSONObject("customer").put(key, JSONObject.NULL)
         optional.getJSONObject("customer").getJSONArray("shipTos").getJSONObject(0).put("email", JSONObject.NULL)
         CensusRules.validate(optional)
-        for (key in CustomerMaster.SHIP_TO_FIELDS.filter { it.required }.map { it.key }) {
+        for (key in CustomerMaster.SHIP_TO_FIELDS.map { it.key }) {
             for (blank in listOf(null, JSONObject.NULL, "", " ")) {
                 val p = JSONObject(ok.toString())
                 val ship = p.getJSONObject("customer").getJSONArray("shipTos").getJSONObject(0)
                 if (blank == null) ship.remove(key) else ship.put(key, blank)
-                assertTrue(key, runCatching { CensusRules.validate(p) }.isFailure)
+                CensusRules.validate(p)
             }
         }
-        assertTrue(runCatching { CensusRules.validate(JSONObject(ok.toString()).also { it.getJSONObject("customer").remove("shipTos") }) }.isFailure)
+        CensusRules.validate(JSONObject(ok.toString()).also { it.getJSONObject("customer").remove("shipTos") })
         val f = complete().withChannel("40").copy(customerGroup1Code = "ADP", customerGroup2Code = "DAW")
         val adp = CustomerMaster.CUSTOMER_FIELDS.filter { it.adp }.associate { it.key to "Sample ${it.label}" }
         val full = f.copy(details = f.details + adp)
@@ -1398,7 +1382,7 @@ class CustomerCaptureTest {
         for (key in adp.keys) for (blank in listOf(null, JSONObject.NULL, "", " ")) {
             val p = JSONObject(valid.toString())
             if (blank == null) p.getJSONObject("customer").remove(key) else p.getJSONObject("customer").put(key, blank)
-            assertTrue(key, runCatching { CensusRules.validate(p) }.isFailure)
+            CensusRules.validate(p)
         }
     }
 
@@ -1428,7 +1412,7 @@ class CustomerCaptureTest {
         val ok = CustomerCapture.payload(UUID.randomUUID().toString(), complete(), geography, 5000L, fix, jpeg)
         assertTrue(refused(JSONObject(ok.toString()).also { it.getJSONObject("customer").put("mobileNo", "123") }))
         assertTrue(refused(JSONObject(ok.toString()).also { it.getJSONObject("customer").put("nonsense", "x") }))
-        assertTrue(refused(JSONObject(ok.toString()).put("ownerName", " ")))
+        assertFalse(refused(JSONObject(ok.toString()).put("ownerName", " ")))
         assertFalse(refused(JSONObject(ok.toString()).put("photoJpegBase64", "")))
         assertTrue(refused(JSONObject(ok.toString()).put("photoJpegBase64", "broken-photo")))
         assertFalse(refused(JSONObject(ok.toString()).also { it.getJSONObject("location").put("accuracyMeters", 80.0) }))
