@@ -138,9 +138,13 @@ class RoomVanStore(val db: VanDatabase, override val scope: StoreScope, private 
         val at = maxOf(clock(),Math.addExact(dao.latestCreatedAt(s,d) ?: 0L,1L))
         RouteOpsStore(this).prepare(payload)
         val op = JSONObject().put("kind",kind).put("clientRequestId",id).put("payload",payload).toString()
-        // The frozen v1 schema predates the v2 `openingFloatCentavos` field: validate everything else, send the field as saved.
-        if (RouteOpsStore(this).version()==0) com.sunpride.field.sell.sync.VanWireSchema.validate(JSONObject(String(VanBootstrapCodec.pushRequest(d,listOf(withoutV2Fields(op))),Charsets.UTF_8)))
         val row = OutboxRow(s,d,id,tripId,kind,op,at,metadataJson)
+        // The frozen v1 schema predates the v2 `openingFloatCentavos` field: validate everything else, send the field as saved.
+        if (kind == "route.store.capture") {
+            check(s.startsWith("v2|")) { "Connect and try again." }
+            com.sunpride.field.sell.sync.V2VanCodec.operation(row)
+        } else if (RouteOpsStore(this).version()==0)
+            com.sunpride.field.sell.sync.VanWireSchema.validate(JSONObject(String(VanBootstrapCodec.pushRequest(d,listOf(withoutV2Fields(op))),Charsets.UTF_8)))
         dao.insertOutbox(row)
         return row
     }
@@ -259,6 +263,18 @@ class RoomVanStore(val db: VanDatabase, override val scope: StoreScope, private 
         }
         id
     }
+    suspend fun addRouteStore(name: String, address: String, contactName: String): Customer = db.withTransaction {
+        val t = writable(); check(selling(t))
+        val offer = JSONObject(checkNotNull(dao.meta(s,d)?.policyJson)).getJSONObject("routeStore")
+        val priceList = VanBootstrapCodec.nullable(offer,"priceListId")
+        val n = checkNotNull(text(name,150)); val a = checkNotNull(text(address,500)); val contact = checkNotNull(text(contactName,100))
+        val id = UUID.randomUUID().toString()
+        val row = CustomerRow(s,d,id,"",n,a,null,"unplanned",null,true,priceListId=priceList,priceListMode=if(priceList==null) "none" else "governed")
+        dao.insertCustomer(row)
+        enqueue("route.store.capture",t.tripId,JSONObject().put("tripId",t.tripId).put("outletId",id).put("name",n)
+            .put("address",a).put("contactName",contact).put("deviceTime",clock()))
+        row.toCustomer()
+    }
     suspend fun addWalkInCustomer(name: String, reason: String): Customer = db.withTransaction {
         writable()
         check(VanBootstrapCodec.policy(JSONObject(dao.meta(s,d)!!.policyJson!!)).walkInAllowed)
@@ -353,7 +369,7 @@ class RoomVanStore(val db: VanDatabase, override val scope: StoreScope, private 
         val allowNegative = checkNotNull(context.policy).allowNegativeStock
         quote.lines.forEach { deductSale(t.tripId,id.idempotencyKey,it.product.productId,it.quantityBase,at,allowNegative) }
         check(saleStockIssues(request.saleId).isEmpty()) { "Sale and truck stock disagree" }
-        val customerJson = if (customer.localOnly) JSONObject().put("walkIn",JSONObject().put("name",customer.name).put("reason",customer.reason))
+        val customerJson = if (customer.localOnly && customer.outletId.startsWith("local:")) JSONObject().put("walkIn",JSONObject().put("name",customer.name).put("reason",customer.reason))
             else JSONObject().put("outletId",customer.outletId)
         val payload = JSONObject().put("tripId",t.tripId).put("saleId",request.saleId).put("receiptNumber",id.receiptNumber)
             .put("customer",customerJson).put("currency",quote.currency).put("totalMinor",quote.totalMinor.toString())
@@ -652,7 +668,7 @@ class RoomVanStore(val db: VanDatabase, override val scope: StoreScope, private 
         } }
         VanBootstrapCodec.objects(o.getJSONArray("products")).forEach { product -> val p = VanBootstrapCodec.product(product)
             dao.insertProduct(ProductRow(s,d,p.productId,p.code,p.name,p.uomCode,p.quantityScale,product.getJSONArray("barcodes").toString(),product.toString())) }
-        b.customers.forEach { dao.insertCustomer(CustomerRow(s,d,it.outletId,it.code,it.name,it.address,it.sequence,it.source,
+        b.customers.forEach { dao.mergeServerCustomer(CustomerRow(s,d,it.outletId,it.code,it.name,it.address,it.sequence,it.source,
             creditTermsDays = it.credit?.termsDays,creditAvailableMinor = it.credit?.availableMinor,
             priceListId = it.priceListId,priceListMode = when (it.priceListMode) {
                 CustomerPriceListMode.NONE -> "none"

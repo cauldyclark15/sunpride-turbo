@@ -36,7 +36,9 @@ internal data class PromotionResult(val lines: List<PromotionLine>, val issues: 
 internal object PromotionEngine {
     /** Main's shared-JS negotiated engine and the earlier simple wire are alternatives, never stacked.
      * An explicit price/manual exception keeps the validated simple adapter; advanced programmes hold for office review. */
-    fun useCanonical(request:CheckoutRequest,context:CheckoutContext)=context.policy?.schemesJson!=null&&context.governedPromotionsJson==null&&request.manualDiscount==null&&request.priceOverride==null
+    fun pendingRouteStore(request:CheckoutRequest,context:CheckoutContext) = context.policy?.routeStoreJson != null &&
+        context.customers.any { it.outletId == request.customerId && it.localOnly && !it.outletId.startsWith("local:") }
+    fun useCanonical(request:CheckoutRequest,context:CheckoutContext)=!pendingRouteStore(request,context)&&context.policy?.schemesJson!=null&&context.governedPromotionsJson==null&&request.manualDiscount==null&&request.priceOverride==null
 
     /** F-110: an unsupported governed programme must not disappear into a full-price sale. */
     fun needsOffice(request:CheckoutRequest,context:CheckoutContext):Boolean=runCatching{

@@ -33,6 +33,18 @@ class CheckoutRulesTest {
         CheckoutRequest(saleId,customer,lines.toList(),payment)
     private fun problems(result: CheckoutResult) = result.issues.map { it.problem }.toSet()
 
+    @Test fun newRouteStoreUsesOnlyItsGeneralQuoteBeforeAcknowledgement() {
+        val id = "6f1c1f3e-2b7a-4c55-9d1e-0c4b8f7a1a02"
+        val store = Customer(id,"","Sample new store","Sample street",null,"unplanned",localOnly=true,priceListId="L1")
+        val c = context(customers=listOf(store),policy=policy.copy(routeStoreJson="{}",schemesJson="{\"engineVersion\":1,\"outlets\":[]}"))
+        val request = request(CartLine("p1",2),customer=id,payment=PaymentInput("cash",17_000))
+        assertFalse(PromotionEngine.useCanonical(request,c))
+        val result=CheckoutRules.evaluate(request,c)
+        assertTrue(result.issues.toString(),result.ok)
+        assertEquals(17_000L,result.quote!!.totalMinor)
+        assertNull(result.quote!!.lines.single().promotion)
+        assertTrue(PromotionEngine.useCanonical(request,c.copy(customers=listOf(store.copy(localOnly=false)))))
+    }
     @Test fun pricedCashSaleTotalsInCentavosAndGivesChange() {
         val result = CheckoutRules.evaluate(request(CartLine("p1",3),CartLine("p3",1_500),payment = PaymentInput("cash",80_000)),context())
         assertTrue(result.issues.toString(),result.ok)

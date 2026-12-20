@@ -47,43 +47,43 @@ import kotlinx.coroutines.launch
     }
     val result = remember(draft,c.customers,c.products,c.returnFacts,c.trip,c.session,note) { c.returnResult(note) }
     val quote = result?.quote
-    ScreenFrame("Customer return",c::back,action = if (c.busy) "Saving…" else "Save return",actionTag = "save-return",
+    ScreenFrame("Returns",c::back,action = if (c.busy) "Saving…" else "Save return",actionTag = "save-return",
         enabled = !c.busy && !photoBusy && result?.ok == true && (!needsEvidence || signature!=null && photo!=null && draft?.lines?.all {!it.lotNumber.isNullOrBlank()}==true),onAction = { c.saveReturn(note,signature,photo) },message = c.message,
         footer = when {
-            draft == null || draft.lines.isEmpty() -> "No returned products yet"
+            draft == null || draft.lines.isEmpty() -> "Add a product"
             quote?.approvalRequired == true -> "Needs office approval"
             quote != null -> "No approval needed"
-            else -> "Fix the problems above to save"
+            else -> "Check the return, then tap Save return."
         }) {
-        if (draft == null) { Text("No return in progress."); return@ScreenFrame }
-        SectionCard(VanRules.sourceLabel(draft.customer.source)) {
+        if (draft == null) { Text("Start a return."); return@ScreenFrame }
+        SectionCard("Store") {
             Text(draft.customer.name,style = MaterialTheme.typography.titleLarge,modifier = Modifier.testTag("return-customer"))
             if (draft.customer.code.isNotBlank()) Text(draft.customer.code,style = MaterialTheme.typography.bodyMedium)
         }
         val sales = c.returnFacts?.sales?.filter { it.customerId == draft.customer.outletId } ?: emptyList()
         SectionCard("Bought on") {
-            ReturnChoice("Not from a receipt on this phone",draft.originalSaleId == null,"return-sale-none") { c.linkReturnSale(null) }
+            ReturnChoice("Other purchase",draft.originalSaleId == null,"return-sale-none") { c.linkReturnSale(null) }
             sales.forEach { sale ->
                 ReturnChoice("Receipt ${sale.receiptNumber.takeLast(13)} · ${time(sale.createdAt)}",draft.originalSaleId == sale.saleId,"return-sale-${sale.receiptNumber}") { c.linkReturnSale(sale.saleId) }
             }
-            if (sales.isEmpty()) Text("No sale to this customer is saved on this phone.",style = MaterialTheme.typography.bodyMedium)
+            if (sales.isEmpty()) Text("No saved receipts.",style = MaterialTheme.typography.bodyMedium)
         }
         val issues = result?.issues ?: emptyList()
-        if (draft.lines.isNotEmpty() && issues.isNotEmpty()) SectionCard("Before you can save") {
+        if (draft.lines.isNotEmpty() && issues.isNotEmpty()) SectionCard("Check return") {
             issues.forEachIndexed { index,issue ->
                 Text(VanRules.returnMessage(issue.problem,issue.productId?.let { id -> c.products.firstOrNull { it.productId == id }?.name }),
                     style = MaterialTheme.typography.bodyLarge,modifier = Modifier.testTag("return-issue-$index"))
             }
         }
-        if (draft.lines.isEmpty()) Text("Add each product the customer is returning.",style = MaterialTheme.typography.bodyLarge)
+        if (draft.lines.isEmpty()) Text("Choose products to return.",style = MaterialTheme.typography.bodyLarge)
         draft.lines.forEachIndexed { index,line ->
             val product = c.products.firstOrNull { it.productId == line.productId }
             val quoted = quote?.lines?.getOrNull(index)
             SectionCard("Line ${index+1}") {
                 Column(Modifier.semantics(mergeDescendants = true) {}.testTag("return-line-$index"),verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(product?.name ?: "Product no longer on this phone",style = MaterialTheme.typography.titleMedium)
+                    Text(product?.name ?: "Product unavailable",style = MaterialTheme.typography.titleMedium)
                     product?.let { p -> Text(quantityLabel(p,line.uomCode,line.quantityBase),style = MaterialTheme.typography.bodyLarge) }
-                    Text(listOfNotNull(ReturnPolicy.DEFAULT.reason(line.reasonCode)?.label,line.disposition?.label).joinToString(" · "),style = MaterialTheme.typography.bodyMedium)
+                    Text(listOfNotNull(ReturnPolicy.DEFAULT.reason(line.reasonCode)?.label,line.disposition?.let(::returnGoodsLabel)).joinToString(" · "),style = MaterialTheme.typography.bodyMedium)
                     val pack = listOfNotNull(line.lotNumber?.takeIf { it.isNotBlank() }?.let { "Batch ${ReturnRules.normalizeLot(it) ?: it}" },
                         line.expiryDate?.takeIf { it.isNotBlank() }?.let { "Expiry\u00A0$it" }).joinToString(" · ")
                     if (pack.isNotEmpty()) Text(pack,style = MaterialTheme.typography.bodyMedium)
@@ -98,15 +98,15 @@ import kotlinx.coroutines.launch
             SectionCard("Office approval needed") {
                 Column(Modifier.semantics(mergeDescendants = true) {}.testTag("return-approval"),verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     q.approvalReasons.forEach { Text(VanRules.approvalLabel(it),style = MaterialTheme.typography.bodyLarge) }
-                    Text("You can save it now. Goods waiting for approval are never sold.",style = MaterialTheme.typography.bodyMedium)
+                    Text("Save now. Keep these goods aside.",style = MaterialTheme.typography.bodyMedium)
                 }
             }
         }
         LabeledField("Note (optional)",note,{ note = it },"return-note")
-        if(needsEvidence) SectionCard("Return evidence and acknowledgement") {
-            Text("Capture the batch on every line. The photo, customer name and signature are saved offline with this return.")
+        if(needsEvidence) SectionCard("Return proof") {
+            Text("Add batch, photo and signature.")
             SecondaryButton(if(photo==null) "Take return photo" else "Retake return photo",{camera=true},Modifier.testTag("return-photo"),!photoBusy && !c.busy)
-            if(photo!=null) Text("Photo ready · saved with the return")
+            if(photo!=null) Text("Photo ready")
             CustomerSignature(customerName,{customerName=it},{signature=it})
         }
         SecondaryButton("Cancel return",c::cancelReturn,Modifier.testTag("return-cancel"),!c.busy)
@@ -132,7 +132,7 @@ import kotlinx.coroutines.launch
                 val p = product
                 if (p == null) {
                     val hits = remember(c.products,c.stock,c.prices,query) { ProductSearch(c.products,c.stock,c.prices,System.currentTimeMillis()).search(query,8) }
-                    LabeledField("Name, code or barcode",query,{ query = it },"return-product-search",maxLength = 120)
+                    LabeledField("Find product",query,{ query = it },"return-product-search",maxLength = 120)
                     Column(Modifier.weight(1f,false).verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (hits.isEmpty()) Text("No matching products",style = MaterialTheme.typography.bodyMedium)
                         hits.forEachIndexed { index,hit ->
@@ -163,16 +163,16 @@ import kotlinx.coroutines.launch
                             u.uomCode == unit.uomCode,"return-unit-${u.uomCode}") { uom = u.uomCode } }
                     }
                     LabeledField("Quantity ${unit.uomCode}",quantity,{ quantity = it },"return-quantity",numeric = true,maxLength = 24)
-                    Text("Why is it returned?",style = MaterialTheme.typography.labelLarge)
+                    Text("Reason",style = MaterialTheme.typography.labelLarge)
                     policy.reasons.forEach { r -> ReturnChoice(r.label,r.code == reason,"return-reason-${r.code}") {
                         reason = r.code; if (r.dispositions.none { it.disposition == disposition }) disposition = r.dispositions.singleOrNull()?.disposition } }
                     rule?.let { r ->
-                        Text("What happens to the goods?",style = MaterialTheme.typography.labelLarge)
-                        r.dispositions.forEach { dr -> ReturnChoice(dr.disposition.label + if (dr.approvalRequired) " · needs approval" else "",
+                        Text("Goods",style = MaterialTheme.typography.labelLarge)
+                        r.dispositions.forEach { dr -> ReturnChoice(returnGoodsLabel(dr.disposition) + if (dr.approvalRequired) " · approval" else "",
                             dr.disposition == disposition,"return-disposition-${dr.disposition.wire}") { disposition = dr.disposition } }
                     }
-                    LabeledField(if (rule?.batchRequired == true) "Batch / lot number (required)" else "Batch / lot number (optional)",lot,{ lot = it },"return-lot",maxLength = 40)
-                    LabeledField("Expiry date (optional, e.g. 2026-10-31)",expiry,{ expiry = it },"return-expiry",maxLength = 10)
+                    LabeledField(if (rule?.batchRequired == true) "Batch (required)" else "Batch (optional)",lot,{ lot = it },"return-lot",maxLength = 40)
+                    LabeledField("Expiry · 2026-12-31",expiry,{ expiry = it },"return-expiry",maxLength = 10)
                     if (quantity.isNotBlank() && (base == null || base == 0L)) Text("Enter a quantity above zero.",style = MaterialTheme.typography.bodyMedium)
                     problems.filter { it.problem != ReturnProblem.BAD_QUANTITY || quantity.isNotBlank() }
                         .filter { it.problem !in setOf(ReturnProblem.NO_REASON,ReturnProblem.NO_DISPOSITION) }
@@ -187,7 +187,9 @@ import kotlinx.coroutines.launch
 
 @Composable fun ReturnDoneScreen(c: VanController) {
     val receipt = c.lastReturn
-    ScreenFrame("Return saved",action = "Done",actionTag = "return-done",onAction = { c.open(Page.HOME) }) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val routeVisit = c.callFlow?.let(com.sunpride.field.sell.callflow.RouteCallRules::isRoute) == true
+    ScreenFrame("Return saved",action = if(routeVisit) "Next store" else "Done",actionTag = "return-done",onAction = { if(routeVisit) c.recordCallFlow("call.close",context,org.json.JSONObject()) else c.open(Page.HOME) }) {
         if (receipt == null) { Text("No return to show."); return@ScreenFrame }
         SectionCard("Return number") {
             Text(receipt.returnNumber.replaceFirst(Regex("-(?=[0-9A-F]{8}-[0-9]{4,}$)"),"-\n"),style = MaterialTheme.typography.titleMedium,
@@ -214,8 +216,7 @@ import kotlinx.coroutines.launch
                 }
             }
         }
-        Text("Saved on this phone and the truck stock is updated. It is sent to the office at the next sync.",
-            style = MaterialTheme.typography.bodyMedium,modifier = Modifier.testTag("return-saved-note"))
+        Text("Return saved",style = MaterialTheme.typography.bodyMedium,modifier = Modifier.testTag("return-saved-note"))
     }
 }
 
@@ -235,3 +236,9 @@ private fun quantityLabel(p: Product, uomCode: String, base: Long): String {
 }
 
 private fun time(at: Long): String = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("h:mm a"))
+
+internal fun returnGoodsLabel(disposition: ReturnDisposition): String = when (disposition) {
+    ReturnDisposition.RESELLABLE -> "Sell again"
+    ReturnDisposition.BAD_STOCK -> "Take back"
+    ReturnDisposition.DISPOSED_AT_OUTLET -> "Throw away"
+}

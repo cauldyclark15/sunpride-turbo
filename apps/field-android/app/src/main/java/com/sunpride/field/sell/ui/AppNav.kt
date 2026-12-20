@@ -129,7 +129,7 @@ private fun selectTab(c: VanController, d: NavDest) {
 /** The Sell area inside the Field app: its tab row above, the Van screens below. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable fun SellShell(c: VanController, content: @Composable () -> Unit) {
-    val imeUp = WindowInsets.isImeVisible
+    val imeUp = com.sunpride.field.ui.rememberImeVisible()
     val show = AppNav.barVisible(c.page, c.navHidden) && !imeUp
     Column(Modifier.fillMaxSize().background(Look.canvas)) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -157,8 +157,8 @@ private fun selectTab(c: VanController, d: NavDest) {
                 }
             }
         }
-        ListRow("Sync now", if (c.sync.lastSyncTime == null) "Send saved work and check for changes" else "Last synced: $last", "sync-now", enabled = !c.busy, onClick = c::syncNow, glyph = GlyphKind.SYNC)
-        ListRow("Sync & posting", "What is on this phone, with the office and in SAP", "open-sync", onClick = { c.open(Page.SYNC) }, glyph = GlyphKind.RECEIPT)
-        ListRow("Printer & scanner", "Check the printer and paper", "open-printer", onClick = { c.open(Page.PRINTER) }, glyph = GlyphKind.PRINTER)
+        ListRow("Send now", last, "sync-now", enabled = !c.busy, onClick = c::syncNow, glyph = GlyphKind.SYNC)
+        ListRow("Saved work", "", "open-sync", onClick = { c.open(Page.SYNC) }, glyph = GlyphKind.RECEIPT)
+        ListRow("Printer", "", "open-printer", onClick = { c.open(Page.PRINTER) }, glyph = GlyphKind.PRINTER)
     }
 }

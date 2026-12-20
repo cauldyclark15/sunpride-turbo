@@ -148,6 +148,8 @@ interface VanDao {
     @Query("SELECT * FROM sell_product WHERE fullAuthSubject=:subject AND deviceId=:device") fun observeProduct(subject: String, device: String): Flow<List<ProductRow>>
     @Query("DELETE FROM sell_product WHERE fullAuthSubject=:subject AND deviceId=:device") suspend fun clearProduct(subject: String, device: String)
     @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun insertCustomer(row: CustomerRow)
+    /** An authorized download replaces its captured alias, never the sale or operation journal. */
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun mergeServerCustomer(row: CustomerRow)
     @Query("SELECT * FROM sell_customer WHERE fullAuthSubject=:subject AND deviceId=:device") suspend fun customerRows(subject: String, device: String): List<CustomerRow>
     @Query("SELECT * FROM sell_customer WHERE fullAuthSubject=:subject AND deviceId=:device") fun observeCustomer(subject: String, device: String): Flow<List<CustomerRow>>
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertBaseline(row: BaselineRow)

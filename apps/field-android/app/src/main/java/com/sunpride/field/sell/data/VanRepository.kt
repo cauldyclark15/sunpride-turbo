@@ -234,6 +234,9 @@ class VanRepository private constructor(private val context: Context, private va
         com.sunpride.field.sell.storage.VanCallStore(store()).record(kind,outletId,fix,options).also { schedule() }
     }
     suspend fun canRemove(productId: String, qty: Long): Boolean = store().canRemove(productId,qty)
+    suspend fun addRouteStore(name: String, address: String, contactName: String): Customer = withContext(Dispatchers.IO) {
+        store().addRouteStore(name,address,contactName).also { schedule() }
+    }
     suspend fun addWalkInCustomer(name: String, reason: String): Customer = store().addWalkInCustomer(name,reason)
     suspend fun issueTransactionId(): com.sunpride.field.sell.ids.TransactionIdentity {
         val st = store(); val trip = checkNotNull(st.db.sellRows().trip(st.scope.fullAuthSubject,st.scope.deviceId))
@@ -411,6 +414,13 @@ class VanRepository private constructor(private val context: Context, private va
         }
         val st = store()
         try {
+            // Prepare the already-loaded van while connected. Start day remains a local
+            // operation, even when the seller loses signal before the first visit.
+            if (stubMode == null) {
+                val savedTrip = st.db.sellRows().trip(st.scope.fullAuthSubject,st.scope.deviceId)
+                if (savedTrip == null || savedTrip.serviceDate != java.time.LocalDate.now(java.time.ZoneId.of("Asia/Manila")).toString())
+                    withContext(Dispatchers.IO) { api.request("/api/v1/van/day/open",JSONObject().put("deviceId",st.scope.deviceId).put("prepare",true)) }
+            }
             VanSync(st,checkNotNull(gateway),evidence=st.evidence).syncNow(); session.value = SessionState(true)
         }
         catch (e: AuthFailure) {

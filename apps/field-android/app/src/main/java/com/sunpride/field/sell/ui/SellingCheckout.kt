@@ -142,10 +142,10 @@ data class PayOption(val label: String, val detail: String?, val tag: String, va
         }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             FigureCard("TOTAL", totalMinor?.let(Peso::format) ?: "Not ready", "checkout-total",
-                Triple("TENDERED", tendered?.let(Peso::format) ?: "₱0.00", "checkout-tendered"),
+                Triple("RECEIVED", tendered?.let(Peso::format) ?: "₱0.00", "checkout-tendered"),
                 if (short > 0) Triple("SHORT", Peso.format(short), "checkout-change") else Triple("CHANGE", Peso.format(change), "checkout-change"),
                 if (short > 0) SunprideTokens.emptyRed else if (change > 0) SunprideTokens.stockGreen else Look.ink)
-            if (issues.isNotEmpty()) SectionCard("Before you can finish") { issues.forEachIndexed { i, text -> Text(text, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("checkout-issue-$i")) } }
+            if (issues.isNotEmpty()) SectionCard("Check payment") { issues.forEachIndexed { i, text -> Text(text, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("checkout-issue-$i")) } }
             if (choices.size > 1) {
                 // Up to four tenders share one row (Cash, GCash, Card, Split); more are laid out three to a row, long names on two lines.
                 val grid = choices.size > 4
@@ -209,6 +209,7 @@ data class PayOption(val label: String, val detail: String?, val tag: String, va
 @Composable fun CompleteStep(
     title: String, receivedLabel: String, totalLabel: String, changeLabel: String, headline: String,
     onNewSale: () -> Unit, secondaryLabel: String, onSecondary: () -> Unit, message: String? = null,
+    primaryLabel: String = "New sale",
     body: @Composable ColumnScope.() -> Unit,
 ) {
     Scaffold(Modifier.fillMaxSize(), containerColor = MaterialTheme.colorScheme.background, contentWindowInsets = WindowInsets.systemBars,
@@ -216,7 +217,7 @@ data class PayOption(val label: String, val detail: String?, val tag: String, va
         bottomBar = {
             Surface(color = Look.sheet, shadowElevation = 10.dp, shape = RoundedCornerShape(topStart = Look.sheetTop, topEnd = Look.sheetTop)) {
                 Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PillButton("New sale", onNewSale, Modifier.testTag("new-sale"), height = 76.dp, fontSize = 28.sp)
+                    PillButton(primaryLabel, onNewSale, Modifier.testTag("new-sale"), height = 76.dp, fontSize = 28.sp)
                     PillButton(secondaryLabel, onSecondary, Modifier.testTag("sale-done"), filled = false, height = 56.dp)
                 }
             }

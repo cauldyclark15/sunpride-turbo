@@ -30,6 +30,9 @@ class VanCallStore(private val store: RoomVanStore) {
         }
     }
     suspend fun config(outletId: String): JSONObject? = JSONObject(trip().json).optJSONObject("_callFlows")?.optJSONObject(outletId)
+        ?: dao.customerRows(s,d).firstOrNull { it.outletId == outletId && it.localOnly && !it.outletId.startsWith("local:") }?.let {
+            dao.meta(s,d)?.policyJson?.let { json -> JSONObject(json).optJSONObject("routeStore")?.optJSONObject("callFlow") }
+        }
     private suspend fun rows(): List<OutboxRow> {
         val tripId=trip().tripId
         return dao.outboxRows(s,d).filter { it.tripId == tripId && it.status in usable }.sortedWith(compareBy({it.createdAt},{it.clientRequestId}))
@@ -131,7 +134,10 @@ class VanCallStore(private val store: RoomVanStore) {
         val id = UUID.randomUUID().toString()
         val previous = rows().lastOrNull { payload(it).optString("clientCallId") == payload.getString("clientCallId") }
         val operation = JSONObject().put("kind",kind).put("clientRequestId",id).put("payload",payload)
-        previous?.let { operation.put("dependsOn",org.json.JSONArray().put(it.clientRequestId)) }
+        val dependencies = listOfNotNull(previous?.clientRequestId) + rows().filter {
+            it.kind == "trip.start" || it.kind == "route.store.capture" && payload(it).optString("outletId") == outletId
+        }.map { it.clientRequestId }
+        if (dependencies.isNotEmpty()) operation.put("dependsOn",org.json.JSONArray(dependencies.distinct()))
         val created = maxOf(at,Math.addExact(dao.latestCreatedAt(s,d) ?: 0L,1))
         dao.insertOutbox(OutboxRow(s,d,id,trip.tripId,kind,operation.toString(),created))
         id

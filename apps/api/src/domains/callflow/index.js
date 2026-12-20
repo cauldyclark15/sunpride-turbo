@@ -299,7 +299,9 @@ export async function vanAdapter(ctx, trip, entityId) {
     ctx.payload.clientCallId &&
     (await ownedCall(ctx, { clientCallId: uuid(ctx.payload.clientCallId) }));
   if (!call || call.trip_id !== trip.id) ctx.reject("invalid_transition");
-  const outlet = sourceOutlet;
+  const outlet = sourceOutlet
+    ? (await outletFor(ctx.db, ctx.actor, sourceOutlet)).id
+    : null;
   if (outlet && outlet !== call.outlet_id) ctx.reject("out_of_scope");
   if (ctx.op.opType === "sale.record") {
     await advance(ctx, call, "order_build", entityId);

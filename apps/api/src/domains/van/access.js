@@ -114,6 +114,9 @@ export async function locationFor(db, actor, id, cap) {
 /** @param {any} db @param {any} actor @param {string} outletId */
 export async function outletFor(db, actor, outletId) {
   uuid(outletId);
+  const [capture] =
+    await db`select outlet_id from route_store_captures where client_outlet_id=${outletId} and profile_id=${actor.profileId}`;
+  outletId = capture?.outlet_id ?? outletId;
   const [outlet] =
     await db`select * from outlets where id=${outletId} and status='active' and deleted_at is null`;
   if (!outlet) throw forbidden("Customer is unavailable", "out_of_scope");

@@ -198,8 +198,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
             PaymentKind.CASH -> {}
             PaymentKind.OTHER -> SectionCard(method.label) {
                 if (method.referenceRequired) LabeledField(method.referenceLabel ?: "Reference number",reference,{ reference = it },"payment-reference",maxLength = 40)
-                due?.let { Text("Amount ${PosMoney.format(it.totalMinor,it.currency)} — the full total, no change.",style = MaterialTheme.typography.bodyLarge,modifier = Modifier.testTag("payment-amount")) }
-                Text("The office confirms this payment later. The sale is saved now.",style = MaterialTheme.typography.bodyMedium)
+                due?.let { Text(PosMoney.format(it.totalMinor,it.currency),style = MaterialTheme.typography.bodyLarge,modifier = Modifier.testTag("payment-amount")) }
             }
             PaymentKind.CREDIT -> SectionCard(method.label) {
                 SaleCreditPanel(c){approvalExpiryTick++}
@@ -225,7 +224,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
                 if(q.earnedMinor > 0) Text("Quoted deferred rebate ${PosMoney.format(q.earnedMinor,q.currency)}. Not deducted from this payment; the office confirms and settles it separately.",style = MaterialTheme.typography.bodyMedium,modifier = Modifier.testTag("deferred-rebate"))
             }
         }
-        Text("The sale is saved on this phone first. It doesn't need signal.",style = MaterialTheme.typography.bodyMedium)
+        Text("Works without signal.",style = MaterialTheme.typography.bodyMedium)
     }
     if (claiming) ClaimSheet(items = draft.lines.map { l -> l.productId to (c.products.firstOrNull { it.productId == l.productId }?.name ?: "Item") },initial = draft.claim,
         onApply = { c.setClaim(it); claiming = false },onRemove = if (draft.claim != null) ({ c.setClaim(null); claiming = false }) else null,onClose = { claiming = false },
@@ -246,13 +245,16 @@ private fun claimIssue(c: VanController, draft: SaleDraft): String? {
     val receipt = c.lastReceipt
     if (receipt == null) { ScreenFrame("Sale saved",action = "Done",actionTag = "sale-done",onAction = { c.open(Page.HOME) }) { Text("No sale to show.") }; return }
     val customer = c.selectedCustomer
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val routeVisit = c.callFlow?.let(com.sunpride.field.sell.callflow.RouteCallRules::isRoute) == true
     val split = receipt.paymentMethod == "split"
     val received = if (split) receipt.totalMinor + receipt.changeMinor else if (receipt.paymentKind == PaymentKind.CASH) receipt.tenderedMinor else receipt.totalMinor
     CompleteStep(
         title = "Sale saved · ${receipt.customerName}", receivedLabel = PosMoney.format(received,receipt.currency), totalLabel = PosMoney.format(receipt.totalMinor,receipt.currency),
         changeLabel = PosMoney.format(if (split || receipt.paymentKind == PaymentKind.CASH) receipt.changeMinor else 0L,receipt.currency),
-        headline = "Saved on this phone", onNewSale = { if (customer != null) c.startSale(customer) else c.open(Page.HOME) },
-        secondaryLabel = "Done", onSecondary = { c.open(Page.HOME) }, message = c.message) {
+        headline = "Sale saved", primaryLabel = if(routeVisit) "Next store" else "Add sale",
+        onNewSale = { if(routeVisit) c.recordCallFlow("call.close",context,org.json.JSONObject()) else if (customer != null) c.startSale(customer) else c.open(Page.HOME) },
+        secondaryLabel = if(routeVisit) "Return" else "Done", onSecondary = { if(routeVisit && customer != null) c.startReturn(customer) else c.open(Page.HOME) }, message = c.message) {
         SectionCard("Receipt number") {
             // Break before the device tag so the number never wraps mid-code on the 360dp handheld.
             Text(receipt.receiptNumber.replaceFirst(Regex("-(?=[0-9A-F]{8}-[0-9]{4,}$)"),"-\n"),style = MaterialTheme.typography.titleMedium,
@@ -283,7 +285,6 @@ private fun claimIssue(c: VanController, draft: SaleDraft): String? {
                 Text(if (amount != null) "$label $amount" else label,style = MaterialTheme.typography.bodyLarge,fontWeight = FontWeight.SemiBold,modifier = Modifier.testTag("receipt-claim"))
             }
         }
-        Text("Taken off the truck stock. It is sent to the office at the next sync.",style = MaterialTheme.typography.bodyMedium)
     }
 }
 

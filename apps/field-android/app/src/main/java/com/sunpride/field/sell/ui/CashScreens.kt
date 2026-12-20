@@ -37,7 +37,7 @@ import com.sunpride.field.sell.pos.*
     // Amounts and reason are bound into the supervisor code: changing either discards a typed code.
     fun edit(next: CashDraft, rebinds: Boolean) = c.editCash(if (rebinds) next.copy(code = "") else next)
     ScreenFrame("Count cash",c::back,
-        action = if (saved != null) "Done" else if (c.busy) "Saving…" else "Save cash count",actionTag = "save-cash",
+        action = if (saved != null) "Done" else if (c.busy) "Saving…" else "Save count",actionTag = "save-cash",
         enabled = if (saved != null) true else ready && !c.busy,
         onAction = { if (saved != null) c.back() else expected?.let(c::saveCashCount) },
         footer = if (saved == null && expected != null) "Counted ${declared?.let { PosMoney.format(it,currency) } ?: "—"} · expected ${PosMoney.format(expected,currency)}" else null,
@@ -66,8 +66,7 @@ import com.sunpride.field.sell.pos.*
                             style = MaterialTheme.typography.bodyMedium,modifier = Modifier.testTag("cash-other-${m.code}")) }
                     }
                 }
-                SectionCard("Count bills and coins") {
-                    Text("Count today's sales cash only, not your change fund.",style = MaterialTheme.typography.bodyMedium)
+                SectionCard("Bills and coins") {
                     CashDenominations.PHP.forEach { denomination ->
                         val text = draft.pieces[denomination.minor] ?: ""
                         val pieces = CashReconciliationRules.parsePieces(text)
@@ -124,7 +123,7 @@ import com.sunpride.field.sell.pos.*
         saved.reasonCode?.let { Text("Reason: ${CashVarianceReasons.label(it)}") }
         saved.note?.let { Text("Note: $it") }
         if (saved.approved) Text("Approved by your supervisor",modifier = Modifier.testTag("cash-saved-approved"))
-        Text("Hand the cash to the cashier. This trip takes no more sales.",style = MaterialTheme.typography.bodyMedium)
+        Text("Hand over the cash.",style = MaterialTheme.typography.bodyMedium)
     }
     SectionCard("Bills and coins") {
         val counted = CashDenominations.PHP.filter { (saved.counts[it.minor] ?: 0L) > 0 }

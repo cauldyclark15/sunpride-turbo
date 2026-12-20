@@ -32,7 +32,7 @@ import com.sunpride.field.sell.pos.PosMoney
             }
             trip.status == "loaded" && !trip.startPending -> {
                 SectionCard(trip.vehicle?.plateNumber ?: "Van stock") {
-                    Text("${c.products.size} products",style = MaterialTheme.typography.headlineMedium)
+                    Text("${c.products.size} ${if(c.products.size==1) "product" else "products"}",style = MaterialTheme.typography.headlineMedium)
                 }
                 PrimaryBottomButton("Start day",{ c.open(Page.START) },!c.busy,"start-day")
             }

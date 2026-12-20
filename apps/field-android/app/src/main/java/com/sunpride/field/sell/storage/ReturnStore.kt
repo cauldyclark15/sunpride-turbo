@@ -123,7 +123,7 @@ class ReturnStore(private val store: RoomVanStore) {
             val status2 = if (key.second == ReturnStockEffect.AVAILABLE) StockStatus.available else StockStatus.damaged
             store.recordLocalMovement(MovementType.RETURN, key.first, status2, qty, MOVEMENT_REASON, id.idempotencyKey)
         }
-        val customerJson = if (customer.localOnly) JSONObject().put("walkIn", JSONObject().put("name", customer.name).put("reason", customer.reason))
+        val customerJson = if (customer.localOnly && customer.outletId.startsWith("local:")) JSONObject().put("walkIn", JSONObject().put("name", customer.name).put("reason", customer.reason))
             else JSONObject().put("outletId", customer.outletId)
         val payload = JSONObject().put("tripId", t.tripId).put("returnId", request.returnId).put("returnNumber", id.receiptNumber)
             .put("customer", customerJson).put("customerName", customer.name).put("status", status)

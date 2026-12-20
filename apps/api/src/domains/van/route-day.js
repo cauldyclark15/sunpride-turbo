@@ -37,6 +37,7 @@ export async function openRouteDay(ctx) {
       where w.salesperson_profile_id=${actor.profileId} and w.week_start<=${day}::date
       and w.request_facts is not null and exists(select 1 from truck_week_lines l where l.week_id=w.id and l.served_base>0)
       order by w.week_start desc,w.created_at desc limit 1 for share`;
+    if (!requests.length && ctx.body?.prepare === true) return { tripId: null };
     const facts = requests[0]?.request_facts;
     if (!facts?.vehicleId || !facts?.truckLocationId || !facts?.depotId)
       throw invalid("No loaded stock. Open Stock request.");

@@ -24,7 +24,8 @@ data class VanPolicy(val allowNegativeStock: Boolean = false,
     /** SP-0169: the office's Senior/PWD switch for this route or till (opt-in `params.privilegeSwitch`); null = not said (older server). */
     val privilegeDiscount: Boolean? = null,
     /** r6van3: the office's decision per held return id (opt-in `params.pickupDecisions`); null on an older server. */
-    val pickupDecisions: Map<String, com.sunpride.field.sell.pos.PickupDecision>? = null)
+    val pickupDecisions: Map<String, com.sunpride.field.sell.pos.PickupDecision>? = null,
+    val routeStoreJson: String? = null)
 /** IP-P0 (SPEC 5.3): the van this handheld is bound to and the supervisor to call; every part is optional. */
 data class HandheldInfo(val vehicleCode: String? = null, val plateNumber: String? = null, val supervisorName: String? = null, val supervisorPhone: String? = null,
     /** VAN-014: who can decide this trip's load difference (an in-scope approver; null = "your supervisor"). */

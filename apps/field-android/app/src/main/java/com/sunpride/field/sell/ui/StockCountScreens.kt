@@ -69,7 +69,7 @@ import com.sunpride.field.sell.pos.*
             !summary.countable -> Text("Start the trip before counting stock.",Modifier.testTag("stock-count-blocked"))
             else -> {
                 summary.refusal?.let { Text(it,Modifier.testTag("stock-office-refused"),color = MaterialTheme.colorScheme.error,style = MaterialTheme.typography.bodyLarge) }
-                Text("Count sellable and damaged stock separately. Counts are entered in each product's UOM.",style = MaterialTheme.typography.bodyMedium)
+        Text("Count sellable and damaged separately.",style = MaterialTheme.typography.bodyMedium)
                 c.batchCountPositions.forEach {b->val p=c.products.single {it.productId==b.productId};val key="${b.lotId}:${b.status}"
                     SectionCard("${p.name} · batch ${b.batch}") {
                         Text("${b.status} · ${b.qualityStatus} · expected ${p.displayQuantity(b.quantityBase)} ${p.uomCode}")
@@ -122,7 +122,6 @@ import com.sunpride.field.sell.pos.*
                 } else if (validCounts) {
                     SectionCard("Difference") { Text("No differences",style = MaterialTheme.typography.titleLarge,modifier = Modifier.testTag("stock-variance")) }
                 }
-                Text("After saving, this trip takes no more sales, returns, damage or stock changes.",style = MaterialTheme.typography.bodyMedium)
             }
         }
     }
@@ -137,7 +136,7 @@ import com.sunpride.field.sell.pos.*
 
 @Composable private fun SavedStockCount(saved: StockCountResult, tripNumber: String, summaries: List<StockLineSummary>) {
     SectionCard("Stock count saved") {
-        Text("Truck stock now matches your count",style = MaterialTheme.typography.headlineSmall,modifier = Modifier.testTag("stock-saved"))
+        Text("Saved on phone",style = MaterialTheme.typography.headlineSmall,modifier = Modifier.testTag("stock-saved"))
         Text("Trip $tripNumber")
         Text("${saved.varianceLines} lines differed · ${saved.shortBase} short · ${saved.overBase} over",modifier = Modifier.testTag("stock-saved-summary"))
         if (saved.approved) Text("Approved by supervisor code",modifier = Modifier.testTag("stock-saved-approved"))
@@ -155,7 +154,7 @@ import com.sunpride.field.sell.pos.*
             Text("${p?.let { VanRules.quantity(line.expectedBase,it.quantityScale) } ?: line.expectedBase} → ${p?.let { VanRules.quantity(line.countedBase,it.quantityScale) } ?: line.countedBase} $uom · ${StockVarianceReasons.label(line.reasonCode ?: "")}",style = MaterialTheme.typography.bodyMedium)
         }
     }
-    Text("The approved truck stock is frozen on this phone.",style = MaterialTheme.typography.bodyMedium)
+
 }
 
 private fun stockDifference(delta: Long, uom: String, scale: Long): String = when {

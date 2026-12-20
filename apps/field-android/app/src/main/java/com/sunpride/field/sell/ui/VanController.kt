@@ -14,7 +14,7 @@ import org.json.JSONObject
 import java.util.UUID
 
 /** VAN-085: shown when the app starts without reaching the office and opens the day saved on this phone. */
-internal const val OFFLINE_START = "No signal. Working from the day saved on this phone. Tap Sync now when you have signal."
+internal const val OFFLINE_START = "No signal. You can keep selling."
 
 /** One UI lifetime; no Activity, password persistence, identity selection, or raw error text. */
 class VanController(val repository: VanRepository, val environment: AppEnvironment,
@@ -239,10 +239,10 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
     }
     /** Plain words for a failed sync; saved work is never lost by a failed sync. */
     internal fun syncMessage(e: Exception): String = when (e) {
-        is com.sunpride.field.sell.sync.VanSyncFailure -> UserMessages.forCode(e.code) ?: "The office could not take this work yet. Your work is kept here. Try again."
+        is com.sunpride.field.sell.sync.VanSyncFailure -> UserMessages.forCode(e.code) ?: "Could not send. Work is saved. Tap Send now again."
         is com.sunpride.field.sell.auth.AuthFailure -> e.text
         is com.sunpride.field.sell.auth.NativeApiFailure -> UserMessages.forFailure(e)
-        else -> "Could not sync. Your work is kept here. Try again."
+        else -> "Could not refresh. Tap Send now again."
     }
     fun open(next: Page) {
         // The cash count is reachable only through End session -> confirmation; the open form only when no session is open.
@@ -251,6 +251,7 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
         if (next == Page.CASH) refreshCash()
         if (next == Page.STOCK_COUNT) refreshStock()
         if (next == Page.CLOSE_TRIP) refreshClose()
+        if (next == Page.CUSTOMERS) { callFlow = null; currentCall = null }
     }
     fun back() {
         val target = when (page) {
@@ -324,7 +325,7 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
     fun detach() = command { stopSharing(); repository.detach(); page = Page.HOME; sale = null; pickingForSale = false; lastReceipt = null; savedSales = emptyList(); printMessage = null; returnDraft = null; lastReturn = null; cashSummary = null; cashDraft = CashDraft(CashReconciliationRules.newReconciliationId()); stockSummary = null; stockDraft = StockDraft(StockReconciliationRules.newCountId()); closeSummary = null; closeDraft = CloseDraft(TripCloseRules.newCloseId()); formsTripId = null }
     /** IP-INT3FIX: a cart edit answers the unexplained banner left by an earlier action (it is not about the cart). */
     fun dismissGenericMessage() { if (UserMessages.isGeneric(message)) message = null }
-    fun syncNow() = command("Sync finished.",failure = { rememberSyncFailure(syncMessage(it)) }) { repository.syncNow() }
+    fun syncNow() = command(failure = { rememberSyncFailure(syncMessage(it)) }) { repository.syncNow() }
     // Pending state is read from the store (VanRules.status), never from a stale one-off message.
     fun openRouteDay() = command(failure = { "Could not open day. Check Stock request and retry." }) {
         repository.openRouteDay(); page = Page.START
@@ -982,6 +983,10 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
             if (e.problem == CloseProblem.EXCEPTIONS_CHANGED) closeDraft = draft.copy(reviewed = false)
             closeSummary = runCatching { repository.closeSummary() }.getOrDefault(summary)
         }
+    }
+    fun addRouteStore(name: String, address: String, contactName: String) = command {
+        val customer = repository.addRouteStore(name.trim(),address.trim(),contactName.trim())
+        select(customer)
     }
     fun walkIn(name: String, reason: String) = command {
         repository.addWalkInCustomer(name.trim(),reason.trim()); page = Page.CUSTOMERS

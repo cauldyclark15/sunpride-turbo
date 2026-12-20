@@ -237,6 +237,94 @@ test("SP-0380 a fresh salesman starts and finishes a no-sale visit without offic
   expect((await h.db`select id from coverage_plans`).length).toBe(0);
 });
 
+test("SP-0380 new store capture has a stable phone identity, needs no approval, and survives another download", async () => {
+  const tripId = (await open()).body.tripId,
+    alias = crypto.randomUUID();
+  async function send(/** @type {string} */ kind, /** @type {any} */ facts) {
+    const key = crypto.randomUUID(),
+      at = Date.now();
+    const operation = {
+      clientOpId: key,
+      opType: kind,
+      clientTime: at,
+      dependsOn: [...accepted],
+      payload: { tripId, deviceTime: at, ...facts },
+    };
+    const r = await signedPost(h, seller, "/api/sync/push", {
+      version: 2,
+      app: "field-android",
+      deviceId: seller.deviceId,
+      scopeId: unit,
+      operations: [operation],
+    });
+    expect(r.res.status).toBe(200);
+    expect(r.body.results[0]).toMatchObject({ status: "applied" });
+    accepted.push(key);
+    manifest.push({ clientRequestId: key, kind });
+    return r.body.results[0];
+  }
+  const ack = await send("route.store.capture", {
+    outletId: alias,
+    name: "Sample new store",
+    address: "Sample street",
+    contactName: "Sample buyer",
+  });
+  const [capture] =
+    await h.db`select * from route_store_captures where client_outlet_id=${alias}`;
+  expect(capture.outlet_id).toBe(ack.ack.entityId);
+  const [store] =
+    await h.db`select status,enrolment_status from outlets where id=${capture.outlet_id}`;
+  expect(store).toMatchObject({
+    status: "active",
+    enrolment_status: "provisional",
+  });
+  const call = crypto.randomUUID();
+  const [outlet] =
+    await h.db`select * from outlets where id=${capture.outlet_id}`;
+  const config = await configuration(h.db, PROFILE_ROUTE, outlet, Date.now());
+  await send("call.start", {
+    outletId: alias,
+    routeSales: 1,
+    clientCallId: call,
+    flowDefinitionId: config.definition.id,
+  });
+  await send("call.close", {
+    outletId: alias,
+    routeSales: 1,
+    clientCallId: call,
+    zeroSaleReason: "no_order",
+  });
+  const r = await signedPost(h, seller, "/api/sync/pull", {
+    version: 2,
+    app: "field-android",
+    deviceId: seller.deviceId,
+    since: null,
+    pageCursor: null,
+    limit: 100,
+    scopes: [
+      {
+        scopeId: unit,
+        projection: "van.bundle",
+        params: { serviceDate: today(), routeSales: true, routeStores: true },
+      },
+    ],
+  });
+  expect(r.res.status).toBe(200);
+  const data = r.body.bundles[0].data;
+  expect(
+    data.customers.filter(
+      (/** @type {any} */ c) => c.name === "Sample new store",
+    ),
+  ).toHaveLength(1);
+  expect(
+    data.customers.find((/** @type {any} */ c) => c.name === "Sample new store")
+      .outletId,
+  ).toBe(alias);
+  expect(data.policy.routeStore.callFlow.definition.channelProfile).toBe(
+    PROFILE_ROUTE,
+  );
+});
+
 test("SP-0380 counts and unloads through the inventory authority without an office cash receipt", async () => {
   const opened = await open();
   expect(opened.status).toBe(200);

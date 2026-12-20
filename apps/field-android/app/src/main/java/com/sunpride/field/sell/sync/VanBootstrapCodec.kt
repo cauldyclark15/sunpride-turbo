@@ -28,7 +28,8 @@ object VanBootstrapCodec {
         // VAN-034: a van-only handheld (no POS mode) has no storePos; its limit rides policy.privilegeCap.
         privilegeCap = com.sunpride.field.sell.selling.PrivilegeCapInfo.decode(o.optJSONObject("storePos")?.optJSONObject("privilegeCap") ?: o.optJSONObject("privilegeCap")),
         privilegeDiscount = com.sunpride.field.sell.selling.PrivilegeSwitch.decode(o.optJSONObject("privilegeDiscount")),
-        pickupDecisions = com.sunpride.field.sell.pos.PickupDecision.decode(o.optJSONArray("pickupDecisions")))
+        pickupDecisions = com.sunpride.field.sell.pos.PickupDecision.decode(o.optJSONArray("pickupDecisions")),
+        routeStoreJson = o.optJSONObject("routeStore")?.toString())
     /** Optional display text: trimmed, bounded, no control characters; anything else is simply not shown. */
     fun handheld(h: JSONObject): HandheldInfo = HandheldInfo(clean(h,"vehicleCode",40),clean(h,"plateNumber",40),clean(h,"supervisorName",80),clean(h,"supervisorPhone",30),
         // VAN-014: a server that names the load approver is followed even when it names nobody; an older one only knows the supervisor.
@@ -163,6 +164,7 @@ object VanBootstrapCodec {
         legacy.getJSONObject("policy").remove("privilegeDiscount")
         // r6van3: the office's pickup decisions on held returns are a negotiated v2 addition (params.pickupDecisions).
         legacy.getJSONObject("policy").remove("pickupDecisions")
+        legacy.getJSONObject("policy").remove("routeStore")
         // VAN-081: retain tripFacts in the cached policy, but never validate it as a frozen v1 key.
         legacy.getJSONObject("policy").remove("tripFacts")
         // IP-P0: the trip float and the recount facts are negotiated v2 additions to the frozen trip and load.

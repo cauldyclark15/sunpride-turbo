@@ -130,49 +130,56 @@ import com.sunpride.field.sell.data.*
     LaunchedEffect(Unit) { c.refreshHeld() }
     val held = c.heldOf(com.sunpride.field.sell.pos.HeldCartRules.SURFACE_VAN)
     var heldOpen by remember { mutableStateOf(false) }
-    val canAdd = c.policy?.walkInAllowed == true
+    val canAdd = c.policy?.routeStoreJson != null || c.policy?.walkInAllowed == true
+    val routeSales = c.policy?.routeStoreJson != null
     Box(Modifier.fillMaxSize()) {
     ScreenFrame("Sell",trailing = { SyncPill(c) },message = c.message) {
         if (held.isNotEmpty()) ListRow("Held carts (${held.size})","Carts you parked for a customer · tap to recall","held-carts-row",onClick = { heldOpen = true },glyph = GlyphKind.RECEIPT)
         LabeledField("Search customers",query,{ query = it },"customer-search",maxLength = 150)
-        if (!canAdd) Text("Ask your supervisor to allow walk-in customers.",style = MaterialTheme.typography.bodyMedium)
-        listOf("route" to "Today's route","unplanned" to "Other stores in your area","walk_in" to "Walk-in").forEach { (source,label) ->
-            val group = filtered.filter { it.source == source }.let { if (source == "route") it.sortedBy { it.sequence ?: Int.MAX_VALUE } else it }
+        if (!canAdd) Text("Connect to add stores.",style = MaterialTheme.typography.bodyMedium)
+        (if(routeSales) listOf("all" to "Stores") else listOf("route" to "Stores","unplanned" to "More stores","walk_in" to "Added stores")).forEach { (source,label) ->
+            val group = filtered.filter { source=="all" || it.source == source }.let { if (source == "route") it.sortedBy { it.sequence ?: Int.MAX_VALUE } else it }
             Text(label,style = MaterialTheme.typography.titleMedium)
-            if (group.isEmpty()) Text(if (query.isBlank()) "No customers here yet" else "No matching customers",style = MaterialTheme.typography.bodyMedium)
+            if (group.isEmpty()) Text(if (query.isBlank()) "No stores yet" else "No matching stores",style = MaterialTheme.typography.bodyMedium)
             group.forEachIndexed { index,customer ->
                 ListRow((if (source == "route") "${customer.sequence ?: index+1}. " else "")+customer.name,
-                    listOfNotNull(customer.code.takeIf { it.isNotBlank() },VanRules.sourceLabel(customer.source)).joinToString(" · "),"customer-$source-$index",onClick = { c.select(customer) })
+                    listOfNotNull(customer.code.takeIf { it.isNotBlank() },VanRules.sourceLabel(customer.source).takeUnless { routeSales }).joinToString(" · "),"customer-$source-$index",onClick = { c.select(customer) })
             }
         }
         // Room so the Add customer button never covers the last row.
         if (canAdd) Spacer(Modifier.height(AddFabListPadding))
     }
-    if (canAdd) AddFab("Add customer",{ if (!c.busy) c.open(Page.WALK_IN) },tag = "add-walk-in")
+    if (canAdd) AddFab("Add store",{ if (!c.busy) c.open(Page.WALK_IN) },tag = "add-walk-in")
     }
     if (heldOpen) HeldCartsSheet(held,cartEmpty = true,showCustomer = true,message = c.message,onRecall = { heldOpen = false; c.recallVanHeld(it) },onDiscard = { c.discardHeld(it.holdId) },onClose = { heldOpen = false })
 }
 @Composable fun WalkInScreen(c: VanController) {
     var name by remember { mutableStateOf("") }
+    var address by remember { mutableStateOf("") }
+    var contact by remember { mutableStateOf("") }
     var reason by remember { mutableStateOf("") }
-    ScreenFrame("Add customer",c::back,action = "Save",actionTag = "save-walk-in",enabled = !c.busy && c.policy?.walkInAllowed == true && name.isNotBlank() && reason.isNotBlank(),
-        onAction = { c.walkIn(name,reason) },message = c.message) {
-        Text("Someone not on your list. Saved on this phone for this trip.",style = MaterialTheme.typography.bodyMedium)
-        LabeledField("Customer name",name,{ name = it },"walk-in-name",maxLength = 150)
-        LabeledField("Reason (required)",reason,{ reason = it },"walk-in-reason")
+    val routeStore = c.policy?.routeStoreJson != null
+    ScreenFrame("Add store",c::back,action = "Save",actionTag = "save-walk-in",enabled = !c.busy && name.isNotBlank() &&
+        (if (routeStore) address.isNotBlank() && contact.isNotBlank() else c.policy?.walkInAllowed == true && reason.isNotBlank()),
+        onAction = { if(routeStore) c.addRouteStore(name,address,contact) else c.walkIn(name,reason) },message = c.message) {
+        LabeledField("Store name",name,{ name = it },"walk-in-name",maxLength = 150)
+        if(routeStore) {
+            LabeledField("Address",address,{ address = it },"new-store-address",maxLength = 500)
+            LabeledField("Contact",contact,{ contact = it },"new-store-contact",maxLength = 100)
+        } else LabeledField("Reason",reason,{ reason = it },"walk-in-reason")
     }
 }
 @Composable fun CustomerDetailScreen(c: VanController) {
     val customer = c.selectedCustomer
     val continuing = customer != null && c.sale?.customer?.outletId == customer.outletId
-    ScreenFrame("Customer",c::back,action = if (continuing) "Continue sale" else "Start sale",actionTag = "start-sale",
-        enabled = !c.busy && customer != null && VanRules.canSell(c.trip),onAction = { customer?.let(c::startSale) },message = c.message) {
+    val canSell = c.callFlow == null || c.currentCall?.optString("outletId") == customer?.outletId
+    ScreenFrame("Store",c::back,action = if (continuing) "Continue sale" else "Sell",actionTag = "start-sale",
+        enabled = !c.busy && customer != null && canSell && VanRules.canSell(c.trip),onAction = { customer?.let(c::startSale) },message = c.message) {
         customer?.let {
-            SectionCard(VanRules.sourceLabel(it.source)) {
+            SectionCard("Store") {
                 Text(it.name,style = MaterialTheme.typography.titleLarge)
                 if (it.code.isNotBlank()) Text(it.code)
                 it.address?.let { address -> Text(address) }
-                it.reason?.let { reason -> Text("Reason: $reason") }
             }
         }
         VanCallPanel(c)

@@ -50,6 +50,16 @@ class VanSyncClientTest {
         override fun upload(url: String,jpeg: ByteArray,capability: String): Pair<Int,String> { uploaded=jpeg; return uploadReply }
     }
     private fun client(t: Transport)=VanSyncClient(t,signer,"d",identity)
+    @Test fun newStoreCaptureUsesV2AndNeverChangesTheFrozenV1Contract() {
+        val p=JSONObject().put("tripId","trip").put("outletId","store").put("name","Sample new store")
+            .put("address","Sample street").put("contactName","Sample buyer").put("deviceTime",1000)
+        val text=JSONObject().put("kind","route.store.capture").put("clientRequestId","capture").put("payload",p).toString()
+        val row=OutboxRow(identity.partitionSubject,"d","capture","trip","route.store.capture",text,1001)
+        assertEquals("route.store.capture",V2VanCodec.operation(row).getString("opType"))
+        assertEquals(p.toString(),V2VanCodec.operation(row).getJSONObject("payload").toString())
+        assertEquals(text,row.operationJson)
+        assertThrows(IllegalArgumentException::class.java) { VanBootstrapCodec.pushRequest("d",listOf(text)) }
+    }
     /** SP-0341: shared with the real van projection test; additions must be accepted by both Android consumers. */
     private fun customerSummary() = JSONObject(java.io.File("../../api/test/fixtures/van-customer-summary.json").readText())
     private fun currentCustomerSnapshot(): String = snapshot { data ->

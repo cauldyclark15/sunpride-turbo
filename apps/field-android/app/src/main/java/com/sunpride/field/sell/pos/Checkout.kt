@@ -141,7 +141,7 @@ object CheckoutRules {
         val promotionResult = customer?.let { customer ->
             if(context.governedPromotionsJson!=null) PromotionEngine.applyGoverned(request.lines,customer,products,effectivePrices,context.governedPromotionsJson,context.now)
             else if(PromotionEngine.useCanonical(request,context)) CanonicalPromotions.apply(request.lines,customer,products,effectivePrices,org.json.JSONObject(checkNotNull(context.policy?.schemesJson)),context.now)
-            else PromotionEngine.apply(request.lines,customer,products,effectivePrices,context.promotions,context.now)
+            else PromotionEngine.apply(request.lines,customer,products,effectivePrices,if(PromotionEngine.pendingRouteStore(request,context)) emptyList() else context.promotions,context.now)
         }
             ?: PromotionResult(emptyList(),emptyList())
         issues += promotionResult.issues

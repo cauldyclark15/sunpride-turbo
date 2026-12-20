@@ -33,13 +33,14 @@ class SellHost private constructor(val repository: VanRepository, val controller
     companion object {
         /** The live host on the Field session ([stub] = DEBUG practice data, never the office). */
         fun create(context: Context, access: SellAccess, stub: Boolean = false,
-            printer: com.sunpride.field.sell.printing.ReceiptPrinter? = null, scanner: ScannerInput? = null): SellHost {
+            printer: com.sunpride.field.sell.printing.ReceiptPrinter? = null, scanner: ScannerInput? = null,
+            callLocationSource: (suspend () -> org.json.JSONObject?)? = null): SellHost {
             val app = context.applicationContext
             val repository = VanRepository.create(app, access, stub)
             // VAN-017: one printer for the Sell area's lifetime: the H10's built-in printer, a chosen Bluetooth one, or none.
             val selected = printer ?: com.sunpride.field.sell.printing.PrinterRegistry.select(app)
             val controller = VanController(repository, AppEnvironment(access.siteUrl), fixtureMode = stub, printer = selected,
-                features = VanFeatures.forBuild(com.sunpride.field.BuildConfig.DEBUG))
+                features = VanFeatures.forBuild(com.sunpride.field.BuildConfig.DEBUG), callLocationSource = callLocationSource)
             return SellHost(repository, controller, selected, scanner ?: ScannerInput(app))
         }
         /** The Activity forwards keys here while a Sell host exists (keyboard-wedge scans on the selling grid only). */

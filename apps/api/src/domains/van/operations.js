@@ -1,3 +1,4 @@
+import { captureRouteStore } from "./route-stores.js";
 import { modeAt } from "../storepos/model.js";
 import { bindCreditDecision } from "../integration/credit.js";
 import { configureSap } from "../integration/transport.js";
@@ -95,6 +96,7 @@ import { acceptLoad } from "./loadout.js";
 import { crewGuard, recordCrewAction, switchCrew } from "./roster.js";
 
 export const VAN_OPS = [
+  "route.store.capture",
   ...ROUTE_OPS,
   "reload.receive",
   "trip.start",
@@ -538,6 +540,9 @@ async function dispatchOperation(ctx, env) {
         result = { entityId: id, movementId };
         break;
       }
+      case "route.store.capture":
+        result = await captureRouteStore(ctx, trip, actor, device);
+        break;
       case "sale.record":
         result = await sale(db, trip, actor, p, op.clientOpId, env, routeSales);
         break;

@@ -37,6 +37,7 @@ class RouteDayScreensTest {
     }
     private fun shot(name: String) {
         rule.waitForIdle()
+        Thread.sleep(350)
         val image = checkNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
         val dir = File(context.getExternalFilesDir(null),"sp380-render").also { it.mkdirs() }
         File(dir,"$name.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG,100,it) }

@@ -1,3 +1,4 @@
+import { routeStoreOffer } from "./route-stores.js";
 import { modeAt, modeBundle } from "../storepos/model.js";
 import { callSnapshot } from "../availability/calls.js";
 import { tx } from "@sunpride/db/client";
@@ -240,6 +241,7 @@ export function vanProjection(env) {
       return {
         serviceDate: date(p.serviceDate),
         ...(p.routeSales === true ? { routeSales: true } : {}),
+        ...(p.routeStores === true ? { routeStores: true } : {}),
         ...(p.catalogue === true ? { catalogue: true } : {}),
         ...(p.schemeEngine === 1 ? { schemeEngine: 1 } : {}),
         ...(p.posMode === true ? { posMode: true } : {}),
@@ -552,7 +554,7 @@ export async function bundle(ctx, env) {
             // Printed on the receipt as "Prices: …" (wire limit 40 characters).
             priceListCode: condition
               ? String(price.sourceName).slice(0, 40)
-              : "SAP replicated conditions",
+              : "Selling prices",
           },
           tax: {
             productId: p.productId,
@@ -621,6 +623,17 @@ export async function bundle(ctx, env) {
         priceListId,
       });
     }
+    const newStore =
+      device.app === "field-android" &&
+      ctx.params.routeSales === true &&
+      ctx.params.routeStores === true
+        ? await routeStoreOffer(db, trip, products, quotedAt)
+        : null;
+    if (newStore) {
+      priceLines.push(...newStore.lines);
+      taxQuotes.push(...newStore.taxes);
+      complete(priceLines, 600);
+    }
     const flowOutlets = customers.length
       ? await db`select id,classification,channel from outlets where id in ${db(customers.map((c) => c.outletId))}`
       : [];
@@ -686,11 +699,37 @@ export async function bundle(ctx, env) {
       tripPolicy.cashReconciliation.approvalRequired = false;
       tripPolicy.stockReconciliation.approvalRequired = false;
     }
+    const aliases =
+      device.app === "field-android" && customers.length
+        ? await db`select client_outlet_id,outlet_id from route_store_captures where profile_id=${actor.profileId} and device_id=${device.id} and outlet_id in ${db(customers.map((c) => c.outletId))}`
+        : [];
+    for (const a of aliases) {
+      const customer = customers.find((c) => c.outletId === a.outlet_id);
+      if (customer) customer.outletId = a.client_outlet_id;
+      const context = schemeContexts.find((c) => c.outletId === a.outlet_id);
+      if (context) context.outletId = a.client_outlet_id;
+      const channel = customerChannels.find(
+        (/** @type {any} */ c) => c.id === a.outlet_id,
+      );
+      if (channel) channel.id = a.client_outlet_id;
+      if (creditSnapshots[a.outlet_id]) {
+        creditSnapshots[a.client_outlet_id] = creditSnapshots[a.outlet_id];
+        delete creditSnapshots[a.outlet_id];
+      }
+    }
     return {
       serviceDate,
       seller: empty.seller,
       policy: {
         ...tripPolicy,
+        ...(newStore
+          ? {
+              routeStore: {
+                priceListId: newStore.priceListId,
+                callFlow: newStore.callFlow,
+              },
+            }
+          : {}),
         ...(storePos ? { storePos } : {}),
         ...vanCap,
         ...(ctx.params.privilegeSwitch === true
