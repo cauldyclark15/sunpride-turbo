@@ -59,7 +59,7 @@ class RouteDayLiveTest {
     @Test fun fullPlanlessDay() {
         val source=file("proof.json");assumeTrue("Opt-in sample lane proof absent",source.exists())
         val f=JSONObject(source.readText());source.delete();mode=f.optString("mode","online");file("result.json").delete();file("screens-dir").delete()
-        val environment=AppEnvironment(f.getString("origin"));check(BuildConfig.DEBUG && environment.apiOrigin=="http://127.0.0.1:5010")
+        val environment=AppEnvironment(f.getString("origin"));check(BuildConfig.DEBUG && environment.apiOrigin=="http://127.0.0.1:5000")
         val key=KeystoreDeviceKey.loadOrCreate(context,alias)
         file("key.json").writeText(JSONObject().put("publicKey",key.publicKeyBase64).put("keyId",RequestSigner.bodyDigest(key.publicKeySpki)).toString())
         barrier("registered")
@@ -76,7 +76,7 @@ class RouteDayLiveTest {
         shot("loaded-van-no-plan")
         if(mode=="offline") {
             barrier("offline")
-            check(runCatching {java.net.Socket().use{it.connect(java.net.InetSocketAddress("127.0.0.1",5010),1000)}}.isFailure)
+            check(runCatching {java.net.Socket().use{it.connect(java.net.InetSocketAddress("127.0.0.1",5000),1000)}}.isFailure)
         }
         tap("start-day");tap("confirm-truck");tap("skip-No-meter");shot("start-day-skip")
         tap("start-trip");waitFor{c.trip?.startPending==true||c.trip?.status=="active"}
