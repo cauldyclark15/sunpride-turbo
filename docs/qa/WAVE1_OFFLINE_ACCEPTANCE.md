@@ -14,6 +14,14 @@ The separate `apps/van-sales-android` also implements selling; it is not a subst
 `com.sunpride.field.beta`. DEV is the separate test flavor of that Field source, not the Play release artifact.
 The 20 December continuation changes Field Android's offline authorization, retained references and session renewal as well as opt-in instrumentation. The separate Van app source and all iOS targets remain unchanged. The shared native-catalogue grant reader has an additive cached-filter argument, with existing default behavior preserved.
 
+## Recovery acceptance continuation (21 December 2026, Manila)
+
+The repeatable `scripts/wave1-recovery-proof.js` now checks three ordinary office actions independently: pause the phone, remove the phone, and withdraw the person's access. Each uses a separate disposable, fully migrated sample company, real sign-in/binding/signatures and real office commands. A 45-day-old request succeeds while active. A second request and a valid signed upload are frozen before the office action; afterward the exact upload, fresh challenge, ordinary read, accepted receipt and persisted request are checked. No permission or signature check is bypassed to manufacture recovery.
+
+All three current cases fail the required old-work acceptance: HTTP 401, no accepted receipt and no saved request, with the original operation unchanged. The current checker is a failing acceptance probe, not an implemented recovery path or a passing security test. New-work-after-disable, recovery concurrency, revoked-session renewal, and the full phone week remain unproved. The probe also caught an audit-target error: withdrawing an invitation previously recorded the operator's profile as the changed item. The owning command now records the withdrawn invitation, with a regression for disabled access and exact replay.
+
+`--server-proof` runs this recovery probe before the ordinary suites. For a focused rerun, use `bun scripts/wave1-acceptance.js --recovery-proof --output <private-evidence-directory>` with the same explicit lane environment. That mode leaves the ordinary suites and every device trip step `not_run`; it does not turn them into passes. Failed recovery produces `FAILED` and exit 1 in the acceptance summary. The standalone recovery probe uses exit 2 for a completed counterexample and exit 1 for a setup/runtime error. Evidence parsing rejects stale, incomplete, repeated-control and internally inconsistent results. No schedule was created or restarted.
+
 ## Rebased continuation (21 December 2026, Manila)
 
 The candidate is rebased onto `a93b29bd`, so SP-0373 phone stock requests are now present. Earlier statements below that phone requesting is absent describe historical candidates, not this one. The merged form reader preserves SP-0373's serialized stock readers, unread markers and notification behavior while retaining other authorized forms across day changes without expiry. The opt-in USB packet now queues an independent stock request offline, keeps its bytes and downloaded form through a physical ten-day clock jump, and sends it through the ordinary Field sender after reconnect. That request is separate from the pre-prepared route load; remote approval is never fabricated while transport is off.
@@ -49,10 +57,11 @@ From the worktree:
 
     bun scripts/wave1-acceptance.js --server-proof --output <private-evidence-directory>
 
-The script runs twelve exact files in separate processes, serially:
+The script first runs the three-case recovery probe above, then thirteen exact files in separate processes, serially:
 
 - `apps/api/test/w0w1-audit.test.js`: missing-audit regression, safe before/after, attribution,
   all five override kinds, replay, rollback and UPDATE/DELETE/TRUNCATE refusal.
+- `apps/api/test/org-invitation-audit.test.js`: withdrawing a person's invitation records the changed invitation rather than the operator, disables access and replays without another audit.
 - `apps/api/test/fiscal.test.js`: real sample Postgres fiscal/override writers and signed collections.
 - `apps/api/test/vanops.test.js`: existing signed route replay, canonical `postMovement`, exact lots,
   unload, cash/stock count, settlement, office approval and retry. Each accepted route operation now

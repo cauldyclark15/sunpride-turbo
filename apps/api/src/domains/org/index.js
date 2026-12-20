@@ -236,6 +236,7 @@ export function install(router, platform) {
             ? value
             : null) ??
           (path.startsWith("people/devices/") ? body.deviceId : null) ??
+          (path === "people/revoke" ? body.invitationId : null) ??
           body.outletId ??
           body.profileId ??
           body.unitId ??

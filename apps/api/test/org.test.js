@@ -300,8 +300,9 @@ describe("people, invitations and teams", () => {
           await h.db`select * from profiles where id=${target.profileId}`,
         assignments:
           await h.db`select * from employee_assignments where profile_id=${target.profileId} order by effective_from,id`,
-        audits:
-          await h.db`select * from audit_logs where entity_id=${target.profileId}`,
+        audits: /** @type {any[]} */ (
+          await h.db`select * from audit_logs where entity_id=${target.profileId}`
+        ),
         receipts:
           await h.db`select * from org_command_receipts where command='people/assign' and request_key=${target.profileId}`,
       });
@@ -347,7 +348,21 @@ describe("people, invitations and teams", () => {
       expect(history.body).toContainEqual(
         expect.objectContaining({ reason: "Team transfer" }),
       );
-      expect((await snapshot()).audits).toHaveLength(1);
+      const audits = (await snapshot()).audits;
+      expect(
+        audits.filter((row) => row.action === "people.assign"),
+      ).toHaveLength(1);
+      // SP-0377 also indexes the profile update. Preserve the refused-write
+      // snapshots above and require both added rows: command plus shared index.
+      const changes = audits.filter(
+        (row) =>
+          row.action !== "people.assign" &&
+          !before.audits.some((old) => old.id === row.id),
+      );
+      expect(audits).toHaveLength(before.audits.length + 2);
+      expect(
+        changes.map((row) => [row.entity_type, row.action]).sort(),
+      ).toEqual([["profiles", "data.update"]]);
     },
   );
   test("WEB-020 keeps reasons optional for staff phone edits without a branch or role change", async () => {
@@ -1978,7 +1993,8 @@ describe("loosened rules (jc)", () => {
     );
     expect(reasons[manager.profileId]).toBe("Realignment of Agents");
     expect(reasons[admin.profileId]).toBeUndefined();
-    const [routeReason] = await h.db`select reason from route_territories where route_id=${blank.body}`;
+    const [routeReason] =
+      await h.db`select reason from route_territories where route_id=${blank.body}`;
     expect(routeReason.reason).toBe(NO_REASON);
   });
   test("rule 4: the person who added a customer can approve it", async () => {

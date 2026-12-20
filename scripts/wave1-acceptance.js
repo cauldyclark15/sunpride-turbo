@@ -3,10 +3,12 @@
 import { resolve, join } from "node:path";
 import { mkdir } from "node:fs/promises";
 import { createDb } from "../packages/db/src/client.js";
+import { recoveryProofStatus } from "./wave1-recovery-result.js";
 
 const ROOT = resolve(import.meta.dir, "..");
 export const SERVER_SUITES = [
   "w0w1-audit.test.js",
+  "org-invitation-audit.test.js",
   "fiscal.test.js",
   "vanops.test.js",
   "stock-requests.test.js",
@@ -164,13 +166,15 @@ export async function prerequisites(root = ROOT) {
 /** @param {string[]} [args] */
 export async function run(args = process.argv.slice(2)) {
   const execute = args.includes("--server-proof");
+  const executeRecovery = execute || args.includes("--recovery-proof");
   const outputIndex = args.indexOf("--output");
   if (outputIndex < 0 || !args[outputIndex + 1])
     throw new Error("Set --output to a private evidence directory.");
   if (
     args.some(
       (a, i) =>
-        !["--server-proof", "--output"].includes(a) && i !== outputIndex + 1,
+        !["--server-proof", "--recovery-proof", "--output"].includes(a) &&
+        i !== outputIndex + 1,
     )
   )
     throw new Error("Unknown argument.");
@@ -186,6 +190,39 @@ export async function run(args = process.argv.slice(2)) {
     schema = await auditSchema(schemaDb);
   } finally {
     await schemaDb.close();
+  }
+  let recovery = { status: "not_run", exit: null, evidence: null };
+  if (executeRecovery) {
+    const startedAt = Date.now();
+    const target = join(output, "recovery");
+    const proc = Bun.spawn(
+      [
+        process.execPath,
+        join(ROOT, "scripts/wave1-recovery-proof.js"),
+        "--output",
+        target,
+      ],
+      {
+        cwd: ROOT,
+        env,
+        stdout: "pipe",
+        stderr: "pipe",
+      },
+    );
+    const [stdout, stderr, exit] = await Promise.all([
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text(),
+      proc.exited,
+    ]);
+    await Bun.write(join(output, "recovery.log"), stdout + stderr);
+    const proof = await Bun.file(join(target, "result.json"))
+      .json()
+      .catch(() => null);
+    recovery = {
+      status: recoveryProofStatus(exit, proof, startedAt),
+      exit,
+      evidence: join(target, "result.json"),
+    };
   }
   const suites = [];
   for (const suite of SERVER_SUITES) {
@@ -216,14 +253,19 @@ export async function run(args = process.argv.slice(2)) {
       fail,
     });
   }
+  const failed =
+    suites.some((s) => s.status === "failed") ||
+    !schema.immutable ||
+    ["failed", "error"].includes(recovery.status);
   const result = {
     issue: "SP-0377",
     recordedAt: new Date().toISOString(),
-    verdict: "INCOMPLETE",
+    verdict: failed ? "FAILED" : "INCOMPLETE",
     proofKind: "server_sample_only",
     app: "com.sunpride.field.beta",
     schema,
     prerequisiteFindings: missing,
+    recovery,
     suites,
     trip: TRIP_STEPS.map((step) => ({
       step,
@@ -254,6 +296,7 @@ export async function run(args = process.argv.slice(2)) {
         verdict: result.verdict,
         proofKind: result.proofKind,
         prerequisites: missing,
+        recovery,
         suites,
         evidence: join(output, "result.json"),
       },
@@ -261,7 +304,7 @@ export async function run(args = process.argv.slice(2)) {
       2,
     ),
   );
-  return suites.some((s) => s.status === "failed") || !schema.immutable ? 1 : 2;
+  return failed ? 1 : 2;
 }
 if (import.meta.main) {
   try {
