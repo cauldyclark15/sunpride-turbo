@@ -1,8 +1,8 @@
-import { resolvePrice } from "../orders/pricing.js";
+import { resolvePrice } from "./route-commercial.js";
 import { activePromotions, alignPromotionPriceLists } from "../tpm/active.js";
 import { evaluateSchemes as applyPromotions } from "../tpm/engine.js";
 import { eligibilityFacts } from "../tpm/campaigns.js";
-import { nativePromotions, schemeAccountKey } from "../tpm/native-context.js";
+import { nativePromotions } from "../tpm/native-context.js";
 import { productFor, stockBearing } from "./facts.js";
 import { integer, safeNumber, refuse, extend, rows, uuid } from "./model.js";
 import {
@@ -70,9 +70,10 @@ export async function quoteVanSchemes(db, trip, actor, env, p, customer) {
       refuse("Paid and free units do not reconcile", "invalid_request");
     const price = await resolvePrice(db, {
       organizationId: trip.organization_id,
+      routeSales: actor.routeSales === true,
       productId: product.id,
       uom: product.base_code,
-      channelKey: customer.channel,
+      channelKey: actor.routeSales ? "*" : customer.channel,
       customerCode: customer.customerCode,
       outletId: customer.id,
       at,
@@ -121,15 +122,6 @@ export async function quoteVanSchemes(db, trip, actor, env, p, customer) {
     ),
     facts,
   );
-  if (
-    quote.promotionsApplied.some((p) => p.earnedCentavos > 0) &&
-    (!customer.customerCode ||
-      customer.customerCode !== (await schemeAccountKey(db, customer.id, at)))
-  )
-    refuse(
-      "Link this store to its SAP account before earning rebates",
-      "invalid_request",
-    );
   paidLines.forEach((line, index) => {
     captured.get(line.productId).discount = quote.lineDiscounts[index];
   });

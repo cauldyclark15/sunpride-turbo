@@ -12,6 +12,7 @@ import {
   PROFILE_ROUTE,
 } from "../src/domains/callflow/engine.js";
 import { today } from "../src/domains/van/model.js";
+import { collectEarlierInvoice } from "./route-day-collections-proof.js";
 import { stockCountCode } from "../src/domains/van/approvals.js";
 const accepted = /** @type {string[]} */ ([]);
 const manifest = /** @type {{clientRequestId:string,kind:string}[]} */ ([]);
@@ -104,6 +105,40 @@ test("SP-0380 phone opens loaded stock without any coverage plan or trip; repeat
     (await h.db`select trip_id from truck_week_trips where week_id=${week}`)
       .length,
   ).toBe(1);
+});
+
+test("SP-0380 seller confirms checker-loaded stock without posting it twice", async () => {
+  const tripId = (await open()).body.tripId;
+  const at = Date.now(),
+    key = crypto.randomUUID();
+  const r = await signedPost(h, seller, "/api/sync/push", {
+    version: 2,
+    app: "field-android",
+    deviceId: seller.deviceId,
+    scopeId: unit,
+    operations: [
+      {
+        clientOpId: key,
+        opType: "route.stock.confirm",
+        clientTime: at,
+        dependsOn: [],
+        payload: {
+          tripId,
+          deviceTime: at,
+          lines: [{ productId: product, actualBase: "20" }],
+        },
+      },
+    ],
+  });
+  expect(r.body.results[0]).toMatchObject({ status: "applied" });
+  expect((await h.db`select id from inventory_movements`).length).toBe(0);
+  expect(
+    (
+      await h.db`select facts from route_day_confirmations where trip_id=${tripId} and kind='stock_in'`
+    )[0].facts.lines[0].actualBase,
+  ).toBe("20");
+  accepted.push(key);
+  manifest.push({ clientRequestId: key, kind: "route.stock.confirm" });
 });
 
 test("SP-0380 starts with a recorded skip reason and no load document or readings", async () => {
@@ -266,8 +301,8 @@ test("SP-0380 new store capture has a stable phone identity, needs no approval, 
   const ack = await send("route.store.capture", {
     outletId: alias,
     name: "Sample new store",
-    address: "Sample street",
-    contactName: "Sample buyer",
+    address: "",
+    contactName: "",
   });
   const [capture] =
     await h.db`select * from route_store_captures where client_outlet_id=${alias}`;
@@ -322,6 +357,17 @@ test("SP-0380 new store capture has a stable phone identity, needs no approval, 
   ).toBe(alias);
   expect(data.policy.routeStore.callFlow.definition.channelProfile).toBe(
     PROFILE_ROUTE,
+  );
+});
+
+test("SP-0380 a collection-only visit settles an earlier bill with no printer, channel or SAP wait", async () => {
+  await collectEarlierInvoice(
+    h,
+    seller,
+    unit,
+    (await open()).body.tripId,
+    accepted,
+    manifest,
   );
 });
 

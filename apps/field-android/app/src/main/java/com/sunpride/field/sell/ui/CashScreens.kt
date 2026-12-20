@@ -17,7 +17,7 @@ import com.sunpride.field.sell.pos.*
  * difference, its reason and (above the office tolerance) the supervisor's code. Once saved it shows the result
  * and the trip sells nothing more.
  */
-@Composable fun CashCountScreen(c: VanController) {
+@Composable fun LegacyCashCountScreen(c: VanController) {
     val summary = c.cashSummary
     val saved = summary?.saved
     val draft = c.cashDraft

@@ -67,7 +67,7 @@ class ReturnStore(private val store: RoomVanStore) {
         val policy=if(RouteOpsStore(store).version()==1) ReturnPolicy(checkNotNull(configured).map {r->
             ReturnPolicy.DEFAULT.reason(r.getString("code"))?.copy(label=r.getString("label"),batchRequired=true)
                 ?:ReturnReasonRule(r.getString("code"),r.getString("label"),listOf(ReturnDispositionRule(ReturnDisposition.BAD_STOCK)),batchRequired=true)
-        }) else ReturnPolicy.DEFAULT
+        }) else if(dao.meta(s,d)?.policyJson?.let {JSONObject(it).optJSONObject("routeStore")!=null}==true) ReturnPolicy(ReturnPolicy.DEFAULT.reasons.map {it.copy(batchRequired=true)}) else ReturnPolicy.DEFAULT
         return ReturnContext(tripOpen(), dao.customerRows(s, d).map { it.asCustomer() },
             dao.productRows(s, d).map { VanBootstrapCodec.product(JSONObject(it.json)) }, sales(), returnedBase(),
             policy=policy,stockCounted = trip != null && dao.stockReconciliation(s,d,trip.tripId) != null)
@@ -88,7 +88,8 @@ class ReturnStore(private val store: RoomVanStore) {
         val custodyOnly=ReturnRules.custodyOnly(captured,RouteOpsStore(store).version())
         val quote=if(custodyOnly)captured.heldCapture() else captured
         val t = checkNotNull(dao.trip(s, d))
-        if(RouteOpsStore(store).version()==1) ReturnEvidence.validate(request)
+        val routeSales=dao.meta(s,d)?.policyJson?.let {JSONObject(it).optJSONObject("routeStore")!=null}==true
+        if(routeSales || RouteOpsStore(store).version()==1) ReturnEvidence.validate(request,photoRequired=!routeSales)
         val customer = context.customers.single { it.outletId == request.customerId }
         val operationsVersion=RouteOpsStore(store).version()
         val batches=mutableMapOf<Int,JSONArray>()

@@ -363,11 +363,7 @@ export async function beginCall(ctx, input) {
   if (ctx.payload.flowDefinitionId !== config.definition.id)
     refuse("invalid_plan");
   const at = ctx.payload.deviceTime;
-  if (
-    !Number.isSafeInteger(at) ||
-    at > ctx.now + 60000 ||
-    ctx.now - at > 7 * 86400000
-  )
+  if (!Number.isSafeInteger(at) || at < 0 || at > ctx.now + 60000)
     refuse("wrong_date");
   await ctx.db`select pg_advisory_xact_lock(hashtext(${`callflow:${ctx.actor.profileId}`}))`;
   // Server housekeeping only: never fabricate an End, a no-order reason or dwell for yesterday.
@@ -549,7 +545,11 @@ export async function closeCall(ctx, call) {
     call.reasons_snapshot.find(
       (/** @type {any} */ r) => r.code === p.zeroSaleReason,
     );
-  if (!order && !reason && !executionOnly) refuse();
+  const [activity] =
+    call.definition_snapshot?.channelProfile === PROFILE_ROUTE
+      ? await ctx.db`select exists(select 1 from call_step_events where call_id=${call.id} and adapter in ('payment','return_pickup')) as done`
+      : [];
+  if (!order && !reason && !executionOnly && !activity?.done) refuse();
   const duration = at - start,
     short = duration < config.policy.minDwellMs;
   if (

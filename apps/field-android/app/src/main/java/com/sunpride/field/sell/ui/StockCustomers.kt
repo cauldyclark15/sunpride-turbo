@@ -125,7 +125,24 @@ import com.sunpride.field.sell.data.*
 }
 @Composable fun CustomersScreen(c: VanController) {
     var query by remember { mutableStateOf("") }
-    val filtered = c.customers.filter { query.isBlank() || it.name.contains(query,true) || it.code.contains(query,true) }
+    var nearby by remember { mutableStateOf<org.json.JSONObject?>(null) }
+    var locationNote by remember { mutableStateOf<String?>(null) }
+    val scope=rememberCoroutineScope()
+    val context=androidx.compose.ui.platform.LocalContext.current
+    fun locate() { scope.launch {
+        nearby=runCatching {if(c.callLocationSource!=null) c.callLocationSource.invoke() else com.sunpride.field.sell.location.VanCallLocation.capture(context)}.getOrNull()
+        locationNote=if(nearby==null) "Location unavailable. Use search." else null
+    } }
+    val permission=androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) {locate()}
+    val filtered = c.customers.filter { query.isBlank() || it.name.contains(query,true) || it.code.contains(query,true) }.let { rows ->
+        val fix=nearby
+        val pins=c.routeDay?.optJSONArray("pins")?.let(com.sunpride.field.sell.sync.VanBootstrapCodec::objects).orEmpty()
+        if(fix==null) rows else rows.sortedBy {customer ->
+            val pin=pins.firstOrNull {it.getString("outletId")==customer.outletId}
+            if(pin==null) Double.POSITIVE_INFINITY else android.location.Location("store").apply {latitude=pin.getDouble("latitude");longitude=pin.getDouble("longitude")}
+                .distanceTo(android.location.Location("phone").apply {latitude=fix.getDouble("latitude");longitude=fix.getDouble("longitude")}).toDouble()
+        }
+    }
     // IP-HOLD: carts parked for customers on this trip; recalling one opens that customer's sale with the cart back in it.
     LaunchedEffect(Unit) { c.refreshHeld() }
     val held = c.heldOf(com.sunpride.field.sell.pos.HeldCartRules.SURFACE_VAN)
@@ -136,6 +153,13 @@ import com.sunpride.field.sell.data.*
     ScreenFrame("Sell",trailing = { SyncPill(c) },message = c.message) {
         if (held.isNotEmpty()) ListRow("Held carts (${held.size})","Carts you parked for a customer · tap to recall","held-carts-row",onClick = { heldOpen = true },glyph = GlyphKind.RECEIPT)
         LabeledField("Search customers",query,{ query = it },"customer-search",maxLength = 150)
+        if(routeSales) {
+            SecondaryButton(if(nearby==null) "Nearby" else "Nearby ✓",{
+                if(c.callLocationSource!=null || androidx.core.content.ContextCompat.checkSelfPermission(context,android.Manifest.permission.ACCESS_FINE_LOCATION)==android.content.pm.PackageManager.PERMISSION_GRANTED) locate()
+                else permission.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION,android.Manifest.permission.ACCESS_COARSE_LOCATION))
+            },Modifier.testTag("nearby-stores"),!c.busy)
+            locationNote?.let {Text(it)}
+        }
         if (!canAdd) Text("Connect to add stores.",style = MaterialTheme.typography.bodyMedium)
         (if(routeSales) listOf("all" to "Stores") else listOf("route" to "Stores","unplanned" to "More stores","walk_in" to "Added stores")).forEach { (source,label) ->
             val group = filtered.filter { source=="all" || it.source == source }.let { if (source == "route") it.sortedBy { it.sequence ?: Int.MAX_VALUE } else it }
@@ -160,12 +184,12 @@ import com.sunpride.field.sell.data.*
     var reason by remember { mutableStateOf("") }
     val routeStore = c.policy?.routeStoreJson != null
     ScreenFrame("Add store",c::back,action = "Save",actionTag = "save-walk-in",enabled = !c.busy && name.isNotBlank() &&
-        (if (routeStore) address.isNotBlank() && contact.isNotBlank() else c.policy?.walkInAllowed == true && reason.isNotBlank()),
+        (routeStore || c.policy?.walkInAllowed == true && reason.isNotBlank()),
         onAction = { if(routeStore) c.addRouteStore(name,address,contact) else c.walkIn(name,reason) },message = c.message) {
         LabeledField("Store name",name,{ name = it },"walk-in-name",maxLength = 150)
         if(routeStore) {
-            LabeledField("Address",address,{ address = it },"new-store-address",maxLength = 500)
-            LabeledField("Contact",contact,{ contact = it },"new-store-contact",maxLength = 100)
+            LabeledField("Address · optional",address,{ address = it },"new-store-address",maxLength = 500)
+            LabeledField("Contact · optional",contact,{ contact = it },"new-store-contact",maxLength = 100)
         } else LabeledField("Reason",reason,{ reason = it },"walk-in-reason")
     }
 }
@@ -183,6 +207,7 @@ import com.sunpride.field.sell.data.*
             }
         }
         VanCallPanel(c)
+        RouteCollectionCard(c)
         // VAN-019: returns are taken from the customer, like a sale.
         if (customer != null) SecondaryButton(if (c.returnDraft?.customer?.outletId == customer.outletId) "Continue return" else "Add return",
             { c.startReturn(customer) },Modifier.testTag("start-return"),!c.busy && VanRules.canSell(c.trip))

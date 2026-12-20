@@ -205,7 +205,7 @@ object StockReconciliationRules {
         val reasons = StockVarianceReasons.offered(policy).map { it.code }.toSet()
         lines.forEach { line ->
             val differs = line.expectedBase != line.countedBase
-            if (differs && line.reasonCode !in reasons) throw StockRefused(StockProblem.REASON_REQUIRED)
+            if (differs && policy?.routeStoreJson==null && line.reasonCode !in reasons) throw StockRefused(StockProblem.REASON_REQUIRED)
             if (!differs && !line.reasonCode.isNullOrBlank()) throw StockRefused(StockProblem.COUNT_INVALID)
         }
     }

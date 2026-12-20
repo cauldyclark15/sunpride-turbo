@@ -16,14 +16,14 @@ class SimpleSyncTest {
     private fun row(id: String, kind: String, status: String, code: String? = null) = OutboxRow("v2|s","d",id,"t",kind,
         """{"kind":"$kind","clientRequestId":"$id","payload":{"deviceTime":1}}""",1,null,status,code)
 
-    @Test fun onlyThreeStatesAndRefusedWorkIsNeverCounted() {
-        assertEquals("All sent", SyncHealth.line(SyncStatus(review = 4, received = 2, health = "synced")))
-        assertEquals("Waiting to send (3)", SyncHealth.line(SyncStatus(queued = 2, sending = 1, review = 9, health = "synced")))
+    @Test fun refusedWorkStaysVisibleWithoutTechnicalWords() {
+        assertEquals("Check work (4)", SyncHealth.line(SyncStatus(review = 4, received = 2, health = "synced")))
+        assertEquals("Check work (9)", SyncHealth.line(SyncStatus(queued = 2, sending = 1, review = 9, health = "synced")))
         assertEquals("Waiting for signal (1)", SyncHealth.line(SyncStatus(queued = 1, health = "retry_pending")))
         // Held under an earlier sign-in and parked work count as waiting to send.
         assertEquals("Waiting to send (5)", SyncHealth.line(SyncStatus(held = 2, phoneOnly = 3, health = "held_for_review")))
-        assertEquals("All sent\nLast sent: Not yet", SyncHealth.footer(SyncStatus(review = 1), "Not yet"))
-        assertEquals(setOf("All sent","Waiting to send","Waiting for signal"), SimpleSync.entries.map { it.label }.toSet())
+        assertEquals("Check work (1)\nLast sent: Not yet", SyncHealth.footer(SyncStatus(review = 1), "Not yet"))
+        assertEquals(setOf("All sent","Waiting to send","Waiting for signal","Check work"), SimpleSync.entries.map { it.label }.toSet())
         assertNull(SyncHealth.healthLabel("held_for_review")); assertNull(SyncHealth.healthLabel("retry_pending"))
         assertEquals(OfficeState.WITH_OFFICE, SyncHealth.office(OutboxRules.OFFICE, false))
         assertEquals(OfficeState.WITH_OFFICE, SyncHealth.office("rejected", false))

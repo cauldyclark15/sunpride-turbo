@@ -568,7 +568,7 @@ export async function exerciseRoute(
     (
       await h.db`select count(*)::int as n from van_sap_requests where source_id=${settlement.id}`
     )[0].n,
-  ).toBe(1);
+  ).toBe(0);
   for (const op of saved)
     expect((await h.signed(who, op)).body.results[0].status).toBe("duplicate");
   expect(
@@ -613,8 +613,8 @@ export async function exerciseRoute(
   });
   expect(detail.vanOps.vanContainers[0].quantity).toBe("0");
   expect(detail.vanOps.containers[0].outstanding).toBe("1");
-  expect(detail.vanOps.settlementState).toBe("approved_pending_sap");
-  expect(detail.settlementStatus).toBe("approved_pending_sap");
+  expect(detail.vanOps.settlementState).toBe("approved");
+  expect(detail.settlementStatus).toBe("approved");
   const stopFacts = detail.vanOps.observations.filter(
     (/** @type {any} */ o) => o.kind === "stop",
   );

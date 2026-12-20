@@ -1,4 +1,6 @@
 import { routeStoreOffer } from "./route-stores.js";
+import { routeStockSnapshot, routeAuditSnapshot } from "./route-stock.js";
+import { routeReceivables } from "./route-collections.js";
 import { modeAt, modeBundle } from "../storepos/model.js";
 import { callSnapshot } from "../availability/calls.js";
 import { tx } from "@sunpride/db/client";
@@ -17,7 +19,8 @@ import { routeBundle } from "./route-read.js";
 import { ApiError } from "../../core/errors.js";
 import { actorFor } from "../../core/context.js";
 import { requireCapability } from "../../core/capabilities.js";
-import { resolvePrice } from "../orders/pricing.js";
+import { resolvePrice, routeCredit } from "./route-commercial.js";
+import { authorityContext } from "../fiscal/authority.js";
 import { schemeFeed } from "./schemes.js";
 import { cachedCreditView, creditTerms } from "../integration/credit-view.js";
 import { creditRequestsForTrip } from "../integration/credit-exceptions.js";
@@ -339,7 +342,7 @@ export async function bundle(ctx, env) {
     let trips =
       storePos?.mode === "store"
         ? []
-        : await db`select id from van_trips where salesperson_profile_id=${actor.profileId} and service_date=${serviceDate} and status not in ('cancelled','closed') and deleted_at is null order by created_at desc limit 2`;
+        : await db`select id from van_trips where salesperson_profile_id=${actor.profileId} and (service_date=${serviceDate} or ${device.app === "field-android"} and service_date<${serviceDate}) and status not in ('cancelled','closed') and deleted_at is null order by created_at desc limit 2`;
     // Sequential trips are allowed after settlement; only multiple OPEN trips are ambiguous.
     // Keep the latest closed trip visible when the office has not planned the next one yet.
     if (!trips.length && storePos?.mode !== "store")
@@ -411,7 +414,14 @@ export async function bundle(ctx, env) {
       : [];
     // Only truck rows holding stock in some status, or for a planned load line, reference a product. A historical
     // all-zero row owes the phone nothing; counting it would multiply every outlet by dead products (still bounded below).
-    const loadProductIds = new Set(lines.map((l) => l.product_id));
+    const routeStock =
+      device.app === "field-android"
+        ? await routeStockSnapshot(db, trip)
+        : null;
+    const loadProductIds = new Set([
+      ...lines.map((l) => l.product_id),
+      ...(routeStock?.lines ?? []).map((/** @type {any} */ l) => l.productId),
+    ]);
     /** @type {any[]} */ const balances = complete(
       await db`select * from inventory_balances where location_id=${trip.truck_location_id} and deleted_at is null
         and (${stockBearing(db)} ${loadProductIds.size ? db`or product_id in ${db([...loadProductIds])}` : db``}) order by product_id limit 501`,
@@ -421,6 +431,7 @@ export async function bundle(ctx, env) {
       ...new Set(
         [
           ...lines.map((l) => l.product_id),
+          ...loadProductIds,
           ...balances.map((b) => b.product_id),
         ].filter(Boolean),
       ),
@@ -501,21 +512,27 @@ export async function bundle(ctx, env) {
         throw e;
       }
       // F-112: one cached SAP read, never hundreds of synchronous provider checks during bootstrap.
-      const creditSnapshot = await cachedCreditView(
-        db,
-        o.customerCode,
-        await creditTerms(db, o.id, ctx.now),
-        ctx.now,
-      );
-      creditSnapshots[o.id] = creditSnapshot;
-      const credit =
-        creditSnapshot.availableMinor === null ||
-        creditSnapshot.termsDays === null
+      const creditSnapshot =
+        device.app === "field-android"
           ? null
-          : {
-              termsDays: creditSnapshot.termsDays,
-              availableMinor: creditSnapshot.availableMinor,
-            };
+          : await cachedCreditView(
+              db,
+              o.customerCode,
+              await creditTerms(db, o.id, ctx.now),
+              ctx.now,
+            );
+      if (creditSnapshot) creditSnapshots[o.id] = creditSnapshot;
+      const credit =
+        device.app === "field-android"
+          ? await routeCredit(db, o.id, ctx.now)
+          : !creditSnapshot ||
+              creditSnapshot.availableMinor === null ||
+              creditSnapshot.termsDays === null
+            ? null
+            : {
+                termsDays: creditSnapshot.termsDays,
+                availableMinor: creditSnapshot.availableMinor,
+              };
       const sourceList = new Map();
       sourceLists.set(o.id, sourceList);
       const nativePrices = [];
@@ -523,6 +540,7 @@ export async function bundle(ctx, env) {
       for (const p of products) {
         const price = await resolvePrice(db, {
           organizationId: trip.organization_id,
+          routeSales: device.app === "field-android",
           productId: p.productId,
           uom: p.uomCode,
           channelKey: o.channel,
@@ -695,6 +713,9 @@ export async function bundle(ctx, env) {
       tripPolicy.tripClose = {
         ...tripPolicy.tripClose,
         requireUploadsSent: false,
+        ...(device.app === "field-android"
+          ? { exceptionsNeedReview: false }
+          : {}),
       };
       tripPolicy.cashReconciliation.approvalRequired = false;
       tripPolicy.stockReconciliation.approvalRequired = false;
@@ -727,6 +748,12 @@ export async function bundle(ctx, env) {
               routeStore: {
                 priceListId: newStore.priceListId,
                 callFlow: newStore.callFlow,
+                stockIn: routeStock,
+                audit: await routeAuditSnapshot(db, trip),
+                receivables: await routeReceivables(db, actor, customers),
+                pins: customers.length
+                  ? await db`select outlet_id as "outletId",latitude,longitude from outlet_pins where outlet_id in ${db(customers.map((c) => aliases.find((/** @type {any} */ a) => a.client_outlet_id === c.outletId)?.outlet_id ?? c.outletId))} and status='verified' and deleted_at is null and effective_from<=now() and (effective_to is null or effective_to>now())`
+                  : [],
               },
             }
           : {}),
@@ -757,17 +784,34 @@ export async function bundle(ctx, env) {
           : {}),
         paymentMethods: await tenderPolicy(db, trip.org_unit_id),
         fiscal: {
-          ...(await fiscalBundle(db, actor, trip, device.id, env, {
-            creditMemo: ctx.params.refunds === true,
-          })),
+          ...(device.app === "field-android"
+            ? {
+                required: false,
+                ranges: [],
+                authority: await authorityContext(
+                  db,
+                  actor,
+                  trip.org_unit_id,
+                  env,
+                ),
+              }
+            : await fiscalBundle(db, actor, trip, device.id, env, {
+                creditMemo: ctx.params.refunds === true,
+              })),
           customerChannels: Object.fromEntries(
-            customerChannels.map((/** @type {any} */ c) => [c.id, c.channel]),
+            customerChannels.map((/** @type {any} */ c) => [
+              c.id,
+              device.app === "field-android" ? "*" : c.channel,
+            ]),
           ),
           taxVersion: 1,
           taxQuotes,
           schemeHolds: schemes.holds,
           creditSnapshots,
-          sapCreditRequests: await creditRequestsForTrip(db, actor, trip),
+          sapCreditRequests:
+            device.app === "field-android"
+              ? []
+              : await creditRequestsForTrip(db, actor, trip),
         },
         ...(ctx.params.schemeEngine === 1
           ? { schemes: { engineVersion: 1, outlets: schemeContexts } }

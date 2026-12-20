@@ -207,7 +207,7 @@ export async function submitSettlement(db, trip, actor, p) {
     },
     salesCentavos: sales.total,
     varianceCentavos: variance === null ? null : String(variance),
-    varianceValueSource: "operational count estimate; SAP valuation pending",
+    varianceValueSource: "Stock count estimate",
     toleranceBasisPoints: tolerance,
     breach,
     events,
@@ -370,18 +370,6 @@ export async function decideSettlement(db, actor, p) {
     await db`update van_trips set status='closed',closed_at=now(),updated_at=now() where id=${trip.id}`;
   }
   await db`insert into van_settlement_decisions(settlement_id,decision,note,actor_profile_id) values(${s.id},${decision},${note},${actor.profileId})`;
-  const posting =
-    decision === "approved"
-      ? await enqueueSapPosting(db, {
-          sourceId: s.id,
-          kind: "van_settlement",
-          facts: {
-            ...s.facts,
-            contentHash: s.content_hash,
-            version: s.version,
-          },
-        })
-      : null;
   await audit(db, trip, actor, `van.settlement.${decision}`, s.id, {
     version: s.version,
     note,
@@ -390,11 +378,7 @@ export async function decideSettlement(db, actor, p) {
     tripId: trip.id,
     settlementId: s.id,
     decision,
-    postingStatus: posting?.quarantined
-      ? "refused_sap"
-      : decision === "approved"
-        ? "pending_sap"
-        : "not_requested",
+    postingStatus: decision === "approved" ? "complete" : "not_requested",
   };
 }
 

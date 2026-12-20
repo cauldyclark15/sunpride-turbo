@@ -81,7 +81,7 @@ import org.json.JSONObject
     } } else null) {
         Text("Saved on this phone. Sent at the next sync.",style=MaterialTheme.typography.bodyMedium)
         val state=snapshot?.optString("settlementState")?.takeIf { it!="null" && it.isNotEmpty() }
-        if(c.tripClosed) Text(when(state) { "pending_supervisor"->"Pending supervisor";"rejected"->"Returned for correction · office follow-up needed";"posted"->"Posted";"approved_pending_sap"->"Approved · waiting for SAP";else->"Done here · waiting to sync" },Modifier.testTag("local-settlement-state"))
+        if(c.tripClosed) Text(when(state) { "pending_supervisor"->"Office review";"rejected"->"Check with office";"approved","posted","approved_pending_sap"->"Approved";else->"Day ended" },Modifier.testTag("local-settlement-state"))
         scorecard?.let {card->SectionCard("Daily scorecard") {
             Text("Sales before returns · ${routeMoney(card.optString("salesCentavos"))}",Modifier.testTag("route-scorecard-sales"))
             Text("Calls · ${card.optInt("calls")} of ${card.optInt("plannedCalls")} planned stores")

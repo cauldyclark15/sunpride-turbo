@@ -26,7 +26,7 @@ internal object CanonicalPromotions {
             require(milli.mod(divisor) == BigInteger.ZERO)
             SchemeLine(line.product.productId,line.product.uomCode,milli.divide(divisor).toString().toLong(),line.price?.unitPriceMinor)
         }
-        val quote = NativeSchemeQuote.evaluate(context,customer.outletId,wire,now,true)
+        val quote = NativeSchemeQuote.evaluate(context,customer.outletId,wire,now,true,requireAccountLink=false)
         val result = quote.result
         val discounts = result.getJSONArray("lineDiscounts")
         rows.forEachIndexed { index,line -> line.discountMinor = discounts.getLong(index) }

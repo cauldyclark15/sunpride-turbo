@@ -83,7 +83,7 @@ import java.time.format.DateTimeFormatter
     }
 }
 private data class LoadDraft(val quantity: String, val reason: String?)
-@Composable fun CheckLoadScreen(c: VanController) {
+@Composable fun LegacyCheckLoadScreen(c: VanController) {
     val load = c.load
     val lines = load?.lines ?: emptyList()
     val drafts = remember(load?.loadId) { mutableStateMapOf<Int,LoadDraft>() }

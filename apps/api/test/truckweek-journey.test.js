@@ -559,55 +559,35 @@ test("the seller counts cash and stock, scans the unsold stock for unload and co
     })),
   });
   const [trip] = await h.db`select status from van_trips where id=${s.tripId}`;
-  expect(trip.status).toBe("closing");
-  // Local completion alone moves no stock: the warehouse has not received anything yet.
-  expect(await trucks()).toBe(RETURNED);
-  expect(await depotQty()).toBe(0);
-});
-
-test("the office receives the unload at the warehouse, takes the cash hand-in and a different supervisor signs the settlement", async () => {
-  const received = await van("finance", "observations/decide", {
-    tripId: s.tripId,
-    observationId: s.unloadId,
-    decision: "received",
-    lines: s.unload.map((/** @type {any} */ l) => ({
-      productId: l.productId,
-      status: l.status,
-      receivedBase: l.quantityBase,
-    })),
-    empties: [{ typeCode: "crate", quantity: "0" }],
-    note: "SAMPLE warehouse physical receipt",
-  });
-  expect(received.status, JSON.stringify(received.body)).toBe(200);
+  expect(trip.status).toBe("closed");
+  // Route Sales unloads once with the phone's close, without an office step.
   expect(await trucks()).toBe(0);
   expect(await depotQty()).toBe(RETURNED);
-  const remit = await van("finance", "cash/remit", {
-    tripId: s.tripId,
-    amountMinor: CASH,
-    reference: "SAMPLE-HANDIN",
+});
+
+test("the phone records cash hand-in after unloading; independent office remittance and signed audit follow separately", async () => {
+  await tripOp("route.cash.handin", { amountMinor: CASH });
+  expect(await trucks()).toBe(0);
+  expect(await depotQty()).toBe(RETURNED);
+  const [handin] =
+    await h.db`select facts from route_day_confirmations where trip_id=${s.tripId} and kind='cash_handover'`;
+  expect(handin.facts).toEqual({
+    expectedMinor: CASH,
+    countedMinor: CASH,
+    officeReceived: false,
   });
-  expect(remit.status, JSON.stringify(remit.body)).toBe(200);
-  const [settlement] =
-    await h.db`select id,content_hash from van_settlements where trip_id=${s.tripId}`;
-  s.settlementId = settlement.id;
-  const decided = await van("finance", "settlements/decide", {
-    tripId: s.tripId,
-    settlementId: settlement.id,
-    contentHash: settlement.content_hash,
-    decision: "approved",
-    note: "SAMPLE supervisor sign-off",
-  });
-  expect(decided.status, JSON.stringify(decided.body)).toBe(200);
+  expect(
+    await h.db`select id from van_settlements where trip_id=${s.tripId}`,
+  ).toHaveLength(0);
   const [trip] = await h.db`select status from van_trips where id=${s.tripId}`;
   expect(trip.status).toBe("closed");
-  const [request] =
-    await h.db`select status,acknowledgement from van_sap_requests where source_id=${settlement.id} and kind='van_settlement'`;
-  expect(request).toMatchObject({ status: "pending", acknowledgement: null });
+  expect(await h.db`select id from van_sap_requests`).toHaveLength(0);
   const events =
-    await h.db`select kind,delta_base::int as delta from van_stock_events where trip_id=${s.tripId} and kind in ('load','unload') order by kind`;
+    await h.db`select kind,delta_base::int as delta from van_stock_events where trip_id=${s.tripId} and kind in ('load','unload') order by kind,delta_base`;
   expect(events).toEqual([
     { kind: "load", delta: LOADED },
     { kind: "unload", delta: -RETURNED },
+    { kind: "unload", delta: 0 },
   ]);
 });
 
@@ -807,7 +787,7 @@ test("only another approver locks the week, with the confirmed remittance; the r
   expect((await week("manager", "lock", final, key)).body).toEqual(locked.body);
   const report = await audit();
   expect(report.locked).toBe(true);
-  expect(report.status).toBe("Approved - SAP pending");
+  expect(report.status).toBe("Approved");
   expect(report.contentHash).toBe(locked.body.contentHash);
   expect(report.facts.lines[0]).toMatchObject({
     loadedBase: LOADED,
@@ -862,32 +842,12 @@ test("only another approver locks the week, with the confirmed remittance; the r
   }
 });
 
-test("SAP acknowledges the settlement through the real outbox; the signed report keeps its facts and only the status moves", async () => {
+test("office approval ends the flow without an external acknowledgement; signed report facts and stock stay unchanged", async () => {
   const before = await audit();
-  expect(before.status).toBe("Approved - SAP pending");
-  sap = startMock({
-    path: h.filesDir + "/journey-sap.sqlite",
-    // Fixed lane port (5000..5009 only) next to the harness port; an OS-assigned port when no lane port is set.
-    port: process.env.SP_TEST_PORT ? Number(process.env.SP_TEST_PORT) + 1 : 0,
-    seed: false,
-  });
-  // The mock SAP only accepts goods movements between locations it knows (SAMPLE location masters, as in prod sync).
-  for (const code of [depot, truck])
-    sap.putMaster(
-      sampleMaster("location", code, {
-        locationCode: code,
-        plant: "SAMPLE-CEBU",
-        storageLocation: "D001",
-        status: "active",
-      }),
-    );
-  while (await runOutbox(h.db, { env: { SAP_ORIGIN: sap.origin } })) {}
-  const [request] =
-    await h.db`select status,acknowledgement from van_sap_requests where source_id=${s.settlementId} and kind='van_settlement'`;
-  expect(request.status).toBe("acknowledged");
-  expect(request.acknowledgement.reference).toContain("SAMPLE-");
+  expect(before.status).toBe("Approved");
+  expect(await h.db`select id from van_sap_requests`).toHaveLength(0);
   const after = await audit();
-  expect(after.status).toBe("SAP acknowledged");
+  expect(after.status).toBe("Approved");
   expect(after.facts).toEqual(before.facts);
   expect(after.contentHash).toBe(before.contentHash);
   const audits =
@@ -907,7 +867,7 @@ test("SAP acknowledges the settlement through the real outbox; the signed report
     { movement_type: "opening_balance", source_type: "sample", n: 1 },
     { movement_type: "pos_sale", source_type: "van_sale", n: 1 },
     { movement_type: "van_load", source_type: "truck_week_loading", n: 1 },
-    { movement_type: "van_unload", source_type: "van_unload_receipt", n: 1 },
+    { movement_type: "van_unload", source_type: "van_trip", n: 1 },
   ]);
   // Stock stayed physically consistent end to end: all of it is back in the depot or sold, none on the truck.
   expect(await trucks()).toBe(0);

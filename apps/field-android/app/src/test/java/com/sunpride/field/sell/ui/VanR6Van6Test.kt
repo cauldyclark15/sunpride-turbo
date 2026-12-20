@@ -78,7 +78,7 @@ class VanR6Van6Test {
 
     // VAN-086: a paused phone says so on Sync & posting, not "Last sync finished".
     @Test fun pausedPhoneSaysSyncIsPaused() {
-        assertTrue(SyncHealth.healthLabel(SyncHealth.PAUSED_HEALTH)!!.startsWith("Sync is paused"))
+        assertEquals("Phone paused. Ask the office to restore access.",SyncHealth.healthLabel(SyncHealth.PAUSED_HEALTH))
         assertEquals(null, SyncHealth.healthLabel("synced")) // SP-0190: the three states say it
     }
 

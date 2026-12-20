@@ -37,7 +37,8 @@ import kotlinx.coroutines.launch
     var camera by remember {mutableStateOf(false)}
     var photoBusy by remember {mutableStateOf(false)}
     val scope=rememberCoroutineScope()
-    val needsEvidence=c.policy?.operationsVersion==1
+    val routeSales=c.policy?.routeStoreJson!=null
+    val needsEvidence=routeSales || c.policy?.operationsVersion==1
     if(camera) {
         com.sunpride.field.sell.evidence.DamageCameraScreen({capture->scope.launch {
             photoBusy=true
@@ -48,7 +49,7 @@ import kotlinx.coroutines.launch
     val result = remember(draft,c.customers,c.products,c.returnFacts,c.trip,c.session,note) { c.returnResult(note) }
     val quote = result?.quote
     ScreenFrame("Returns",c::back,action = if (c.busy) "Saving…" else "Save return",actionTag = "save-return",
-        enabled = !c.busy && !photoBusy && result?.ok == true && (!needsEvidence || signature!=null && photo!=null && draft?.lines?.all {!it.lotNumber.isNullOrBlank()}==true),onAction = { c.saveReturn(note,signature,photo) },message = c.message,
+        enabled = !c.busy && !photoBusy && result?.ok == true && (!needsEvidence || signature!=null && (routeSales || photo!=null) && draft?.lines?.all {!it.lotNumber.isNullOrBlank()}==true),onAction = { c.saveReturn(note,signature,photo) },message = c.message,
         footer = when {
             draft == null || draft.lines.isEmpty() -> "Add a product"
             quote?.approvalRequired == true -> "Needs office approval"
@@ -104,8 +105,7 @@ import kotlinx.coroutines.launch
         }
         LabeledField("Note (optional)",note,{ note = it },"return-note")
         if(needsEvidence) SectionCard("Return proof") {
-            Text("Add batch, photo and signature.")
-            SecondaryButton(if(photo==null) "Take return photo" else "Retake return photo",{camera=true},Modifier.testTag("return-photo"),!photoBusy && !c.busy)
+            SecondaryButton(if(photo==null) "Photo · optional" else "Retake photo",{camera=true},Modifier.testTag("return-photo"),!photoBusy && !c.busy)
             if(photo!=null) Text("Photo ready")
             CustomerSignature(customerName,{customerName=it},{signature=it})
         }
@@ -189,7 +189,9 @@ import kotlinx.coroutines.launch
     val receipt = c.lastReturn
     val context = androidx.compose.ui.platform.LocalContext.current
     val routeVisit = c.callFlow?.let(com.sunpride.field.sell.callflow.RouteCallRules::isRoute) == true
-    ScreenFrame("Return saved",action = if(routeVisit) "Next store" else "Done",actionTag = "return-done",onAction = { if(routeVisit) c.recordCallFlow("call.close",context,org.json.JSONObject()) else c.open(Page.HOME) }) {
+    var note by remember(receipt?.returnId) { mutableStateOf("") }
+    ScreenFrame("Return saved",action = if(routeVisit) "Next store" else "Done",actionTag = "return-done",onAction = { if(routeVisit) c.recordCallFlow("call.close",context,org.json.JSONObject().put("note",note)) else c.open(Page.HOME) }) {
+        if(routeVisit) CompletedVisit(c,note){note=it}
         if (receipt == null) { Text("No return to show."); return@ScreenFrame }
         SectionCard("Return number") {
             Text(receipt.returnNumber.replaceFirst(Regex("-(?=[0-9A-F]{8}-[0-9]{4,}$)"),"-\n"),style = MaterialTheme.typography.titleMedium,

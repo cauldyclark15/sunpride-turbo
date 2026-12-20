@@ -28,13 +28,15 @@ import com.sunpride.field.sell.pos.PosMoney
             }
             c.tripClosed -> {
                 Text("Day ended",style = MaterialTheme.typography.headlineMedium,modifier = Modifier.testTag("trip-status"))
+                RouteAuditCard(c)
+                RouteCashHandinCard(c)
                 ListRow("Receipts",PosMoney.format(total,"PHP"),"day-receipts",onClick = { c.open(Page.RECEIPTS) },glyph = GlyphKind.RECEIPT)
             }
             trip.status == "loaded" && !trip.startPending -> {
                 SectionCard(trip.vehicle?.plateNumber ?: "Van stock") {
                     Text("${c.products.size} ${if(c.products.size==1) "product" else "products"}",style = MaterialTheme.typography.headlineMedium)
                 }
-                PrimaryBottomButton("Start day",{ c.open(Page.START) },!c.busy,"start-day")
+                PrimaryBottomButton("Start day",{ c.open(if(c.routeDay?.optJSONObject("stockIn")?.optBoolean("confirmed")==false) Page.LOAD else Page.START) },!c.busy,"start-day")
             }
             selling -> {
                 SectionCard(trip.vehicle?.plateNumber ?: "Sales") {

@@ -32,6 +32,10 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
     private val publicKeyLoader: suspend () -> String? = { null },
     private val fingerprintLoader: suspend () -> String = { "Unavailable" }) {
     init { require(damagePhotoSource == null || fixtureMode && com.sunpride.field.BuildConfig.DEBUG); require(callLocationSource == null || com.sunpride.field.BuildConfig.DEBUG) }
+    var routeDay by mutableStateOf<JSONObject?>(null); private set
+    fun confirmRouteStock(lines: Map<String,Long>) = command { repository.confirmRouteStock(lines); page = Page.START }
+    fun handinRouteCash() = command("Cash hand-in saved") { repository.handinRouteCash() }
+    fun confirmRouteAudit() = command("Count confirmed") { repository.confirmRouteAudit() }
     var page by mutableStateOf(Page.HOME)
         private set
     var routeStep by mutableStateOf<com.sunpride.field.sell.storage.RouteStep?>(null)
@@ -189,6 +193,7 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
         launch { repository.truckStock.collect { stock = it } }
         launch { repository.heldStock.collect { heldStock = it } }
         launch { repository.policy.collect { policy = it } }
+        launch { repository.routeDay.collect { routeDay = it } }
         launch { repository.damageRecords.collect { damageRecords = it } }
         launch { repository.seller.collect { seller = it } }
         launch { repository.syncStatus.collect(::acceptSyncStatus) }
@@ -692,8 +697,8 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
     }
     fun recordCollection(paymentId: String,saleId: String,amount: Long,method: String,reference: String?,onSaved: () -> Unit) = command {
         repository.recordCollection(paymentId,saleId,amount,method,reference)
-        savedSales=repository.savedSales();refreshPaymentFacts();onSaved()
-        message="Collection and Official Receipt saved on this phone. Preview before printing; sync for office confirmation."
+        savedSales=repository.savedSales();refreshPaymentFacts();refreshCall();onSaved()
+        message="Payment saved"
     }
     /** [onVoided] runs only after the void is saved, so a refused code keeps the dialog (and what was typed) open. */
     fun voidSale(saleId: String, reason: String?, note: String?, code: String?, onVoided: () -> Unit = {}) = command {
@@ -838,7 +843,10 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
         printing = true; printMessage = "Printing…"
         s.launch {
             try {
-                // The H10P cannot report paper, so the print is always attempted and the seller answers "Did it print?".
+                if (!explicit && printer.connect() !is PrinterStatus.Ready) {
+                    printMessage = "No printer";
+                    return@launch
+                }
                 val result = repository.printReceipt(printer,saleId,explicit,reason)
                 printMessage = VanRules.printMessage(result)
                 lastPrint = LastPrint(System.currentTimeMillis(),printMessage!!,result is PrintJobResult.Printed)
@@ -847,7 +855,7 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
                     is PrintJobResult.Failed -> result.attempt?.let { it.kind != PrintKind.VOID && it.mayHaveReachedPaper } == true
                     is PrintJobResult.Refused -> false
                 }
-                if (sent) { printQuestionSaleId = saleId; printQuestionStore = store; printQuestionNote = null }
+                if (sent && explicit) { printQuestionSaleId = saleId; printQuestionStore = store; printQuestionNote = null }
                 // VAN-051: a refused "Print again" keeps the question open with the reason; it still needs Yes or Skip.
                 else if (fromQuestion && result is PrintJobResult.Refused) { printQuestionSaleId = saleId; printQuestionStore = store; printQuestionNote = printMessage }
             } catch (e: CancellationException) { throw e }

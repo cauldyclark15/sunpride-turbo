@@ -26,7 +26,8 @@ import org.json.JSONObject
     var pendingKind by remember { mutableStateOf("call.start") }
     val current = c.currentCall
     val openHere = current?.optString("outletId") == customer.outletId
-    fun options() = JSONObject().put("zeroSaleReason",reason).put("shortCallReason",shortReason)
+    var note by remember(customer.outletId) { mutableStateOf("") }
+    fun options() = JSONObject().put("zeroSaleReason",reason).put("shortCallReason",shortReason).put("note",note)
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         c.recordCallFlow(pendingKind,context,options())
     }
@@ -54,6 +55,7 @@ import org.json.JSONObject
                 }
                 if (flow.getJSONObject("policy").getLong("minDwellMs") > 0)
                     LabeledField("Short visit reason",shortReason,{shortReason=it},"callflow-short")
+                CompletedVisit(c,note){note=it}
                 SecondaryButton("Next store",{record("call.close")},Modifier.testTag("callflow-close"),!c.busy)
             }
         }

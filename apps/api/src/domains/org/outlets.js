@@ -575,7 +575,7 @@ async function carryProposerAssignment(c, enrolment, outletId) {
   });
 }
 
-/** @param {Ctx & {app?: string}} c @param {string} action @param {Row} b */
+/** @param {Ctx & {app?: string, routeSales?: boolean}} c @param {string} action @param {Row} b */
 export async function enrolmentCommand(c, action, b) {
   const actor = await requireCapability(
     c,
@@ -645,11 +645,12 @@ export async function enrolmentCommand(c, action, b) {
     if (photos.length > 5) rule("Attach up to five store photos");
     for (const id of photos) await evidence(c, id);
     if (b.cisStorageId) await evidence(c, b.cisStorageId);
-    required(b.address, "Address", 500);
+    const routeCapture = c.app === "field-android" && c.routeSales === true;
+    if (!routeCapture) required(b.address, "Address", 500);
     // SP-0188: a field customer may come without a Distribution Channel; the office adds it.
     if (!(b.customer && typeof b.customer === "object"))
       required(b.channel, "Channel", 100);
-    required(b.contactName, "Contact name", 100);
+    if (!routeCapture) required(b.contactName, "Contact name", 100);
     const provisionalCode = await allocate(c, "provisional");
     const outlet = await insert(c.db, "outlets", {
       ...fields,
@@ -660,9 +661,10 @@ export async function enrolmentCommand(c, action, b) {
       enrolment_status: "provisional",
       created_by: actor.subject,
     });
-    await saveContacts(c, outlet.id, [
-      { name: b.contactName, phone: b.contactPhone },
-    ]);
+    if (b.contactName)
+      await saveContacts(c, outlet.id, [
+        { name: b.contactName, phone: b.contactPhone },
+      ]);
     const pin = noPin
       ? null
       : await insert(c.db, "outlet_pins", {

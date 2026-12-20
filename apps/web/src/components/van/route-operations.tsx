@@ -406,9 +406,7 @@ export function RouteOperationsReview({ trip }: { trip: TripSettlement }) {
           <h4 className="font-medium">
             Settlement · Copy {latest.version} ·{" "}
             {latest.decision === "approved"
-              ? route.settlementState === "posted"
-                ? "Posted to SAP"
-                : "Approved — SAP pending"
+              ? "Approved"
               : latest.decision === "rejected"
                 ? "Returned for correction"
                 : "Pending supervisor"}

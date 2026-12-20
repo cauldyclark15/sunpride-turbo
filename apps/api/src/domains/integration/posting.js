@@ -1,5 +1,15 @@
 import { enqueueSapPosting } from "./outbox.js";
 
+/** Field Route Sales ends in our office; there is no external accounting connection.
+ * Resolve the recorded app from the trip, never a caller's claimed flag.
+ * @param {any} db @param {string|null} tripId */
+async function routeSalesTrip(db, tripId) {
+  if (!tripId) return false;
+  const [row] =
+    await db`select d.app from van_trips t join registered_devices d on d.id=t.started_device_id where t.id=${tripId}`;
+  return row?.app === "field-android";
+}
+
 /** @param {any} l */
 function line(l) {
   return {
@@ -90,7 +100,12 @@ export async function enqueueMovementPosting(db, movementId) {
     union all select trip_id from van_trip_loads where ${m.source_type}='van_trip_load' and id::text=${m.source_document_id}
     union all select trip_id from van_damage_records where ${m.source_type}='van_damage_record' and id::text=${m.source_document_id}
     union all select trip_id from van_stock_counts where ${m.source_type}='van_stock_count' and id::text=${m.source_document_id}
-    union all select id as trip_id from van_trips where ${m.source_type}='van_trip' and id::text=${m.source_document_id}`;
+    union all select id as trip_id from van_trips where ${m.source_type} in ('van_trip','route_stock_in') and id::text=${m.source_document_id}`;
+  if (
+    m.source_type === "route_stock_in" ||
+    (await routeSalesTrip(db, trip?.trip_id))
+  )
+    return null;
   const dependencies =
     m.source_type === "van_sale"
       ? [`invoice:van_sale:${m.source_document_id}`]
@@ -150,6 +165,7 @@ export async function enqueueMovementPosting(db, movementId) {
 }
 /** @param {any} db @param {any} trip @param {string} saleId */
 export async function enqueueVanInvoice(db, trip, saleId) {
+  if (await routeSalesTrip(db, trip.id)) return null;
   const [sale] = await db`select * from van_sales where id=${saleId}`;
   const receipt = sale.receipt;
   // F-108: retained pre-fiscal invoices may lack a trustworthy frozen payload.
@@ -190,6 +206,7 @@ export async function enqueueVanInvoice(db, trip, saleId) {
 }
 /** @param {any} db @param {any} trip @param {string} id */
 export async function enqueueVanPayment(db, trip, id) {
+  if (await routeSalesTrip(db, trip.id)) return null;
   const [p] =
     await db`select p.*,s.customer_code from van_payments p left join van_sales s on s.id=p.sale_id where p.id=${id}`;
   // Account credit is not a cash receipt. It is represented on the invoice only.
@@ -230,6 +247,7 @@ export async function enqueueVanPayment(db, trip, id) {
 }
 /** @param {any} db @param {any} trip @param {string} id */
 export async function enqueueVanCreditMemo(db, trip, id) {
+  if (await routeSalesTrip(db, trip.id)) return null;
   const [r] = await db`select * from van_returns where id=${id}`;
   if (r.sale_id) await enqueueVanInvoice(db, trip, r.sale_id);
   const rows =
@@ -284,6 +302,7 @@ export async function enqueueVanCreditMemo(db, trip, id) {
  * @param {any} db @param {any} trip @param {string} id
  */
 export async function enqueueVanVoidCreditMemo(db, trip, id) {
+  if (await routeSalesTrip(db, trip.id)) return null;
   const [v] =
     await db`select v.*,s.receipt,s.customer_code,s.total_centavos from van_sale_voids v join van_sales s on s.id=v.sale_id where v.id=${id}`;
   await enqueueVanInvoice(db, trip, v.sale_id);
@@ -324,6 +343,7 @@ export async function enqueueVanVoidCreditMemo(db, trip, id) {
 }
 /** @param {any} db @param {any} trip @param {any} captured */
 export async function enqueueVanSettlement(db, trip, captured) {
+  if (await routeSalesTrip(db, trip.id)) return null;
   const sales =
     await db`select id,receipt_number,total_centavos,sap_document_number from van_sales where trip_id=${trip.id} order by created_at,id`;
   const payments =

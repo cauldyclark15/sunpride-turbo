@@ -5,6 +5,7 @@ import { currentDeviceActor, tripFor, locationFor } from "./access.js";
 import { audit, explainStock, productFor, frozenProduct } from "./facts.js";
 import { FIELD_APP } from "./selling.js";
 import { today } from "./model.js";
+import { prepareRouteStock } from "./route-stock.js";
 
 /** Wave 1: use the seller's already-loaded van, never post the load twice.
  * The phone starts the day; an office-created trip is optional.
@@ -22,20 +23,24 @@ export async function openRouteDay(ctx) {
     const day = today(ctx.now);
     await db`select pg_advisory_xact_lock(hashtextextended(${`route-day:${actor.profileId}`},0))`;
     const trips =
-      await db`select id from van_trips where salesperson_profile_id=${actor.profileId} and service_date=${day}
+      await db`select id from van_trips where salesperson_profile_id=${actor.profileId} and service_date<=${day}
       and status not in ('closed','cancelled') and deleted_at is null order by created_at desc limit 2`;
     if (trips.length > 1) throw conflict("Two days are open. Choose your van.");
     if (trips.length) {
       const trip = await tripFor(db, actor, trips[0].id, "van.operate", true);
       if (trip.started_device_id && trip.started_device_id !== device.id)
         throw forbidden("Day open on another phone. Use that phone.");
+      const [request] =
+        await db`select week_id from truck_week_trips where trip_id=${trip.id} limit 1`;
+      if (request) await prepareRouteStock(db, trip, request.week_id);
       return { tripId: trip.id };
     }
     // A loaded request is the authority for this seller's van. Do not choose an
     // arbitrary van in the area, infer a van from its name, or fabricate stock.
     const requests = await db`select w.id,w.request_facts from truck_weeks w
       where w.salesperson_profile_id=${actor.profileId} and w.week_start<=${day}::date
-      and w.request_facts is not null and exists(select 1 from truck_week_lines l where l.week_id=w.id and l.served_base>0)
+      and w.request_facts is not null and (w.request_status='approved' or exists(select 1 from truck_week_lines l where l.week_id=w.id and l.served_base>0))
+      and not exists(select 1 from truck_week_trips x join van_trips t on t.id=x.trip_id where x.week_id=w.id and t.status='closed')
       order by w.week_start desc,w.created_at desc limit 1 for share`;
     if (!requests.length && ctx.body?.prepare === true) return { tripId: null };
     const facts = requests[0]?.request_facts;
@@ -66,7 +71,7 @@ export async function openRouteDay(ctx) {
     const balances =
       await db`select product_id,available_base,damaged_base,physical_base from inventory_balances
       where location_id=${truck.id} and deleted_at is null and physical_base<>0 order by product_id for share`;
-    if (!balances.length) throw invalid("Van is empty. Open Stock request.");
+    // Approved stock can be confirmed on the phone before checker entry.
     if (balances.length > 500)
       throw invalid("Too many products. Check Stock request.");
     const id = crypto.randomUUID();
@@ -95,6 +100,7 @@ export async function openRouteDay(ctx) {
     // These explain stock already posted by loading, not another inventory writer.
     await explainStock(db, trip, id, "load", events);
     await db`insert into truck_week_trips(week_id,trip_id) values(${requests[0].id},${id}) on conflict do nothing`;
+    await prepareRouteStock(db, trip, requests[0].id);
     await audit(db, trip, actor, "van.route_day.opened", id, {
       stockRequestId: requests[0].id,
       deviceId: device.id,

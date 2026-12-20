@@ -103,11 +103,11 @@ it("F-117 F-123 a physically closed route is still SAP pending, never presented 
       onSelect={() => {}}
     />,
   );
-  expect(html).toContain("Approved — SAP pending");
+  expect(html).toContain("Approved");
   expect(html).not.toContain(">Settled<");
   expect(html).not.toContain(">Posted to SAP<");
   expect(settlementLabel("pending_supervisor")).toBe("Pending supervisor");
-  expect(settlementLabel("posted")).toBe("Posted to SAP");
+  expect(settlementLabel("posted")).toBe("Approved");
   expect(settlementLabel("rejected")).toBe("Returned for correction");
   expect(settlementLabel("settled")).toBe("Settled");
 });

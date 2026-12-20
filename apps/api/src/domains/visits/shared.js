@@ -68,13 +68,7 @@ export function date(value) {
 export const dayClose = (day) => Date.parse(`${day}T14:00:00Z`);
 /** @param {any} time @param {number} now */
 export function validTime(time, now) {
-  if (
-    !Number.isSafeInteger(time) ||
-    time < 0 ||
-    time > now + DAY ||
-    now - time > 8 * DAY
-  )
-    reject();
+  if (!Number.isSafeInteger(time) || time < 0 || time > now + DAY) reject();
 }
 /** @param {any} db @param {string} profileId @param {number} at */
 export async function employeeAt(db, profileId, at) {

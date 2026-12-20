@@ -42,6 +42,19 @@ class VanCallStore(private val store: RoomVanStore) {
         val closed = rows.filter { it.kind == "call.close" }.map { payload(it).getString("clientCallId") }.toSet()
         return rows.lastOrNull { it.kind == "call.start" && payload(it).getString("clientCallId") !in closed }?.let(::payload)
     }
+    suspend fun summary(): String {
+        val start=current() ?: return ""
+        val id=start.getString("clientCallId")
+        val activities=rows().filter {payload(it).optString("clientCallId")==id}
+        val parts=mutableListOf<String>()
+        val sales=activities.filter {it.kind=="sale.record"}.sumOf {payload(it).getString("totalMinor").toLong()}
+        val collected=activities.filter {it.kind=="payment.record"}.sumOf {payload(it).getString("amountMinor").toLong()}
+        val returns=activities.count {it.kind=="return.record"}
+        if(sales>0)parts.add("Sale ${com.sunpride.field.sell.pos.PosMoney.format(sales,"PHP")}")
+        if(collected>0)parts.add("Collected ${com.sunpride.field.sell.pos.PosMoney.format(collected,"PHP")}")
+        if(returns>0)parts.add("Return $returns")
+        return parts.joinToString(" · ")
+    }
     private suspend fun done(start: JSONObject): MutableSet<String> {
         val config = start.getJSONObject("callFlowSnapshot"); val id = start.getString("clientCallId")
         val done = mutableSetOf<String>()
@@ -50,6 +63,7 @@ class VanCallStore(private val store: RoomVanStore) {
                 "call.start" -> listOf("check_in"); "call.step" -> listOf(payload(row).getString("adapter"))
                 "sale.record" -> listOf("order_build","discount","invoice","payment")
                 "delivery.confirm" -> listOf("delivery_confirm")
+                "payment.record" -> listOf("payment")
                 "return.record" -> listOf("return_pickup"); "call.close" -> listOf("check_out"); else -> emptyList()
             }
             adapters.mapNotNull { CallFlowEngine.keyFor(config,it) }.forEach(done::add)
@@ -98,6 +112,11 @@ class VanCallStore(private val store: RoomVanStore) {
                 val start = current() ?: throw CallFlowRefused("Check in first.")
                 if (start.getString("outletId") != outletId) throw CallFlowRefused("This is not the open store.")
                 val config = start.getJSONObject("callFlowSnapshot")
+                if (kind == "call.close" && RouteCallRules.isRoute(config)) {
+                    val recorded=summary()
+                    val note=payload.optString("note").trim()
+                    payload.put("note",listOf(recorded,note).filter {it.isNotBlank()}.joinToString(" · "))
+                }
                 payload.put("clientCallId",start.getString("clientCallId"))
                 if(kind == "delivery.confirm") {
                     val drop=deliveries().single { it.getString("dropId")==payload.getString("dropId") && it.getString("outletId")==outletId }

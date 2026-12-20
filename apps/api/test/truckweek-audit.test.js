@@ -514,7 +514,7 @@ test("SP-0376 signed checker outbox, variance, remittance, immutable lock and SA
     );
     const report = (await request("manager", `audit?id=${weekId}`)).body;
     expect(report.locked).toBe(true);
-    expect(report.status).toBe("Approved - SAP pending");
+    expect(report.status).toBe("Approved");
     expect(
       await weeklySettlements({ db, actor: people.manager }, people.manager),
     ).toHaveLength(0);
@@ -588,11 +588,11 @@ test("SP-0376 signed checker outbox, variance, remittance, immutable lock and SA
     await db`insert into van_settlements(id,trip_id,version,content_hash,facts,submitted_by,captured_at) values(${settlement},${trip},1,'sample',${{}},${people.seller.profileId},now())`;
     await db`insert into van_sap_requests(source_id,kind,facts,status) values(${settlement},'van_settlement',${{}},'acknowledged')`;
     expect((await request("manager", `audit?id=${weekId}`)).body.status).toBe(
-      "Approved - SAP pending",
+      "Approved",
     );
     await db`update van_sap_requests set acknowledgement=${{ documentNumber: "SAMPLE-SAP", source: "sample" }} where source_id=${settlement}`;
     const ack = (await request("manager", `audit?id=${weekId}`)).body;
-    expect(ack.status).toBe("SAP acknowledged");
+    expect(ack.status).toBe("Approved");
     expect(ack.facts).toEqual(report.facts);
     const audits =
       await db`select action from audit_logs where entity_id=${weekId} order by created_at`;

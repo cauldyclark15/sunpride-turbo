@@ -86,7 +86,8 @@ object CallFlowEngine {
     fun close(config: JSONObject, done: Set<String>, hasOrder: Boolean, startedAt: Long, payload: JSONObject) {
         val at = payload.getLong("deviceTime")
         if (at < startedAt) refuse("Call end cannot be before check-in.")
-        if (missingNoOrderReason(config,hasOrder,payload.optString("zeroSaleReason")))
+        val completed = config.getJSONObject("definition").optString("channelProfile")=="route_sales" && listOf("payment","return_pickup").any {keyFor(config,it) in done}
+        if (!completed && missingNoOrderReason(config,hasOrder,payload.optString("zeroSaleReason")))
             refuse(NO_ORDER_REASON)
         if (at-startedAt < config.getJSONObject("policy").getLong("minDwellMs") && payload.optString("shortCallReason").isBlank())
             refuse("This call is shorter than the store minimum. Give a reason for supervisor review.")

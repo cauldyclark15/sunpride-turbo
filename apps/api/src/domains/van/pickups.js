@@ -31,7 +31,10 @@ export async function capturePickup(db, trip, actor, p) {
       refuse("Return identifier was reused", "idempotency_conflict");
     return { entityId: id };
   }
-  if (!legacy) await validateReturnEvidence(db, trip, p);
+  if (!legacy)
+    await validateReturnEvidence(db, trip, p, {
+      routeSales: actor.routeSales === true,
+    });
   const frozen = [];
   for (const l of input) {
     const product = await productFor(db, uuid(l.productId), p.deviceTime);

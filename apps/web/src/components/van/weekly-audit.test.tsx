@@ -23,7 +23,7 @@ const sign = {
 const sample: WeekAudit = {
   weekId: "sample-week",
   locked: true,
-  status: "Approved - SAP pending",
+  status: "Approved",
   canLock: true,
   contentHash: "sample-hash",
   basis: null,
@@ -72,7 +72,7 @@ it("shows independent counts, server variance, signatures and immutable state wi
     "Warehouse manager",
     "Signed record",
     "Locked",
-    "Approved - SAP pending",
+    "Approved",
     "Remaining",
     "Variance",
     "Print variance",
@@ -178,7 +178,7 @@ it("renders the exact API proof response when requested, never a substitute", ()
   expect(actual.locked).toBe(true);
   const html = renderToStaticMarkup(<VarianceFacts audit={actual} />);
   expect(html).toContain(actual.facts!.seller);
-  expect(html).toContain("Approved - SAP pending");
+  expect(html).toContain("Approved");
   writeFileSync(
     dir + "/web-audit.html",
     `<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Weekly audit · sample proof</title><style>body{font:14px system-ui;margin:28px;color:#222}table{border-collapse:collapse;width:100%;min-width:1000px}td,th{padding:12px;border-bottom:1px solid #ddd;text-align:right}td:first-child,th:first-child{text-align:left;min-width:176px}svg{width:210px;height:100px}h3{font-size:26px;font-weight:600}.flex{display:flex;flex-wrap:wrap;gap:32px}.justify-between{justify-content:space-between}.overflow-x-auto{overflow-x:auto}small{display:block;color:#666}p{line-height:1.5}a,button{display:inline-block;padding:10px;border:1px solid #ddd;border-radius:10px;color:inherit}details{margin:16px 0}.grid{display:grid;gap:16px}</style>${html}</html>`,

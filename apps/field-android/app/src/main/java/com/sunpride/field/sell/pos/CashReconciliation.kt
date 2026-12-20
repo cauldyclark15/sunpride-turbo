@@ -122,6 +122,7 @@ object CashReconciliationRules {
         val variance = Math.subtractExact(declaredMinor, expectedMinor)
         // A matching count needs no reason; anything typed for one is not kept.
         if (variance == 0L) return CashAuthorization(null, normalizedNote(note), "none", null)
+        if(policy?.routeStoreJson!=null) return CashAuthorization(reasonCode,normalizedNote(note),"none",null)
         if (CashVarianceReasons.offered(policy).none { it.code == reasonCode }) throw CashRefused(CashProblem.REASON_REQUIRED)
         if (reasonCode == "other" && note.isNullOrBlank()) throw CashRefused(CashProblem.NOTE_REQUIRED)
         if (!needsApproval(policy, variance)) return CashAuthorization(reasonCode, normalizedNote(note), "none", null)

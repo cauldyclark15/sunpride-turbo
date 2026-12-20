@@ -22,12 +22,11 @@ class SyncHealthTest {
         assertEquals(OfficeState.WITH_OFFICE, SyncHealth.office("conflict", false))
     }
 
-    @Test fun nothingIsEverShownAsPostedToSap() {
+    @Test fun officeDeliveryIsTheFinalState() {
         listOf("sale.record", "sale.void", "return.record", "cash.reconcile", "load.confirm", "truck.damage").forEach {
-            assertEquals(SapState.NOT_POSTED, SyncHealth.sap(it))
+            assertEquals(OfficeState.RECEIVED, SyncHealth.items(listOf(op("x", it, "done", 1)),false).single().office)
         }
-        assertEquals(SapState.NOT_NEEDED, SyncHealth.sap("trip.start"))
-        assertTrue(SapState.entries.all { it.label.startsWith("Not ") || it.label.startsWith("No ") })
+        assertTrue(SyncItem::class.java.declaredFields.none { it.name.contains("sap",ignoreCase=true) })
     }
 
     @Test fun itemsAreNewestFirstWithReferencesAndBounded() {
@@ -44,7 +43,7 @@ class SyncHealthTest {
         assertEquals("TRIP-1-0002", items[2].reference)
         assertEquals("Customer return", items[2].title)
         assertEquals(OfficeState.WITH_OFFICE, items[0].office)
-        assertEquals(SapState.NOT_NEEDED, items[3].sap)
+        assertEquals(OfficeState.RECEIVED, items[3].office)
         assertEquals(2, SyncHealth.items(rows, false, limit = 2).size)
         // A malformed operation never breaks the screen; it just has no reference.
         assertEquals(null, SyncHealth.items(listOf(OutboxFacts("x", "sale.record", "parked", 1, "not json")), false).single().reference)
@@ -55,6 +54,11 @@ class SyncHealthTest {
         assertEquals(2, SyncHealth.onPhoneOnly(s))
         assertEquals("Waiting to send (2)", SyncHealth.line(s))
         assertFalse(SyncHealth.footer(SyncStatus(), "Not yet").contains("saved on this phone"))
+    }
+
+    @Test fun refusedWorkNeverSaysAllSent() {
+        assertEquals("Check work (1)",SyncHealth.line(SyncStatus(review=1,received=2)))
+        assertEquals("Check work",SyncHealth.office("rejected",false).label)
     }
 
     @Test fun healthCodesBecomePlainWordsAndUnknownCodesAreNotEchoed() {

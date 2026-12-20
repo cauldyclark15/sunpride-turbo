@@ -283,14 +283,6 @@ export async function readAudit(c, w) {
   const [check] =
     await c.db`select * from truck_week_checks where week_id=${w.id} order by created_at desc,id desc limit 1`;
   const basis = locked ? null : await auditBasis(c.db, w);
-  const postings =
-    await c.db`select t.id,r.status,r.acknowledgement from truck_week_trips x join van_trips t on t.id=x.trip_id left join lateral (select r.status,r.acknowledgement from van_settlements s join van_sap_requests r on r.source_id=s.id where s.trip_id=t.id order by s.version desc limit 1) r on true where x.week_id=${w.id} order by t.id`;
-  const sapAcknowledged =
-    postings.length > 0 &&
-    postings.every(
-      (/** @type {any} */ r) =>
-        r.status === "acknowledged" && r.acknowledgement,
-    );
   const amendments =
     await c.db`select a.id,a.note,p.name as author,a.created_at as "createdAt" from truck_week_amendments a join profiles p on p.id=a.actor_id where a.week_id=${w.id} order by a.created_at,a.id limit 501`;
   if (amendments.length > 500)
@@ -302,13 +294,7 @@ export async function readAudit(c, w) {
     weekId: w.id,
     locked: Boolean(locked),
     contentHash: locked?.content_hash ?? null,
-    status: locked
-      ? sapAcknowledged
-        ? "SAP acknowledged"
-        : "Approved - SAP pending"
-      : check
-        ? "Count checked"
-        : "Awaiting checker",
+    status: locked ? "Approved" : check ? "Count checked" : "Awaiting checker",
     basis,
     basisHash: basis ? basisHash(basis) : null,
     check: check

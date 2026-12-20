@@ -9,6 +9,12 @@ import { sampleMaster } from "../../sap-mock/src/sample.js";
 import { seedFiscal } from "../../../packages/db/seed/fiscal.js";
 import { today } from "../src/domains/van/model.js";
 import { chmod } from "node:fs/promises";
+import {
+  auditBasis,
+  basisHash,
+  captureCheck,
+} from "../src/domains/truckweek/audit.js";
+import { actorFor } from "../src/core/context.js";
 const url = process.env.DATABASE_URL;
 if (!url || new URL(url).pathname !== "/sunpride_lane_sp380")
   throw Error("SP-0380 lane only");
@@ -77,31 +83,32 @@ try {
           },
         ],
       });
-      await postMovement(t, {
-        kind: "van_load",
-        sourceType: "sample_fixture",
-        sourceId: week,
-        idempotencyKey: `sample380:load:${week}`,
-        occurredAt: Date.now(),
-        organizationId: "sunpride",
-        actor: { profileId: admin.id, userId: admin.userId },
-        authorizedLocations: [depot, truck],
-        lines: [
-          {
-            productId: product,
-            fromLocationId: depot,
-            toLocationId: truck,
-            quantityBase: 20,
-            uom: uomCode,
-          },
-        ],
-      });
+      if (process.env.SP380_UNSERVED !== "1")
+        await postMovement(t, {
+          kind: "van_load",
+          sourceType: "sample_fixture",
+          sourceId: week,
+          idempotencyKey: `sample380:load:${week}`,
+          occurredAt: Date.now(),
+          organizationId: "sunpride",
+          actor: { profileId: admin.id, userId: admin.userId },
+          authorizedLocations: [depot, truck],
+          lines: [
+            {
+              productId: product,
+              fromLocationId: depot,
+              toLocationId: truck,
+              quantityBase: 20,
+              uom: uomCode,
+            },
+          ],
+        });
     });
     const day = today(),
       date = new Date(day + "T00:00:00Z");
     date.setUTCDate(date.getUTCDate() - ((date.getUTCDay() + 6) % 7));
-    await db`insert into truck_weeks(id,week_start,salesperson_profile_id,org_unit_id,status,created_by,updated_by,request_facts) values(${week},${date.toISOString().slice(0, 10)},${seller.id},${unit},'open',${seller.id},${seller.id},${{ vehicleId: vehicle, truckLocationId: truck, depotId: depot, trips: [] }})`;
-    await db`insert into truck_week_lines(week_id,product_id,requested_base,served_base) values(${week},${product},20,20)`;
+    await db`insert into truck_weeks(id,week_start,salesperson_profile_id,org_unit_id,status,created_by,updated_by,request_facts,request_status) values(${week},${date.toISOString().slice(0, 10)},${seller.id},${unit},'open',${seller.id},${seller.id},${{ vehicleId: vehicle, truckLocationId: truck, depotId: depot, trips: [], products: [{ productId: product, code: `S380-${tag}`, name: "Sample packs", uomCode, quantityScale: "1" }] }},'approved')`;
+    await db`insert into truck_week_lines(week_id,product_id,requested_base,served_base) values(${week},${product},20,${process.env.SP380_UNSERVED === "1" ? 0 : 20})`;
     const stores = [];
     for (const [n, name] of [
       [1, "Sample A store"],
@@ -115,6 +122,12 @@ try {
       await db`insert into outlet_customer_links(outlet_id,customer_id,source,effective_from,actor_subject,reason) values(${outlet},${c.id},'sample',now()-interval '1 day',${admin.userId},'Sample proof')`;
       stores.push({ id: outlet, name });
     }
+    const previousTrip = id(),
+      oldInvoice = id();
+    await db`insert into van_trips(id,organization_id,org_unit_id,trip_number,vehicle_id,truck_location_id,source_location_id,service_date,salesperson_profile_id,salesperson_subject,status,created_by)
+      values(${previousTrip},'sunpride',${unit},${`OLD-${tag}`},${vehicle},${truck},${depot},current_date-30,${seller.id},${seller.userId},'closed',${admin.userId})`;
+    await db`insert into van_sales(id,trip_id,outlet_id,receipt_number,total_centavos,receipt,captured_request)
+      values(${oldInvoice},${previousTrip},${stores[1].id},${`SAMPLE-OLD-${tag}`},100,${{ customer: { name: stores[1].name }, payment: { kind: "credit" } }},${{ sample: true }})`;
     for (const [table, row] of [
       ["org_units", unit],
       ["profiles", admin.id],
@@ -143,6 +156,7 @@ try {
       file,
       JSON.stringify({
         origin: "http://127.0.0.1:5000",
+        mode: process.env.SP380_MODE === "offline" ? "offline" : "online",
         email: seller.email,
         password: seller.password,
         profileId: seller.id,
@@ -151,6 +165,12 @@ try {
         truck,
         depot,
         product,
+        week,
+        previousTrip,
+        oldInvoice,
+        adminId: admin.id,
+        adminUserId: admin.userId,
+        unserved: process.env.SP380_UNSERVED === "1",
         stores,
         adminEmail: admin.email,
         adminPassword: admin.password,
@@ -167,11 +187,46 @@ try {
       const [r] =
         await db`insert into registered_devices(profile_id,app,platform,inventory_tag,public_key_spki,key_id,org_unit_id) values(${f.profileId},'field-android','android',${`S380-${crypto.randomUUID()}`},${k.publicKey},${k.keyId},${f.unit}) returning id`;
       console.log("Registered sample proof key before the day starts.");
+    } else if (action === "checker") {
+      await db.begin(async (t) => {
+        const actor = await actorFor(t, f.adminUserId);
+        const [w] =
+          await t`select * from truck_weeks where id=${f.week} for update`;
+        const basis = await auditBasis(t, w);
+        await captureCheck(
+          { db: t, actor, now: Date.now() },
+          {
+            weekId: f.week,
+            basisHash: basisHash(basis),
+            signature: {
+              strokes: [
+                [
+                  [100, 200],
+                  [2000, 5000],
+                  [5000, 1500],
+                  [9000, 7000],
+                ],
+              ],
+            },
+            lines: basis.lines.map((l) => ({
+              productId: l.productId,
+              unsoldBase: 16,
+              damagedBase: 0,
+              expiredBase: 0,
+              customerReturnsBase: 0,
+              empties: 0,
+              remainingBase: 0,
+              reason: "Sample count after unloading",
+            })),
+          },
+        );
+        console.log("Sample checker count saved through the SP-0376 writer.");
+      });
     } else if (action === "verify-offline") {
       const [trip] =
-        await db`select status from van_trips where salesperson_profile_id=${f.profileId}`;
+        await db`select status from van_trips where salesperson_profile_id=${f.profileId} and id<>${f.previousTrip}`;
       const [sales] =
-        await db`select count(*)::int as n from van_sales where trip_id in (select id from van_trips where salesperson_profile_id=${f.profileId})`;
+        await db`select count(*)::int as n from van_sales where trip_id in (select id from van_trips where salesperson_profile_id=${f.profileId} and id<>${f.previousTrip})`;
       const [receipts] =
         await db`select count(*)::int as n from op_receipts where device_id in (select id from registered_devices where profile_id=${f.profileId})`;
       const result = {
@@ -192,8 +247,10 @@ try {
       );
     } else if (action === "verify") {
       const trips =
-        await db`select id,status,route_id from van_trips where salesperson_profile_id=${f.profileId}`;
-      const trip = trips.find((t) => t.status === "closed");
+        await db`select id,status,route_id from van_trips where salesperson_profile_id=${f.profileId} and id<>${f.previousTrip}`;
+      const trip = trips.find(
+        (t) => t.status === "closed" && t.id !== f.previousTrip,
+      );
       const sales =
         await db`select receipt_number,total_centavos,receipt from van_sales where trip_id=${trip?.id ?? null}`;
       const returns =
@@ -206,6 +263,10 @@ try {
         await db`select op_type,code from op_receipts where device_id in (select id from registered_devices where profile_id=${f.profileId}) and status<>'applied'`;
       const plans =
         await db`select id from coverage_plans where assignee_profile_id=${f.profileId}`;
+      const confirmations =
+        await db`select kind,facts from route_day_confirmations where trip_id=${trip?.id ?? null}`;
+      const collections =
+        await db`select amount_centavos,trip_id from van_payments where sale_id=${f.oldInvoice} and kind='collection'`;
       const stock =
         await db`select location_id,physical_base from inventory_balances where product_id=${f.product} and location_id in (${f.truck},${f.depot})`;
       const report = {
@@ -220,6 +281,8 @@ try {
         captures,
         refused,
         plans: plans.length,
+        confirmations,
+        collections,
         stock,
       };
       await Bun.write(file + ".result.json", JSON.stringify(report, null, 2));
@@ -232,6 +295,9 @@ try {
         captures.length !== 1 ||
         refused.length ||
         plans.length ||
+        confirmations.length !== 3 ||
+        collections.length !== 1 ||
+        collections[0].amount_centavos !== "100" ||
         !stock.some(
           (s) => s.location_id === f.truck && String(s.physical_base) === "0",
         ) ||
@@ -243,7 +309,7 @@ try {
           "Full-day readback did not match acceptance; see result file",
         );
       console.log(
-        "VERIFIED: closed day, 2 receipts, 1 return, 3 closed visits, 1 new store, no plan/refusals, 17 unloaded.",
+        "VERIFIED: closed day, 2 receipts, old bill collected, 1 return, 3 closed visits, 1 new store, stock/audit/cash confirmed, no plan/refusals, 16 unloaded.",
       );
     } else throw Error("Use seed, register or verify");
   }

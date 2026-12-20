@@ -14,16 +14,20 @@ export function settlementState(latest, posting) {
   if (!latest) return null;
   if (latest.decision === "rejected") return "rejected";
   if (latest.decision !== "approved") return "pending_supervisor";
-  return posting?.status === "acknowledged" ? "posted" : "approved_pending_sap";
+  void posting; // Retained argument for older readers; office approval ends the flow.
+  return "approved";
 }
 
 /** F-105/F-115/F-117 exceptions first; do not tell a loading seller to perform the closing stock count.
  * @param {any} trip @param {any} route @param {{count:any,cash:any,remittance:any}} facts
  */
 export function routeNextAction(trip, route, facts) {
-  if (route.settlementState === "posted") return "Settlement posted to SAP";
-  if (route.settlementState === "approved_pending_sap")
-    return "Office sign-off complete; SAP posting acknowledgement is pending";
+  if (
+    ["approved", "posted", "approved_pending_sap"].includes(
+      route.settlementState,
+    )
+  )
+    return "Office sign-off complete";
   if (route.settlementState === "rejected")
     return "Office correction follow-up is required; keep the captured settlement unchanged";
   if (
@@ -100,10 +104,10 @@ export async function routeBundle(db, trip) {
     );
     for (const r of reloads)
       if (open.has(`van_reload:${r.id}`))
-        r.events = r.events.filter((/** @type {any} */ e) => e.kind !== "received");
+        r.events = r.events.filter(
+          (/** @type {any} */ e) => e.kind !== "received",
+        );
   }
-  const [posting] =
-    await db`select case when e.status='dead_letter' then 'refused' else r.status end as status,r.acknowledgement from van_sap_requests r left join integration_events e on e.id=r.integration_event_id where r.source_id=${settlements.versions[0]?.id ?? null} and r.kind='van_settlement'`;
   return {
     version: 1,
     policies,
@@ -119,6 +123,6 @@ export async function routeBundle(db, trip) {
     vanContainers: vanContainerBalances(custody),
     containers: containerBalances(custody.filter((e) => e.outlet_id)),
     ...settlements,
-    settlementState: settlementState(settlements.versions[0], posting),
+    settlementState: settlementState(settlements.versions[0], undefined),
   };
 }

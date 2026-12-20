@@ -175,10 +175,7 @@ async function vanCall(ctx) {
     trip.salesperson_profile_id !== actor.profileId ||
     (trip.started_device_id !== null &&
       trip.started_device_id !== ctx.device.id) ||
-    trip.status !== "active" ||
-    manilaDate(ctx.now) !==
-      new Date(trip.service_date).toISOString().slice(0, 10) ||
-    manilaDate(p.deviceTime) !== manilaDate(ctx.now)
+    trip.status !== "active"
   )
     ctx.reject("invalid_transition");
   if (ctx.op.opType === "call.start") {
@@ -213,7 +210,7 @@ async function vanCall(ctx) {
         outlet,
         unitId: trip.org_unit_id,
         tripId: trip.id,
-        serviceDate: manilaDate(ctx.now),
+        serviceDate: manilaDate(p.deviceTime),
         planned: !!target,
         sequence: target?.sequence,
         deviated,
@@ -277,7 +274,7 @@ export async function vanAdapter(ctx, trip, entityId) {
   let sourceOutlet = p.customer?.outletId ?? p.outletId;
   if (ctx.op.opType === "payment.record")
     sourceOutlet = (
-      await ctx.db`select outlet_id from van_sales where id=${p.saleId} and trip_id=${trip.id}`
+      await ctx.db`select outlet_id from van_sales where id=${p.saleId} and (trip_id=${trip.id} or ${ctx.device.app === "field-android"})`
     )[0]?.outlet_id;
   if (!p.clientCallId) {
     const [outlet] = sourceOutlet

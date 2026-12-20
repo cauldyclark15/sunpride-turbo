@@ -66,6 +66,10 @@ class VanRepository private constructor(private val context: Context, private va
     val load: Flow<Load?> = visible.flatMapLatest { it?.load ?: flowOf(null) }.offMain()
     val loadLines: Flow<List<LoadLine>> = load.map { it?.lines ?: emptyList() }.offMain()
     val seller: Flow<Seller?> = visible.flatMapLatest { it?.seller ?: flowOf(null) }.offMain()
+    val routeDay: Flow<JSONObject?> = visible.flatMapLatest { st -> if (st == null) flowOf(null) else combine(st.policy,st.syncStatus) { _,_ -> RouteDayStore(st).snapshot() } }.offMain()
+    suspend fun confirmRouteStock(lines: Map<String,Long>) = withContext(Dispatchers.IO) { RouteDayStore(store()).confirmStock(lines).also { schedule() } }
+    suspend fun handinRouteCash() = withContext(Dispatchers.IO) { RouteDayStore(store()).handinCash().also { schedule() } }
+    suspend fun confirmRouteAudit() = withContext(Dispatchers.IO) { RouteDayStore(store()).confirmAudit().also { schedule() } }
     val policy: Flow<VanPolicy?> = visible.flatMapLatest { it?.policy ?: flowOf(null) }.offMain()
     val truckStock: Flow<List<TruckStock>> = visible.flatMapLatest { it?.truckStock ?: flowOf(emptyList()) }.offMain()
     val heldStock: Flow<Map<String,Long>> = visible.flatMapLatest { it?.heldStock ?: flowOf(emptyMap()) }.offMain()
@@ -229,6 +233,7 @@ class VanRepository private constructor(private val context: Context, private va
         api.request("/api/v1/callflow/geofence/request",org.json.JSONObject().put("outletId",outletId).put("deviceId",store().scope.deviceId).put("reason",reason).put("kind",kind)); Unit
     }
     suspend fun callConfig(outletId: String): org.json.JSONObject? = withContext(Dispatchers.IO) { com.sunpride.field.sell.storage.VanCallStore(store()).config(outletId) }
+    suspend fun callSummary(): String = withContext(Dispatchers.IO) { VanCallStore(store()).summary() }
     suspend fun openCall(): org.json.JSONObject? = withContext(Dispatchers.IO) { com.sunpride.field.sell.storage.VanCallStore(store()).current() }
     suspend fun recordCall(kind: String, outletId: String, fix: org.json.JSONObject?, options: org.json.JSONObject): String = withContext(Dispatchers.IO) {
         com.sunpride.field.sell.storage.VanCallStore(store()).record(kind,outletId,fix,options).also { schedule() }

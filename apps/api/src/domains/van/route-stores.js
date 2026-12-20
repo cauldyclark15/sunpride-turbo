@@ -1,5 +1,7 @@
 import { enrolmentCommand } from "../org/outlets.js";
-import { resolvePrice } from "../orders/pricing.js";
+import { resolvePrice as officePrice } from "./route-commercial.js";
+const resolvePrice = (/** @type {any} */ db, /** @type {any} */ q) =>
+  officePrice(db, { ...q, routeSales: true });
 import { configuration, PROFILE_ROUTE } from "../callflow/engine.js";
 import { masterId } from "../integration/replicas.js";
 import { canonicalJson } from "../../core/util.js";
@@ -81,8 +83,8 @@ export async function captureRouteStore(ctx, trip, actor, device) {
   const p = ctx.payload,
     alias = uuid(p.outletId);
   const name = text(p.name, 150, true),
-    address = text(p.address, 500, true),
-    contact = text(p.contactName, 100, true);
+    address = text(p.address, 500),
+    contact = text(p.contactName, 100);
   await ctx.db`select pg_advisory_xact_lock(hashtextextended(${`route-store:${alias}`},0))`;
   const [old] =
     await ctx.db`select * from route_store_captures where client_outlet_id=${alias}`;
@@ -99,12 +101,12 @@ export async function captureRouteStore(ctx, trip, actor, device) {
   if ((await ctx.db`select 1 from outlets where id=${alias}`).length)
     refuse("Store reference already used", "idempotency_conflict");
   const result = await enrolmentCommand(
-    { ...ctx, actor, app: "field-android" },
+    { ...ctx, actor, app: "field-android", routeSales: true },
     "propose",
     {
       clientRequestId: alias,
       name,
-      address,
+      address: address ?? "",
       contactName: contact,
       customer: {
         customerName: name,

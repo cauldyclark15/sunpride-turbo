@@ -30,7 +30,13 @@ import {
 } from "./split-tender.js";
 import { requireAvailability } from "../availability/callflow.js";
 import { postMovement } from "../inventory/posting.js";
-import { resolvePrice } from "../orders/pricing.js";
+import { resolvePrice, routeCredit } from "./route-commercial.js";
+import {
+  confirmRouteStock,
+  confirmRouteAudit,
+  recordRouteCashHandin,
+} from "./route-stock.js";
+import { collectRouteInvoice } from "./route-collections.js";
 import {
   quoteVanSchemes,
   enforceVanSchemeAuthority,
@@ -96,6 +102,9 @@ import { acceptLoad } from "./loadout.js";
 import { crewGuard, recordCrewAction, switchCrew } from "./roster.js";
 
 export const VAN_OPS = [
+  "route.cash.handin",
+  "route.stock.confirm",
+  "route.audit.confirm",
   "route.store.capture",
   ...ROUTE_OPS,
   "reload.receive",
@@ -303,6 +312,7 @@ async function dispatchOperation(ctx, env) {
     refuse("Switch this handheld to Van mode before van operations");
   await db`select set_config('sunpride.actor',${actor.userId},true)`;
   const routeSales = device.app === "field-android";
+  actor.routeSales = routeSales;
   const trip = await tripFor(db, actor, uuid(p.tripId), "van.operate", true);
   if (
     trip.salesperson_profile_id !== actor.profileId ||
@@ -323,20 +333,21 @@ async function dispatchOperation(ctx, env) {
     await db`update van_trips set started_device_id=${device.id},updated_at=now() where id=${trip.id} and started_device_id is null`;
     trip.started_device_id = device.id;
   }
-  // F-123: retain the capture/service day during a bounded delayed upload.
-  const delayedDays =
-    (Date.parse(today(ctx.now)) - Date.parse(dayString(trip.service_date))) /
-    86400000;
-  if (delayedDays < 0 || delayedDays > 7)
-    refuse("The trip is outside the delayed-upload window", "wrong_date");
+  // A carried trip and its delayed uploads have no age or calendar-day cutoff.
+  // Retain the original capture time; a malformed/future timestamp is not offline work.
   if (
     !Number.isSafeInteger(p.deviceTime) ||
     p.deviceTime !== op.clientTime ||
-    today(p.deviceTime) !== dayString(trip.service_date) ||
+    p.deviceTime < 0 ||
     p.deviceTime > ctx.now + 60000
   )
-    refuse("Capture time is outside the trip day", "wrong_date");
-  if (["closed", "cancelled"].includes(trip.status)) refuse("Trip is closed");
+    refuse("Phone time is wrong. Check the clock, then retry.", "wrong_date");
+  if (
+    trip.status === "cancelled" ||
+    (trip.status === "closed" &&
+      !["route.audit.confirm", "route.cash.handin"].includes(op.opType))
+  )
+    refuse("Trip is closed");
   if ((p.settlementVersion ?? 0) !== trip.operations_version)
     refuse(
       "Download the trip's current operations configuration",
@@ -344,6 +355,9 @@ async function dispatchOperation(ctx, env) {
     );
   if (
     ![
+      "route.cash.handin",
+      "route.stock.confirm",
+      "route.audit.confirm",
       "load.confirm",
       "load.accept",
       "crew.switch",
@@ -388,7 +402,47 @@ async function dispatchOperation(ctx, env) {
     result = await recordRouteEvidence(db, trip, actor, device, p, op);
   } else
     switch (op.opType) {
+      case "route.cash.handin":
+        result = await recordRouteCashHandin(
+          db,
+          trip,
+          actor,
+          device,
+          p,
+          op.clientOpId,
+        );
+        break;
+      case "route.stock.confirm":
+        result = await confirmRouteStock(
+          db,
+          trip,
+          actor,
+          device,
+          p,
+          op.clientOpId,
+        );
+        break;
+      case "route.audit.confirm":
+        result = await confirmRouteAudit(
+          db,
+          trip,
+          actor,
+          device,
+          p,
+          op.clientOpId,
+        );
+        break;
       case "trip.start": {
+        const [sheet] =
+          await db`select trip_id from route_day_stock_sheets where trip_id=${trip.id}`;
+        if (
+          routeSales &&
+          sheet &&
+          !(
+            await db`select 1 from route_day_confirmations where trip_id=${trip.id} and kind='stock_in'`
+          ).length
+        )
+          refuse("Check loaded stock. Then tap Confirm.");
         const [load] =
           await db`select status from van_trip_loads where trip_id=${trip.id} and deleted_at is null`;
         const [weeklyLoad] =
@@ -556,6 +610,10 @@ async function dispatchOperation(ctx, env) {
         result = await customerReturn(db, trip, actor, env, p, op.clientOpId);
         break;
       case "payment.record": {
+        if (routeSales) {
+          result = await collectRouteInvoice(db, trip, actor, device, p);
+          break;
+        }
         await assertNotCounted(db, trip.id);
         if (trip.status !== "active") refuse("Trip is not on the road");
         const saleId = uuid(p.saleId);
@@ -632,10 +690,18 @@ async function dispatchOperation(ctx, env) {
         result = await receiveReload(db, trip, actor, p, op.clientOpId);
         break;
       case "cash.reconcile":
-        result = await countCash(db, trip, env, p, op.clientOpId);
+        result = await countCash(db, trip, env, p, op.clientOpId, routeSales);
         break;
       case "stock.reconcile":
-        result = await countStock(db, trip, actor, env, p, op.clientOpId);
+        result = await countStock(
+          db,
+          trip,
+          actor,
+          env,
+          p,
+          op.clientOpId,
+          routeSales,
+        );
         break;
       case "trip.close":
         result = await closeTrip(db, trip, actor, p, op.clientOpId, routeSales);
@@ -722,6 +788,7 @@ async function sale(db, trip, actor, p, opId, env, routeSales = false) {
       );
     const price = await resolvePrice(db, {
       organizationId: trip.organization_id,
+      routeSales,
       productId: product.id,
       uom: product.base_code,
       channelKey: customer.channel,
@@ -822,7 +889,7 @@ async function sale(db, trip, actor, p, opId, env, routeSales = false) {
       {
         orgUnitId: trip.org_unit_id,
         kind: "price",
-        channel: customer.channel,
+        channel: routeSales ? "*" : customer.channel,
         amountCentavos: String(priceOverrideAmount(quoted)),
         overrideId: o.overrideId,
         operationId: opId,
@@ -851,7 +918,7 @@ async function sale(db, trip, actor, p, opId, env, routeSales = false) {
       {
         orgUnitId: trip.org_unit_id,
         kind: "discount",
-        channel: customer.channel,
+        channel: routeSales ? "*" : customer.channel,
         amountCentavos: String(commercial.benefitCentavos),
         overrideId: p.overrideId,
         operationId: opId,
@@ -871,7 +938,7 @@ async function sale(db, trip, actor, p, opId, env, routeSales = false) {
       actor,
       {
         orgUnitId: trip.org_unit_id,
-        channel: customer.channel,
+        channel: routeSales ? "*" : customer.channel,
         amountCentavos: String(discounts),
         overrideId: p.overrideId ?? saleId,
         operationId: opId,
@@ -888,7 +955,7 @@ async function sale(db, trip, actor, p, opId, env, routeSales = false) {
       {
         orgUnitId: trip.org_unit_id,
         kind: "discount",
-        channel: customer.channel,
+        channel: routeSales ? "*" : customer.channel,
         amountCentavos: String(discounts),
         overrideId: p.overrideId,
         operationId: opId,
@@ -937,7 +1004,7 @@ async function sale(db, trip, actor, p, opId, env, routeSales = false) {
       ? {
           orgUnitId: trip.org_unit_id,
           kind: "credit",
-          channel: customer.channel,
+          channel: routeSales ? "*" : customer.channel,
           amountCentavos: String(total),
           overrideId: p.creditOverride.overrideId,
           operationId: opId,
@@ -958,22 +1025,29 @@ async function sale(db, trip, actor, p, opId, env, routeSales = false) {
       );
     if (creditAuthority)
       await enforceFinancialOverride(db, actor, creditAuthority, env);
-    // F-112 SAP decides the complete amount; never add local exposure twice.
-    creditDecisionId = await bindCreditDecision(db, {
-      customerCode: customer.customerCode,
-      amountCentavos: safeNumber(total),
-      sourceType: "van_sale",
-      sourceId: saleId,
-      ...(p.sapCreditExceptionId
-        ? {
-            exceptionId: uuid(p.sapCreditExceptionId),
-            ownerProfileId: actor.profileId,
-            orgUnitId: trip.org_unit_id,
-            tripId: trip.id,
-          }
-        : {}),
-      env,
-    });
+    if (routeSales) {
+      const available = await routeCredit(db, customer.id, at);
+      if (!available || total > BigInt(available.availableMinor))
+        refuse("Credit is too low. Choose cash or GCash.");
+    }
+    // Other apps retain their provider integration; Field uses office terms only.
+    creditDecisionId = routeSales
+      ? null
+      : await bindCreditDecision(db, {
+          customerCode: customer.customerCode,
+          amountCentavos: safeNumber(total),
+          sourceType: "van_sale",
+          sourceId: saleId,
+          ...(p.sapCreditExceptionId
+            ? {
+                exceptionId: uuid(p.sapCreditExceptionId),
+                ownerProfileId: actor.profileId,
+                orgUnitId: trip.org_unit_id,
+                tripId: trip.id,
+              }
+            : {}),
+          env,
+        });
     if (creditAuthority)
       await enforceFinancialOverride(db, actor, creditAuthority, env);
     if (quoted.some((l) => l.unitPriceMinor !== l.originalUnitPriceMinor)) {
@@ -984,7 +1058,7 @@ async function sale(db, trip, actor, p, opId, env, routeSales = false) {
         {
           orgUnitId: trip.org_unit_id,
           kind: "price",
-          channel: customer.channel,
+          channel: routeSales ? "*" : customer.channel,
           amountCentavos: String(priceOverrideAmount(quoted)),
           overrideId: o.overrideId,
           operationId: opId,
@@ -1043,25 +1117,29 @@ async function sale(db, trip, actor, p, opId, env, routeSales = false) {
         }
       : {}),
   };
-  const fiscal = await invoiceForSale(
-    db,
-    actor,
-    trip,
-    p,
-    receipt,
-    trip.started_device_id,
-  );
-  if (fiscal.document_number !== receiptNumber)
+  const fiscal =
+    routeSales && !p.fiscal
+      ? null
+      : await invoiceForSale(
+          db,
+          actor,
+          trip,
+          p,
+          receipt,
+          trip.started_device_id,
+        );
+  if (fiscal && fiscal.document_number !== receiptNumber)
     refuse(
       "Invoice number does not match the allocated serial",
       "invalid_request",
     );
-  Object.assign(receipt, {
-    fiscalDocumentId: fiscal.id,
-    tax: fiscal.snapshot.tax,
-  });
+  if (fiscal)
+    Object.assign(receipt, {
+      fiscalDocumentId: fiscal.id,
+      tax: fiscal.snapshot.tax,
+    });
   await db`insert into van_sales(id,trip_id,receipt_number,outlet_id,customer_code,total_centavos,discount_centavos,receipt,captured_request) values(${saleId},${trip.id},${receiptNumber},${customer.id},${customer.customerCode},${String(total)},${String(discounts)},${receipt},${p})`;
-  await vanLegal.persist(actor, saleId, fiscal.id);
+  await vanLegal.persist(actor, saleId, fiscal?.id ?? null);
   if (creditDecisionId)
     await db`update van_sales set sap_credit_decision_id=${creditDecisionId} where id=${saleId}`;
   if (commercial)
@@ -1207,6 +1285,8 @@ async function customerReturn(db, trip, actor, env, p, opId) {
       refuse("Return identifier was reused", "idempotency_conflict");
     return { entityId: id };
   }
+  if (actor.routeSales && p.customerAcknowledgement)
+    await validateReturnEvidence(db, trip, p, { routeSales: true });
   if (
     !p.originalSale ||
     p.approval?.required === true ||
@@ -1226,7 +1306,8 @@ async function customerReturn(db, trip, actor, env, p, opId) {
     refuse("A voided sale cannot be returned");
   const input = rows(p.lines),
     seen = new Set();
-  if (p.settlementVersion === 1) await validateReturnEvidence(db, trip, p);
+  if (p.settlementVersion === 1 && !actor.routeSales)
+    await validateReturnEvidence(db, trip, p);
   for (const l of input) {
     uuid(l.productId);
     if (seen.has(l.productId))
@@ -1435,7 +1516,7 @@ async function customerReturn(db, trip, actor, env, p, opId) {
   return { entityId: id, movementId };
 }
 /** @param {any} db @param {any} trip @param {any} env @param {any} p @param {string} opId */
-async function countCash(db, trip, env, p, opId) {
+async function countCash(db, trip, env, p, opId, routeSales = false) {
   const id = uuid(p.reconciliationId),
     expected = await cashExpectation(db, trip.id);
   if (expected !== integer(p.expectedMinor))
@@ -1471,8 +1552,13 @@ async function countCash(db, trip, env, p, opId) {
     refuse("Cash count does not reconcile", "invalid_request");
   const variance = declared - expected;
   let approvalId = null;
-  if (variance !== 0n) choice(p.reasonCode, CASH_VARIANCE_REASONS);
-  if (p.settlementVersion !== 1 && (variance > 5000n || variance < -5000n))
+  if (variance !== 0n && !routeSales)
+    choice(p.reasonCode, CASH_VARIANCE_REASONS);
+  if (
+    !routeSales &&
+    p.settlementVersion !== 1 &&
+    (variance > 5000n || variance < -5000n)
+  )
     approvalId = await consumeApproval(
       db,
       env,
@@ -1491,7 +1577,7 @@ async function countCash(db, trip, env, p, opId) {
   return { entityId: id };
 }
 /** @param {any} db @param {any} trip @param {any} actor @param {any} env @param {any} p @param {string} opId */
-async function countStock(db, trip, actor, env, p, opId) {
+async function countStock(db, trip, actor, env, p, opId, routeSales = false) {
   const id = uuid(p.reconciliationId),
     expected = await expectedStock(db, trip.id),
     input = rows(p.lines, 1000);
@@ -1512,7 +1598,7 @@ async function countStock(db, trip, actor, env, p, opId) {
     seen.add(key);
     const delta = integer(l.countedBase) - e.expectedBase;
     if (delta) {
-      choice(l.reasonCode, STOCK_VARIANCE_REASONS);
+      if (!routeSales) choice(l.reasonCode, STOCK_VARIANCE_REASONS);
       differing++;
       if (delta < 0n) short -= delta;
       else over += delta;
@@ -1531,7 +1617,7 @@ async function countStock(db, trip, actor, env, p, opId) {
   )
     refuse("Count fingerprint does not match the lines", "invalid_request");
   const approvalId =
-    differing && p.settlementVersion !== 1
+    differing && !routeSales && p.settlementVersion !== 1
       ? await consumeApproval(
           db,
           env,
@@ -1646,6 +1732,7 @@ async function closeTrip(db, trip, actor, p, opId, routeSales = false) {
       "evidence_pending_review",
     );
   if (
+    !routeSales &&
     (BigInt(cash.variance_centavos) !== 0n || stock.variance_lines > 0) &&
     p.exceptionsReviewed !== true
   )

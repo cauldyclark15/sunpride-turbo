@@ -24,6 +24,7 @@ object CreditExposure {
     }.getOrNull()
     fun credit(customer:Customer,context:CheckoutContext):CustomerCredit? {
         if(customer.localOnly)return null
+        if(context.policy?.routeStoreJson!=null)return customer.credit
         val governed=runCatching{context.policy?.fiscalJson?.let(::JSONObject)?.has("creditSnapshots")==true}.getOrDefault(true)
         if(!governed)return customer.credit
         val v=view(customer,context)?:return null

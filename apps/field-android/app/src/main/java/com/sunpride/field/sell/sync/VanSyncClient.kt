@@ -148,7 +148,7 @@ class VanSyncClient(private val transport: VanTransport, private val signer: Dev
 }
 
 object V2VanCodec {
-    val BUSINESS_OPS = setOf("route.store.capture","load.accept","crew.switch","payment.record","delivery.confirm","delivery.timing","availability.record","availability.proposal","fiscal.print","trip.start","load.confirm","truck.damage","sale.record","sale.void","return.record","refund.record","cash.reconcile","stock.reconcile","trip.close","call.start","call.step","call.close") + com.sunpride.field.sell.storage.RouteOpsStore.KINDS
+    val BUSINESS_OPS = setOf("route.cash.handin","route.stock.confirm","route.audit.confirm","route.store.capture","load.accept","crew.switch","payment.record","delivery.confirm","delivery.timing","availability.record","availability.proposal","fiscal.print","trip.start","load.confirm","truck.damage","sale.record","sale.void","return.record","refund.record","cash.reconcile","stock.reconcile","trip.close","call.start","call.step","call.close") + com.sunpride.field.sell.storage.RouteOpsStore.KINDS
     fun operation(row: OutboxRow): JSONObject {
         require(row.kind in BUSINESS_OPS)
         val old = JSONObject(row.operationJson)

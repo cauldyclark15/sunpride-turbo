@@ -509,7 +509,7 @@ fun FieldApp(
             if (!locked) FieldUpdateBanner(updates, controller.today.updateRequired)
             }
         }, bottomBar = {
-            if (barVisible) FieldBottomBar(FieldNav.tabOf(page, mode), onSelect = { tab ->
+            if (barVisible && !(page == "sell" && sellHost != null)) FieldBottomBar(FieldNav.tabOf(page, mode), onSelect = { tab ->
                 if (tab.page != page) { page = tab.page; origin = "home" }
             }, tabs = modeTabs)
         }) { padding ->

@@ -51,8 +51,7 @@ export async function checkIn(ctx) {
   validTime(p.deviceTime, ctx.now);
   if (
     p.serviceDate !== manilaDate(p.deviceTime) ||
-    p.serviceDate > manilaDate(ctx.now) ||
-    p.serviceDate < manilaDate(ctx.now - 7 * DAY)
+    p.serviceDate > manilaDate(ctx.now)
   )
     reject("wrong_date");
   if (

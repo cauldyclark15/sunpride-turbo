@@ -23,8 +23,8 @@ import org.json.JSONObject
     fun publish() {onSignature(if(name.isBlank() || strokes.none {it.size>=2}) null else JSONObject().put("name",name.trim()).put("accepted",true)
         .put("strokes",JSONArray(strokes.filter {it.size>=2}.map {stroke->JSONArray(stroke.map {JSONArray(listOf(it.first,it.second))})})).toString())}
     LaunchedEffect(name) {publish()}
-    LabeledField("Customer acknowledgement name",name,onName,"return-customer-name",maxLength=100)
-    Text("Customer: check the returned goods, then sign in the box.",style=MaterialTheme.typography.bodyMedium)
+    LabeledField("Store contact",name,onName,"return-customer-name",maxLength=100)
+    Text("Check the goods, then sign below.",style=MaterialTheme.typography.bodyMedium)
     Canvas(Modifier.fillMaxWidth().height(180.dp).background(Color.White).border(1.dp,MaterialTheme.colorScheme.outline).testTag("return-signature")
         .pointerInput(name) {
             fun normalized(p: Offset)=((p.x/size.width*10000).toInt().coerceIn(0,10000) to (p.y/size.height*10000).toInt().coerceIn(0,10000))

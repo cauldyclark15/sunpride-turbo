@@ -79,7 +79,7 @@ class RoomVanStore(val db: VanDatabase, override val scope: StoreScope, private 
         SyncStatus(if (held) 0 else ops.count { it.status == "pending" },if (held) 0 else ops.count { it.status == "sending" },
             ops.count { it.status in com.sunpride.field.sell.storage.OutboxRules.REFUSED },if (held) ops.count { it.status in setOf("pending","sending") } else 0,m?.lastSyncTime,m?.health ?: "never_synced",
             ops.count { it.status == SALE_PARKED && it.kind == SALE_KIND },ops.count { it.status == SALE_PARKED && it.kind == RETURN_KIND },
-            ops.count { it.status == SALE_PARKED },ops.count { it.status == "done" },ops.count { it.kind in com.sunpride.field.sell.sync.SyncHealth.SAP_KINDS },
+            ops.count { it.status == SALE_PARKED },ops.count { it.status == "done" },
             com.sunpride.field.sell.sync.SyncHealth.items(ops.map { com.sunpride.field.sell.sync.OutboxFacts(it.clientRequestId,it.kind,it.status,it.createdAt,it.operationJson,it.rejectionCode) },held))
     }
     /** VAN-022: the current trip's cash is counted on this phone (selling and voiding have stopped). */
@@ -184,6 +184,7 @@ class RoomVanStore(val db: VanDatabase, override val scope: StoreScope, private 
         /** IP-P0 (SPEC 6.7): cash the seller starts with, integer centavos 0..10_000_000; wire field `openingFloatCentavos`. */
         openingFloatCentavos: Long = 0L): String = db.withTransaction {
         val t = writable(); require(vehicleConfirmed && routeConfirmed)
+        check(RouteDayStore(this).snapshot()?.optJSONObject("stockIn")?.optBoolean("confirmed") != false) { "Check loaded stock. Then tap Confirm." }
         require(openingFloatCentavos in 0..com.sunpride.field.sell.pos.OpeningFloat.MAX_CENTAVOS) { "Opening float must be between ₱0 and ₱100,000" }
         check(t.status == "loaded") { "Load must be posted before starting" }
         check(dao.outboxRows(s,d).none { it.tripId == t.tripId && it.kind == "trip.start" && it.status in setOf("pending","sending","done") }) { "Trip already starting" }
@@ -267,12 +268,12 @@ class RoomVanStore(val db: VanDatabase, override val scope: StoreScope, private 
         val t = writable(); check(selling(t))
         val offer = JSONObject(checkNotNull(dao.meta(s,d)?.policyJson)).getJSONObject("routeStore")
         val priceList = VanBootstrapCodec.nullable(offer,"priceListId")
-        val n = checkNotNull(text(name,150)); val a = checkNotNull(text(address,500)); val contact = checkNotNull(text(contactName,100))
+        val n = checkNotNull(text(name,150)); val a = text(address,500); val contact = text(contactName,100)
         val id = UUID.randomUUID().toString()
         val row = CustomerRow(s,d,id,"",n,a,null,"unplanned",null,true,priceListId=priceList,priceListMode=if(priceList==null) "none" else "governed")
         dao.insertCustomer(row)
         enqueue("route.store.capture",t.tripId,JSONObject().put("tripId",t.tripId).put("outletId",id).put("name",n)
-            .put("address",a).put("contactName",contact).put("deviceTime",clock()))
+            .put("address",a ?: "").put("contactName",contact ?: "").put("deviceTime",clock()))
         row.toCustomer()
     }
     suspend fun addWalkInCustomer(name: String, reason: String): Customer = db.withTransaction {
@@ -351,7 +352,7 @@ class RoomVanStore(val db: VanDatabase, override val scope: StoreScope, private 
         val customer = context.customers.single { it.outletId == request.customerId }
         // Wave 1 Route Sales records checks when available; missing readings never stop a sale.
         val batchAllocations=quote.lines.associate { it.product.productId to com.sunpride.field.sell.ledger.BatchLedger(this).allocations(it.product.productId,it.quantityBase,context.now) }
-        val fiscal = if (s.startsWith("v2|")) com.sunpride.field.sell.fiscal.FiscalNumbers.issue(db,scope,JSONObject(dao.meta(s,d)!!.policyJson!!),"sales_invoice",context.now) else null
+        val fiscal = if (s.startsWith("v2|") && JSONObject(dao.meta(s,d)!!.policyJson!!).optJSONObject("fiscal")?.optBoolean("required",true) != false) com.sunpride.field.sell.fiscal.FiscalNumbers.issue(db,scope,JSONObject(dao.meta(s,d)!!.policyJson!!),"sales_invoice",context.now) else null
         val id = fiscal?.let { com.sunpride.field.sell.ids.TransactionIdentity(it.number,UUID.randomUUID().toString()) }
             ?: com.sunpride.field.sell.ids.TransactionIds(db,scope).issue(t.tripId,t.tripNumber)
         val at = maxOf(context.now,Math.addExact(dao.latestCreatedAt(s,d) ?: 0L,1L))

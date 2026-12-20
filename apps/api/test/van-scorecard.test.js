@@ -25,7 +25,7 @@ test("F-105 F-115 F-117 next actions follow the actual trip and exception stage"
       { ...route, settlementState: "approved_pending_sap" },
       empty,
     ),
-  ).toContain("acknowledgement is pending");
+  ).toBe("Office sign-off complete");
   expect(
     routeNextAction(
       { status: "active" },
@@ -46,15 +46,13 @@ test("F-117 F-123 rejection is not pending supervision and only acknowledged SAP
     "pending_supervisor",
   );
   expect(settlementState({ decision: "rejected" }, undefined)).toBe("rejected");
-  expect(settlementState({ decision: "approved" }, undefined)).toBe(
-    "approved_pending_sap",
-  );
+  expect(settlementState({ decision: "approved" }, undefined)).toBe("approved");
   expect(settlementState({ decision: "approved" }, { status: "pending" })).toBe(
-    "approved_pending_sap",
+    "approved",
   );
   expect(
     settlementState({ decision: "approved" }, { status: "acknowledged" }),
-  ).toBe("posted");
+  ).toBe("approved");
 });
 
 test("F-122 strike rate uses actual stores, voids never count and credit promises are not collections", () => {

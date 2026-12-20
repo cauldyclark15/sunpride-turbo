@@ -10,7 +10,7 @@ data class SchemeLine(val productId: String, val uom: String, val quantityMilli:
 data class SchemeQuote(val result: JSONObject, val benefitMinor: Long, val authorityAllowed: Boolean)
 
 object NativeSchemeQuote {
-    fun evaluate(context: JSONObject, outletId: String, lines: List<SchemeLine>, now: Long, requireAuthority: Boolean): SchemeQuote {
+    fun evaluate(context: JSONObject, outletId: String, lines: List<SchemeLine>, now: Long, requireAuthority: Boolean, requireAccountLink: Boolean = true): SchemeQuote {
         require(context.number("engineVersion") == NativeSchemes.VERSION.toLong() && context.getString("outletId") == outletId)
         require(now >= context.number("quotedAt") && now < context.number("validUntil"))
         val sourcePrices = context.getJSONArray("prices").objects()
@@ -40,7 +40,7 @@ object NativeSchemeQuote {
                 giftValue = giftValue.add(value)
             }
             promotion.put("freeGoodsValueCentavos",giftValue.toString().toLong())
-            if(promotion.getLong("earnedCentavos")>0) require(context.opt("accountLinked")==true) { "Link this store to its SAP account before earning rebates" }
+            if(requireAccountLink && promotion.getLong("earnedCentavos")>0) require(context.opt("accountLinked")==true) { "Link this store to its account before earning rebates" }
             benefit = benefit.add(giftValue).add(BigInteger.valueOf(promotion.getLong("discountCentavos"))).add(BigInteger.valueOf(promotion.getLong("earnedCentavos")))
         }
         val amount = benefit.toString().toLong()

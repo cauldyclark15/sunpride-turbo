@@ -4,12 +4,15 @@ import { routePolicy } from "./route-policy.js";
 import { text } from "./model.js";
 
 /** F-113 inline bounded evidence commits atomically with the return, so uncertain transport never loses it.
- * @param {any} db @param {any} trip @param {any} p
+ * @param {any} db @param {any} trip @param {any} p @param {{routeSales?:boolean}} [options]
  */
-export async function validateReturnEvidence(db, trip, p) {
-  const policy = await routePolicy(db, trip, "return_reasons", p.deviceTime);
+export async function validateReturnEvidence(db, trip, p, options = {}) {
+  const policy = options.routeSales
+    ? null
+    : await routePolicy(db, trip, "return_reasons", p.deviceTime);
   for (const line of p.lines ?? []) {
     if (
+      policy &&
       !policy.facts.items.some((/** @type {any} */ r) => r.code === line.reason)
     )
       throw invalid("Choose the effective shared return reason");
@@ -43,6 +46,7 @@ export async function validateReturnEvidence(db, trip, p) {
   }
   if (points > 2000) throw invalid("Signature has too many points");
   const photo = p.photo;
+  if (options.routeSales && photo == null) return;
   if (
     typeof photo?.base64 !== "string" ||
     photo.base64.length > 48000 ||

@@ -247,14 +247,16 @@ private fun claimIssue(c: VanController, draft: SaleDraft): String? {
     val customer = c.selectedCustomer
     val context = androidx.compose.ui.platform.LocalContext.current
     val routeVisit = c.callFlow?.let(com.sunpride.field.sell.callflow.RouteCallRules::isRoute) == true
+        var visitNote by remember(receipt.saleId) { mutableStateOf("") }
     val split = receipt.paymentMethod == "split"
     val received = if (split) receipt.totalMinor + receipt.changeMinor else if (receipt.paymentKind == PaymentKind.CASH) receipt.tenderedMinor else receipt.totalMinor
     CompleteStep(
         title = "Sale saved · ${receipt.customerName}", receivedLabel = PosMoney.format(received,receipt.currency), totalLabel = PosMoney.format(receipt.totalMinor,receipt.currency),
         changeLabel = PosMoney.format(if (split || receipt.paymentKind == PaymentKind.CASH) receipt.changeMinor else 0L,receipt.currency),
         headline = "Sale saved", primaryLabel = if(routeVisit) "Next store" else "Add sale",
-        onNewSale = { if(routeVisit) c.recordCallFlow("call.close",context,org.json.JSONObject()) else if (customer != null) c.startSale(customer) else c.open(Page.HOME) },
+        onNewSale = { if(routeVisit) c.recordCallFlow("call.close",context,org.json.JSONObject().put("note",visitNote)) else if (customer != null) c.startSale(customer) else c.open(Page.HOME) },
         secondaryLabel = if(routeVisit) "Return" else "Done", onSecondary = { if(routeVisit && customer != null) c.startReturn(customer) else c.open(Page.HOME) }, message = c.message) {
+        if(routeVisit) CompletedVisit(c,visitNote){visitNote=it}
         SectionCard("Receipt number") {
             // Break before the device tag so the number never wraps mid-code on the 360dp handheld.
             Text(receipt.receiptNumber.replaceFirst(Regex("-(?=[0-9A-F]{8}-[0-9]{4,}$)"),"-\n"),style = MaterialTheme.typography.titleMedium,
@@ -267,7 +269,10 @@ private fun claimIssue(c: VanController, draft: SaleDraft): String? {
             Text(VanRules.paymentStateLabel(receipt.paymentStatus,receipt.dueDate),style = MaterialTheme.typography.titleMedium,modifier = Modifier.testTag("receipt-payment-state"))
             receipt.reference?.let { Text("Reference $it",style = MaterialTheme.typography.bodyLarge,modifier = Modifier.testTag("receipt-reference")) }
         }
-        ReceiptPrintCard(c,receipt.saleId)
+        if (c.printMessage == "No printer") {
+            Text("No printer",style=MaterialTheme.typography.bodySmall)
+            c.savedSales.firstOrNull {it.receipt.saleId==receipt.saleId}?.let {FiscalPreviewButtons(it)}
+        } else ReceiptPrintCard(c,receipt.saleId)
         SectionCard("Items") {
             receipt.lines.forEach { line ->
                 Column(Modifier.fillMaxWidth(),verticalArrangement = Arrangement.spacedBy(2.dp)) {

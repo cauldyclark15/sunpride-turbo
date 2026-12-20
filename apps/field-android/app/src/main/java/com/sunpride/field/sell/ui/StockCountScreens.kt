@@ -14,7 +14,7 @@ import androidx.compose.ui.unit.dp
 import com.sunpride.field.sell.pos.*
 
 /** VAN-023 physical stock count: sellable and damaged are counted separately for every cached product. */
-@Composable fun StockCountScreen(c: VanController) {
+@Composable fun LegacyStockCountScreen(c: VanController) {
     val summary = c.stockSummary
     val saved = summary?.saved
     val draft = c.stockDraft

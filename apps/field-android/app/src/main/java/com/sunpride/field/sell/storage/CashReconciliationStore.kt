@@ -73,7 +73,8 @@ class CashReconciliationStore(private val store: RoomVanStore) {
     /** NF-5: the office's cash for this trip's sales that are not on this phone (seller switched phones mid-trip). */
     suspend fun otherPhones(tripId: String): ServerTripCash.OtherPhones {
         val bundle = dao.trip(s, d)?.takeIf { it.tripId == tripId }?.let { JSONObject(it.json) }
-        val local = dao.saleRows(s, d).filter { it.tripId == tripId }.map { it.saleId }.toSet()
+        val local = dao.saleRows(s, d).filter { it.tripId == tripId }.map { it.saleId }.toSet() +
+            dao.outboxRows(s,d).filter {it.tripId==tripId && it.kind=="payment.record"}.map {JSONObject(it.operationJson).getJSONObject("payload").getString("saleId")}
         return ServerTripCash.otherPhones(runCatching { ServerTripCash.decode(bundle) }.getOrNull(), local)
     }
 
