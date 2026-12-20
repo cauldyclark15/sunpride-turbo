@@ -97,6 +97,22 @@ describe("supervisor/admin user guide", () => {
     expect(corpus.includes("Approve every plan at once")).toBe(false);
   });
 
+  it("SP-0384 explains name-only approval and uses the full reviewer title", () => {
+    const approvals = guide
+      .split("## 9. New-customer approvals")[1]!
+      .split("## 10.")[0]!;
+    expect(approvals).toContain("Only the name fields are required.");
+    expect(approvals).toContain(
+      "Missing location never stops saving, sending or approval",
+    );
+    expect(approvals).toContain("even without a location.");
+    expect(approvals).not.toContain("until the office completes the rest");
+    expect(guide).toContain(
+      "**Submitted for Channel Development Manager approval.**",
+    );
+    expect(guide).not.toMatch(/\bCDMs?\b/);
+  });
+
   it("names only real web modules", () => {
     const slugs = [...guide.matchAll(/\(`\/([a-z-]+)`\)/g)].map(
       (match) => match[1]!,

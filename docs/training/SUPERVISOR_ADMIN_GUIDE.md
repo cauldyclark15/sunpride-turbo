@@ -74,7 +74,7 @@ Who may approve or decide:
 | Suspend, reinstate or revoke a phone   | Super admin, Administrator                | Admin › Phones                   |
 
 Nobody can approve their own new store, their own pin or their own visit.
-For MCPs, a CDM may prepare, submit and approve a subordinate's plan, but cannot
+For MCPs, a Channel Development Manager may prepare, submit and approve a subordinate's plan, but cannot
 approve their own plan or plans outside their reporting line.
 
 ## 2. Your month, week and day at a glance
@@ -110,7 +110,7 @@ The MCP is a salesperson's plan for the month: which stores they visit, on which
 in which order, plus non-visit activities such as Work-With. Money follows the approved
 plan: per diem is checked against it (Client rule).
 
-Who can write a plan: the salesperson for themselves, a CDM (Sales manager) for their
+Who can write a plan: the salesperson for themselves, a Channel Development Manager (Sales manager) for their
 reporting-line subordinates, or an authorized Administrator or Super admin.
 
 Full-month MCPs must be submitted and approved before the covered month begins in Manila
@@ -126,7 +126,7 @@ A signed approved MCP is required for stock requests and sales in that month.
 1. Open Sales Force > Coverage plans (`/sales-force`).
 2. Click the **Plan** tab.
 3. Check **Assignee**. A salesperson is filled in automatically and cannot change it;
-   CDMs choose only from their subordinates.
+   Channel Development Managers choose only from their subordinates.
 4. Choose the **Covered month**, which defaults to next month. **Distribution Channel**,
    **Territory**, **Date From** and **Date To** come from the selected salesperson and month.
 5. Click **Add plan**. The new version starts as **draft** with the assigned stores.
@@ -228,7 +228,7 @@ by semicolons; Route defaults cannot use the custom frequency.
 1. Open Field › Coverage › **Plan** and select the version.
 2. Read **Advisory warnings**, if any.
 3. Complete every assigned store's required visits and click **Save dated slots**.
-4. Click **Submit for approval**. You see **Submitted for CDM approval.**
+4. Click **Submit for approval**. You see **Submitted for Channel Development Manager approval.**
 5. The version now shows **submitted** and cannot be edited until it is returned.
 
 Submit saves the current plotting and sends it for review together. Incomplete,
@@ -251,9 +251,9 @@ For Sales managers and Super admins.
    may approve (and why not, if you may not).
 6. Check **Dated slots**: date, store, route, stop number, objectives and Work-With truck.
 
-CDMs can review, return and approve only their effective reporting-line subordinates'
-plans. A CDM may approve a subordinate plan they prepared or submitted. A CDM's own plan
-or another CDM's unrelated salesperson is not eligible.
+Channel Development Managers can review, return and approve only their effective reporting-line subordinates'
+plans. A Channel Development Manager may approve a subordinate plan they prepared or submitted. A Channel Development Manager's own plan
+or another Channel Development Manager's unrelated salesperson is not eligible.
 
 ### 4.2 Return for changes
 
@@ -319,7 +319,7 @@ date. If needed you can do it by hand:
 2. Set the **Revision date** (today or later).
 3. Enter the **Revision reason**.
 4. Click **Revise**. A new draft version is made with the remaining visits.
-5. Change it, then **Submit for approval**. It needs a new approval from the authorized CDM.
+5. Change it, then **Submit for approval**. It needs a new approval from the authorized Channel Development Manager.
 6. Check **History** (**Plan history**) for who changed what and when.
 
 When the revision becomes active, the old plan's future visits that were not started are
@@ -398,21 +398,16 @@ An approved or active plan is not re-checked against today's data; it stays as s
 
 ## 9. New-customer approvals
 
-Client rule: a customer is one store. The salesperson captures a new customer on the phone
-(general information, location, contact, type of business and the channel chain). It stays a
-**Prospect** until the office completes the rest of Sunpride's customer information sheet
-(payment, delivery, tax, pricing procedure, sales office, delivering plant) and an approver
-approves it. Existing customers keep their codes.
+A customer is one store. Only the name fields are required. Location, Street 1, mobile
+number, tax classification, country, assignment, payment and delivery details are optional.
+Missing location never stops saving, sending or approval; add a pin later when available.
+A submitted customer stays a **Prospect** until approved. Existing customers keep their codes.
 
-1. Open **Customers**, then the **New customers** tab. **Prospects to complete and approve**
-   lists every prospect. Search by Customer Code, Customer Name or Registered Name.
-2. Click **Complete** on a row. The form follows the sheet: **Customer General Information**,
-   **Customer Location**, **Customer Assignment**, **Payment Arrangement**, **Delivery
-   Arrangement** and (Distributive Trade only) **ADP Specific**. Fields still needed before
-   approval are highlighted with the sheet's label.
-3. Fill them in and click **Save**.
-4. Click **Approve**. If anything required is still missing, each field shows what is
-   needed; fix it and approve again. Approval sets the customer **Active**.
+1. Open **Customers**, then **Prospects**. **Prospects to complete and approve** lists
+   customers waiting for approval. Search by Customer Code, Customer Name or Registered Name.
+2. Click **Complete** on a row and review the names. Other details can be added later.
+3. If you change anything, click **Save**. Missing names are highlighted; fill them in.
+4. Click **Approve**. Approval sets the customer **Active**, even without a location.
 
 You cannot approve a customer you captured yourself; another approver must do it.
 To stop serving a customer, open it and click **Deactivate**, give a reason and click
@@ -526,8 +521,8 @@ links there.
 
 1. Open **Customers** and click **Add customer** (top right; on a phone, the button above
    the tab bar).
-2. Fill in the form in the order of Sunpride's customer information sheet. Required fields
-   carry a red asterisk. Dropdowns show "Description (Code)" and depend on the field above
+2. Fill in the name fields marked with a red asterisk. Location and every other detail
+   can be left blank and added later. Optional dropdowns show "Description (Code)" and depend on the field above
    them: Sales Organization narrows Sales Office, Distribution Channel and Delivering Plant;
    Distribution Channel narrows Customer Grp 1, which narrows Customer Grp 2 (greyed out when
    the chain has none); Region → Province → Municipality → Barangay → Postal Code.
@@ -539,7 +534,8 @@ People without the right to edit see the same form read only.
 
 ### 12.2 GPS pins
 
-Two different people are needed: one proposes, another verifies.
+Location is optional when adding or approving a customer. To add a pin later,
+one person proposes it and another verifies it.
 
 1. In the customer form, under **Geographical Coordinates**, click **Suggest from address**
    (when address search is on) or **Place a pin to drag**, then drag the pin onto the store.
