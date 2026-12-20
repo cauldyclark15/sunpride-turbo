@@ -4,6 +4,7 @@ import { startHarness } from "./harness.js";
 import { install as org } from "../src/domains/org/index.js";
 import { install as masters } from "../src/domains/masters/index.js";
 import { install as fiscal } from "../src/domains/fiscal/index.js";
+import { install as truckweek } from "../src/domains/truckweek/index.js";
 
 /** @type {import('./harness.js').Harness} */ let h;
 let cookie = "",
@@ -30,7 +31,7 @@ async function entries(table, id) {
   return h.db`select * from audit_logs where entity_type=${table} and entity_id=${id} order by created_at,id`;
 }
 beforeAll(async () => {
-  h = await startHarness({ installers: [org, masters, fiscal] });
+  h = await startHarness({ installers: [org, masters, fiscal, truckweek] });
   await h.db`insert into users(email,password_hash) values('boss@example.com',${await Bun.password.hash("audit-test-only-password")})`;
   const login = await h.fetch("/api/auth/sign-in", {
     method: "POST",
@@ -82,9 +83,17 @@ test("every W0/W1 master and settlement authority has all-event capture, with no
     "van_settlement_decisions",
     "van_variance_cases",
     "van_variance_decisions",
+    "stock_request_settings",
+    "truck_stock_reasons",
+    "truck_week_loading",
+    "truck_week_loaded_lines",
+    "truck_week_checks",
+    "truck_week_locks",
+    "truck_week_amendments",
+    "truck_week_remittances",
   ]) {
     const rows =
-      await h.db`select t.tgtype::int as flags,t.tgenabled from pg_trigger t where t.tgrelid=to_regclass(${table}) and not t.tgisinternal and t.tgfoid in ('audit_capture_master_change()'::regprocedure,'fiscal_capture_change()'::regprocedure)`;
+      await h.db`select t.tgtype::int as flags,t.tgenabled from pg_trigger t where t.tgrelid=to_regclass(${table}) and not t.tgisinternal and t.tgfoid in ('audit_capture_master_change()'::regprocedure,'fiscal_capture_change()'::regprocedure,'audit_capture_weekly_change()'::regprocedure)`;
     expect(rows.length, table).toBeGreaterThan(0);
     expect(
       rows.some(
@@ -262,6 +271,40 @@ test("operation-keyed van events enter audit_logs once, omitting arbitrary evide
   expect(row.action).toBe("van.settlement.revised");
   expect(row.details).not.toContain("SECRET-APPROVAL-377");
   expect(row.details).not.toContain("coordinates");
+});
+
+test("weekly numbering setup changes are indexed with the current command author and no extra replay", async () => {
+  const key = crypto.randomUUID();
+  await command("stock-requests/settings", { seriesScope: "company" }, key);
+  const first = await entries("stock_request_settings", "sunpride");
+  expect(first).toHaveLength(1);
+  expect(first[0].subject).toBe(subject);
+  expect(JSON.parse(first[0].details).after.series_scope).toBe("company");
+  await command("stock-requests/settings", { seriesScope: "company" }, key);
+  expect(await entries("stock_request_settings", "sunpride")).toHaveLength(1);
+  await command("stock-requests/settings", { seriesScope: "depot" });
+  const changes = await entries("stock_request_settings", "sunpride");
+  expect(changes).toHaveLength(2);
+  const edit = changes.find(
+    (/** @type {any} */ r) => r.action === "data.update",
+  );
+  expect(edit.subject).toBe(subject);
+  expect(JSON.parse(edit.details)).toMatchObject({
+    before: { series_scope: "company" },
+    after: { series_scope: "depot" },
+  });
+  await expect(
+    tx(h.db, async (db) => {
+      await db`update stock_request_settings set series_scope='company' where organization_id='sunpride'`;
+      throw new Error("late weekly refusal");
+    }),
+  ).rejects.toThrow("late weekly refusal");
+  expect(await entries("stock_request_settings", "sunpride")).toHaveLength(2);
+  await h.db`update stock_request_settings set series_scope='company' where organization_id='sunpride'`;
+  const unattributed = (
+    await entries("stock_request_settings", "sunpride")
+  ).filter((/** @type {any} */ r) => r.subject === "system:unattributed");
+  expect(unattributed).toHaveLength(1);
 });
 
 test("audit_logs and both specialized histories refuse UPDATE, DELETE and TRUNCATE", async () => {

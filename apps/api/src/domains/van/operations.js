@@ -1696,8 +1696,14 @@ async function countStock(db, trip, actor, env, p, opId, routeSales = false) {
 }
 /** @param {any} db @param {any} trip @param {any} actor @param {any} p @param {string} opId */
 async function closeTrip(db, trip, actor, p, opId, routeSales = false) {
-  if (p.settlementVersion === 1 && !routeSales)
-    return submitSettlement(db, trip, actor, p);
+  if (p.settlementVersion === 1) {
+    // Field's simple route close must not bypass a linked weekly warehouse/sign-off workflow.
+    // Read the persisted link, never a client flag; unlinked Field routes retain their simple close.
+    const [weekly] = routeSales
+      ? await db`select 1 from truck_week_trips where trip_id=${trip.id} limit 1`
+      : [true];
+    if (weekly) return submitSettlement(db, trip, actor, p);
+  }
   uuid(p.closeId);
   const [cash] =
     await db`select * from van_cash_counts where trip_id=${trip.id}`;

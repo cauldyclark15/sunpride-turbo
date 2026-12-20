@@ -386,6 +386,7 @@ export function installAudit(router, platform) {
         const result = await tx(ctx.db, async (db) => {
           const c = { ...ctx, db, actor: await currentActor(db, ctx.actor) };
           await visibleWeek(c, ctx.body.weekId, "van.week.lock", true);
+          await db`select set_config('sunpride.actor',${c.actor.subject},true)`;
           const key = required(
             ctx.req.headers.get("idempotency-key"),
             "Request key",

@@ -394,3 +394,34 @@ test("SP-0375 an all-zero load closes without movements, and an empty request ca
     await h.close();
   }
 }, 60000);
+
+test("SP-0377 Sunday requests stay in their own seven-day week without a coverage plan", async () => {
+  const h = await startHarness({ installers: [org, truckweek, van] });
+  try {
+    const f = await loadingFixture(h, "2026-12-20");
+    expect(f.start).toBe("2026-12-14");
+    expect(await h.db`select id from coverage_plans`).toHaveLength(0);
+    const before = (await f.call("checker", `?id=${f.id}`)).body;
+    expect(
+      before.requestFacts.trips.map((/** @type {any} */ t) => t.id),
+    ).toEqual([f.trip]);
+    const audits =
+      await h.db`select id from audit_logs where entity_id=${f.id}`;
+    // Separate out-of-week SAMPLE trip; it is not a replacement for the accepted Sunday.
+    const outside = crypto.randomUUID();
+    await h.db`insert into van_trips(id,organization_id,org_unit_id,trip_number,vehicle_id,truck_location_id,source_location_id,service_date,salesperson_profile_id,salesperson_subject,status,created_by)
+      select ${outside},organization_id,org_unit_id,'SAMPLE next-week trip',vehicle_id,truck_location_id,source_location_id,'2026-12-21',salesperson_profile_id,salesperson_subject,'planned','SAMPLE' from van_trips where id=${f.trip}`;
+    const refused = await f.call("checker", "/save", {
+      ...f.request,
+      tripIds: [outside],
+      baseUpdatedAt: before.updatedAt,
+    });
+    expect(refused.status).toBe(400);
+    expect((await f.call("checker", `?id=${f.id}`)).body).toEqual(before);
+    expect(
+      await h.db`select id from audit_logs where entity_id=${f.id}`,
+    ).toEqual(audits);
+  } finally {
+    await h.close();
+  }
+}, 60000);

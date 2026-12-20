@@ -304,6 +304,7 @@ export function installRequests(
                   ? "stock.request.approve"
                   : "van.manage";
           await requireCapability(c, cap);
+          await db`select set_config('sunpride.actor',${actor.subject},true)`;
           const key = required(
             ctx.req.headers.get("idempotency-key"),
             "Request key",

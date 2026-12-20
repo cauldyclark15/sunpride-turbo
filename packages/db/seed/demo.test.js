@@ -27,6 +27,26 @@ let first;
 let seedMs = 0;
 /** Rows migrations themselves write (e.g. 0820's reference-load audit row): reset must return to exactly these. @type {Record<string,number>} */
 const baseline = {};
+/** Unindexed historical sources before seeding; new capture must never add to this exact set. */
+let unindexedBaseline = /** @type {{fiscal:string[],van:string[]}} */ ({
+  fiscal: [],
+  van: [],
+});
+async function unindexedSources() {
+  const fiscal =
+    await db`select f.id from fiscal_audit_events f where not exists(
+    select 1 from audit_logs a where a.entity_type=f.table_name and a.entity_id=f.row_id
+    and a.subject=f.actor_subject and a.action='data.'||lower(f.action) and a.created_at=f.created_at
+    and a.details=jsonb_build_object('fiscalAuditId',f.id,'before',f.before_facts,'after',f.after_facts)::text) order by f.id`;
+  const van = await db`select v.id from van_audit_events v where not exists(
+    select 1 from audit_logs a where a.entity_type='van' and a.entity_id=v.entity_id
+    and a.action=v.kind and a.created_at=v.created_at
+    and a.details=jsonb_build_object('vanAuditId',v.id,'tripId',v.trip_id)::text) order by v.id`;
+  return {
+    fiscal: fiscal.map((/** @type {any} */ r) => r.id),
+    van: van.map((/** @type {any} */ r) => r.id),
+  };
+}
 const sentinel = crypto.randomUUID();
 
 beforeAll(async () => {
@@ -49,6 +69,7 @@ beforeAll(async () => {
     baseline[r.table_name] = await number(
       `select count(*) as n from ${ident(r.table_name)}`,
     );
+  unindexedBaseline = await unindexedSources();
   const started = performance.now();
   first = await seedDemo(db, { anchorDate: ANCHOR });
   seedMs = performance.now() - started;
@@ -717,18 +738,7 @@ describe("90-day Sunpride demo", () => {
         (baseline[table] ?? 0) + indexed,
       );
     }
-    const missingFiscal =
-      await number(`select count(*) as n from fiscal_audit_events f where not exists(
-      select 1 from audit_logs a where a.entity_type=f.table_name and a.entity_id=f.row_id
-      and a.subject=f.actor_subject and a.action='data.'||lower(f.action) and a.created_at=f.created_at
-      and a.details=jsonb_build_object('fiscalAuditId',f.id,'before',f.before_facts,'after',f.after_facts)::text)`);
-    expect(missingFiscal).toBe(baseline.fiscal_audit_events ?? 0);
-    const missingVan =
-      await number(`select count(*) as n from van_audit_events v where not exists(
-      select 1 from audit_logs a where a.entity_type='van' and a.entity_id=v.entity_id
-      and a.action=v.kind and a.created_at=v.created_at
-      and a.details=jsonb_build_object('vanAuditId',v.id,'tripId',v.trip_id)::text)`);
-    expect(missingVan).toBe(baseline.van_audit_events ?? 0);
+    expect(await unindexedSources()).toEqual(unindexedBaseline);
     expect(
       await number("select count(*) as n from users where id=$1", [sentinel]),
     ).toBe(1);

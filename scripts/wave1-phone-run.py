@@ -138,7 +138,7 @@ def main():
     output.mkdir(parents=True, exist_ok=True, mode=0o700)
     cfg_path = output / "emulator-private.json"  # Existing fixture format, credentials never logged.
     cfg = json.loads(cfg_path.read_text())
-    expected_port = "5080" if os.environ["SP_LANE"] == "precheck" else "5040"
+    expected_port = "5080" if os.environ["SP_LANE"] == "precheck" else "5010"
     if cfg.get("origin") != "http://127.0.0.1:" + expected_port:
         raise RuntimeError("Only the assigned lane origin is authorized")
     if phase and phase != "prepareOnline":

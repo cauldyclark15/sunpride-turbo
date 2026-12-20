@@ -4,8 +4,8 @@ import { mondayOf, manilaDay } from "../src/domains/truckweek/index.js";
 import { postMovement } from "../src/domains/inventory/posting.js";
 import { tx } from "@sunpride/db/client";
 
-/** Minimal invented stock-loading company. No coverage plans. @param {any} h */
-export async function loadingFixture(h) {
+/** Minimal invented stock-loading company. No coverage plans. @param {any} h @param {string} [serviceDay] */
+export async function loadingFixture(h, serviceDay = manilaDay(Date.now())) {
   const db = h.db;
   const unit = crypto.randomUUID();
   await db`insert into org_units(id,organization_id,code,name,type_code,status,effective_from) values(${unit},'sunpride','SUNPRIDE','SAMPLE loading depot','national','active','2020-01-01')`;
@@ -47,7 +47,7 @@ export async function loadingFixture(h) {
   ])
     await db`insert into inventory_locations(id,organization_id,org_unit_id,site_code,code,name,type,active,allows_picking,allows_receiving,allows_sale,allows_production) values(${id},'sunpride',${unit},'SMP',${code},${name},${type},true,true,true,true,false)`;
   await db`insert into vehicles(id,organization_id,org_unit_id,vehicle_code,plate_number,truck_location_id,home_location_id,status,created_by) values(${vehicle},'sunpride',${unit},'SAMPLE loading van','SAMPLE',${van},${depot},'active','SAMPLE')`;
-  const day = manilaDay(Date.now()),
+  const day = serviceDay,
     start = mondayOf(day);
   await db`insert into van_trips(id,organization_id,org_unit_id,trip_number,vehicle_id,truck_location_id,source_location_id,service_date,salesperson_profile_id,salesperson_subject,status,created_by) values(${trip},'sunpride',${unit},'SAMPLE loading trip',${vehicle},${van},${depot},${day},${people.seller.id},${people.seller.uid},'planned','SAMPLE')`;
   const products = /** @type {string[]} */ ([]);

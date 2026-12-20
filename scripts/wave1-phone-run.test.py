@@ -29,7 +29,7 @@ class PhoneRunnerTests(unittest.TestCase):
                 RUNNER["require_lock"]("HD611L161114")
 
     def test_other_lane_and_retired_origins_are_refused_before_adb(self):
-        for origin in ("http://127.0.0.1:5010", "http://127.0.0.1:5080", "https://sunpride.cauldnclark.com"):
+        for origin in ("http://127.0.0.1:5040", "http://127.0.0.1:5080", "https://sunpride.cauldnclark.com"):
             with tempfile.TemporaryDirectory(prefix="sp377-wrong-origin-") as temp:
                 (Path(temp) / "emulator-private.json").write_text(json.dumps({"origin": origin}))
                 with patch.dict(os.environ, {"SP_LANE": "sp377", "PHONE": "H10P758268A0123"}, clear=True), \
@@ -42,7 +42,7 @@ class PhoneRunnerTests(unittest.TestCase):
     def test_phase_resume_cannot_switch_usb_phone(self):
         with tempfile.TemporaryDirectory(prefix="sp377-cross-phone-") as temp:
             output = Path(temp)
-            (output / "emulator-private.json").write_text(json.dumps({"origin": "http://127.0.0.1:5040"}))
+            (output / "emulator-private.json").write_text(json.dumps({"origin": "http://127.0.0.1:5010"}))
             (output / "prepareOnline.result.json").write_text(json.dumps({"passed": True, "serial": "HD611L161114"}))
             with patch.dict(os.environ, {"SP_LANE": "sp377", "PHONE": "H10P758268A0123"}, clear=True), \
                  patch.dict(RUNNER["main"].__globals__, {"require_lock": lambda _: None}), \
@@ -62,16 +62,16 @@ class PhoneRunnerTests(unittest.TestCase):
 
     def test_isolation_requires_flight_mode_no_wifi_and_no_reverse(self):
         state = {"wifi": False, "data": True, "airplane": True}
-        self.assertTrue(RUNNER["offline_transport"]("tcp:5040", "", state))
-        for reverse, change in [("UsbFfs tcp:5040 tcp:5040", {}), ("", {"wifi": True}), ("", {"airplane": False, "data": False})]:
-            self.assertFalse(RUNNER["offline_transport"]("tcp:5040", reverse, {**state, **change}))
+        self.assertTrue(RUNNER["offline_transport"]("tcp:5010", "", state))
+        for reverse, change in [("UsbFfs tcp:5010 tcp:5010", {}), ("", {"wifi": True}), ("", {"airplane": False, "data": False})]:
+            self.assertFalse(RUNNER["offline_transport"]("tcp:5010", reverse, {**state, **change}))
 
     def test_restore_does_not_require_an_existing_reverse(self):
         calls = []
         def adb(*args):
             calls.append(args)
             return b""
-        RUNNER["restore_transport"](adb, "tcp:5040", {"wifi": True, "data": False, "airplane": False})
+        RUNNER["restore_transport"](adb, "tcp:5010", {"wifi": True, "data": False, "airplane": False})
         self.assertEqual([("reverse", "--list"), ("shell", "cmd", "connectivity", "airplane-mode", "disable"), ("shell", "svc", "wifi", "enable"), ("shell", "svc", "data", "disable")], calls)
 
     def test_restore_attempts_each_radio_even_after_transport_failure(self):
@@ -82,7 +82,7 @@ class PhoneRunnerTests(unittest.TestCase):
                 raise RuntimeError("transport")
             return b""
         with self.assertRaises(RuntimeError):
-            RUNNER["restore_transport"](adb, "tcp:5040", {"wifi": True, "data": False, "airplane": False})
+            RUNNER["restore_transport"](adb, "tcp:5010", {"wifi": True, "data": False, "airplane": False})
         self.assertIn(("shell", "svc", "wifi", "enable"), calls)
         self.assertIn(("shell", "svc", "data", "disable"), calls)
 
@@ -105,7 +105,7 @@ class PhoneRunnerTests(unittest.TestCase):
             elif args[:2] == ["shell", "svc"]:
                 radios[args[2]] = args[3] == "enable"
             elif args[:2] == ["reverse", "--list"]:
-                value = b"UsbFfs tcp:5040 tcp:5040\n" if reverse else b""
+                value = b"UsbFfs tcp:5010 tcp:5010\n" if reverse else b""
             elif args[:2] == ["reverse", "--remove"]:
                 self.assertTrue(reverse)
                 reverse = False
@@ -120,7 +120,7 @@ class PhoneRunnerTests(unittest.TestCase):
             return subprocess.CompletedProcess(command, 0, value, b"")
         with tempfile.TemporaryDirectory(prefix="sp377-runner-") as temp:
             output = Path(temp)
-            (output / "emulator-private.json").write_text(json.dumps({"origin": "http://127.0.0.1:5040"}))
+            (output / "emulator-private.json").write_text(json.dumps({"origin": "http://127.0.0.1:5010"}))
             globals_ = RUNNER["main"].__globals__
             with patch.dict(os.environ, {"SP_LANE": "sp377", "PHONE": "HD611L161114"}, clear=True), \
                  patch.dict(globals_, {"require_lock": lambda _: None}), \
@@ -160,7 +160,7 @@ class PhoneRunnerTests(unittest.TestCase):
             return subprocess.CompletedProcess(command, code, value, b"")
         with tempfile.TemporaryDirectory(prefix="sp377-install-refusal-") as temp:
             output = Path(temp)
-            (output / "emulator-private.json").write_text(json.dumps({"origin": "http://127.0.0.1:5040"}))
+            (output / "emulator-private.json").write_text(json.dumps({"origin": "http://127.0.0.1:5010"}))
             with patch.dict(os.environ, {"SP_LANE": "sp377", "PHONE": "H10P758268A0123"}, clear=True), \
                  patch.dict(RUNNER["main"].__globals__, {"require_lock": lambda _: None}), \
                  patch("subprocess.run", side_effect=fake_run), patch.object(sys, "argv", ["runner", temp]), \

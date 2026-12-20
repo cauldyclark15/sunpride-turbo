@@ -14,18 +14,26 @@ The separate `apps/van-sales-android` also implements selling; it is not a subst
 `com.sunpride.field.beta`. DEV is the separate test flavor of that Field source, not the Play release artifact.
 Only opt-in Android instrumentation is added; no production Android behavior, separate Van app source or iOS source is changed by SP-0377.
 
-## 20 December USB sample result
+## Current combined-candidate result (20 December)
 
-The latest locked H10 Field DEV run passed all four instrumentation phases with no skips: real online sign-in/download, disconnected capture, fresh-process offline reopen, and ordinary reconnect. It retained 38 original operations and received exactly 38 applied receipts; all matched the shared audit index. The buying-store order was C → A → B, with one controlled zero-sale call at D and no coverage plan. Three simulated receipt prints and cash-at-sale payments, one retained damaged return, stock/cash counts, unload capture and local settlement submission were exercised. This is one service date, not a disconnected week, and GPS/paper remain explicit adapters.
+Rebased onto `994fde19`, preserving the earlier commits and evidence. The current brief reserves only 5010..5019; no emulator was started. A fresh locked H10 DEV run passed the online, disconnected-capture, fresh-process offline-reopen and ordinary-reconnect phases with no skips. It retained 38 operation byte strings and received exactly 38 applied receipts; all 41 trip audit events had exactly one shared-index row. Buying order was C → A → B, with one returned unit and a fourth Store closed visit, and persisted coverage-plan count was zero. GPS, receipt paper and the return photo remain explicit sample adapters. The original failed attempt used a retired no-sale code; the final instrumentation selects Store closed from the actual downloaded controlled list and still proves that omitting the reason is refused. No queue was erased; the failed sample and its work remain retained separately.
+
+The separate public-workflow server sample now proves the linked weekly loading → sale → unload/warehouse receipt → signed salesman/checker counts → confirmed remittance → manager lock → labelled SAP-mock acknowledgement. Acceptance caught and fixed an integration regression that sent weekly Field trips through the simple automatic close. Weekly-linked version-1 trips now retain warehouse receipt and supervisor settlement; ordinary planless route days still use their existing simple close. A Sunday request is accepted within its seven-day stock week, while a next-week trip is refused without request/audit writes.
+
+This remains one device service date plus a server sample, not a fully disconnected week from phone request through remote approval and remittance. SP-0373 phone requesting is still absent, and the real authorization grant still expires before seven days. Production catalog inspection confirms the enabled UPDATE/DELETE audit guard; the shared-index/TRUNCATE additions and new weekly capture remain pending production integration. No publication is claimed.
+
+## Earlier one-day USB sample
+
+The earlier locked H10 Field DEV run passed all four instrumentation phases with no skips: real online sign-in/download, disconnected capture, fresh-process offline reopen, and ordinary reconnect. It retained 38 original operations and received exactly 38 applied receipts; all matched the shared audit index. The buying-store order was C → A → B, with one controlled zero-sale call at D and no coverage plan. Three simulated receipt prints and cash-at-sale payments, one retained damaged return, stock/cash counts, unload capture and local settlement submission were exercised. This is one service date, not a disconnected week, and GPS/paper remain explicit adapters.
 
 After that reconnect, the separate SAMPLE manager used the real office screen to receive six sellable units and one damaged return, record the 600-centavo cash hand-in, and approve settlement version 1. Read-back showed truck physical stock zero, status `closed`, and `approved_pending_sap`; those ordinary online handovers are not claimed as offline or as the missing weekly checker/signature workflow. Web and phone screenshots were checked with vision. The production audit inspection still shows the UPDATE/DELETE guard, while this branch's shared-index/TRUNCATE additions remain unapplied there.
 
-The complete acceptance remains blocked: the SP-0373 phone request and SP-0376 signed weekly audit are absent from this candidate, the current downloaded authority does not permit seven disconnected days, and remote office approval needs a stated synchronization boundary. The phone's pre-handover "Closed on this phone and at the office" label must not be used as evidence of office approval: the actual pre-handover status was `closing` / `pending_supervisor`. See the external SP-0377 report and timestamped evidence; earlier failed attempts remain retained.
+The complete acceptance remains blocked. After rebasing onto `994fde19`, SP-0376 signed weekly checking is present and included in the server sample; SP-0373 phone requesting (`truckweek.request`) is still absent. The downloaded authority does not permit seven disconnected days, and remote office approval needs a stated synchronization boundary. The earlier phone's pre-handover "Closed on this phone and at the office" label was not evidence of office approval: the actual status was `closing` / `pending_supervisor`. Retain the original evidence rather than converting that one-day result into weekly acceptance.
 
 ## Automated preparation
 
 Use only a migrated, private lane database. Set `SP_LANE`, `DATABASE_URL` from its private key file,
-`PORT` and `SP_TEST_PORT` explicitly. SP-0377 owns 5040..5049 (API 5040; web 5041).
+`PORT` and `SP_TEST_PORT` explicitly. SP-0377 owns 5010..5019 (API 5010; web 5011).
 Do not print connection values. If using a prepared test template, it must be this lane's database,
 with schema only and no mutable browser-proof data.
 
@@ -33,7 +41,7 @@ From the worktree:
 
     bun scripts/wave1-acceptance.js --server-proof --output <private-evidence-directory>
 
-The script runs three exact files in separate processes, serially:
+The script runs five exact files in separate processes, serially:
 
 - `apps/api/test/w0w1-audit.test.js`: missing-audit regression, safe before/after, attribution,
   all five override kinds, replay, rollback and UPDATE/DELETE/TRUNCATE refusal.
@@ -41,6 +49,8 @@ The script runs three exact files in separate processes, serially:
 - `apps/api/test/vanops.test.js`: existing signed route replay, canonical `postMovement`, exact lots,
   unload, cash/stock count, settlement, office approval and retry. Each accepted route operation now
   checks its corresponding `audit_logs` entry.
+- `apps/api/test/stock-requests.test.js`: request submission, independent approval, encoder/reference and numbering behavior.
+- `apps/api/test/truckweek-journey.test.js`: sample public loading → sale → unload → signed salesman/checker counts → confirmed remittance → manager lock → labelled SAP-mock acknowledgement. It checks the loading, signed-count, lock, remittance-link and amendment rows in the shared safe audit index. This is server workflow coverage, not a week on a phone.
 
 Exit 1 means a proof failed. Exit 2 means INCOMPLETE (including green server tests): emulator and
 full-week acceptance are still not performed by this script. It never issues a DONE verdict.
@@ -63,13 +73,13 @@ Set the documented lane environment, then run:
 
 The historical fixture filename is retained. It starts the real service on the explicit lane port with no scheduler. It adds one clearly marked sample product, 12 depot units through `postMovement`, one seller, a separate office user and approver, a van, a route, four stores, governed sample prices and fiscal settings. It creates no coverage plan and reads the persisted zero-plan count back. It prepares a same-day load through ordinary office commands; this is not the missing phone-origin stock request. Keep its random private credentials at mode 0600 and never print or commit them.
 
-Build Field dev and its instrumentation APK against API 5040 using the installed Linux JDK 17 and `/work/android-sdk` (the Mac paths in older briefs are not usable on this host). Hold `flock /tmp/sp-gradle.lock` for the complete Gradle command; never clean. Then run:
+Build Field dev and its instrumentation APK against API 5010 using the installed Linux JDK 17 and `/work/android-sdk` (the Mac paths in older briefs are not usable on this host). Hold `flock /tmp/sp-gradle.lock` for the complete Gradle command; never clean. Then run:
 
     SP_LANE=sp377 /home/jc/.hermes/scripts/sunpride-ops/phone.sh bash -c 'python3 scripts/wave1-phone-run.py <private-evidence-directory>'
 
 The runner requires the wrapper's inherited phone lock before its first adb command. It addresses only `adb -s "$PHONE"`, and executes `Wave1OfflineAcceptanceTest` as four separate process launches: `prepareOnline`, `captureOffline`, `reopenOffline`, `syncAfterReconnect`. A final positional phase name retries only that phase while preserving earlier logs, but refuses a different phone from the prepared one. Each invocation reinstalls both exact DEV APKs without clearing data, because another worker may have used DEV after the previous lock was released. Prefer all four phases in one wrapper session. It removes only the lane reverse tunnel, enables flight mode and disables Wi-Fi/data for both offline phases; the instrumentation independently checks actual HTTP unreachability. It preserves pending operation bytes, compares the reopened encrypted journal, and uses only the ordinary sender after reconnect. A skip, missing pass code, nonzero exit or failed assertion is a failure, not a pass. On success or failure it stops DEV, restores and verifies the original flight-mode/Wi-Fi/data settings, and compares the installed beta version/update facts before and after. No app data is cleared.
 
-The current SP-0377 reservation is 5040..5049. Earlier evidence from 5010/5011 is historical; do not reuse those ports. Before updating DEV, compare the installed APK's public signing certificate with the build. If they differ, use the original authorized debug key for both DEV APKs rather than clearing the app; never replace a machine-wide key or sign DEV with the production key.
+The current SP-0377 reservation is 5010..5019. Evidence collected under the previous 5040/5041 reservation is historical; do not reuse those ports. Before updating DEV, compare the installed APK's public signing certificate with the build. If they differ, use the original authorized debug key for both DEV APKs rather than clearing the app; never replace a machine-wide key or sign DEV with the production key.
 
 The scripted offline sample attempts C → A → B sales/collections, frozen receipt formatting to an explicitly simulated printer, a retained return and evidence, a fourth store with a controlled zero-sale reason, unloading, stock/cash counts and local close. It mounts the real selling views for screenshots. GPS coordinates and paper are explicit adapters; this does not prove physical paper, real GPS integrity, independent weekly signatures, office remittance or a full week. The seven-day check must respect the existing grant rather than extending it in a fixture. Every device phase remains NOT RUN until its actual instrumentation log proves otherwise.
 
@@ -134,7 +144,7 @@ The gap was a missing shared index: `fiscal_capture_change` wrote `fiscal_audit_
 adds primary-keyed capture to later W0/W1 master/request/count/settlement authorities, and guards
 TRUNCATE on the three histories. `0863_sp377_audit_route_masters.sql` completes loading-policy capture
 and safe quantity/state fields; `0863_sp377_audit_subjects.sql` resolves recorded request/decision authors
-and avoids attributing an unlabelled later edit or deletion to a previous editor. It does not copy arbitrary van details, credentials, raw photos,
+and avoids attributing an unlabelled later edit or deletion to a previous editor. `0871_sp377_weekly_audit_index.sql` adds the eight newer weekly loading/count/lock/remittance-link and setup authorities, preserving compound keys and safe before/after quantities. Office weekly/request/lock commands set transaction-local actor context; recorded INSERT authors are used only for inserts. None of these bridges copies signature strokes, full signed facts or amendment free text into the generic index. It does not copy arbitrary van details, credentials, raw photos,
 coordinates or override authorization codes. Existing history is not backfilled or re-attributed.
 
 Master commands and signed sync operations set transaction-local actor context after authorization.

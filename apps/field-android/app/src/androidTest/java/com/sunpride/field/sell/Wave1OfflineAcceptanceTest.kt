@@ -42,7 +42,7 @@ class Wave1OfflineAcceptanceTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
     private val config get() = JSONObject(File(context.filesDir,"wave1-private.json").readText()).also {
-        check(BuildConfig.DEBUG && it.getString("origin").matches(Regex("http://127\\.0\\.0\\.1:50(?:40|80)")))
+        check(BuildConfig.DEBUG && it.getString("origin").matches(Regex("http://127\\.0\\.0\\.1:50(?:10|80)")))
     }
     private var repository: VanRepository? = null
     private fun backend() = LiveFieldBackend(com.sunpride.field.AppEnvironment(config.getString("origin")),SessionVaults.app(context),context) { KeystoreDeviceKey.loadOrCreate(context) }
@@ -147,7 +147,10 @@ class Wave1OfflineAcceptanceTest {
         try {repo.recordCall("call.close",zero.outletId,fix(),JSONObject().put("shortCallReason","SAMPLE closed store"))}
         catch(_:com.sunpride.callflow.CallFlowRefused) {refused=true}
         assertTrue("A zero-sale call must retain a controlled reason",refused)
-        repo.recordCall("call.close",zero.outletId,fix(),JSONObject().put("shortCallReason","SAMPLE closed store").put("zeroSaleReason","closed_store"))
+        val closedReason=checkNotNull(repo.callConfig(zero.outletId)).getJSONArray("reasons").let { reasons ->
+            (0 until reasons.length()).map { reasons.getJSONObject(it) }.single { it.getString("label")=="Store closed" }.getString("code")
+        }
+        repo.recordCall("call.close",zero.outletId,fix(),JSONObject().put("shortCallReason","SAMPLE closed store").put("zeroSaleReason",closedReason))
         repo.recordStop(zero.outletId,"departure")
         repo.recordTemperature(-200,"interval",null)
         val stock=checkNotNull(repo.stockSummary())

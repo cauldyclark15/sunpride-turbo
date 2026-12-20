@@ -891,3 +891,52 @@ test("office approval ends the flow without an external acknowledgement; signed 
   expect(await trucks()).toBe(0);
   expect(await depotQty()).toBe(RETURNED);
 });
+
+test("loading, independent signed count, weekly lock, remittance link and amendment each enter the shared safe audit index", async () => {
+  const expected = [
+    ["truck_week_loading", s.weekId, people.approver.subject],
+    [
+      "truck_week_loaded_lines",
+      `${s.weekId}:${s.product}`,
+      people.approver.subject,
+    ],
+    ["truck_week_checks", s.checkId, people.checker.subject],
+    ["truck_week_locks", s.weekId, people.manager.subject],
+    ["truck_week_remittances", s.remittanceId, people.manager.subject],
+  ];
+  const [amendment] =
+    await h.db`select id from truck_week_amendments where week_id=${s.weekId}`;
+  expected.push([
+    "truck_week_amendments",
+    amendment.id,
+    people.manager.subject,
+  ]);
+  for (const [table, id, author] of expected) {
+    const rows =
+      await h.db`select * from audit_logs where entity_type=${table} and entity_id=${id} and action='data.insert'`;
+    expect(rows, table).toHaveLength(1);
+    expect(rows[0].subject, table).toBe(author);
+    const facts = JSON.parse(rows[0].details);
+    expect(facts.after.week_id, table).toBe(s.weekId);
+    expect(facts.after).not.toHaveProperty("signature");
+    expect(facts.after).not.toHaveProperty("facts");
+    expect(facts.after).not.toHaveProperty("note");
+    const [source] =
+      await h.db`select * from fiscal_audit_events where id=${facts.fiscalAuditId}`;
+    expect(source.table_name).toBe(table);
+    expect(source.row_id).toBe(id);
+    expect(+new Date(source.created_at)).toBe(+new Date(rows[0].created_at));
+  }
+  const lines =
+    await h.db`select details,subject from audit_logs where entity_type='truck_week_loaded_lines' and entity_id=${s.weekId + ":" + s.product} and action='data.update'`;
+  const loaded = lines
+    .map((/** @type {any} */ r) => ({
+      ...JSON.parse(r.details),
+      subject: r.subject,
+    }))
+    .find((/** @type {any} */ r) => r.after.loaded_base === LOADED);
+  expect(loaded).toBeDefined();
+  expect(loaded.subject).toBe(people.manager.subject);
+  expect(loaded.before.loaded_base).toBeNull();
+  expect(loaded.after.movement_id).toBeTruthy();
+});

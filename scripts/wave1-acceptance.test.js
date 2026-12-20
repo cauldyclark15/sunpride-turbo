@@ -11,19 +11,19 @@ import { validateSpecData } from "../packages/db/seed/programme.js";
 const lane = {
   SP_LANE: "sp377",
   DATABASE_URL: "postgres://test:unused@localhost/sunpride_lane_sp377",
-  SP_TEST_PORT: "5040",
+  SP_TEST_PORT: "5010",
 };
 test("offline acceptance preparation refuses production, cross-lane templates and unreserved ports", () => {
-  expect(proofEnvironment(lane).PORT).toBe("5040");
+  expect(proofEnvironment(lane).PORT).toBe("5010");
   for (const patch of [
     { DATABASE_URL: "postgres://test:unused@localhost/sunpride" },
     { DATABASE_URL: "postgres://test:unused@localhost/sunpride_lane_other" },
     { DATABASE_URL: "invalid" },
     { SP_LANE: undefined },
     { SP_TEST_PORT: "4310" },
-    { SP_TEST_PORT: "5010" },
-    { SP_TEST_PORT: "5039" },
-    { SP_TEST_PORT: "5050" },
+    { SP_TEST_PORT: "5040" },
+    { SP_TEST_PORT: "5009" },
+    { SP_TEST_PORT: "5020" },
     { SP_TEST_PORT: "5080" },
     { SP_TEST_PORT: undefined },
     { SP_TEST_TEMPLATE_DB: "sunpride_lane_other" },
@@ -56,6 +56,40 @@ test("preflight inventories the actual current blockers, never calls a planned r
       ).exists(),
     ).toBe(true);
 });
+test("preflight recognizes the actual phone request protocol and the integrated signed checker", async () => {
+  const { mkdtemp, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const root = await mkdtemp(join(tmpdir(), "sp377-prerequisites-"));
+  try {
+    const files = {
+      "apps/api/src/domains/truckweek/requests.js":
+        '"/api/v1/stock-requests"; action === "approve"',
+      "apps/api/src/domains/truckweek/reports.js":
+        "sample request without a plan",
+      "apps/api/src/domains/truckweek/audit.js": "sample signed check",
+      "apps/api/src/domains/van/operations.js": "sample planless writer",
+      "apps/field-android/app/src/main/java/com/sunpride/field/sync/DomainOutbox.kt":
+        'setOf("truckweek.request", "truckweek.check")',
+    };
+    for (const [name, text] of Object.entries(files))
+      await Bun.write(join(root, name), text);
+    expect(await prerequisites(root)).toEqual([]);
+    await Bun.write(
+      join(
+        root,
+        "apps/field-android/app/src/main/java/com/sunpride/field/sync/DomainOutbox.kt",
+      ),
+      'setOf("truckweek.check")',
+    );
+    expect((await prerequisites(root)).map((f) => f.step)).toEqual([
+      "stock_request",
+    ]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("the eleven stale entries describe implemented code without marking unfinished rollout accepted", async () => {
   expect(validateSpecData(spec)).toEqual({ waves: 8, features: 146 });
   const corrected = {
