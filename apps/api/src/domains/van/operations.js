@@ -1217,15 +1217,9 @@ async function voidSale(db, trip, actor, env, p, opId) {
     totalMinor: String(s.total_centavos),
     reasonCode: choice(p.reasonCode, VOID_REASONS),
   };
-  const approvalId = await consumeApproval(
-    db,
-    env,
-    trip,
-    "void",
-    facts,
-    p.approval,
-    opId,
-  );
+  const approvalId = actor.routeSales
+    ? null
+    : await consumeApproval(db, env, trip, "void", facts, p.approval, opId);
   if (s.receipt.schemeEngineVersion === 1)
     await reverseOrder({ db, actor, env, now: Date.now() }, id, "van_sale");
   const [v] =
@@ -1262,7 +1256,7 @@ async function voidSale(db, trip, actor, env, p, opId) {
       facts: l,
     })),
   );
-  await enqueueVanVoidCreditMemo(db, trip, v.id);
+  if (!actor.routeSales) await enqueueVanVoidCreditMemo(db, trip, v.id);
   for (const part of paymentParts(s.receipt.payment))
     await payment(db, trip, part, "void_refund", id);
   const [fiscal] =

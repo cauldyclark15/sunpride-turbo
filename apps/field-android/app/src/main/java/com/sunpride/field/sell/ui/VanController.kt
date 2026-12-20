@@ -705,7 +705,7 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
         try {
             repository.voidSale(saleId,reason,note,code)
             onVoided()
-            message = "Sale voided. The stock is back on the truck."
+            message = "Sale cancelled"
             savedSales = repository.savedSales()
             refreshPaymentFacts()
             startPrint(saleId,explicit = false,reason = null)
@@ -881,6 +881,7 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
     fun printAgainLeft(): Int? {
         val id = printQuestionSaleId ?: return null
         val history = savedSales.firstOrNull { it.receipt.saleId == id }?.prints
+        if(policy?.routeStoreJson!=null)return null
         return history?.let(com.sunpride.field.sell.printing.ReprintRules::printAgainLeft)
     }
     fun dismissPrintQuestion() { printQuestionSaleId = null; printQuestionNote = null }

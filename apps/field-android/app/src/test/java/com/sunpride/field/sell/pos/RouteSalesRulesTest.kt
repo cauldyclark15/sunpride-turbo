@@ -17,6 +17,24 @@ class RouteSalesRulesTest {
         assertEquals(500L,CreditExposure.credit(buyer,context)?.availableMinor)
         assertNull(CreditExposure.credit(buyer,context.copy(policy=context.policy!!.copy(routeStoreJson=null))))
     }
+    @Test fun routeCancellationDoesNotNeedAnOfficeCodeButOtherModesStillDo() {
+        val policy=VanPolicy(routeStoreJson="{}",voidReasons=listOf("wrong_items"))
+        assertFalse(VoidRules.needsApproval(policy,200))
+        assertEquals("none",VoidRules.authorize(policy,"trip","receipt",200,"wrong_items",null,null).method)
+        assertTrue(VoidRules.needsApproval(policy.copy(routeStoreJson=null),200))
+        assertThrows(VoidRefused::class.java) {VoidRules.authorize(policy,"trip","receipt",200,"unknown",null,null)}
+    }
+    @Test fun routeReceiptCopiesHaveNoInventedThreeCopyLimit() {
+        val prints=(0..5).map {n->com.sunpride.field.sell.printing.PrintAttempt("print-$n","sale",
+            if(n==0)com.sunpride.field.sell.printing.PrintKind.ORIGINAL else com.sunpride.field.sell.printing.PrintKind.REPRINT,
+            n,"customer_copy",com.sunpride.field.sell.printing.PrintOutcome.CONFIRMED,n.toLong())}
+        assertEquals(com.sunpride.field.sell.printing.PrintDecision.Print(com.sunpride.field.sell.printing.PrintKind.REPRINT,6,"customer_copy"),
+            com.sunpride.field.sell.printing.ReprintRules.decide(prints,true,"customer_copy",unlimited=true))
+        assertEquals(com.sunpride.field.sell.printing.PrintDecision.Refused(com.sunpride.field.sell.printing.PrintRefusal.LIMIT_REACHED),
+            com.sunpride.field.sell.printing.ReprintRules.decide(prints,true,"customer_copy"))
+        assertEquals(com.sunpride.field.sell.printing.PrintDecision.Refused(com.sunpride.field.sell.printing.PrintRefusal.ALREADY_PRINTED),
+            com.sunpride.field.sell.printing.ReprintRules.decide(prints,false,"customer_copy",unlimited=true))
+    }
     private fun request()=ReturnRequest("sample-return","store",null,listOf(ReturnLineInput("sample-product","EA",1,"wrong_item",ReturnDisposition.RESELLABLE,"SAMPLE-BATCH")),
         acknowledgementJson="{\"name\":\"Sample buyer\",\"accepted\":true,\"strokes\":[[[100,100],[200,500]]]}" )
     @Test fun routeReturnKeepsBatchAndStoreSignatureButPhotoIsOptional() {

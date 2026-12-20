@@ -743,6 +743,11 @@ export async function bundle(ctx, env) {
       seller: empty.seller,
       policy: {
         ...tripPolicy,
+        ...(device.app === "field-android"
+          ? {
+              voidApproval: { required: false, thresholdMinor: "0", key: null },
+            }
+          : {}),
         ...(newStore
           ? {
               routeStore: {

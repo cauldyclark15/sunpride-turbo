@@ -13,6 +13,7 @@ import {
 } from "../src/domains/callflow/engine.js";
 import { today } from "../src/domains/van/model.js";
 import { collectEarlierInvoice } from "./route-day-collections-proof.js";
+import { cancelRouteInvoice } from "./route-day-void-proof.js";
 import { stockCountCode } from "../src/domains/van/approvals.js";
 const accepted = /** @type {string[]} */ ([]);
 const manifest = /** @type {{clientRequestId:string,kind:string}[]} */ ([]);
@@ -57,8 +58,8 @@ beforeAll(async () => {
       values(${id},'sunpride',${unit},'SAMPLE380',${code},${code},${type},true,true,true,true,false)`;
   await h.db`insert into vehicles(id,organization_id,org_unit_id,vehicle_code,plate_number,truck_location_id,home_location_id,status,created_by)
     values(${vehicle},'sunpride',${unit},'SAMPLE380','TEST-380',${truck},${depot},'active','fixture')`;
-  await h.db`insert into inventory_balances(product_code,warehouse_code,on_hand,reserved,available,as_of,organization_id,product_id,location_id,physical_base,available_base,available_stock_base,damaged_base,weighted_average_cost_minor)
-    values('SAMPLE380','SAMPLE380-VAN',20,0,20,now(),'sunpride',${product},${truck},20,20,20,0,100)`;
+  await h.db`insert into inventory_balances(product_code,warehouse_code,on_hand,reserved,available,as_of,organization_id,product_id,location_id,physical_base,available_base,available_stock_base,damaged_base,weighted_average_cost_minor,inventory_value_minor)
+    values('SAMPLE380','SAMPLE380-VAN',20,0,20,now(),'sunpride',${product},${truck},20,20,20,0,100,2000)`;
   const day = today(),
     d = new Date(day + "T00:00:00Z");
   d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
@@ -366,6 +367,18 @@ test("SP-0380 a collection-only visit settles an earlier bill with no printer, c
     seller,
     unit,
     (await open()).body.tripId,
+    accepted,
+    manifest,
+  );
+});
+
+test("SP-0380 route cancellation restores stock and cash without an office code, once", async () => {
+  await cancelRouteInvoice(
+    h,
+    seller,
+    unit,
+    (await open()).body.tripId,
+    product,
     accepted,
     manifest,
   );

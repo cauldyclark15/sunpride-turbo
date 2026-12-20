@@ -15,7 +15,7 @@ import androidx.core.content.ContextCompat
 import com.sunpride.callflow.CallFlowEngine
 import org.json.JSONObject
 
-@Composable fun VanCallPanel(c: VanController) {
+@Composable fun VanCallPanel(c: VanController, onNoSaleChanged: (Boolean)->Unit = {}) {
     val customer = c.selectedCustomer ?: return
     val flow = c.callFlow ?: return
     val context = LocalContext.current
@@ -48,7 +48,7 @@ import org.json.JSONObject
                     SecondaryButton("Save check",{c.recordCallFlowStep(JSONObject().put("adapter","stock_check").put("observation",observation))},Modifier.testTag("callflow-stock"),!c.busy && observation.isNotBlank())
                 }
                 if (CallFlowEngine.keyFor(flow,"evidence") != null) VanCallEvidenceButton(c)
-                SecondaryButton("No sale",{noSale = !noSale},Modifier.testTag("callflow-no-sale"),!c.busy)
+                SecondaryButton("No sale",{noSale = !noSale;onNoSaleChanged(noSale)},Modifier.testTag("callflow-no-sale"),!c.busy)
                 if (noSale) CallFlowEngine.objects(flow.getJSONArray("reasons")).forEach { choice ->
                     FilterChip(selected = reason == choice.getString("code"),onClick = {reason=choice.getString("code")},label = {Text(choice.getString("label"))},
                         modifier = Modifier.heightIn(min=48.dp).testTag("callflow-zero-${choice.getString("code")}"))
@@ -56,7 +56,8 @@ import org.json.JSONObject
                 if (flow.getJSONObject("policy").getLong("minDwellMs") > 0)
                     LabeledField("Short visit reason",shortReason,{shortReason=it},"callflow-short")
                 CompletedVisit(c,note){note=it}
-                SecondaryButton("Next store",{record("call.close")},Modifier.testTag("callflow-close"),!c.busy)
+                if(noSale) PrimaryBottomButton("Next store",{record("call.close")},!c.busy,"callflow-close")
+                else SecondaryButton("Next store",{record("call.close")},Modifier.testTag("callflow-close"),!c.busy)
             }
         }
     }

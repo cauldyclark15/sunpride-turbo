@@ -53,7 +53,7 @@ data class SaleVoidResult(val saleId: String, val voidId: String, val receiptNum
 
 object VoidRules {
     fun offered(policy: VanPolicy): List<VoidReason> = VoidReasons.offered(policy)
-    fun needsApproval(policy: VanPolicy, totalMinor: Long): Boolean = policy.voidApproval?.let {
+    fun needsApproval(policy: VanPolicy, totalMinor: Long): Boolean = if (policy.routeStoreJson != null) false else policy.voidApproval?.let {
         it.required && totalMinor >= it.thresholdMinor
     } ?: true
     fun normalizedNote(note: String?): String? = note?.trim()?.takeIf { it.isNotEmpty() }

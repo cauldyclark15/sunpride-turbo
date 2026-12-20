@@ -51,7 +51,7 @@ class VanCallStore(private val store: RoomVanStore) {
         val collected=activities.filter {it.kind=="payment.record"}.sumOf {payload(it).getString("amountMinor").toLong()}
         val returns=activities.count {it.kind=="return.record"}
         if(sales>0)parts.add("Sale ${com.sunpride.field.sell.pos.PosMoney.format(sales,"PHP")}")
-        if(collected>0)parts.add("Collected ${com.sunpride.field.sell.pos.PosMoney.format(collected,"PHP")}")
+        if(collected>0)parts.add("Old bills ${com.sunpride.field.sell.pos.PosMoney.format(collected,"PHP")}")
         if(returns>0)parts.add("Return $returns")
         return parts.joinToString(" · ")
     }

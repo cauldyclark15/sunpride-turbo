@@ -61,6 +61,7 @@ class RouteDayLiveTest {
     @Test fun fullPlanlessDay() {
         val source=file("proof.json");assumeTrue("Opt-in sample lane proof absent",source.exists())
         val f=JSONObject(source.readText());source.delete();mode=f.optString("mode","online");file("result.json").delete();file("screens-dir").delete()
+        val variants=f.optBoolean("extraCases",false)
         listOf("registered","offline","online","checker","audit-offline","final-online").forEach { file(it).delete();file("$it-ready").delete() }
         val environment=AppEnvironment(f.getString("origin"));check(BuildConfig.DEBUG && environment.apiOrigin=="http://127.0.0.1:5000")
         val key=KeystoreDeviceKey.loadOrCreate(context,alias)
@@ -133,16 +134,53 @@ class RouteDayLiveTest {
         tap("save-walk-in");waitFor{c.page==Page.CUSTOMER&&c.callFlow!=null&&!c.busy}
         tap("callflow-start");waitFor{c.currentCall?.optString("outletId")==c.selectedCustomer?.outletId&&!c.busy};shot("new-store-visit")
         connected=embedded!=null
-        sale("gcash");tap("new-sale");waitFor{c.page==Page.CUSTOMERS&&!c.busy}
+        sale("gcash")
+        if(variants) {
+            if(connected) {
+                tap("sale-did-it-print");shot("check-paper");tap("print-yes")
+                waitFor{c.savedSales.first{it.receipt.saleId==c.lastReceipt!!.saleId}.confirmed}
+                tap("sale-reprint");tap("reprint-reason-customer_copy");shot("reprint-reason");tap("confirm-reprint")
+                waitTag("print-yes");shot("reprint-accepted");tap("print-yes")
+            } else {
+                tap("fiscal-reprint-preview");tag("fiscal-preview-text").assertTextContains("REPRINT",substring=true)
+                shot("reprint-preview-no-printer");tap("close-fiscal-preview")
+            }
+            val cancelled=c.lastReceipt!!.saleId
+            tap("sale-done");tap("sell-tab-receipts");waitFor{!c.busy&&c.savedSales.firstOrNull()?.receipt?.saleId==cancelled}
+            tap("receipt-0-void-sale");tap("void-reason-wrong_items");tag("void-code").assertDoesNotExist();shot("cancel-sale")
+            tap("confirm-void");waitFor{!c.busy&&!c.printing&&c.savedSales.any{it.receipt.saleId==cancelled&&it.void!=null}};shot("sale-cancelled")
+            tap("sell-tab-sell");rule.onNodeWithText("Sample new store").performScrollTo().performClick();waitFor{c.currentCall!=null}
+            sale("gcash");tap("new-sale")
+            rule.onNodeWithText("Sample Z store").performScrollTo().performClick();waitFor{c.callFlow!=null}
+            tap("callflow-start");waitFor{c.currentCall!=null&&!c.busy}
+            fun returned(reason:String,disposition:String) {
+                tap("start-return");waitFor{c.returnFacts!=null};tap("return-sale-${receipt.receiptNumber}")
+                tap("return-add-product");tap("return-pick-0");type("return-quantity","1")
+                tap("return-reason-$reason");tap("return-disposition-$disposition");type("return-lot","SAMPLE-BATCH-380")
+                shot("$disposition-product");tap("return-line-add");type("return-customer-name","Sample buyer")
+                tag("return-signature").performScrollTo().performTouchInput {swipe(androidx.compose.ui.geometry.Offset(20f,40f),androidx.compose.ui.geometry.Offset(240f,110f),400)}
+                shot("$disposition-signed");tap("save-return");waitFor{c.page==Page.RETURN_DONE&&!c.busy};shot("$disposition-saved")
+            }
+            returned("wrong_item","bad_stock")
+            tap("sell-tab-sell");rule.onNodeWithText("Sample Z store").performScrollTo().performClick();waitFor{c.currentCall!=null}
+            tap("start-return");waitFor{c.returnFacts!=null};tap("return-sale-none")
+            tap("return-add-product");tap("return-pick-0");type("return-quantity","1")
+            tap("return-reason-expired");tap("return-disposition-disposed_at_outlet");type("return-lot","SAMPLE-BATCH-380")
+            shot("disposed-at-store-product");tap("return-line-add");type("return-customer-name","Sample buyer")
+            tag("return-signature").performScrollTo().performTouchInput {swipe(androidx.compose.ui.geometry.Offset(20f,40f),androidx.compose.ui.geometry.Offset(240f,110f),400)}
+            shot("disposed-at-store-signed");tap("save-return");waitFor{c.page==Page.RETURN_DONE&&!c.busy};shot("disposed-at-store-saved")
+            tap("return-done")
+        } else tap("new-sale")
+        waitFor{c.page==Page.CUSTOMERS&&!c.busy}
         rule.onNodeWithText("Sample A store").performScrollTo().performClick();taps++;waitFor{c.callFlow!=null}
         tap("callflow-start");waitFor{c.currentCall?.optString("outletId")==c.selectedCustomer?.outletId&&!c.busy}
-        tap("callflow-no-sale");tap("callflow-zero-closed");shot("no-sale")
+        tap("callflow-no-sale");tap("callflow-zero-closed");tag("start-sale").assertDoesNotExist();shot("no-sale")
         tap("callflow-close");waitFor{c.page==Page.CUSTOMERS&&!c.busy}
         tap("sell-tab-today");tap("open-close-trip");waitFor{c.closeSummary!=null};shot("end-day")
         tap("close-go-cash");waitFor{c.cashSummary!=null};type("pieces-100","3");shot("cash-count")
         tap("save-cash");waitFor{c.cashCounted&&!c.busy};shot("cash-saved")
         tap("save-cash");tap("open-close-trip");tap("close-go-stock");waitFor{c.stockSummary!=null}
-        type("stock-count-${product.productId}-available","16");type("stock-count-${product.productId}-damaged","0")
+        type("stock-count-${product.productId}-available","16");type("stock-count-${product.productId}-damaged",if(variants)"1"else"0")
         shot("stock-count");tap("save-stock");waitFor{c.stockCounted&&!c.busy};shot("stock-saved")
         tap("save-stock");tap("open-close-trip");waitFor{c.closeSummary!=null}
         shot("unload");tap("close-trip");waitFor{c.tripClosed&&!c.busy};shot("day-ended")
@@ -161,8 +199,8 @@ class RouteDayLiveTest {
         tap("route-cash-handin");waitTag("route-cash-handed");shot("cash-handed-in")
         if(mode=="offline") {check(c.sync.queued>0);barrier("final-online")}
         tap("sell-tab-more");tap("sync-now");waitFor{!c.busy&&c.sync.queued==0&&c.sync.sending==0};check(c.sync.review==0)
-        check(runBlocking{c.repository.savedSales()}.count{!it.isCollection}==2)
+        check(runBlocking{c.repository.savedSales()}.count{!it.isCollection}==if(variants)3 else 2)
         file("result.json").writeText(JSONObject().put("mode",mode).put("tripId",c.trip!!.tripId).put("receipts",2).put("collections",1)
-            .put("screenshots",shotIndex).put("closed",true).put("saleTaps",saleTaps).put("printerServiceAccepted",printAccepted).toString())
+            .put("extraCases",variants).put("screenshots",shotIndex).put("closed",true).put("saleTaps",saleTaps).put("printerServiceAccepted",printAccepted).toString())
     }
 }

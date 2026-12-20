@@ -1,7 +1,6 @@
 package com.sunpride.field.sell.ui
 
 import androidx.compose.foundation.layout.*
-
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -35,15 +34,17 @@ import java.util.UUID
             Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
                 Text("Collect payment",style=MaterialTheme.typography.titleLarge)
                 Column(Modifier.weight(1f,false).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Text(customer);Text(number,style=MaterialTheme.typography.bodySmall)
+                    Text(customer);Text(number.takeLast(13),style=MaterialTheme.typography.bodySmall)
                     remaining?.let {Text("Balance · ${PosMoney.format(it,"PHP")}")}
                     LabeledField("Amount · ₱",amount,{amount=it},"collection-amount",enabled=!c.busy,maxLength=14,keyboardType=KeyboardType.Decimal)
-                    c.paymentMethods.filter {it.kind!=PaymentKind.CREDIT}.forEach { option ->
-                        FilterChip(selected=method==option.code,onClick={method=option.code;reference=""},label={Text(option.label)},modifier=Modifier.heightIn(min=56.dp).testTag("collection-method-${option.code}"))
+                    FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                        c.paymentMethods.filter {it.kind!=PaymentKind.CREDIT}.forEach { option ->
+                            FilterChip(selected=method==option.code,onClick={method=option.code;reference=""},label={Text(option.label)},modifier=Modifier.heightIn(min=56.dp).testTag("collection-method-${option.code}"))
+                        }
                     }
                     if(chosen?.referenceRequired==true) LabeledField("Reference",reference,{reference=it},"collection-reference",enabled=!c.busy,maxLength=40)
-                    if(attempted) c.message?.let {Text(it,color=MaterialTheme.colorScheme.error)}
                 }
+                if(attempted) c.message?.let {Text(it,color=MaterialTheme.colorScheme.error)}
                 PrimaryBottomButton("Save payment",{
                     attempted=true
                     minor?.let {c.recordCollection(id,saleId,it,method,reference.takeIf {chosen?.referenceRequired==true},onClose)}

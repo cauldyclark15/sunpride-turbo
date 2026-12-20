@@ -170,6 +170,7 @@ try {
         oldInvoice,
         adminId: admin.id,
         adminUserId: admin.userId,
+        extraCases: process.env.SP380_EXTRA_CASES === "1",
         unserved: process.env.SP380_UNSERVED === "1",
         stores,
         adminEmail: admin.email,
@@ -211,7 +212,7 @@ try {
             lines: basis.lines.map((l) => ({
               productId: l.productId,
               unsoldBase: 16,
-              damagedBase: 0,
+              damagedBase: f.extraCases ? 1 : 0,
               expiredBase: 0,
               customerReturnsBase: 0,
               empties: 0,
@@ -269,7 +270,11 @@ try {
         await db`select amount_centavos,trip_id from van_payments where sale_id=${f.oldInvoice} and kind='collection'`;
       const stock =
         await db`select location_id,physical_base from inventory_balances where product_id=${f.product} and location_id in (${f.truck},${f.depot})`;
+      const voids =
+        await db`select sale_id from van_sale_voids where trip_id=${trip?.id ?? null}`;
       const report = {
+        voids,
+        extraCases: f.extraCases === true,
         trips,
         sales: sales.map((s) => ({
           number: s.receipt_number,
@@ -288,9 +293,11 @@ try {
       await Bun.write(file + ".result.json", JSON.stringify(report, null, 2));
       if (
         !trip ||
-        sales.length !== 2 ||
-        returns.length !== 1 ||
-        calls.filter((c) => c.state === "closed").length !== 3 ||
+        voids.length !== (f.extraCases ? 1 : 0) ||
+        sales.length !== (f.extraCases ? 3 : 2) ||
+        returns.length !== (f.extraCases ? 3 : 1) ||
+        calls.filter((c) => c.state === "closed").length !==
+          (f.extraCases ? 4 : 3) ||
         !calls.some((c) => c.zero_sale_reason) ||
         captures.length !== 1 ||
         refused.length ||
@@ -302,7 +309,9 @@ try {
           (s) => s.location_id === f.truck && String(s.physical_base) === "0",
         ) ||
         !stock.some(
-          (s) => s.location_id === f.depot && String(s.physical_base) === "17",
+          (s) =>
+            s.location_id === f.depot &&
+            String(s.physical_base) === (f.extraCases ? "18" : "17"),
         )
       )
         throw Error(

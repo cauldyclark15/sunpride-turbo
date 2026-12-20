@@ -259,7 +259,7 @@ private fun claimIssue(c: VanController, draft: SaleDraft): String? {
         if(routeVisit) CompletedVisit(c,visitNote){visitNote=it}
         SectionCard("Receipt number") {
             // Break before the device tag so the number never wraps mid-code on the 360dp handheld.
-            Text(receipt.receiptNumber.replaceFirst(Regex("-(?=[0-9A-F]{8}-[0-9]{4,}$)"),"-\n"),style = MaterialTheme.typography.titleMedium,
+            Text(receipt.receiptNumber.takeLast(13),style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,modifier = Modifier.testTag("receipt-number"))
             val payLines = com.sunpride.field.sell.printing.ReceiptDiscounts.paymentLines(receipt.fiscalJson?.let { org.json.JSONObject(it) }) { PosMoney.format(it,receipt.currency) }
             Text(if (split && payLines.isNotEmpty()) payLines.joinToString("\n") { "${it.first.trim()} ${it.second}" } else when (receipt.paymentKind) {

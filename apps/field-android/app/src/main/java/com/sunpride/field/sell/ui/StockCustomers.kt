@@ -152,7 +152,7 @@ import com.sunpride.field.sell.data.*
     Box(Modifier.fillMaxSize()) {
     ScreenFrame("Sell",trailing = { SyncPill(c) },message = c.message) {
         if (held.isNotEmpty()) ListRow("Held carts (${held.size})","Carts you parked for a customer · tap to recall","held-carts-row",onClick = { heldOpen = true },glyph = GlyphKind.RECEIPT)
-        LabeledField("Search customers",query,{ query = it },"customer-search",maxLength = 150)
+        LabeledField(if(routeSales) "Search stores" else "Search customers",query,{ query = it },"customer-search",maxLength = 150)
         if(routeSales) {
             SecondaryButton(if(nearby==null) "Nearby" else "Nearby ✓",{
                 if(c.callLocationSource!=null || androidx.core.content.ContextCompat.checkSelfPermission(context,android.Manifest.permission.ACCESS_FINE_LOCATION)==android.content.pm.PackageManager.PERMISSION_GRANTED) locate()
@@ -197,7 +197,8 @@ import com.sunpride.field.sell.data.*
     val customer = c.selectedCustomer
     val continuing = customer != null && c.sale?.customer?.outletId == customer.outletId
     val canSell = c.callFlow == null || c.currentCall?.optString("outletId") == customer?.outletId
-    ScreenFrame("Store",c::back,action = if (continuing) "Continue sale" else "Sell",actionTag = "start-sale",
+    var noSale by remember(customer?.outletId) { mutableStateOf(false) }
+    ScreenFrame("Store",c::back,action = if (noSale) null else if (continuing) "Continue sale" else "Sell",actionTag = "start-sale",
         enabled = !c.busy && customer != null && canSell && VanRules.canSell(c.trip),onAction = { customer?.let(c::startSale) },message = c.message) {
         customer?.let {
             SectionCard("Store") {
@@ -206,7 +207,7 @@ import com.sunpride.field.sell.data.*
                 it.address?.let { address -> Text(address) }
             }
         }
-        VanCallPanel(c)
+        VanCallPanel(c,onNoSaleChanged={noSale=it})
         RouteCollectionCard(c)
         // VAN-019: returns are taken from the customer, like a sale.
         if (customer != null) SecondaryButton(if (c.returnDraft?.customer?.outletId == customer.outletId) "Continue return" else "Add return",

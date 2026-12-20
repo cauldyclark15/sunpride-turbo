@@ -49,7 +49,7 @@ import java.time.format.DateTimeFormatter
     if (saved == null) return
     when {
         saved.void != null -> {
-            if (saved.voidSlipsLeft > 0) SecondaryButton(if (c.printing) "Printing…" else if (saved.voidSlipPrinted) "Reprint void slip" else "Print void slip",
+            if (saved.unlimitedReprints || saved.voidSlipsLeft > 0) SecondaryButton(if (c.printing) "Printing…" else if (saved.voidSlipPrinted) "Reprint void slip" else "Print void slip",
                 { c.printReceipt(saved.receipt.saleId) },Modifier.testTag(if (saved.voidSlipPrinted) "$tag-reprint" else "$tag-print"),enabled = !c.printing)
             else Text("No more void slips on this phone. Ask the office for a copy.",modifier = Modifier.testTag("$tag-reprint-limit"))
         }
@@ -58,7 +58,7 @@ import java.time.format.DateTimeFormatter
             Modifier.testTag("$tag-did-it-print"),enabled = !c.printing)
         !saved.confirmed -> SecondaryButton(if (c.printing) "Printing…" else "Print receipt",{ c.printReceipt(saved.receipt.saleId) },
             Modifier.testTag("$tag-print"),enabled = !c.printing)
-        saved.reprintsLeft > 0 -> SecondaryButton(if (c.printing) "Printing…" else "Reprint",{ onReprint(saved) },
+        saved.unlimitedReprints || saved.reprintsLeft > 0 -> SecondaryButton(if (c.printing) "Printing…" else "Reprint",{ onReprint(saved) },
             Modifier.testTag("$tag-reprint"),enabled = !c.printing)
         else -> Text("Reprinted ${ReprintRules.MAX_REPRINTS} times. Ask the office for a copy.",style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.testTag("$tag-reprint-limit"))
@@ -73,9 +73,9 @@ import java.time.format.DateTimeFormatter
     LaunchedEffect(c.savedSales.size) { c.refreshRefunds() }
     ScreenFrame("Receipts",message = c.message ?: c.printMessage,trailing = { SyncPill(c) }) {
         if (c.savedSales.isEmpty()) {
-            EmptyState(GlyphKind.RECEIPT,"No receipts yet","Sales you complete on this trip show up here, so you can print or reprint them.",Modifier.testTag("no-receipts"),
+            EmptyState(GlyphKind.RECEIPT,"No receipts yet","",Modifier.testTag("no-receipts"),
                 actionLabel = if (VanRules.canSell(c.trip) && !c.tripClosed) "Start a sale" else null,onAction = { c.open(Page.CUSTOMERS) },actionTag = "receipts-start-sale")
-        } else Text("After you confirm the first print, any further copy is marked REPRINT. Voided sales print only VOID slips.",style = MaterialTheme.typography.bodyMedium)
+        }
         c.savedSales.forEachIndexed { index, saved ->
             val r = saved.receipt
             SectionCard(Instant.ofEpochMilli(r.createdAt).atZone(ZoneId.systemDefault()).format(time)) {
@@ -83,10 +83,12 @@ import java.time.format.DateTimeFormatter
                     Text(r.customerName,Modifier.weight(1f),style = MaterialTheme.typography.titleMedium)
                     Text(PosMoney.format(r.totalMinor,r.currency),style = MaterialTheme.typography.titleMedium,fontWeight = FontWeight.SemiBold)
                 }
-                Text(r.receiptNumber,style = MaterialTheme.typography.bodyMedium,modifier = Modifier.testTag("receipt-$index-number"))
+                Text(r.receiptNumber.takeLast(13),style = MaterialTheme.typography.bodyMedium,modifier = Modifier.testTag("receipt-$index-number"))
                 val reprints = saved.prints.count { it.confirmed && it.kind == com.sunpride.field.sell.printing.PrintKind.REPRINT }
                 Text(when {
+                    saved.unlimitedReprints && saved.void != null -> "Sale cancelled"
                     saved.void != null -> if (saved.voidSlipPrinted) "Void slip printed · ${saved.voidSlipsLeft} copies left" else "Void slip not printed"
+                    saved.unlimitedReprints && saved.confirmed -> "Printed"
                     saved.needsConfirmation -> "Sent to printer · did it print?"
                     saved.skipped -> "Not printed · skipped, no paper"
                     !saved.confirmed -> "Not printed"
@@ -104,7 +106,7 @@ import java.time.format.DateTimeFormatter
                 if (!saved.isCollection && saved.void == null && c.tripClosed && c.policy?.let { VoidRules.offered(it).isNotEmpty() } == true)
                     Text(VanRules.voidMessage(com.sunpride.field.sell.pos.VoidProblem.TRIP_CLOSED),style = MaterialTheme.typography.bodyMedium,modifier = Modifier.testTag("receipt-$index-void-closed"))
                 if (!saved.isCollection && saved.void == null && !c.tripClosed && !c.refundsBySale.containsKey(r.saleId) && c.policy?.let { VoidRules.offered(it).isNotEmpty() } == true)
-                    DangerButton("Void sale",{ voiding = saved },Modifier.testTag("receipt-$index-void-sale"),enabled = !c.busy && !c.printing)
+                    DangerButton("Cancel sale",{ voiding = saved },Modifier.testTag("receipt-$index-void-sale"),enabled = !c.busy && !c.printing)
                 // IP-REFUND: take back some of the items (opt-in from the office; older servers never send the reasons)
                 if (!saved.isCollection && saved.void == null && r.paymentKind != com.sunpride.field.sell.data.PaymentKind.CREDIT && c.policy?.refunds != null && !c.tripClosed)
                     SecondaryButton("Refund items",{ c.openRefund(r.saleId) },Modifier.testTag("receipt-$index-refund"),enabled = !c.busy && !c.printing)
@@ -127,7 +129,7 @@ import java.time.format.DateTimeFormatter
 /** Reason first, then print. The copy number shown is the one that will be printed. */
 @Composable fun ReprintDialog(saved: SavedSale, onPrint: (String) -> Unit, onClose: () -> Unit) {
     ReprintReasonDialog("${saved.receipt.customerName} · ${PosMoney.format(saved.receipt.totalMinor,saved.receipt.currency)}",
-        ReprintRules.MAX_REPRINTS - saved.reprintsLeft + 1,onPrint,onClose)
+        saved.prints.count {it.confirmed && it.kind==com.sunpride.field.sell.printing.PrintKind.REPRINT}+1,onPrint,onClose)
 }
 @Composable fun ReprintReasonDialog(summary: String, copy: Int, onPrint: (String) -> Unit, onClose: () -> Unit) {
     var reason by remember { mutableStateOf<String?>(null) }
@@ -137,7 +139,7 @@ import java.time.format.DateTimeFormatter
                 Text("Reprint receipt",style = MaterialTheme.typography.titleLarge)
                 Column(Modifier.weight(1f,false).verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(summary,style = MaterialTheme.typography.titleMedium)
-                    Text("Copy $copy of ${ReprintRules.MAX_REPRINTS}. It prints marked REPRINT. Why?",style = MaterialTheme.typography.bodyMedium)
+                    Text("Copy $copy · REPRINT",style = MaterialTheme.typography.bodyMedium)
                     ReprintRules.REASONS.forEach { option ->
                         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).selectable(reason == option.code,onClick = { reason = option.code },role = Role.RadioButton)
                             .testTag("reprint-reason-${option.code}"),verticalAlignment = Alignment.CenterVertically) {
@@ -162,7 +164,7 @@ import java.time.format.DateTimeFormatter
         Surface(Modifier.fillMaxWidth().padding(16.dp).navigationBarsPadding().statusBarsPadding(),shape = SunprideTokens.shapes.large) {
             Column(Modifier.padding(16.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Did it print?",style = MaterialTheme.typography.titleLarge,modifier = Modifier.testTag("print-question"))
-                Text("The phone cannot see the paper. Look at the receipt. If nothing came out, print again.",style = MaterialTheme.typography.bodyLarge)
+                Text("Check the paper.",style = MaterialTheme.typography.bodyLarge)
                 // VAN-051: the limit is read from the saved history, so it shows even if the last result was missed.
                 val left = c.printAgainLeft()
                 val limitNote = VanRules.printAgainNote(left)
@@ -192,11 +194,11 @@ import java.time.format.DateTimeFormatter
     Dialog(onDismissRequest = { if (!busy) onClose() },properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxWidth().padding(16.dp).navigationBarsPadding().statusBarsPadding().imePadding(),shape = SunprideTokens.shapes.large) {
             Column(Modifier.padding(16.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Void sale",style = MaterialTheme.typography.titleLarge)
+                Text("Cancel sale",style = MaterialTheme.typography.titleLarge)
                 Column(Modifier.weight(1f,false).verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("${saved.receipt.customerName} · ${PosMoney.format(saved.receipt.totalMinor,saved.receipt.currency)}",style = MaterialTheme.typography.titleMedium)
                     Text(saved.receipt.receiptNumber,style = MaterialTheme.typography.bodyMedium)
-                    Text("Why are you voiding this sale? The sale will not be deleted.",style = MaterialTheme.typography.bodyMedium)
+                    Text("Choose a reason.",style = MaterialTheme.typography.bodyMedium)
                     VoidRules.offered(policy).forEach { option ->
                         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).selectable(reason == option.code,enabled = !busy,
                             onClick = { if (reason != option.code) { reason = option.code; code = "" } },role = Role.RadioButton)
@@ -216,7 +218,7 @@ import java.time.format.DateTimeFormatter
                     }
                 }
                 shownError?.let { Text(it,style = MaterialTheme.typography.bodyMedium,color = MaterialTheme.colorScheme.error,modifier = Modifier.testTag("void-error")) }
-                PrimaryBottomButton("Void sale",{ reason?.let { triedReason = it; onVoid(it,VoidRules.normalizedNote(note),code.takeIf { it.isNotBlank() }) } },
+                PrimaryBottomButton("Cancel sale",{ reason?.let { triedReason = it; onVoid(it,VoidRules.normalizedNote(note),code.takeIf { it.isNotBlank() }) } },
                     enabled = !busy && !unavailable && reason != null && validNote && (!needsApproval || VoidApprovalCodes.normalize(code) != null),tag = "confirm-void")
                 SecondaryButton("Cancel",onClose,Modifier.testTag("cancel-void"),enabled = !busy)
             }

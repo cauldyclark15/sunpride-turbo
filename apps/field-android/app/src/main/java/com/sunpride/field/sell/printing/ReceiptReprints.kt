@@ -63,11 +63,11 @@ object ReprintRules {
     )
     fun reasonLabel(code: String?): String? = REASONS.firstOrNull { it.code == code }?.label
 
-    fun decide(history: List<PrintAttempt>, explicit: Boolean, reasonCode: String?, voided: Boolean = false): PrintDecision {
+    fun decide(history: List<PrintAttempt>, explicit: Boolean, reasonCode: String?, voided: Boolean = false, unlimited: Boolean = false): PrintDecision {
         if (voided) {
             val count = history.count { it.kind == PrintKind.VOID && it.mayHaveReachedPaper }
             if (count > 0 && !explicit) return PrintDecision.Refused(PrintRefusal.ALREADY_PRINTED)
-            if (count >= MAX_REPRINTS+1) return PrintDecision.Refused(PrintRefusal.LIMIT_REACHED)
+            if (!unlimited && count >= MAX_REPRINTS+1) return PrintDecision.Refused(PrintRefusal.LIMIT_REACHED)
             return PrintDecision.Print(PrintKind.VOID,count+1,null)
         }
         val live = history.filter { it.kind != PrintKind.VOID }
@@ -76,7 +76,7 @@ object ReprintRules {
             // Nothing is confirmed yet: the automatic print happens once, but a seller's "Print again" is still the original.
             if (!explicit && live.any { it.mayHaveReachedPaper }) return PrintDecision.Refused(PrintRefusal.ALREADY_PRINTED)
             // IP-P0: re-sends before "Yes, printed" are capped like reprints, so a seller cannot loop out originals.
-            if (unconfirmedResends(live) >= MAX_REPRINTS) return PrintDecision.Refused(PrintRefusal.CONFIRM_FIRST)
+            if (!unlimited && unconfirmedResends(live) >= MAX_REPRINTS) return PrintDecision.Refused(PrintRefusal.CONFIRM_FIRST)
             return PrintDecision.Print(PrintKind.ORIGINAL, 0, null)
         }
         if (!explicit) return PrintDecision.Refused(PrintRefusal.ALREADY_PRINTED)
@@ -84,7 +84,7 @@ object ReprintRules {
         pendingReprint(live)?.let { return PrintDecision.Print(PrintKind.REPRINT, it.copyNumber, it.reason) }
         if (REASONS.none { it.code == reasonCode }) return PrintDecision.Refused(PrintRefusal.REASON_REQUIRED)
         val confirmedReprints = live.count { it.confirmed && it.kind == PrintKind.REPRINT }
-        if (confirmedReprints >= MAX_REPRINTS) return PrintDecision.Refused(PrintRefusal.LIMIT_REACHED)
+        if (!unlimited && confirmedReprints >= MAX_REPRINTS) return PrintDecision.Refused(PrintRefusal.LIMIT_REACHED)
         return PrintDecision.Print(PrintKind.REPRINT, confirmedReprints + 1, reasonCode)
     }
     /**

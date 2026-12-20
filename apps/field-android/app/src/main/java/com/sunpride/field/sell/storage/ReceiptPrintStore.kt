@@ -93,7 +93,7 @@ interface ReceiptPrintDao {
 /** A saved sale on the current trip, for the Receipts list. */
 data class SavedSale(val receipt: SaleReceipt, val prints: List<PrintAttempt>, val void: SaleVoidInfo? = null,
     /** VAN-046: the seller, trip and truck frozen at checkout, so the on-screen preview shows what the paper prints. */
-    val header: ReceiptHeader? = null, val collection: Boolean = false) {
+    val header: ReceiptHeader? = null, val collection: Boolean = false, val unlimitedReprints: Boolean = false) {
     val isCollection: Boolean get() = collection || receipt.fiscalJson?.let {JSONObject(it).optString("documentType")=="official_receipt"} == true
     val voidSlipPrinted: Boolean get() = prints.any { it.kind == PrintKind.VOID && it.mayHaveReachedPaper }
     val voidSlipsLeft: Int get() = maxOf(0,ReprintRules.MAX_REPRINTS+1 - prints.count { it.kind == PrintKind.VOID && it.mayHaveReachedPaper })
@@ -129,7 +129,8 @@ class RoomReceiptPrintLog(private val db: VanDatabase, private val scope: StoreS
         if (trip?.tripId != sale.tripId) return@withTransaction BeginPrint.Refused(PrintRefusal.NOT_THIS_TRIP)
         val history = prints.forSale(s, d, saleId).map { it.attempt() }
         val void = dao.saleVoid(s,d,saleId)?.info()
-        when (val decision = ReprintRules.decide(history, explicit, reasonCode,voided = void != null)) {
+        val unlimited = dao.meta(s,d)?.policyJson?.let {JSONObject(it).optJSONObject("routeStore")!=null} == true
+        when (val decision = ReprintRules.decide(history, explicit, reasonCode,voided = void != null,unlimited = unlimited)) {
             is PrintDecision.Refused -> BeginPrint.Refused(decision.refusal)
             is PrintDecision.Print -> {
                 // Strictly increasing per sale, so the history reads in print order even within one millisecond.
@@ -177,7 +178,7 @@ class RoomReceiptPrintLog(private val db: VanDatabase, private val scope: StoreS
         val history = prints.all(s, d).groupBy { it.saleId }
         val voids = dao.salevoidRows(s,d).associateBy { it.saleId }
         printableRows().filter { it.tripId == tripId }.sortedWith(compareByDescending<SaleRow> { it.createdAt }.thenByDescending { it.receiptNumber })
-            .map { val f = frozen(it, null); SavedSale(f.first, history[it.saleId].orEmpty().map { row -> row.attempt() },voids[it.saleId]?.info(), f.second,it.status=="collection") }
+            .map { val f = frozen(it, null); SavedSale(f.first, history[it.saleId].orEmpty().map { row -> row.attempt() },voids[it.saleId]?.info(), f.second,it.status=="collection",dao.meta(s,d)?.policyJson?.let {json->JSONObject(json).optJSONObject("routeStore")!=null} == true) }
     }
 
     private suspend fun printableRows(): List<SaleRow> = dao.saleRows(s,d) + CollectionStore(RoomVanStore(db,scope,clock)).printableCollections()
