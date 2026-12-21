@@ -27,6 +27,7 @@ class MainActivity : FragmentActivity() {
         stockRequest=intent.getStringExtra(com.sunpride.field.ui.truckstock.StockRequestNotifications.OPEN)
     }
     override fun onCreate(savedInstanceState: Bundle?) {
+        FieldPhoneSupport.warmLocalStore(applicationContext)
         // SP-0126: the manifest launches on the red logo splash theme; swap to the app theme before the
         // first frame so the splash ends when content draws.
         setTheme(R.style.Theme_SunprideField)

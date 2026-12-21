@@ -20,6 +20,16 @@ object FieldPhoneSupport {
         return current ?: LiveFieldBackend(AppEnvironment(BuildConfig.SUNPRIDE_API_ORIGIN),
             SessionVaults.app(app), app) { KeystoreDeviceKey.loadOrCreate(app) }.also { current = it }
     }
+    /** Start the existing database's key derivation while Android builds the Activity, never on its UI thread. */
+    fun warmLocalStore(context: Context) = scope.launch {
+        val app = context.applicationContext
+        runCatching {
+            val cached = backend(app)
+            // A locked biometric session reads as signed out. Warming grants no access and reads no customer rows.
+            if (cached.cachedDeviceId != null && cached.isSignedIn)
+                com.sunpride.field.storage.EncryptedFieldDatabase.warmExisting(app)
+        }
+    }
     fun start(context: Context) {
         val app = context.applicationContext
         scope.launch {

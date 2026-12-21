@@ -125,8 +125,19 @@ fun FieldApp(
     val context = LocalContext.current
     val location = remember(visitLocation) { visitLocation ?: com.sunpride.field.ui.diagnosticvisit.AndroidVisitLocation(context) }
     val offline = com.sunpride.field.ui.syncstatus.rememberOffline()
-    val controller = remember(backend) { FieldController(backend ?: UnconfiguredBackend, scope, onKeyLoaded = onKeyLoaded) }
+    val controller = remember(backend) { FieldController(backend ?: UnconfiguredBackend, scope,
+        awaitCachedFrame = { androidx.compose.runtime.withFrameNanos { }; androidx.compose.runtime.withFrameNanos { } },
+        onKeyLoaded = onKeyLoaded) }
     androidx.compose.runtime.DisposableEffect(controller) { onDispose { controller.dispose() } }
+    // Reference downloads and other optional warm-up follow the first usable screen, not its
+    // local-data read. No fixed sleep or new offline rule: just let Android draw that screen first.
+    var backgroundReady by remember(controller) { mutableStateOf(false) }
+    LaunchedEffect(controller.launchSettled) {
+        if (controller.launchSettled) {
+            androidx.compose.runtime.withFrameNanos { }; androidx.compose.runtime.withFrameNanos { }
+            backgroundReady = true
+        }
+    }
     // SP-0140: "fully drawn" = the launch reached a usable screen (logcat `Fully drawn`, timed by
     // scripts/measure-performance.sh); a no-op where the host reports nothing (tests, previews).
     androidx.activity.compose.ReportDrawnWhen { controller.launchSettled }
@@ -234,7 +245,8 @@ fun FieldApp(
     // SP-0140: list screens only need minute precision; re-rendering every outlet row each second costs
     // CPU and battery on an entry-level phone. The sync pill keeps the 1-second clock.
     val minuteNow by remember { androidx.compose.runtime.derivedStateOf { now / 60_000 * 60_000 } }
-    val ready = controller.state is EnrollmentState.Ready
+    // Do not compose an empty Home and start its readers before the saved screen has loaded.
+    val ready = controller.state is EnrollmentState.Ready && controller.launchSettled
     val openDrafts = { censusDraft.openList = true; censusName = ""; censusEdit = null; go("census") }
     LaunchedEffect(ready, censusDraft, backend, draftOwner) {
         if (ready && backend != null && !censusDraft.loaded) {
@@ -260,8 +272,8 @@ fun FieldApp(
     val syncRuns by com.sunpride.field.sync.work.SyncWork.runs.collectAsState()
     LaunchedEffect(syncRuns) { if (syncRuns > 0 && ready) controller.backgroundSyncFinished() }
     // F-616 prefetch after a verified snapshot/sync, never on every one-second UI pulse.
-    LaunchedEffect(backend,ready,controller.today.lastSynced) {
-        if(ready && controller.today.lastSynced!=null) {
+    LaunchedEffect(backend,ready,controller.today.lastSynced,backgroundReady) {
+        if(ready && backgroundReady && controller.today.lastSynced!=null) {
             val epoch = backend?.authorizationEpoch
             val refreshed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 val job=kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]
@@ -390,12 +402,12 @@ fun FieldApp(
     }
     LaunchedEffect(initialStockRequest,ready) { if(ready&&initialStockRequest!=null)page="truckstock" }
     var stockRequestUnread by remember { mutableStateOf(0) }
-    LaunchedEffect(ready,controller.today.lastSynced,page) {
-        stockRequestUnread=if(ready)kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+    LaunchedEffect(ready,controller.today.lastSynced,page,backgroundReady) {
+        stockRequestUnread=if(ready && backgroundReady)kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             runCatching { com.sunpride.field.ui.truckstock.StockRequests.objects(controller.domainForms("truckweek",false)?.optJSONArray("requests")).count {it.optBoolean("unread")} }.getOrDefault(0)
         } else 0
     }
-    val summaryUnread = if (ready) com.sunpride.field.chat.rememberFieldUnread() else 0
+    val summaryUnread = if (ready && backgroundReady) com.sunpride.field.chat.rememberFieldUnread() else 0
     // SP-0192: the Sell area exists only while the office has Selling on for this person. Nobody else gets its store,
     // its download, its printer or scanner, or its background sender: none of it is even built.
     val sellOn = ready && !locked && !controller.mustChangePassword && controller.selling
@@ -406,7 +418,7 @@ fun FieldApp(
         controller.sellSync = sellHost?.let { host -> { host.repository.syncNow() } }
         onDispose { if (sellHost != null) controller.sellSync = null; sellHost?.close() }
     }
-    if (sellHost != null) com.sunpride.field.sell.SellRuntime(sellHost)
+    if (sellHost != null && backgroundReady) com.sunpride.field.sell.SellRuntime(sellHost)
     // SP-0195: the person's App mode decides the tabs (at most four) and what Home is. Truck selling without a Sell area
     // (switched off, locked) shows Field visits, so the bar never offers a Sell tab that cannot open.
     val mode = controller.appMode.let { if (it == AppMode.SELLING && sellHost == null) AppMode.VISITS else it }
@@ -454,7 +466,7 @@ fun FieldApp(
     val visitOpen = controller.diagnostic != null && visits && ready && page !in FieldNav.pagesAheadOfVisit
     val barVisible = FieldNav.barVisible(ready, locked, controller.today.partnerMode, visitOpen, page) && !imeVisible && !sellFlow
     // SP-0277: the screen shown, as a route template (the stopping point when the session ends).
-    val restoring = !controller.launchSettled && controller.state == EnrollmentState.SignedOut
+    val restoring = !controller.launchSettled
     val screen = com.sunpride.field.telemetry.FieldScreens.of(locked, controller.mustChangePassword,
         controller.state == EnrollmentState.SignedOut, ready, controller.state == EnrollmentState.Removed, controller.today.partnerMode,
         page, if (!visitOpen) null else com.sunpride.field.telemetry.FieldScreens.Visit(controller.photoCaptureOpen,

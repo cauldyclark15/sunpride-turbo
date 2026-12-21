@@ -32,7 +32,8 @@ fun defaultHttpClient(): OkHttpClient = sharedHttpClient
 
 /** Stable v2 session in the existing biometric-aware vault; opaque access credential in memory only. */
 class AuthClient(private val environment: AppEnvironment, private val vault: SessionVault,
-    private val http: OkHttpClient = defaultHttpClient(), private val clock: () -> Long = System::currentTimeMillis,
+    // The cached screen needs no HTTP client or TLS-provider initialization.
+    private val http: OkHttpClient? = null, private val clock: () -> Long = System::currentTimeMillis,
     private val signer: (() -> DeviceSigner)? = null,
     private val phoneHeaders: () -> Map<String, String> = { com.sunpride.integrity.PhoneHardware.headers() },
     private val phoneReceipt: SessionVault = InMemorySessionVault()) {
@@ -130,7 +131,7 @@ class AuthClient(private val environment: AppEnvironment, private val vault: Ses
                 .post(JSONObject().put("currentPassword", current).put("newPassword", next)
                     .toString().toRequestBody(JSON_MEDIA)).build()
             try {
-                http.newCall(request).execute().use { response ->
+                (http ?: defaultHttpClient()).newCall(request).execute().use { response ->
                     val raw = response.body?.string().orEmpty()
                     withSession(stamp) {}
                     if (response.code == 401) {
@@ -166,7 +167,7 @@ class AuthClient(private val environment: AppEnvironment, private val vault: Ses
         return com.sunpride.field.telemetry.PhoneCheckRecovery.track { recovery ->
             com.sunpride.integrity.PhoneCommands.runSession(
                 { session, acks -> recovery.check({ vault.readSession() != session }) {
-                    com.sunpride.integrity.PhoneCommands.check(http,environment.apiOrigin,session,NativeApi.APP,key,
+                    com.sunpride.integrity.PhoneCommands.check(http ?: defaultHttpClient(),environment.apiOrigin,session,NativeApi.APP,key,
                         com.sunpride.field.BuildConfig.VERSION_NAME,unsent(),acks,phoneHeaders())
                 } },
                 vault::readSession, phoneReceipt::readSession,
@@ -207,7 +208,7 @@ class AuthClient(private val environment: AppEnvironment, private val vault: Ses
             .apply { phoneHeaders().forEach { (k, v) -> header(k, v) }; session?.let { header("Authorization", "Bearer $it") } }
             .post(body.toString().toRequestBody(JSON_MEDIA)).build()
         return try {
-            http.newCall(request).execute().use { r ->
+            (http ?: defaultHttpClient()).newCall(request).execute().use { r ->
                 val raw = r.body?.string().orEmpty()
                 // A reply can arrive after another client signs out or signs in. Never retry it with
                 // the new person's credential, publish its token, or end that newer sign-in.

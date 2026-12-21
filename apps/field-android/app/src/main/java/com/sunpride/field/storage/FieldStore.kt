@@ -254,6 +254,11 @@ object EncryptedFieldDatabase {
     @Synchronized fun shared(context: Context): StoreDatabase =
         shared ?: open(context).also { shared = it }
 
+    /** Open only an existing encrypted database; run on a worker before the screen needs its first query. */
+    fun warmExisting(context: Context) {
+        if (context.databaseList().contains(PassphraseVault.DB_NAME)) shared(context).openHelper.writableDatabase
+    }
+
     /** A scoped store on the shared connection; its [RoomFieldStore.close] leaves the connection open. */
     fun store(context: Context, scope: StoreScope) = RoomFieldStore(shared(context), scope, closesDatabase = false)
 

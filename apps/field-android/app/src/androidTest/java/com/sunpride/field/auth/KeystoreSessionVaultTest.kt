@@ -49,11 +49,27 @@ class KeystoreSessionVaultTest {
     @Test fun tamperedCiphertextIsDiscarded() {
         val vault = KeystoreSessionVault(context, prefs, alias)
         vault.saveSession(fakeToken)
+        assertEquals(fakeToken, vault.readSession()) // a corrupt record must retire an already-open value too
         val raw = vault.rawStoredValue()!!
         val flipped = (if (raw[20] == 'A') 'B' else 'A').let { raw.substring(0, 20) + it + raw.substring(21) }
         context.getSharedPreferences(prefs, Context.MODE_PRIVATE).edit(commit = true) { putString("session.v1", flipped) }
         assertNull(vault.readSession())
         assertNull(vault.rawStoredValue())
+    }
+
+    @Test fun openedValuesObserveOtherInstanceReplacementAndClear() {
+        val first = KeystoreSessionVault(context, prefs, alias)
+        val other = KeystoreSessionVault(context, prefs, alias)
+        first.saveSession(fakeToken)
+        repeat(100) { assertEquals(fakeToken, first.readSession()) }
+        other.saveSession("replacement-instrumentation-token")
+        assertEquals("replacement-instrumentation-token", first.readSession())
+        other.clearSession()
+        assertNull(first.readSession())
+        first.saveSession(fakeToken)
+        assertEquals(fakeToken, first.readSession())
+        other.wipe()
+        assertNull(first.readSession())
     }
 
     @Test fun lostKeystoreKeyMeansSignedOut() {

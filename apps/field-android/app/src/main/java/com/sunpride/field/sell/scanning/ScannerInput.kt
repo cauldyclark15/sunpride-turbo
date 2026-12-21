@@ -20,8 +20,11 @@ interface ScanFeedback {
 }
 
 class AndroidScanFeedback(context: Context) : ScanFeedback {
-    private val vibrator = runCatching { context.applicationContext.getSystemService(Vibrator::class.java) }.getOrNull()
-    private val tone = runCatching { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 80) }.getOrNull()
+    private val app = context.applicationContext
+    // Home and customer lists do not scan. Opening an audio output here made the first
+    // screen wait for the phone's audio service even when no barcode had been scanned.
+    private val vibrator by lazy { runCatching { app.getSystemService(Vibrator::class.java) }.getOrNull() }
+    private val tone by lazy { runCatching { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 80) }.getOrNull() }
     override fun added() { beep(ToneGenerator.TONE_PROP_BEEP, 60); buzz(30) }
     override fun rejected() { beep(ToneGenerator.TONE_PROP_NACK, 220); buzz(160) }
     private fun beep(kind: Int, ms: Int) { runCatching { tone?.startTone(kind, ms) } }

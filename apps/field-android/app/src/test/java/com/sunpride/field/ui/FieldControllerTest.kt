@@ -19,6 +19,8 @@ import kotlin.coroutines.EmptyCoroutineContext
 class FieldControllerTest {
     private class FakeBackend : FieldBackend {
         var phoneChecks = 0
+        var schedules = 0
+        override fun schedulePendingWork() { schedules++ }
         var phoneAction: () -> Boolean = { false }
         var updateRequested = false
         override fun phoneControls(): Boolean { phoneChecks++; return phoneAction() }
@@ -93,6 +95,43 @@ class FieldControllerTest {
             androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
         } finally { handle.dispose() }
         assertTrue("a pre-load read must be invalidated by the load", reads.any { it in writes })
+    }
+
+    @Test fun savedHomeDrawsBeforeRetrySchedulingAndOnlineRefreshStart() = runBlocking {
+        val b = FakeBackend().apply {
+            signedIn = true; cached = "dev1"
+            todayResult = TodayData(customers = listOf(com.sunpride.field.ui.customers.CustomerRecord("one", "Saved store")))
+            results += { EnrollmentState.Ready("dev1") }
+        }
+        val entered = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val frame = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val c = FieldController(b, this, Dispatchers.Unconfined, EmptyCoroutineContext,
+            awaitCachedFrame = { entered.complete(Unit); frame.await() })
+        val start = c.start()
+        entered.await()
+        assertTrue(c.launchSettled)
+        assertEquals("Saved store", c.today.customers.single().name)
+        assertEquals(0, b.schedules)
+        assertEquals(listOf(false), b.todaySyncs)
+        assertFalse(c.busy)
+        frame.complete(Unit); start.join()
+        assertEquals(1, b.schedules)
+        assertEquals(listOf(false, true), b.todaySyncs)
+    }
+
+    @Test fun signOutDuringFirstFrameRetiresStartupBackgroundWork() = runBlocking {
+        val b = FakeBackend().apply { signedIn = true; cached = "dev1" }
+        val entered = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val frame = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val c = FieldController(b, this, Dispatchers.Unconfined, EmptyCoroutineContext,
+            awaitCachedFrame = { entered.complete(Unit); frame.await() })
+        val start = c.start(); entered.await()
+        c.signOut().join()
+        frame.complete(Unit); start.join()
+        assertEquals(EnrollmentState.SignedOut, c.state)
+        assertEquals(0, b.schedules)
+        assertEquals(listOf(false), b.todaySyncs)
+        assertTrue(c.today.customers.isEmpty())
     }
 
     @Test fun slowLaunchVerificationAndPhoneChecksNeverOwnTheVisibleBusyFlag() = runBlocking {

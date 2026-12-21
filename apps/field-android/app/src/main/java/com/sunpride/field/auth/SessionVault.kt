@@ -40,7 +40,13 @@ class KeystoreSessionVault(
     @Volatile override var epoch: Long = 0L
         private set
     private val prefs = context.applicationContext.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
-    private val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+    private val keyStore by lazy { KeyStore.getInstance("AndroidKeyStore").apply { load(null) } }
+    // Hardware decryption is for opening a stored value, not every UI read of that same value.
+    // This cache is process memory only. Compare the ciphertext on every read so another vault's
+    // save/clear and an altered stored record cannot return the previous account's session.
+    private var openedRecord: String? = null
+    private var openedToken: String? = null
+    private fun forgetOpened() { openedRecord = null; openedToken = null }
 
     private fun key(): SecretKey {
         (keyStore.getKey(alias, null) as? SecretKey)?.let { return it }
@@ -58,6 +64,7 @@ class KeystoreSessionVault(
     @Synchronized override fun saveSession(token: String) {
         require(token.isNotBlank())
         epoch += 1
+        forgetOpened()
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, key()) // Keystore generates the random 12-byte IV
         cipher.updateAAD(AAD)
@@ -71,14 +78,19 @@ class KeystoreSessionVault(
     }
 
     @Synchronized override fun readSession(): String? {
-        val stored = prefs.getString(SESSION, null) ?: return null
+        val stored = prefs.getString(SESSION, null)
+        if (stored == null) { forgetOpened(); return null }
+        if (stored == openedRecord) openedToken?.let { return it }
+        forgetOpened()
         return try {
             val sealed = Base64.getDecoder().decode(stored)
             require(sealed.size > IV_BYTES + TAG_BYTES)
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(TAG_BYTES * 8, sealed, 0, IV_BYTES))
             cipher.updateAAD(AAD)
-            String(cipher.doFinal(sealed, IV_BYTES, sealed.size - IV_BYTES), Charsets.UTF_8)
+            String(cipher.doFinal(sealed, IV_BYTES, sealed.size - IV_BYTES), Charsets.UTF_8).also {
+                openedRecord = stored; openedToken = it
+            }
         } catch (_: Exception) {
             runCatching { wipe() }
             null
@@ -94,11 +106,13 @@ class KeystoreSessionVault(
 
     @Synchronized override fun wipe() {
         epoch += 1
+        forgetOpened()
         commitOrThrow { remove(SESSION); remove(DEVICE_ID) }
     }
 
     @Synchronized override fun clearSession() {
         epoch += 1
+        forgetOpened()
         commitOrThrow { remove(SESSION) }
     }
 

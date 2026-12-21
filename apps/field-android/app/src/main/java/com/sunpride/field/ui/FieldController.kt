@@ -1675,6 +1675,8 @@ class FieldController(
     /** Compose state is only written here (main thread in the app; tests may pass EmptyCoroutineContext). */
     private val ui: CoroutineContext = Dispatchers.Main.immediate,
     private val now: () -> Long = System::currentTimeMillis,
+    /** Let the cached screen draw before scheduling retries or starting its online refresh. */
+    private val awaitCachedFrame: suspend () -> Unit = {},
     private val onKeyLoaded: (DeviceKeyInfo) -> Unit = {}
 ) {
     var state by mutableStateOf<EnrollmentState>(EnrollmentState.SignedOut); private set
@@ -2378,10 +2380,14 @@ class FieldController(
                 if (cached != null) {
                     state = EnrollmentState.Ready(cached)
                     loadToday(sync = false)
-                    runCatching { withContext(io) { backend.schedulePendingWork() } }
                     today = today.copy(stale = true, warning = "Offline verification pending")
-                    // SP-0140: the saved Today is on screen and usable; the server check below runs behind it.
+                    // Saved work is usable now. Retry scheduling and the online refresh must not
+                    // compete with its first frame on an entry-level phone.
                     launchSettled = true
+                    awaitCachedFrame()
+                    if (generation != sessionGeneration || state !is EnrollmentState.Ready) return@launch
+                    runCatching { withContext(io) { backend.schedulePendingWork() } }
+                    if (generation != sessionGeneration || state !is EnrollmentState.Ready) return@launch
                 }
                 refresh()
             } else {

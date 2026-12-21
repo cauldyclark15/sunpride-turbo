@@ -11,8 +11,8 @@ import java.io.IOException
 
 /** Cookie-free v2 HTTP. Session credentials never leave AuthClient; only access tokens reach this seam. */
 class NativeApi(private val environment: AppEnvironment, private val auth: AuthClient,
-    private val http: OkHttpClient = defaultHttpClient()) {
-    private val catalogueImages=com.sunpride.catalogue.CatalogueHttp(http)
+    private val http: OkHttpClient? = null) {
+    private val catalogueImages by lazy { com.sunpride.catalogue.CatalogueHttp(http ?: defaultHttpClient()) }
     fun image(image:com.sunpride.catalogue.CatalogueImage):ByteArray? =
         if(!environment.isReady)null else catalogueImages.fetch(environment.apiOrigin,image,auth::accessToken,auth::invalidateAccessToken)
     var onDeviceControl: ((JSONObject) -> Unit)? = null
@@ -39,7 +39,7 @@ class NativeApi(private val environment: AppEnvironment, private val auth: AuthC
                 .apply { publicKey?.let { header("X-Device-Public-Key", it) } }
                 .method(method, bytes?.toRequestBody(JSON_MEDIA)).build()
             try {
-                http.newCall(request).execute().use { response ->
+                (http ?: defaultHttpClient()).newCall(request).execute().use { response ->
                     if (response.code == 401) {
                         auth.invalidateAccessToken()
                         if (attempt == 1) throw AuthFailure(AuthFailure.Kind.SESSION_EXPIRED)

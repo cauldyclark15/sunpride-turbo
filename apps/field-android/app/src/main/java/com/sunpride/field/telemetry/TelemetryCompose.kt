@@ -35,7 +35,7 @@ object FieldScreens {
         partnerMode: Boolean, page: String, visit: Visit?, restoring: Boolean = false): String = when {
         locked -> "unlock"
         mustChangePassword -> "change-password/required"
-        restoring && signedOut -> "opening-saved-work"
+        restoring -> "opening-saved-work"
         signedOut -> "sign-in"
         !ready && page !in setOf("account", "support", "change-password", "sync") -> if (removed) "phone-removed" else "register-phone"
         ready && partnerMode && page !in setOf("account", "support", "change-password", "sync") -> "dsr"

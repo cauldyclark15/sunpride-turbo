@@ -69,8 +69,14 @@ class IndependentBiometricPersistenceTest {
     /** Test-only AndroidKeyStore provider. Keys are seeded before construction so the production
      * key-generation branch is not used. All production AES-GCM and preference bodies run unchanged. */
     class ReviewKeyStore : KeyStoreSpi() {
-        companion object { val keys = linkedMapOf<String, Key>() }
-        override fun engineGetKey(alias: String, password: CharArray?) = keys[alias]
+        companion object {
+            val keys = linkedMapOf<String, Key>()
+            val reads = java.util.concurrent.ConcurrentHashMap<String, Int>()
+        }
+        override fun engineGetKey(alias: String, password: CharArray?): Key? {
+            reads.merge(alias, 1, Int::plus)
+            return keys[alias]
+        }
         override fun engineGetCertificateChain(alias: String): Array<Certificate>? = null
         override fun engineGetCertificate(alias: String): Certificate? = null
         override fun engineGetCreationDate(alias: String) = Date(0)
@@ -126,6 +132,42 @@ class IndependentBiometricPersistenceTest {
             val v = LockableSessionVault(coldPlain, PrefsSealedTokenStore(FakeContext(sealedDisk)), SessionMemory())
             return v to BiometricGate(v, crypto)
         }
+    }
+
+    @Test fun repeatedOrdinaryReadsOpenOneCiphertextOnceButSeeOtherWriters() {
+        val r = Rig()
+        r.signInA()
+        val reads = ReviewKeyStore.reads[r.alias] ?: 0
+        repeat(100) { assertEquals("session-account-A", r.vault.readSession()) }
+        assertEquals("one hardware open, not one per screen read", reads + 1, ReviewKeyStore.reads[r.alias])
+        val other = KeystoreSessionVault(FakeContext(r.ordinaryDisk), "ordinary-review", r.alias)
+        other.saveSession("session-account-B")
+        assertEquals("session-account-B", r.vault.readSession())
+        other.clearSession()
+        assertNull(r.vault.readSession())
+        other.saveSession("session-account-C")
+        assertEquals("session-account-C", r.vault.readSession())
+        other.wipe()
+        assertNull(r.vault.readSession())
+    }
+
+    @Test fun anOpenedOrdinaryValueNeverBypassesASealedMarker() {
+        val r = Rig()
+        r.signInA()
+        assertEquals("session-account-A", r.vault.readSession())
+        r.sealed.write(LockableSessionVault.SIGNED_OUT)
+        assertNull(r.vault.readSession())
+        assertNull(r.cold().first.readSession())
+    }
+
+    @Test fun changingAnOpenedRecordStillPerformsAuthenticatedDecryption() {
+        val r = Rig()
+        r.signInA()
+        assertEquals("session-account-A", r.vault.readSession())
+        val raw = r.ordinaryDisk.values.getValue("session.v1")
+        r.ordinaryDisk.values["session.v1"] = raw.dropLast(4) + "AAAA"
+        assertNull(r.vault.readSession())
+        assertNull(r.plain.rawStoredValue())
     }
 
     @Test fun ordinaryRemoveFailureAloneDoesNotBypassAnExistingSealedMarker() {

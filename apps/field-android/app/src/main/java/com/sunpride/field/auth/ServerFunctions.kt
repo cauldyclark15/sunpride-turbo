@@ -12,7 +12,7 @@ import org.json.JSONObject
 class ServerFunctions(
     private val environment: AppEnvironment,
     private val auth: AuthClient,
-    private val http: OkHttpClient = defaultHttpClient()
+    private val http: OkHttpClient? = null
 ) {
     val apiOrigin: String get() = environment.apiOrigin
     fun uploadOrigin(url: String): Boolean = java.net.URI(url).let {
