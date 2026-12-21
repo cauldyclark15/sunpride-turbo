@@ -31,8 +31,9 @@ async function session(userId) {
 }
 
 beforeAll(async () => {
-  if (process.env.SP_LANE !== "opsboard")
-    throw new Error("Run with SP_LANE=opsboard");
+  // The harness creates a disposable child of the selected lane, never a shared database.
+  if (!/^(opsboard|sp[1-9]\d*)$/.test(process.env.SP_LANE ?? ""))
+    throw new Error("Run with SP_LANE=opsboard or an isolated issue lane");
   h = await startHarness({ installers: [install] });
   h.setHooks({
     loadProfile: async (db, userId) => {

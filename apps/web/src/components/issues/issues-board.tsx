@@ -24,12 +24,14 @@ export function IssuesBoard({
   canWrite,
   onMove,
   busy = false,
+  onOpen,
 }: {
   issues: IssueCard[];
   counts: Record<IssueStatus, number>;
   canWrite: boolean;
   onMove: (move: IssueMove) => Promise<void>;
   busy?: boolean;
+  onOpen?: (number: number) => void;
 }) {
   const dragged = useRef<string | null>(null);
   const [target, setTarget] = useState("");
@@ -132,6 +134,16 @@ export function IssuesBoard({
                         className="grid gap-2 text-inherit no-underline focus-visible:outline-2 focus-visible:outline-accent"
                         onClick={(event) => {
                           if (dragged.current) event.preventDefault();
+                          else if (
+                            onOpen &&
+                            !event.metaKey &&
+                            !event.ctrlKey &&
+                            !event.shiftKey &&
+                            !event.altKey
+                          ) {
+                            event.preventDefault();
+                            onOpen(issue.number);
+                          }
                         }}
                       >
                         <div className="flex items-start gap-2">

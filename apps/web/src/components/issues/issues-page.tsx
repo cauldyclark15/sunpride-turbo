@@ -94,7 +94,7 @@ export function IssuesPage() {
     setBusy(true);
     setError("");
     try {
-      await move(input);
+      await move({ ...input, relativePlacement: true });
     } catch (caught) {
       setError(errorMessage(caught, "Move failed. Try again."));
     } finally {

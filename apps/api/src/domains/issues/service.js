@@ -266,17 +266,22 @@ export async function moveIssue(db, issue, input, actor) {
       await db`select id,sort_order from issues where not archived and status=${status} and id<>${issue.id} order by sort_order,number limit 2001`;
     if (cards.length > 2000)
       throw invalid("This column is too large to reorder");
-    const lo = input.beforeId
+    let lo = input.beforeId
       ? cards.findIndex((/** @type {any} */ c) => c.id === input.beforeId)
       : -1;
-    const hi = input.afterId
+    let hi = input.afterId
       ? cards.findIndex((/** @type {any} */ c) => c.id === input.afterId)
       : cards.length;
-    if (
-      (input.beforeId && lo < 0) ||
-      (input.afterId && hi === -1) ||
-      hi !== lo + 1
-    )
+    // Filtered boards name visible neighbors, which need not be adjacent globally.
+    // Resolve the real adjacent pair under the board lock; older clients retain
+    // the strict stale-neighbor contract when this optional hint is absent.
+    const missingAnchor =
+      (input.beforeId && lo < 0) || (input.afterId && hi === -1);
+    if (!missingAnchor && input.relativePlacement === true) {
+      if (input.afterId) lo = hi - 1;
+      else hi = lo + 1;
+    }
+    if (missingAnchor || hi !== lo + 1)
       throw new ApiError(
         "conflict",
         409,

@@ -24,6 +24,8 @@ export type Issue = {
   reporterId?: string;
   externalRef?: string;
   milestone?: string;
+  sprintId?: string;
+  waveId?: string;
   archived: boolean;
   archivedAt?: number;
   commentCount: number;

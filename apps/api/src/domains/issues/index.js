@@ -8,6 +8,7 @@ import * as C from "./constants.js";
 import * as S from "./service.js";
 import { board, detail } from "./queries.js";
 import { installUploads } from "./uploads.js";
+import * as P from "./planning.js";
 
 /** @typedef {import('../../core/context.js').Ctx} Ctx */
 /** @param {import('../../core/router.js').Router} router @param {any} platform */
@@ -81,7 +82,7 @@ export function install(router, platform) {
       await ctx.publish("issues");
       const ids = Array.isArray(result) ? result : [result];
       const numbers = new Set(
-        ids.flatMap((r) => (r?.number ? [r.number] : [])),
+        ids.flatMap((r) => r?.numbers ?? (r?.number ? [r.number] : [])),
       );
       for (const number of numbers) await ctx.publish(`issue:${number}`);
       return result;
@@ -169,8 +170,13 @@ export function install(router, platform) {
       path.startsWith("agent/") ? "issues.triage" : "issues.write",
       async (db, b, a) => {
         const result = await S.createIssue(db, b, a);
-        if (result.created)
+        if (result.created) {
+          if (b.sprintId !== undefined || b.waveId !== undefined) {
+            await requireCapability({ db, actor: a }, "issues.triage");
+            await P.assign(db, await S.findIssue(db, result.issueId), b, a);
+          }
           await changed(db, { id: result.issueId, number: result.number });
+        }
         return result;
       },
     );
@@ -192,6 +198,7 @@ export function install(router, platform) {
     command(path, "issues.triage", async (db, b, a) => {
       const issue = await S.findIssue(db, b.issueId ?? b.number);
       const edited = await S.updateIssue(db, issue, b, a);
+      const planned = await P.assign(db, issue, b, a);
       const moved =
         b.status !== undefined
           ? await S.moveIssue(db, issue, b, a)
@@ -201,7 +208,11 @@ export function install(router, platform) {
         await S.addComment(db, { issueId: issue.id, body: comment }, a);
       return {
         ...(await changed(db, issue)),
-        changed: edited.changed || moved.changed || Boolean(comment),
+        changed:
+          edited.changed ||
+          planned.changed ||
+          moved.changed ||
+          Boolean(comment),
       };
     });
   command("move", "issues.triage", async (db, b, a) => {
@@ -278,6 +289,39 @@ export function install(router, platform) {
     await S.refreshCounts(db, i.id, a);
     await S.activity(db, a, i.id, "attachment_removed", { note: f.file_name });
     return changed(db, i);
+  });
+  get("planning", (ctx) =>
+    P.planning(ctx.db, /** @type {S.Actor} */ (ctx.actor)),
+  );
+  get("sprint", (ctx) =>
+    P.sprintDetail(
+      ctx.db,
+      ctx.url.searchParams.get("id"),
+      /** @type {S.Actor} */ (ctx.actor),
+    ),
+  );
+  command("planning/saveSprint", "issues.triage", P.saveSprint);
+  command("planning/saveWave", "issues.triage", (db, b) => P.saveWave(db, b));
+  command("planning/assign", "issues.triage", async (db, b, a) => {
+    const i = await S.findIssue(db, b.issueId ?? b.number);
+    await P.assign(db, i, b, a);
+    return changed(db, i);
+  });
+  command("planning/closeSprint", "issues.triage", async (db, b, a) => {
+    const result = await P.closeSprint(db, b, a);
+    for (const id of result.issueIds ?? [])
+      await recordChange(db, {
+        entity: "issue",
+        entityId: id,
+        scopeKey: "issues",
+        op: "upsert",
+      });
+    return result;
+  });
+  command("planning/review", "issues.write", async (db, b, a) => {
+    const result = await P.review(db, b, a);
+    await changed(db, { id: result.issueId, number: result.number });
+    return result;
   });
   installUploads(router);
 }

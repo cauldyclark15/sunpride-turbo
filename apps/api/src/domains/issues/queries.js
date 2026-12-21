@@ -24,6 +24,8 @@ export function issueDto(r) {
     reporterId: r.reporter_id ?? undefined,
     externalRef: r.external_ref ?? undefined,
     milestone: r.milestone ?? undefined,
+    sprintId: r.sprint_id ?? undefined,
+    waveId: r.wave_id ?? undefined,
     archived: r.archived,
     archivedAt: ms(r.archived_at),
     commentCount: r.comment_count,
