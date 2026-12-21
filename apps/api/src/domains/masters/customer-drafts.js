@@ -113,29 +113,61 @@ export async function listCustomerDrafts(ctx) {
     0,
     1000000,
   );
-  // Both the tab count and the pages use this same scoped, deduplicated set.
+  // Select only identities first. In particular, do not compare every saved
+  // customer with every phone draft via a correlated OR/EXISTS (SP-0391).
+  // All open drafts participate in deduplication, just as before; visibility
+  // is applied separately, so a hidden phone draft cannot duplicate a customer.
+  const scope =
+    unitIds === null
+      ? ctx.db``
+      : ctx.db`join analytics_store_scope s on s.id=o.id
+          and s.owner_unit_id::text=any(${ctx.db.array(unitIds, "TEXT")})`;
   const drafts = ctx.db`
-    select d.draft_id as id,d.device_id::text as source,d.profile,p.name as "addedByName",d.updated_at as "updatedAt",null::uuid as "customerId"
-    from customer_enrollment_drafts d join profiles p on p.id=d.actor_profile_id
-    where d.status='draft' and (${unitIds === null} or d.org_unit_id::text=any(${ctx.db.array(unitIds ?? [], "TEXT")}))
+    with open_drafts as materialized (
+      select device_id,draft_id,actor_profile_id,org_unit_id,updated_at
+      from customer_enrollment_drafts where status='draft'
+    ), represented_customers as materialized (
+      select draft_id as id from open_drafts
+      union
+      select r.outlet_id from customer_capture_revisions r join open_drafts d
+        on d.draft_id=r.draft_id and d.actor_profile_id=r.profile_id
+    ), saved_drafts as materialized (
+      select id from customer_lifecycle where customer_state='draft'
+    )
+    select d.draft_id as id,d.device_id::text as source,d.updated_at as "updatedAt"
+    from open_drafts d
+    where (${unitIds === null} or d.org_unit_id::text=any(${ctx.db.array(unitIds ?? [], "TEXT")}))
     union all
-    select o.id,'customer',null::jsonb,pr.name,o.updated_at,o.id
-    from analytics_store_scope s join outlets o on o.id=s.id
-    join customer_profiles cp on cp.outlet_id=o.id and cp.deleted_at is null
-            left join lateral(select coalesce(
+    select o.id,'customer',o.updated_at
+    from saved_drafts lifecycle join outlets o on o.id=lifecycle.id ${scope}
+    where not exists(select 1 from represented_customers represented where represented.id=o.id)`;
+  if (ctx.url.searchParams.get("countOnly") === "true") {
+    const [count] =
+      await ctx.db`select count(*) as total from (${drafts}) drafts`;
+    return { total: Number(count.total) };
+  }
+  // Count and page share one identity set and statement snapshot. Fetch names
+  // and raw phone answers only after the 51-row lookahead, never for the total.
+  const selected = await ctx.db`
+    with drafts as materialized (${drafts}), page as materialized (
+      select * from drafts order by "updatedAt" desc,id,source limit 51 offset ${offset}
+    )
+    select totals.total,page.*,d.profile,
+      case when page.source='customer' then page.id end as "customerId",
+      coalesce(p.name,pr.name) as "addedByName"
+    from (select count(*) as total from drafts) totals
+    left join page on true
+    left join customer_enrollment_drafts d on d.draft_id=page.id
+      and d.device_id=case when page.source<>'customer' then page.source::uuid end
+    left join profiles p on p.id=d.actor_profile_id
+    left join outlets o on o.id=page.id and page.source='customer'
+    left join lateral(select coalesce(
       (select pr.name from outlet_enrolments e join profiles pr on pr.id=e.proposed_by_profile_id where e.outlet_id=o.id and e.deleted_at is null order by e.proposed_at limit 1),
-      (select p.name from profiles p where o.created_by in (p.user_id::text,p.auth_subject) order by p.id limit 1)) name) pr on true
-    join customer_lifecycle lifecycle on lifecycle.id=o.id
-    where lifecycle.customer_state='draft'
-      and (${unitIds === null} or s.owner_unit_id::text=any(${ctx.db.array(unitIds ?? [], "TEXT")}))
-      and not exists(select 1 from customer_enrollment_drafts d where d.status='draft' and
-        (d.draft_id=o.id or exists(select 1 from customer_capture_revisions r where r.outlet_id=o.id and r.draft_id=d.draft_id and r.profile_id=d.actor_profile_id)))`;
-  const [count] =
-    await ctx.db`select count(*) as total from (${drafts}) drafts`;
-  const total = Number(count.total);
-  if (ctx.url.searchParams.get("countOnly") === "true") return { total };
-  const rows = await ctx.db`select * from (${drafts}) drafts
-    order by "updatedAt" desc,id,source limit 51 offset ${offset}`;
+      (select p.name from profiles p where o.created_by in (p.user_id::text,p.auth_subject) order by p.id limit 1)) name
+      where o.id is not null) pr on true
+    order by page."updatedAt" desc,page.id,page.source`;
+  const total = Number(selected[0].total);
+  const rows = selected.filter((/** @type {any} */ r) => r.source != null);
   /** @type {any[]} */ const pageRows = rows.slice(0, 50);
   // Resolve only the saved customers on this page. Their shared lists and child
   // facts must be read once per page, not once for each draft (SP-0346).
