@@ -1,5 +1,13 @@
 # Wave 1 offline acceptance (SP-0377)
 
+## Current lane rules — 21 December 2026
+
+The current lane uses API 5000 and web 5001, within 5000..5009 only. Earlier port reservations and results below are historical. Do not start an emulator on Ubuntu; use the locked USB DEV workflow and leave the installed beta app untouched.
+
+JC has approved synchronization before departure and again after return. Request upload, office approval and loading downloads belong before departure; checker-basis downloads, independent office review and settlement synchronization belong after return. The loaded selling trip must stay disconnected. This is settled, not a question for JC or Sunpride.
+
+No elapsed-time offline limit applies. A clock-jump retention check is narrower than a multi-date route week, and passing ordinary tests cannot override a failed pre-disable upload. Read the current report and fresh `result.json` before using the historical results below.
+
 ## Current result and scope
 
 This packet includes a server preflight, an additive live-lane sample fixture, and opt-in Field device instrumentation. It is not a passed full-week acceptance.
@@ -49,7 +57,7 @@ The complete acceptance remains blocked. After rebasing onto `994fde19`, SP-0376
 ## Automated preparation
 
 Use only a migrated, private lane database. Set `SP_LANE`, `DATABASE_URL` from its private key file,
-`PORT` and `SP_TEST_PORT` explicitly. SP-0377 owns 5010..5019 (API 5010; web 5011).
+`PORT` and `SP_TEST_PORT` explicitly. SP-0377 owns 5000..5009 (API 5000; web 5001).
 Do not print connection values. If using a prepared test template, it must be this lane's database,
 with schema only and no mutable browser-proof data.
 
@@ -68,7 +76,7 @@ The script first runs the three-case recovery probe above, then thirteen exact f
   checks its corresponding `audit_logs` entry.
 - `apps/api/test/stock-requests.test.js`: request submission, independent approval, encoder/reference and numbering behavior.
 - `apps/api/test/phone-stock-requests.test.js`: signed phone capture, rejection/revision, adjusted CDM approval, retained old requests, no coverage plan and linking the same request into actual loading. Command audits and row-change audits are asserted independently and exactly.
-- `apps/api/test/truckweek-journey.test.js`: sample public loading → sale → unload → signed salesman/checker counts → confirmed remittance → manager lock → labelled SAP-mock acknowledgement. It checks the loading, signed-count, lock, remittance-link and amendment rows in the shared safe audit index. This is server workflow coverage, not a week on a phone.
+- `apps/api/test/truckweek-journey.test.js`: retained sample public loading → sale → unload → signed salesman/checker counts → confirmed remittance → manager lock, with no external acknowledgement. It checks the loading, signed-count, lock, remittance-link and amendment rows in the shared safe audit index. Its capture dates are more than 30 days old; this is server workflow coverage, not a week on a phone.
 - `apps/api/test/auth-refresh.test.js`: bound Android sessions after ninety days, silent renewal and retained explicit office controls.
 - `apps/api/test/fieldsync.test.js`: forty-five-day captured locations retain their timestamp, deduplicate and never rewind the live head; non-expiring downloaded grants.
 - `apps/api/test/remittances.test.js`: forty-five-day captured remittances retain their timestamp and are posted/audited once.
@@ -97,13 +105,13 @@ Set the documented lane environment, then run:
 
 The historical fixture filename is retained. It starts the real service on the explicit lane port with no scheduler. It adds one clearly marked sample product, 12 depot units through `postMovement`, one seller, a separate office user and approver, a van, a route, four stores, governed sample prices and fiscal settings. It creates no coverage plan and reads the persisted zero-plan count back. It prepares a same-day load through ordinary office commands; this is not the missing phone-origin stock request. Keep its random private credentials at mode 0600 and never print or commit them.
 
-Build Field dev and its instrumentation APK against API 5010 using the installed Linux JDK 17 and `/work/android-sdk` (the Mac paths in older briefs are not usable on this host). Hold `flock /tmp/sp-gradle.lock` for the complete Gradle command; never clean. Then run:
+Build Field dev and its instrumentation APK against API 5000 using the installed Linux JDK 17 and `/work/android-sdk` (the Mac paths in older briefs are not usable on this host). Hold `flock /tmp/sp-gradle.lock` for the complete Gradle command; never clean. Then run:
 
     SP_LANE=sp377 /home/jc/.hermes/scripts/sunpride-ops/phone.sh bash -c 'python3 scripts/wave1-phone-run.py <private-evidence-directory>'
 
-The runner requires the wrapper's inherited phone lock before its first adb command. It addresses only `adb -s "$PHONE"`, and executes `Wave1OfflineAcceptanceTest` as four separate process launches: `prepareOnline`, `captureOffline`, `reopenOffline`, `syncAfterReconnect`. A final positional phase name retries only that phase while preserving earlier logs, but refuses a different phone from the prepared one. Each invocation reinstalls both exact DEV APKs without clearing data, because another worker may have used DEV after the previous lock was released. Prefer all four phases in one wrapper session. It removes only the lane reverse tunnel, enables flight mode and disables Wi-Fi/data for both offline phases; the instrumentation independently checks actual HTTP unreachability. It preserves pending operation bytes, compares the reopened encrypted journal, and uses only the ordinary sender after reconnect. A skip, missing pass code, nonzero exit or failed assertion is a failure, not a pass. On success or failure it stops DEV, restores and verifies the original flight-mode/Wi-Fi/data settings, and compares the installed beta version/update facts before and after. No app data is cleared.
+The runner requires the wrapper's inherited phone lock before its first adb command. It addresses only `adb -s "$PHONE"`, and executes `Wave1OfflineAcceptanceTest` as four separate process launches: `prepareOnline`, `captureOffline`, `reopenOffline`, `syncAfterReconnect`. Each phase records its own timestamped `deviceEvidence` directory. Read that exact directory: repeatedly pulling into the same existing directory can leave an older root copy beside the fresh nested copy. A final positional phase name retries only that phase while preserving earlier logs, but refuses a different phone from the prepared one. Each invocation reinstalls both exact DEV APKs without clearing data, because another worker may have used DEV after the previous lock was released. Prefer all four phases in one wrapper session. It removes only the lane reverse tunnel, enables flight mode and disables Wi-Fi/data for both offline phases; the instrumentation independently checks actual HTTP unreachability. It preserves pending operation bytes, compares the reopened encrypted journal, and uses only the ordinary sender after reconnect. A skip, missing pass code, nonzero exit or failed assertion is a failure, not a pass. On success or failure it stops DEV, restores and verifies the original flight-mode/Wi-Fi/data settings, and compares the installed beta version/update facts before and after. No app data is cleared.
 
-The current SP-0377 reservation is 5010..5019. Evidence collected under the previous 5040/5041 reservation is historical; do not reuse those ports. Before updating DEV, compare the installed APK's public signing certificate with the build. If they differ, use the original authorized debug key for both DEV APKs rather than clearing the app; never replace a machine-wide key or sign DEV with the production key.
+The current SP-0377 reservation is 5000..5009. Evidence collected under the previous 5010/5011 or 5040/5041 reservations is historical; do not reuse those ports. Before updating DEV, compare the installed APK's public signing certificate with the build. If they differ, use the original authorized debug key for both DEV APKs rather than clearing the app; never replace a machine-wide key or sign DEV with the production key.
 
 The scripted offline sample attempts C → A → B sales/collections, frozen receipt formatting to an explicitly simulated printer, a retained return and evidence, a fourth store with a controlled zero-sale reason, unloading, stock/cash counts and local close. It mounts the real selling views for screenshots. GPS coordinates and paper are explicit adapters; this does not prove physical paper, real GPS integrity, independent weekly signatures, office remittance or a full week. Every device phase remains NOT RUN until its actual instrumentation log proves otherwise.
 
@@ -129,10 +137,8 @@ Store passwords/cookies only in private temporary files, not in the evidence led
    record the pending state, not an invented approved state.
 3. Approval/loading: the office rejects once, the salesman revises, the office approves, the encoder
    adds the sample SAP reference and prints the form, and the checker records actual loaded stock.
-   This needs a pre-trip synchronization boundary; JC must clarify the literal network-off-from-request
-   requirement versus the required remote approval. Do not silently restore connectivity and call it
-   a whole-trip-offline run. Save both additional-stock and carry-over values.
-4. Once the authorized boundary is agreed, disconnect for the whole loaded trip. Prove the API is
+   This uses JC's approved pre-trip synchronization boundary; it does not count as disconnected selling. Save both additional-stock and pull-out values, or report an unbuilt section explicitly.
+4. Disconnect before departure for the whole loaded trip. Prove the API is
    unreachable from the device (airplane mode alone does not cut an adb reverse tunnel).
    Do not stop the API if the office must still use it; isolate only the test device transport instead.
 5. Visit stores in an order different from their displayed route order (for example C, A, B).

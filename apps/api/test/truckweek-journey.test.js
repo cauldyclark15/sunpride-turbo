@@ -1,20 +1,13 @@
-// SP-0376 acceptance journey: one authenticated sample week from loading to the locked, signed audit.
+// SP-0376/SP-0377 acceptance: one authenticated retained sample week, more than 30 days old.
 //
-// load (weekly request + approval + real stock posting)
-//   -> sell (signed Van-app phone, `sale.record`, fiscal receipt, cash payment)
-//   -> unload (`unload.record`, local trip completion, office warehouse receipt, settlement sign-off)
-//   -> seller's signed weekly count -> checker's signed count (signed Checker phone)
-//   -> cash remittance with receipt photo (signed Field-app phone) confirmed by Finance
-//   -> variance report -> manager lock -> SAP acknowledgement through the real outbox.
+// loading -> signed sale -> unload/warehouse receipt -> settlement approval
+//   -> independent signed salesman/checker counts -> confirmed photo remittance -> locked weekly report.
+// Approval completes without any external acknowledgement. No SAP process or connection is started.
 //
-// Every source fact below is written by the product's own workflow: HTTP office routes and signed device pushes
-// against real Postgres and the real stock writer. Nothing in this file inserts into van_sales, van_sale_lines,
-// van_payments, van_stock_events, files, field_cash_remittances, van_settlements or van_sap_requests.
-// Fixture setup only (labelled SAMPLE): org units, people/devices, product, locations, vehicle, outlet, fiscal series,
-// route policies, the SAP price condition, the SAP location masters, the planned van_trips row (the planner refuses past
-// days and the weekly audit covers Monday-Saturday only, so the trip is planted on the week's Monday, as in the other
-// SP-0376 test) and the opening depot balance (posted through postMovement).
-// The SAP side is the repo's sap-mock process driven by the real integration outbox (no hand-written acknowledgement).
+// Product office commands, signed pushes, PostgreSQL and postMovement write the workflow facts.
+// SAMPLE setup includes people/devices, masters, fiscal series, saved price condition, a historical Monday
+// trip (the planner refuses past dates), and opening depot stock posted through postMovement.
+// This is retained-time server workflow evidence, not a multi-date offline phone journey.
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { encode } from "jpeg-js";
 import { tx } from "@sunpride/db/client";

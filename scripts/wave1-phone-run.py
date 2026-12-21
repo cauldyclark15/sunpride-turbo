@@ -170,7 +170,7 @@ def main():
     output.mkdir(parents=True, exist_ok=True, mode=0o700)
     cfg_path = output / "emulator-private.json"  # Existing fixture format, credentials never logged.
     cfg = json.loads(cfg_path.read_text())
-    expected_port = "5080" if os.environ["SP_LANE"] == "precheck" else "5010"
+    expected_port = "5080" if os.environ["SP_LANE"] == "precheck" else "5000"
     if cfg.get("origin") != "http://127.0.0.1:" + expected_port:
         raise RuntimeError("Only the assigned lane origin is authorized")
     if phase and phase != "prepareOnline":
@@ -238,14 +238,16 @@ def main():
             log_name = attempt + ".instrumentation.log"
             (output / log_name).write_text(text)
             ok, codes = instrumentation_result(text, result.returncode)
+            device_evidence = output / "device" / attempt
             record = {"phase": name, "serial": serial, "passed": ok, "statusCodes": codes, "recordedAt": datetime.now(timezone.utc).isoformat(),
-                "reverse": transport, "radios": radios, "log": log_name}
+                "reverse": transport, "radios": radios, "log": log_name, "deviceEvidence": str(device_evidence)}
             ledger.append(record)
             with (output / "phone-phase-history.jsonl").open("a") as history:
                 history.write(json.dumps(record) + "\n")
             (output / (name + ".result.json")).write_text(json.dumps(record, indent=2) + "\n")
             print(json.dumps(record), flush=True)
-            adb("pull", "/sdcard/Android/data/" + PACKAGE + "/files/wave1", str(output / "device"))
+            device_evidence.parent.mkdir(parents=True, exist_ok=True)
+            adb("pull", "/sdcard/Android/data/" + PACKAGE + "/files/wave1", str(device_evidence))
             if not ok:
                 raise RuntimeError("Instrumentation failed; retained the original phase output")
     except (RuntimeError, subprocess.TimeoutExpired) as error:
