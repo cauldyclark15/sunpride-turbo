@@ -109,6 +109,49 @@ export async function catalogueMetadata(db, productId, at) {
   if (!p) return null;
   const packs =
     await db`select u.code,u.name,u.id from product_selling_uoms s join units_of_measure u on u.id=s.uom_id where s.product_id=${productId} and s.deleted_at is null and u.active and u.deleted_at is null order by s.ordinal limit 101`;
+  return catalogueDetails(
+    content,
+    p,
+    packs,
+    (uomId) =>
+      db`select * from uom_conversions where (product_id=${productId} or product_id is null) and from_uom_id=${uomId} and to_uom_id=${p.base_uom_id} and active and deleted_at is null and effective_from<=${new Date(at)} and (effective_to is null or effective_to>${new Date(at)}) order by product_id nulls last limit 3`,
+  );
+}
+
+/** Same content/pack DTO as the single-product reader, with request-local facts.
+ * The caller has already authorized every product and loaded its unit facts.
+ * @param {any} db @param {any[]} products @param {number} at
+ * @param {Awaited<ReturnType<import('./product-units.js').productUnits>>} units */
+export async function catalogueMetadataBatch(db, products, at, units) {
+  const result = new Map();
+  if (!products.length) return result;
+  const ids = products.map((p) => p.id);
+  const contents = new Map(
+    (
+      await db`select * from product_catalogue_versions where product_id in ${db(ids)}
+      and effective_from<=${new Date(at)} and (effective_to is null or effective_to>${new Date(at)})`
+    ).map((/** @type {any} */ row) => [row.product_id, row]),
+  );
+  for (const p of products) {
+    const content = contents.get(p.id),
+      base = units.bases.get(p.id);
+    if (!content || !base || p.deleted_at || !p.active) continue;
+    result.set(
+      p.id,
+      await catalogueDetails(
+        content,
+        { ...p, base_code: base.code },
+        units.selling.get(p.id) ?? [],
+        (uomId) => units.conversions.get(`${p.id}:${uomId}`) ?? [],
+      ),
+    );
+  }
+  return result;
+}
+
+/** @param {any} content @param {any} p @param {any[]} packs
+ * @param {(uomId:string)=>any[]|Promise<any[]>} loadConversions */
+async function catalogueDetails(content, p, packs, loadConversions) {
   if (packs.length > 100)
     rule("Catalogue pack hierarchy exceeds 100 levels.", "overflow");
   const packHierarchy = [];
@@ -123,10 +166,9 @@ export async function catalogueMetadata(db, productId, at) {
       });
       continue;
     }
-    const conversions =
-      await db`select * from uom_conversions where (product_id=${productId} or product_id is null) and from_uom_id=${u.id} and to_uom_id=${p.base_uom_id} and active and deleted_at is null and effective_from<=${new Date(at)} and (effective_to is null or effective_to>${new Date(at)}) order by product_id nulls last limit 3`;
+    const conversions = await loadConversions(u.id);
     const specific = conversions.filter(
-        (/** @type {any} */ c) => c.product_id === productId,
+        (/** @type {any} */ c) => c.product_id === p.id,
       ),
       possible = specific.length ? specific : conversions;
     if (possible.length !== 1) {

@@ -11,7 +11,8 @@ import {
   configurationsForApp,
   hasConfiguredFlowsForApp,
 } from "../callflow/engine.js";
-import { catalogueMetadata } from "../masters/catalogue.js";
+import { catalogueMetadataBatch } from "../masters/catalogue.js";
+import { productUnits } from "../masters/product-units.js";
 import { inventoryRows, PHOTO_TYPES } from "./reference.js";
 import { requireCapability, roleHas } from "../../core/capabilities.js";
 import { ApiError } from "../../core/errors.js";
@@ -511,22 +512,32 @@ async function bundleData(ctx, quotedAt) {
     await db`select * from products where id in ${db(productIds.length ? productIds : [ZERO_UUID])} and active and deleted_at is null order by code limit 1001`,
     1000,
   );
+  // SP-0394: price batching left a second product-by-product round-trip chain.
+  // Load the same bounded facts once, inside this download's repeatable-read tx.
+  const units = await productUnits(db, catalog, ctx.now);
+  // Preserve the Field overflow outcome before catalogue-specific validation.
+  for (const p of catalog) bounded(units.selling.get(p.id) ?? [], 100);
+  const metadata = await catalogueMetadataBatch(db, catalog, ctx.now, units);
+  /** @type {Map<string,any[]>} */ const barcodeRows = new Map();
+  if (catalog.length)
+    for (const row of await db`select p.id as product_id,b.* from products p
+      cross join lateral (
+        select b.barcode,u.code from product_barcodes b join units_of_measure u on u.id=b.uom_id
+        where b.product_id=p.id and b.active and b.deleted_at is null and u.deleted_at is null
+        order by b.barcode limit 501
+      ) b where p.id in ${db(catalog.map((/** @type {any} */ p) => p.id))} order by p.id,b.barcode`) {
+      const rows = barcodeRows.get(row.product_id) ?? [];
+      rows.push(row);
+      barcodeRows.set(row.product_id, rows);
+    }
   const products = [];
   for (const p of catalog) {
-    const uoms = bounded(
-      await db`select u.* from product_selling_uoms ps join units_of_measure u on u.id=ps.uom_id
-      where ps.product_id=${p.id} and ps.deleted_at is null and u.deleted_at is null and u.active order by ps.ordinal limit 101`,
-      100,
-    );
-    const [base] = p.base_uom_id
-      ? await db`select * from units_of_measure where id=${p.base_uom_id} and deleted_at is null`
-      : [];
+    const uoms = bounded(units.selling.get(p.id) ?? [], 100);
+    const baseRow = units.bases.get(p.id);
+    const base = baseRow?.deleted_at ? null : baseRow;
     const sellingUoms = [];
     for (const u of uoms) {
-      const conversions =
-        await db`select * from uom_conversions where (product_id=${p.id} or product_id is null)
-        and from_uom_id=${u.id} and to_uom_id=${p.base_uom_id} and active and deleted_at is null
-        and effective_from<=${new Date(ctx.now)} and (effective_to is null or effective_to>${new Date(ctx.now)}) order by product_id nulls last limit 3`;
+      const conversions = units.conversions.get(`${p.id}:${u.id}`) ?? [];
       const c =
         conversions.find((/** @type {any} */ c) => c.product_id === p.id) ??
         conversions[0];
@@ -546,12 +557,8 @@ async function bundleData(ctx, quotedAt) {
               : null,
       });
     }
-    const barcodes = bounded(
-      await db`select b.barcode,u.code from product_barcodes b join units_of_measure u on u.id=b.uom_id
-      where b.product_id=${p.id} and b.active and b.deleted_at is null and u.deleted_at is null order by b.barcode limit 501`,
-      500,
-    );
-    const catalogue = await catalogueMetadata(db, p.id, ctx.now);
+    const barcodes = bounded(barcodeRows.get(p.id) ?? [], 500);
+    const catalogue = metadata.get(p.id);
     products.push({
       ...(catalogue ? { catalogue } : {}),
       id: p.id,

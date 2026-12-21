@@ -5,6 +5,8 @@ import {
   signedPost,
   startHarness,
 } from "./harness.js";
+import { catalogueMetadata } from "../src/domains/masters/catalogue.js";
+import { productUnits } from "../src/domains/masters/product-units.js";
 import { install as installOrg } from "../src/domains/org/index.js";
 import { ensureRoot } from "../src/domains/org/identity.js";
 import { install as installField } from "../src/domains/fieldsync/index.js";
@@ -31,6 +33,13 @@ let date = "",
 /** @type {string[]} */ let statements = [];
 const wrapped = new WeakSet();
 let pricingDelayMs = 0;
+let productDelayMs = 0;
+// Include the separate manifest read; the product facts themselves take five reads.
+const productRead = (/** @type {string} */ sql) =>
+  /^select /.test(sql) &&
+  /\b(units_of_measure|uom_conversions|product_barcodes|product_catalogue_versions)\b/.test(
+    sql,
+  );
 // Only standalone pricing SELECTs; never turn a nested SQL fragment into a Promise.
 const pricingRead =
   /^select (?:channel from outlets where id|p\.\* from customer_profiles p join outlets o|\* from price_conditions where organization_id|(?:id,)?vat_exempt from products where id)/;
@@ -47,9 +56,13 @@ function traced(db) {
       if (sql) statements.push(sql);
       const query = Reflect.apply(target, self, args);
       // Synthetic round-trip cost, not an assertion about production network latency.
-      return pricingDelayMs && pricingRead.test(sql)
-        ? Bun.sleep(pricingDelayMs).then(() => query)
-        : query;
+      const delay =
+        pricingDelayMs && pricingRead.test(sql)
+          ? pricingDelayMs
+          : productDelayMs && productRead(sql)
+            ? productDelayMs
+            : 0;
+      return delay ? Bun.sleep(delay).then(() => query) : query;
     },
     get(target, key) {
       if (["begin", "transaction", "savepoint"].includes(String(key)))
@@ -101,6 +114,10 @@ beforeAll(async () => {
       await h.db`insert into products(organization_id,code,name,category,uom,unit_price,active,base_uom_id,quantity_scale,vat_exempt)
       values('sunpride',${`SYNC-P${i}`},${`Synthetic product ${i}`},'Sample','PC',0,true,${piece.id},1,${i === 0}) returning id`;
     products.push(p.id);
+    await h.db`insert into product_catalogue_versions(product_id,revision,source,source_reference,description,ingredients,allergens,storage,shelf_life_days,case_specifications,effective_from)
+      values(${p.id},1,'sample','SP-0394 synthetic',${`Synthetic details ${i}`},'Sample only','Sample only','Sample only',30,'Sample only','2026-01-01')`;
+    await h.db`insert into product_barcodes(organization_id,product_id,barcode,uom_id,active,source)
+      values('sunpride',${p.id},${`SYNTH-${i}-PC`},${piece.id},true,'sample'),('sunpride',${p.id},${`SYNTH-${i}-CS`},${pack.id},true,'sample')`;
     await h.db`insert into product_selling_uoms(product_id,ordinal,uom_id) values(${p.id},0,${piece.id}),(${p.id},1,${pack.id})`;
     await h.db`insert into uom_conversions(organization_id,product_id,from_uom_id,to_uom_id,numerator,denominator,rounding_mode,active,effective_from)
       values('sunpride',${p.id},${pack.id},${piece.id},12,1,'exact',true,'2026-01-01')`;
@@ -258,6 +275,144 @@ test("signed pull stays below three seconds with a synthetic 15ms cost per prici
   } finally {
     pricingDelayMs = 0;
   }
+}, 30000);
+
+test("SP-0394 product facts use five grouped reads and retain every product, pack, barcode and catalogue detail", async () => {
+  const result = await pull();
+  expect(result.res.status, JSON.stringify(result.body)).toBe(200);
+  const catalog = result.body.bundles[0].data.productCatalog;
+  expect(catalog).toHaveLength(12);
+  // Five product reads plus the independent catalogue manifest fence.
+  expect(result.queries.filter(productRead)).toHaveLength(6);
+  for (const p of catalog) {
+    expect(p.baseUom.code).toBe("PC");
+    expect(
+      p.sellingUoms.map((/** @type {any} */ u) => [u.code, u.toBase.numerator]),
+    ).toEqual([
+      ["PC", 1],
+      ["CS", 12],
+    ]);
+    expect(p.barcodes).toHaveLength(2);
+    expect(p.barcodes.map((/** @type {any} */ b) => b.uom)).toEqual([
+      "CS",
+      "PC",
+    ]);
+    expect(p.catalogue).toEqual(
+      await catalogueMetadata(h.db, p.id, Date.now()),
+    );
+  }
+  const actual = [];
+  let page = await pull({ limit: 5 });
+  while (true) {
+    expect(page.res.status).toBe(200);
+    actual.push(...page.body.bundles[0].data.productCatalog);
+    if (!page.body.hasMore) break;
+    page = await pull({ limit: 5, pageCursor: page.body.nextPageCursor });
+  }
+  expect(actual).toEqual(catalog);
+}, 30000);
+
+test("SP-0394 signed pull stays below three seconds with a synthetic 35ms cost per product read", async () => {
+  productDelayMs = 35;
+  try {
+    const result = await pull();
+    console.log(
+      "SP-0394_SYNTHETIC_PRODUCT_DELAY",
+      JSON.stringify({
+        delayMs: productDelayMs,
+        ms: result.ms,
+        productReads: result.queries.filter(productRead).length,
+        statements: result.queries.length,
+      }),
+    );
+    expect(result.res.status, JSON.stringify(result.body)).toBe(200);
+    expect(result.body.bundles[0].data.productCatalog).toHaveLength(12);
+    expect(
+      result.body.bundles[0].data.productCatalog.every(
+        (/** @type {any} */ p) => p.catalogue && p.barcodes.length === 2,
+      ),
+    ).toBe(true);
+    expect(result.ms).toBeLessThan(3000);
+  } finally {
+    productDelayMs = 0;
+  }
+}, 30000);
+
+test("SP-0394 grouped packs retain specific precedence, dated global fallback, ambiguity and exact quantity scale", async () => {
+  const [pair] =
+    await h.db`select from_uom_id,to_uom_id from uom_conversions where product_id=${products[0]}`;
+  try {
+    await h.db`update products set quantity_scale=10 where id=${products[0]}`;
+    await h.db`update uom_conversions set effective_to=${new Date(Date.now() - DAY_MS)} where product_id=${products[1]}`;
+    await h.db`insert into uom_conversions(organization_id,from_uom_id,to_uom_id,numerator,denominator,rounding_mode,active,effective_from)
+      values('SP394-global',${pair.from_uom_id},${pair.to_uom_id},24,1,'exact',true,'2026-01-01'),
+      ('SP394-future',${pair.from_uom_id},${pair.to_uom_id},48,1,'exact',true,${new Date(Date.now() + DAY_MS)})`;
+    let result = await pull();
+    expect(result.res.status).toBe(200);
+    const first = result.body.bundles[0].data.productCatalog.find(
+      (/** @type {any} */ p) => p.id === products[0],
+    );
+    const fallback = result.body.bundles[0].data.productCatalog.find(
+      (/** @type {any} */ p) => p.id === products[1],
+    );
+    expect(first.sellingUoms[1].toBase.numerator).toBe(12);
+    expect(first.catalogue.packHierarchy[1]).toMatchObject({
+      numerator: 12,
+      denominator: 10,
+    });
+    expect(fallback.sellingUoms[1].toBase.numerator).toBe(24);
+    expect(fallback.catalogue).toEqual(
+      await catalogueMetadata(h.db, products[1], Date.now()),
+    );
+    await h.db`insert into uom_conversions(organization_id,from_uom_id,to_uom_id,numerator,denominator,rounding_mode,active,effective_from)
+      values('SP394-ambiguous',${pair.from_uom_id},${pair.to_uom_id},36,1,'exact',true,'2026-01-01')`;
+    result = await pull();
+    const ambiguous = result.body.bundles[0].data.productCatalog.find(
+      (/** @type {any} */ p) => p.id === products[1],
+    );
+    expect(ambiguous.catalogue.packHierarchy[1]).toMatchObject({
+      numerator: null,
+      denominator: null,
+    });
+    expect(ambiguous.catalogue).toEqual(
+      await catalogueMetadata(h.db, products[1], Date.now()),
+    );
+    expect(
+      result.body.bundles[0].data.productCatalog.find(
+        (/** @type {any} */ p) => p.id === products[0],
+      ).catalogue.packHierarchy[1].numerator,
+    ).toBe(12);
+  } finally {
+    await h.db`delete from uom_conversions where organization_id like 'SP394-%'`;
+    await h.db`update uom_conversions set effective_to=null where product_id=${products[1]}`;
+    await h.db`update products set quantity_scale=1 where id=${products[0]}`;
+  }
+}, 30000);
+
+test("SP-0394 grouping retains per-product overflow refusal and does no unit reads for an empty roster", async () => {
+  statements = [];
+  expect((await productUnits(traced(h.db), [], Date.now())).bases.size).toBe(0);
+  expect(statements).toEqual([]);
+  const [base] =
+    await h.db`select base_uom_id from products where id=${products[0]}`;
+  try {
+    await h.db`insert into product_barcodes(organization_id,product_id,barcode,uom_id,active,source)
+      select 'sunpride',${products[0]}::uuid,'SP394-BOUND-'||n,${base.base_uom_id}::uuid,true,'sample' from generate_series(1,499) n`;
+    const refused = await pull();
+    expect(refused.res.status).toBe(422);
+    expect(refused.body.error.code).toBe("projection_too_large");
+  } finally {
+    await h.db`delete from product_barcodes where barcode like 'SP394-BOUND-%'`;
+  }
+  try {
+    await h.db`insert into product_selling_uoms(product_id,ordinal,uom_id)
+      select ${products[0]}::uuid,n,${base.base_uom_id}::uuid from generate_series(2,100) n`;
+    const refused = await pull();
+    expect(refused.res.status).toBe(422);
+  } finally {
+    await h.db`delete from product_selling_uoms where product_id=${products[0]} and ordinal>=2`;
+  }
+  expect((await pull()).res.status).toBe(200);
 }, 30000);
 
 /** @param {any} [extra] */
