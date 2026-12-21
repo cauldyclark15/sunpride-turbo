@@ -179,6 +179,7 @@ class VanRepository private constructor(private val context: Context, private va
                     check(saved.partitionSubject == subject)
                     identity = saved
                     gateway = VanSyncClient(LiveVanTransport(access,api),loadSigner(),device,saved)
+                    enrollment.value = EnrollmentState.Ready(device)
                 }
             }
             restoredOffline = false

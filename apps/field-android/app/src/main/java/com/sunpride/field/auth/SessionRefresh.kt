@@ -6,13 +6,20 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ExecutionException
 
 /** One in-flight exchange per exact session, shared by foreground, chat and worker vault wrappers. */
-internal class SessionRefresh private constructor() {
+internal class SessionRefresh(private val clock: () -> Long = { System.nanoTime() / 1_000_000 }) {
     data class Key(val session: String, val epoch: Long, val origin: String, val deviceKeyId: String?)
     data class Access(val token: String, val expiresAt: Long)
     private val flights = mutableMapOf<Key, CompletableFuture<Access>>()
 
+    private var failedKey: Key? = null
+    private var retryAt = 0L
+    private var failures = 0
+    private var failureKind = AuthFailure.Kind.OFFLINE
+
     fun run(key: Key, checkCurrent: () -> Unit, refresh: () -> Access): Access {
+        checkCurrent()
         val (flight, owner) = synchronized(flights) {
+            if (failedKey == key && clock() < retryAt) throw AuthFailure(failureKind, retryAt - clock())
             flights[key]?.takeUnless { it.isDone }?.let { it to false }
                 ?: (CompletableFuture<Access>() to true).also { flights[key] = it.first }
         }
@@ -31,8 +38,18 @@ internal class SessionRefresh private constructor() {
         }
         try {
             checkCurrent()
-            return refresh().also { flight.complete(it) }
+            return refresh().also {
+                synchronized(flights) { if (failedKey == key) { failedKey = null; failures = 0; retryAt = 0 } }
+                flight.complete(it)
+            }
         } catch (e: Throwable) {
+            if (e is AuthFailure && e.kind in setOf(AuthFailure.Kind.OFFLINE, AuthFailure.Kind.SERVER, AuthFailure.Kind.RATE_LIMITED)) {
+                synchronized(flights) {
+                    failures = if (failedKey == key) (failures + 1).coerceAtMost(5) else 1
+                    failedKey = key; failureKind = e.kind
+                    retryAt = clock() + maxOf(e.retryAfterMs ?: 0, (1_000L shl failures).coerceAtMost(30_000))
+                }
+            }
             flight.completeExceptionally(e)
             throw e
         } finally {

@@ -126,6 +126,7 @@ fun FieldApp(
     val location = remember(visitLocation) { visitLocation ?: com.sunpride.field.ui.diagnosticvisit.AndroidVisitLocation(context) }
     val offline = com.sunpride.field.ui.syncstatus.rememberOffline()
     val controller = remember(backend) { FieldController(backend ?: UnconfiguredBackend, scope, onKeyLoaded = onKeyLoaded) }
+    androidx.compose.runtime.DisposableEffect(controller) { onDispose { controller.dispose() } }
     // SP-0140: "fully drawn" = the launch reached a usable screen (logcat `Fully drawn`, timed by
     // scripts/measure-performance.sh); a no-op where the host reports nothing (tests, previews).
     androidx.activity.compose.ReportDrawnWhen { controller.launchSettled }
@@ -603,7 +604,7 @@ fun FieldApp(
                 ready && page == "sell" && sellHost != null -> com.sunpride.field.sell.SellArea(sellHost, onLeave = { page = "home"; origin = "home" },
                     modifier = PaddingValues(bottom = padding.calculateBottomPadding()).let { Modifier.padding(it).consumeWindowInsets(it) })
                 ready && page == "sync" -> SyncDetails(status, onDismiss = { page = origin },
-                    onSync = controller::syncNow, busy = controller.busy, modifier = modifier, now = now,
+                    onSync = controller::syncNow, busy = controller.syncing, modifier = modifier, now = now,
                     message = controller.syncMessage)
                 ready && page == "more" -> FieldNav.moreWorkRows(mode, visits, controller.today.supervisor,
                     FieldFeature.TEAM in features, controller.canRemitCash).let { rows -> MoreScreen(modifier = modifier, status = status, now = now,

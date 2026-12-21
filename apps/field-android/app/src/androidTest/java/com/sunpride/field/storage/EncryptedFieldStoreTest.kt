@@ -34,6 +34,7 @@ class EncryptedFieldStoreTest {
     /** SP-0139: app stores share one open connection; closing a store must not close it (no key re-derivation). */
     @Test fun appStoresShareOneOpenConnectionThatStoreCloseLeavesOpen() = runBlocking {
         val shared = EncryptedFieldDatabase.shared(context)
+        assertSame("Room must be shared before its first query too", shared, EncryptedFieldDatabase.shared(context))
         val first = EncryptedFieldDatabase.store(context, scope)
         ready(first)
         first.enqueue(intent(), 1000)

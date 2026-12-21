@@ -330,7 +330,19 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
     fun detach() = command { stopSharing(); repository.detach(); page = Page.HOME; sale = null; pickingForSale = false; lastReceipt = null; savedSales = emptyList(); printMessage = null; returnDraft = null; lastReturn = null; cashSummary = null; cashDraft = CashDraft(CashReconciliationRules.newReconciliationId()); stockSummary = null; stockDraft = StockDraft(StockReconciliationRules.newCountId()); closeSummary = null; closeDraft = CloseDraft(TripCloseRules.newCloseId()); formsTripId = null }
     /** IP-INT3FIX: a cart edit answers the unexplained banner left by an earlier action (it is not about the cart). */
     fun dismissGenericMessage() { if (UserMessages.isGeneric(message)) message = null }
-    fun syncNow() = command(failure = { rememberSyncFailure(syncMessage(it)) }) { repository.syncNow() }
+    private var syncRunning = false
+    fun syncNow() {
+        if (syncRunning) return
+        scope?.launch {
+            if (!syncRunning) {
+                syncRunning = true
+                try { repository.syncNow() }
+                catch (e: CancellationException) { throw e }
+                catch (e: Exception) { message = rememberSyncFailure(syncMessage(e)) }
+                finally { syncRunning = false }
+            }
+        }
+    }
     // Pending state is read from the store (VanRules.status), never from a stale one-off message.
     fun openRouteDay() = command(failure = { "Could not open day. Check Stock request and retry." }) {
         repository.openRouteDay(); page = Page.START

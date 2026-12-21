@@ -247,10 +247,12 @@ object EncryptedFieldDatabase {
      * SP-0139: the app's one long-lived connection. SQLCipher derives the page key from the passphrase on
      * every open (about half a second on the mid-spec Redmi test phone, ~3 ms per query once open), so
      * opening per call made each visit action, sync and location ping take seconds and burn battery.
+     * Room builds lazily: isOpen is false until its first query. Retain that unopened instance too,
+     * otherwise the first Home and store readers create separate pools and derive the key twice.
      * Stores from [store] never close it; rare sign-out/revocation clean-up still uses its own [open].
      */
     @Synchronized fun shared(context: Context): StoreDatabase =
-        shared?.takeIf { it.isOpen } ?: open(context).also { shared = it }
+        shared ?: open(context).also { shared = it }
 
     /** A scoped store on the shared connection; its [RoomFieldStore.close] leaves the connection open. */
     fun store(context: Context, scope: StoreScope) = RoomFieldStore(shared(context), scope, closesDatabase = false)
@@ -271,16 +273,15 @@ object EncryptedFieldDatabase {
     /** FLD-014/E2E-004: how much unsent work this phone still holds, whoever is (not) signed in. */
     suspend fun unsentOnPhone(context: Context): Int {
         if (!context.databaseList().contains(PassphraseVault.DB_NAME)) return 0
-        val db = open(context)
         // SP-0192: unsent sales in the Sell area count as unsent work too.
-        return try { db.rows().unsentOnPhone() + db.sellRows().unsentOnPhone() } finally { db.close() }
+        val db = shared(context)
+        return db.rows().unsentOnPhone() + db.sellRows().unsentOnPhone()
     }
 
     /** SP-0192: Sell work saved on this phone and not yet answered by the office. */
     suspend fun sellUnsent(context: Context): Int {
         if (!context.databaseList().contains(PassphraseVault.DB_NAME)) return 0
-        val db = open(context)
-        return try { db.sellRows().unsentOnPhone() } finally { db.close() }
+        return shared(context).sellRows().unsentOnPhone()
     }
 
     suspend fun purgeExisting(context: Context) {
@@ -404,6 +405,23 @@ class RoomFieldStore(private val db: StoreDatabase, private val identity: StoreS
     override suspend fun todaysVisits(day: String): List<SnapshotItem> =
         VisitCallRules.ordered(read("visit", day))
     override suspend fun outlets(): List<SnapshotItem> = com.sunpride.field.census.LocalCustomers.outlets(this, read("outlet"))
+    /** Home needs account headers, not every product on every customer's call sheet. */
+    suspend fun directoryHeaders(outlets: List<SnapshotItem>): Map<String, CallSheetHeader> = db.withTransaction {
+        val generation = metadata().activeGeneration ?: return@withTransaction emptyMap()
+        val headers = dao.callSheetHeaders(a, d, s, generation).associate {
+            it.outletId to CallSheetCodec.header(JSONObject(it.headerJson))
+        }.toMutableMap()
+        for (row in outlets) {
+            val request = com.sunpride.field.census.LocalCustomers.requestId(row.id) ?: continue
+            val original = intent(request) ?: continue
+            val payload = com.sunpride.field.census.LocalCustomers.payload(original) ?: continue
+            headers[row.id] = ack(request)?.entityId?.let { headers[it] } ?: CallSheetHeader(
+                payload.getString("name"), payload.optString("address"),
+                payload.getJSONObject("customer").optString("customerName"), null, null, null, null, null, null,
+                "Customer saved here: prices and credit confirmed by the office")
+        }
+        headers
+    }
     override suspend fun callSheet(outletId: String): CallSheet? = db.withTransaction {
         com.sunpride.field.census.LocalCustomers.callSheet(this@RoomFieldStore, outletId)?.let { return@withTransaction it }
         val generation = metadata().activeGeneration ?: return@withTransaction null

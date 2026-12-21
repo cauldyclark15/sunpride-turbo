@@ -43,6 +43,19 @@ class ReferenceDataStoreTest {
     @Before fun open() { db = EncryptedFieldDatabase.open(context) }
     @After fun close() { db.close() }
 
+    @Test fun headersReadInOneBatchKeepPartitionAndGenerationBoundaries() = runBlocking {
+        val target = store()
+        assertTrue(target.directoryHeaders(emptyList()).isEmpty())
+        ready()
+        assertEquals(mapOf("o" to sheet.header, "o2" to sheet.header), target.directoryHeaders(emptyList()))
+        assertTrue(store(scope.copy(account = "other")).directoryHeaders(emptyList()).isEmpty())
+        target.stage(snapshot().copy(callSheets = listOf(sheet.copy(header = sheet.header.copy(accountName = "Not promoted")))))
+        assertEquals(sheet.header, target.directoryHeaders(emptyList())["o"])
+        reopen()
+        assertEquals(sheet.header, store().directoryHeaders(emptyList())["o"])
+        Unit
+    }
+
     @Test fun stagedReferencesPromoteTogetherPersistEncryptedAndDoNotLeakPartitions() = runBlocking {
         val generation = store().stage(snapshot())
         assertTrue(store().catalog().isEmpty()); assertTrue(store().availability("p").isEmpty())

@@ -1,6 +1,8 @@
 package com.sunpride.field.sell.ui
 
 import android.graphics.BitmapFactory
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -21,7 +23,9 @@ import com.sunpride.field.sell.data.*
 
 @Composable fun TruckStockScreen(c: VanController) {
     var damageProduct by remember { mutableStateOf<Product?>(null) }
-    ScreenFrame("Stock",message = c.message,trailing = { SyncPill(c) }) {
+    ScreenFrame("Stock",message = c.message,trailing = { SyncPill(c) }, scroll = false) {
+      LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+       item {
         ListRow("Find a product","Search or scan · stock and price","open-products",onClick = { c.open(Page.PRODUCTS) },glyph = GlyphKind.SEARCH)
         ListRow("Product catalogue","Offline details, images and pack hierarchy","open-catalogue",onClick = { c.open(Page.CATALOGUE) },glyph = GlyphKind.BOX)
         Text("On the truck",style = MaterialTheme.typography.titleMedium,modifier = Modifier.padding(top = 4.dp))
@@ -29,7 +33,8 @@ import com.sunpride.field.sell.data.*
         if (c.sync.queued+c.sync.sending > 0) Text("Waiting for sync",Modifier.testTag("stock-pending"))
         if (c.tripClosed) Text(VanRules.stockMessage(com.sunpride.field.sell.pos.StockProblem.TRIP_CLOSED),Modifier.testTag("stock-trip-closed"))
         if (c.products.isEmpty()) Text("No truck stock available. Sync and check with your supervisor.")
-        c.products.forEachIndexed { index,product ->
+       }
+        itemsIndexed(c.products, key = { _, product -> product.productId }) { index,product ->
             val stock = c.stock.firstOrNull { it.productId == product.productId } ?: TruckStock(product.productId,0,0)
             Surface(Modifier.fillMaxWidth(),shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),color = Look.card,border = androidx.compose.foundation.BorderStroke(1.dp,Look.hairline)) {
                 Column(Modifier.padding(14.dp),verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -48,9 +53,10 @@ import com.sunpride.field.sell.data.*
                 }
             }
         }
-        SectionCard("This trip's damage records") {
-            if (c.damageRecords.isEmpty()) Text("No damage records synced yet.")
-            c.damageRecords.forEachIndexed { index,record ->
+        item { Text("This trip's damage records", style = MaterialTheme.typography.titleMedium) }
+        if (c.damageRecords.isEmpty()) item { Text("No damage records synced yet.") }
+        itemsIndexed(c.damageRecords) { index,record ->
+            SectionCard("Damage") {
                 val product = c.products.firstOrNull { it.productId == record.productId }
                 Text(product?.name ?: "Product",style = MaterialTheme.typography.titleMedium)
                 // The unit frozen on the record, not the product's current unit.
@@ -59,6 +65,7 @@ import com.sunpride.field.sell.data.*
                 record.decisionNote?.takeIf { it.isNotBlank() }?.let { Text(it,Modifier.testTag("damage-decision-$index")) }
             }
         }
+      }
     }
     damageProduct?.let { product -> DamageDialog(c,product) { damageProduct = null } }
 }
@@ -74,7 +81,7 @@ import com.sunpride.field.sell.data.*
     val base = VanRules.parseQuantity(quantity,product.quantityScale)
     val rules = DamageRules.requirements(c.policy?.damagePolicy,base ?: 0,product.quantityScale,reason)
     val thumbnail by produceState<android.graphics.Bitmap?>(null,photo) {
-        value = photo?.let { withContext(Dispatchers.IO) { BitmapFactory.decodeFile(it.file.path) } }
+        value = photo?.let { withContext(Dispatchers.IO) { com.sunpride.field.ui.decodePhotoFile(it.file.path, 720) } }
     }
     DisposableEffect(photo) { val old = photo; onDispose { old?.let { c.discardDamagePhoto(it.sha256) } } }
     fun captured(capture: DamageCapture) {
@@ -134,7 +141,7 @@ import com.sunpride.field.sell.data.*
         locationNote=if(nearby==null) "Location unavailable. Use search." else null
     } }
     val permission=androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) {locate()}
-    val filtered = c.customers.filter { query.isBlank() || it.name.contains(query,true) || it.code.contains(query,true) }.let { rows ->
+    val filtered = remember(c.customers, query, nearby, c.routeDay) { c.customers.filter { query.isBlank() || it.name.contains(query,true) || it.code.contains(query,true) }.let { rows ->
         val fix=nearby
         val pins=c.routeDay?.optJSONArray("pins")?.let(com.sunpride.field.sell.sync.VanBootstrapCodec::objects).orEmpty()
         if(fix==null) rows else rows.sortedBy {customer ->
@@ -142,7 +149,7 @@ import com.sunpride.field.sell.data.*
             if(pin==null) Double.POSITIVE_INFINITY else android.location.Location("store").apply {latitude=pin.getDouble("latitude");longitude=pin.getDouble("longitude")}
                 .distanceTo(android.location.Location("phone").apply {latitude=fix.getDouble("latitude");longitude=fix.getDouble("longitude")}).toDouble()
         }
-    }
+    } }
     // IP-HOLD: carts parked for customers on this trip; recalling one opens that customer's sale with the cart back in it.
     LaunchedEffect(Unit) { c.refreshHeld() }
     val held = c.heldOf(com.sunpride.field.sell.pos.HeldCartRules.SURFACE_VAN)
@@ -150,7 +157,9 @@ import com.sunpride.field.sell.data.*
     val canAdd = c.policy?.routeStoreJson != null || c.policy?.walkInAllowed == true
     val routeSales = c.policy?.routeStoreJson != null
     Box(Modifier.fillMaxSize()) {
-    ScreenFrame("Sell",trailing = { SyncPill(c) },message = c.message) {
+    ScreenFrame("Sell",trailing = { SyncPill(c) },message = c.message, scroll = false) {
+      LazyColumn(Modifier.fillMaxSize().testTag("sell-customers"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+       item {
         if (held.isNotEmpty()) ListRow("Held carts (${held.size})","Carts you parked for a customer · tap to recall","held-carts-row",onClick = { heldOpen = true },glyph = GlyphKind.RECEIPT)
         LabeledField(if(routeSales) "Search stores" else "Search customers",query,{ query = it },"customer-search",maxLength = 150)
         if(routeSales) {
@@ -161,17 +170,21 @@ import com.sunpride.field.sell.data.*
             locationNote?.let {Text(it)}
         }
         if (!canAdd) Text("Connect to add stores.",style = MaterialTheme.typography.bodyMedium)
+       }
         (if(routeSales) listOf("all" to "Stores") else listOf("route" to "Stores","unplanned" to "More stores","walk_in" to "Added stores")).forEach { (source,label) ->
             val group = filtered.filter { source=="all" || it.source == source }.let { if (source == "route") it.sortedBy { it.sequence ?: Int.MAX_VALUE } else it }
-            Text(label,style = MaterialTheme.typography.titleMedium)
-            if (group.isEmpty()) Text(if (query.isBlank()) "No stores yet" else "No matching stores",style = MaterialTheme.typography.bodyMedium)
-            group.forEachIndexed { index,customer ->
+            item(key = "heading-$source") {
+                Text(label,style = MaterialTheme.typography.titleMedium)
+                if (group.isEmpty()) Text(if (query.isBlank()) "No stores yet" else "No matching stores",style = MaterialTheme.typography.bodyMedium)
+            }
+            itemsIndexed(group, key = { _, customer -> "$source:${customer.outletId}" }) { index,customer ->
                 ListRow((if (source == "route") "${customer.sequence ?: index+1}. " else "")+customer.name,
                     listOfNotNull(customer.code.takeIf { it.isNotBlank() },VanRules.sourceLabel(customer.source).takeUnless { routeSales }).joinToString(" · "),"customer-$source-$index",onClick = { c.select(customer) })
             }
         }
         // Room so the Add customer button never covers the last row.
-        if (canAdd) Spacer(Modifier.height(AddFabListPadding))
+        if (canAdd) item { Spacer(Modifier.height(AddFabListPadding)) }
+      }
     }
     if (canAdd) AddFab("Add store",{ if (!c.busy) c.open(Page.WALK_IN) },tag = "add-walk-in")
     }

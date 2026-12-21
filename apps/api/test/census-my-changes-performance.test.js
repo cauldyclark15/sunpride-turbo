@@ -91,7 +91,7 @@ beforeAll(async () => {
     .map((/** @type {any} */ r) => String(r.id));
   await h.db`insert into customer_profiles(outlet_id,approval_requested,updated_by)
     select id,code<>'CENSUS-2','fixture' from outlets`;
-  // 1: no pin => draft; 2: not submitted => draft even with pin; 3: submitted => prospect.
+  // SP-0384 permits submitted customers without a pin; only an explicit unsubmitted row is draft.
   for (const id of [outlets[1], outlets[2]])
     await h.db`insert into outlet_pins(outlet_id,latitude,longitude,radius_meters,source,status,effective_from,proposed_by,proposed_at)
       values(${id},10.3,123.9,50,'gps','pending',${new Date(at)},${people[0].id},${new Date(at)})`;
@@ -165,7 +165,7 @@ test("my changes preserves own newest decisions, lifecycle states, limits and ac
     result.body.customerStates.map((/** @type {any} */ r) => r.captureId),
   ).toEqual(Array.from({ length: 1000 }, (_, i) => `0:${1005 - i}`));
   const states = [
-    "draft",
+    "prospect",
     "draft",
     "prospect",
     "active",

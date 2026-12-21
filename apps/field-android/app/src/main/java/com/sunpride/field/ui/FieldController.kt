@@ -30,7 +30,7 @@ import org.json.JSONArray
 import java.util.Base64
 import java.time.LocalDate
 import java.time.ZoneId
-import java.security.MessageDigest
+
 import com.sunpride.field.AppEnvironment
 import com.sunpride.field.auth.AuthClient
 import com.sunpride.field.auth.AuthFailure
@@ -140,6 +140,8 @@ interface FieldBackend {
     fun saveAppModeChoice(mode: AppMode?) {}
     /** SP-0195: this person's Add customer saves on this phone, for the Customer mapping Home (counted locally). */
     fun mappingSaves(): List<com.sunpride.field.ui.mapping.MappingSave> = emptyList()
+    /** Independent background refresh; opening a list always reads the phone first. */
+    fun refreshCustomerDecisions(): Boolean = false
     /** SP-0192: the Field session lent to the Sell area (null in tests and before sign-in). */
     fun sellAccess(): com.sunpride.field.sell.auth.SellAccess? = null
     /** AND-016: configured photo types (empty → provisional defaults). */
@@ -390,13 +392,15 @@ class LiveFieldBackend(
     fun phoneSupportNeeded(): Boolean = auth.isSignedIn || auth.hasPhoneReceipts
     /** SP-0277: the normal bearer for the telemetry batch; null (sent anonymously) when signed out or unavailable now. */
     fun telemetryToken(): String? = if (!auth.isSignedIn) null else runCatching { auth.accessToken() }.getOrNull()
-    private val checkingPhone = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val phoneCheck = com.sunpride.field.sync.BackgroundCheck()
+    private val decisionCheck = com.sunpride.field.sync.BackgroundCheck()
     @Volatile private var phoneForceRefresh = false
     override fun officeUpdateRequested() = prefs.getInt("officeUpdateVersion",-1) == com.sunpride.field.BuildConfig.VERSION_CODE
     override fun phoneControls(): Boolean {
-        if (!checkingPhone.compareAndSet(false,true)) return false
-        try {
-            return auth.phoneCommands(::unsentOnPhone) { kind ->
+        val key = sessionKey() ?: "receipts"
+        return phoneCheck.run(key) {
+            try {
+                auth.phoneCommands(::unsentOnPhone) { kind ->
                 when(kind) {
                     "sign_out", "remove" -> signOut()
                     "update" -> check(prefs.edit().putInt("officeUpdateVersion",com.sunpride.field.BuildConfig.VERSION_CODE).commit())
@@ -421,8 +425,10 @@ class LiveFieldBackend(
                     }
                 }
             }
-        } catch (_: Exception) { return !auth.isSignedIn }
-        finally { checkingPhone.set(false) }
+            } catch (e: Exception) {
+                if (!auth.isSignedIn) true else throw e
+            }
+        } ?: false
     }
     private fun storedScope(): StoreScope? {
         val key = sessionKey() ?: return null
@@ -667,6 +673,7 @@ class LiveFieldBackend(
         runCatching { com.sunpride.field.sync.work.SyncWork.enqueue(context) }
     }
     override fun warmCustomerSetup() {
+        runCatching { refreshCustomerDecisions() }
         val config = runCatching { censusConfig() }.getOrNull() ?: return
         val provinces = com.sunpride.field.census.CustomerCapture.setup(config)?.provinceCodes.orEmpty()
         runCatching { customerGeography(provinces) }
@@ -762,12 +769,23 @@ class LiveFieldBackend(
             com.sunpride.field.census.CensusRules.Saved(store, it.second.state, decided[p.optString("captureId")], owner, p.optString("captureId"), p.optJSONObject("location") == null && p.optString("captureId") !in tagged)
         }
     }
-    /** GET my-changes when online (saved on the phone), else the saved copy. */
+    /** Screen reads never wait for census decisions; the refresher owns their download. */
     private suspend fun myChanges(store: com.sunpride.field.storage.FieldStore): JSONObject? {
         val epoch = authorizationEpoch
-        return com.sunpride.field.ui.mapping.MappingSaves.decisions(store, { isSignedIn && epoch == authorizationEpoch }) {
-            functions.api.get("/api/v1/masters/census/my-changes")
-        }
+        return com.sunpride.field.ui.mapping.MappingSaves.decisions(store, { isSignedIn && epoch == authorizationEpoch })
+    }
+    override fun refreshCustomerDecisions(): Boolean {
+        val partition = storedScope() ?: return false
+        val session = sessionKey() ?: return false
+        val epoch = authorizationEpoch
+        return decisionCheck.run("$session|$partition|$epoch") {
+            val response = functions.api.get("/api/v1/masters/census/my-changes")
+            withStore { store ->
+                com.sunpride.field.ui.mapping.MappingSaves.decisions(store,
+                    { isSignedIn && sessionKey() == session && epoch == authorizationEpoch && storedScope() == partition }) { response }
+            }
+            true
+        } ?: false
     }
     override fun storeChanges(): List<Triple<JSONObject, String, Long>> = if (storedScope() == null) emptyList() else withStore { store ->
         store.history().filter { it.first.kind == com.sunpride.field.census.CensusRules.KIND }.map {
@@ -1117,10 +1135,7 @@ class LiveFieldBackend(
         if(failure!=null&&deny(failure))refuse()
         return try{repo.load(me)}catch(e:Exception){if(e is kotlinx.coroutines.CancellationException)throw e;if(deny(e))refuse();repo.load(null).copy(stale=true,warning="Sync unavailable. Held or expired assignments cannot record.")}
     }
-    private fun sessionKey(): String? = vault.readSession()?.let {
-        MessageDigest.getInstance("SHA-256").digest(it.toByteArray(Charsets.UTF_8))
-            .joinToString("") { b -> "%02x".format(b.toInt() and 255) }
-    }
+    private fun sessionKey(): String? = vault.readSession()?.let(::sessionIndexKey)
     private fun subjectFromToken(): String {
         val me = functions.api.me()
         check(me.getJSONObject("profile").getBoolean("active"))
@@ -1141,7 +1156,6 @@ class LiveFieldBackend(
 
     fun today(deviceId: String, signer: DeviceSigner, sync: Boolean, scheduleRemainder: Boolean): TodayData {
         // FLD-014/171: a session ended by another path (background sync, refresh) must not read as an empty phone.
-        if(sync && phoneControls()) throw sessionEndedFailure(false)
         val key = sessionKey() ?: throw sessionEnded()
         var subject = prefs.getString("$key.subject", null)
         var fingerprint = prefs.getString("$key.scope", null)
@@ -1272,7 +1286,8 @@ class LiveFieldBackend(
         val store = EncryptedFieldDatabase.store(context, StoreScope(subject, deviceId, fingerprint))
         return runBlocking {
             val day = LocalDate.now(ZoneId.of("Asia/Manila")).toString()
-            val outletRows = store.outlets().associate { it.id to JSONObject(it.json) }
+            val localOutlets = store.outlets()
+            val outletRows = localOutlets.associate { it.id to JSONObject(it.json) }
             val outlets = outletRows.mapValues { it.value.optString("name", "Outlet") }
             val customers = store.customers().associate { it.id to JSONObject(it.json).optString("code") }
             val visits = store.todaysVisits(day).map { row -> plannedVisitDisplay(row, outletRows, customers) }
@@ -1293,9 +1308,8 @@ class LiveFieldBackend(
                 }, timeSpent = VisitCallRules.timeSpent(call),
                     callFacts = com.sunpride.field.storage.ProductiveCall.factsOf(call))
             }
-            val directory = com.sunpride.field.ui.customers.CustomerDirectory.build(store.outlets(), customers,
-                store.plannedVisits(), store.route(),
-                outletRows.keys.mapNotNull { id -> store.callSheet(id)?.let { id to it.header } }.toMap(),
+            val directory = com.sunpride.field.ui.customers.CustomerDirectory.build(localOutlets, customers,
+                store.plannedVisits(), store.route(), store.directoryHeaders(localOutlets),
                 history.map { it.first to it.second.state }, decorated)
             val tasks = store.tasks().mapNotNull { row ->
                 runCatching { JSONObject(row.json) }.getOrNull()?.let {
@@ -1488,9 +1502,15 @@ class LiveFieldBackend(
     }
     override val cachedDeviceId get() = vault.deviceId
     override val isSignedIn get() = auth.isSignedIn
-    override fun sellingEnabled(): Boolean = auth.isSignedIn && sessionKey()?.let { prefs.getBoolean("$it.selling", false) } == true
-    override fun appModes(): AppModes =
-        AppModes.decode(if (auth.isSignedIn) sessionKey()?.let { prefs.getString("$it.appModes", null) } else null, sellingEnabled())
+    override fun sellingEnabled(): Boolean = signedSessionIndexKey(vault::readSession)
+        ?.let { prefs.getBoolean("$it.selling", false) } == true
+    override fun appModes(): AppModes {
+        // These flags belong to the same protected session. Re-reading it for each flag performed
+        // four hardware decryptions for one settings read on a cheap phone.
+        val key = signedSessionIndexKey(vault::readSession)
+        val selling = key?.let { prefs.getBoolean("$it.selling", false) } == true
+        return AppModes.decode(key?.let { prefs.getString("$it.appModes", null) }, selling)
+    }
     /** The choice is remembered per person on this phone, across sign-ins. */
     private fun modeChoiceKey(): String? = sessionKey()?.let { prefs.getString("$it.personId", null) }
         ?.takeIf { it.isNotBlank() }?.let { "modeChoice.$it" }
@@ -1506,9 +1526,7 @@ class LiveFieldBackend(
         val request = mappingReads.incrementAndGet()
         return withStore { store ->
             com.sunpride.field.ui.mapping.MappingSaves.load(store,
-                { isSignedIn && epoch == authorizationEpoch && storedScope() == partition && request == mappingReads.get() }) {
-                functions.api.get("/api/v1/masters/census/my-changes")
-            }
+                { isSignedIn && epoch == authorizationEpoch && storedScope() == partition && request == mappingReads.get() })
         }
     }
     override fun sellAccess(): com.sunpride.field.sell.auth.SellAccess =
@@ -1604,7 +1622,6 @@ class LiveFieldBackend(
     override fun endedSessionReason(): String? =
         if (sessionEnd.contains("removed") && !auth.isSignedIn) sessionEnded().text else null
     override fun refreshEnrollment(signer: DeviceSigner): EnrollmentState {
-        if(phoneControls()) throw sessionEndedFailure(false)
         val state = try {
             Enrollment(ServerDeviceApi(functions), signer, vault).refresh()
         } catch (e: AuthFailure) {
@@ -1668,7 +1685,9 @@ class FieldController(
     init {
         backend.setPasswordChangeListener { scope.launch(ui) { if (state != EnrollmentState.SignedOut) requirePasswordChange() } }
     }
+    fun dispose() { backend.setPasswordChangeListener(null) }
     private fun requirePasswordChange() {
+        syncing = false
         if (!mustChangePassword) ++sessionGeneration // retire in-flight Today/sync reads
         mustChangePassword = true
         clearAccount()
@@ -1753,7 +1772,18 @@ class FieldController(
         catch (_: Exception) { return@launch }
         if (state is EnrollmentState.Ready && generation == sessionGeneration && epoch == backend.authorizationEpoch && version == mappingRefreshVersion)
             mappingSaves = got
+        if (mappingDecisionRefresh?.isActive != true) mappingDecisionRefresh = scope.launch(ui) {
+            val changed = try { withContext(io) { backend.refreshCustomerDecisions() } }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) { false }
+            if (changed && generation == sessionGeneration && state is EnrollmentState.Ready && epoch == backend.authorizationEpoch) {
+                val updated = withContext(io) { backend.mappingSaves() }
+                if (generation == sessionGeneration && state is EnrollmentState.Ready && epoch == backend.authorizationEpoch)
+                    mappingSaves = updated
+            }
+        }
     }
+    private var mappingDecisionRefresh: kotlinx.coroutines.Job? = null
     /** SP-0192: the Field session lent to the Sell area (only asked for while [selling]). */
     fun sellAccess(): com.sunpride.field.sell.auth.SellAccess? = backend.sellAccess()
     /** SP-0192: the Sell area's own send, run by Sync now after the field sync (set by the Sell area while it is open). */
@@ -2440,10 +2470,13 @@ class FieldController(
     /** `mine` lookup (+ bind when registered but unbound). [quiet] polls keep the current message. */
     suspend fun refresh(quiet: Boolean = false): Unit = withContext(ui) { refreshOnUi(quiet) }
 
+    private var enrollmentChecking = false
     private suspend fun refreshOnUi(quiet: Boolean) {
-        if (busy) return
+        if (enrollmentChecking) return
+        enrollmentChecking = true
         val generation = sessionGeneration
-        busy = true
+        var blocking = state !is EnrollmentState.Ready
+        if (blocking) busy = true
         if (!quiet) error = null
         try {
             val loaded = ensureKey()
@@ -2451,19 +2484,23 @@ class FieldController(
             if (generation != sessionGeneration) return
             phoneRegisterTelemetry(state, enrollment)
             state = enrollment
+            if (enrollment is EnrollmentState.Ready && blocking) { busy = false; blocking = false }
             error = null
             if (mustChangePassword && !backend.passwordChangeRequired()) { mustChangePassword = false; temporaryPassword = null }
             if (mustChangePassword) return
             if (enrollment == EnrollmentState.Removed) countUnsent()
             if (state is EnrollmentState.Ready) loadToday(sync = true)
         } catch (e: AuthFailure) {
+            if (generation != sessionGeneration) return
             if (e.kind == AuthFailure.Kind.PASSWORD_CHANGE_REQUIRED) { requirePasswordChange(); return }
-            if (e.kind == AuthFailure.Kind.SESSION_EXPIRED) state = EnrollmentState.SignedOut
-            error = userMessage(e)
-        } catch (e: Exception) {
-            error = userMessage(e)
+            if (e.kind == AuthFailure.Kind.SESSION_EXPIRED) sessionEnded(e)
+            else error = userMessage(e)
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (e: Exception) {
+            if (generation == sessionGeneration) error = userMessage(e)
         } finally {
-            busy = false
+            enrollmentChecking = false
+            if (blocking && generation == sessionGeneration) busy = false
             checkSuggestedOrderLifetime()
         }
     }
@@ -2516,11 +2553,12 @@ class FieldController(
     fun backgroundSyncFinished() = scope.launch(ui) {
         if (state is EnrollmentState.Ready && !busy) runCatching { loadToday(sync = false) }
     }
+    var syncing by mutableStateOf(false); private set
     fun syncNow() = scope.launch(ui) {
-        if (busy || mustChangePassword || state !is EnrollmentState.Ready) return@launch
+        if (syncing || mustChangePassword || state !is EnrollmentState.Ready) return@launch
         if (today.updateRequired) { syncMessage = com.sunpride.field.ui.syncstatus.SyncFeedback.UPDATE; return@launch }
         val generation = sessionGeneration
-        busy = true; syncMessage = com.sunpride.field.ui.syncstatus.SyncFeedback.RUNNING
+        syncing = true; syncMessage = com.sunpride.field.ui.syncstatus.SyncFeedback.RUNNING
         try {
             loadToday(sync = true)
             if (generation != sessionGeneration || state !is EnrollmentState.Ready) return@launch
@@ -2552,10 +2590,11 @@ class FieldController(
                 syncMessage = com.sunpride.field.ui.syncstatus.SyncFeedback.UNAVAILABLE
             }
         }
-        finally { if (generation == sessionGeneration) busy = false }
+        finally { if (generation == sessionGeneration) syncing = false }
     }
     /** FLD-014/171: Sign in with the reason; [today] is reset only in memory (the encrypted store is untouched). */
     private fun sessionEnded(e: AuthFailure) {
+        syncing = false
         clearAccount()
         ++sessionGeneration; state = EnrollmentState.SignedOut; today = TodayData(); selling = false; sellsNow = false; appModes = AppModes(AppMode.VISITS); modeChoice = null; modeChoiceConfirmed = false; mappingSaves = emptyList(); error = userMessage(e)
         busy = false; syncMessage = null
@@ -2575,18 +2614,20 @@ class FieldController(
         officeUpdate = backend.officeUpdateRequested()
         if (!busy && state is EnrollmentState.Ready) runCatching { loadToday(false) }
     }
+    private var phoneChecking = false
     fun phonePulse() = scope.launch(ui) {
-        if(busy) return@launch
-        busy = true
+        if (phoneChecking) return@launch
+        phoneChecking = true
+        val generation = sessionGeneration
         try {
             val ended = withContext(io) { backend.phoneControls() }
-            if(state == EnrollmentState.SignedOut) return@launch
+            if (generation != sessionGeneration || state == EnrollmentState.SignedOut) return@launch
             officeUpdate = backend.officeUpdateRequested()
-            if(ended || !backend.isSignedIn) sessionEnded(sessionEndedFailure(false))
-            else if(state is EnrollmentState.Ready) loadToday(false)
-        } catch(e: kotlinx.coroutines.CancellationException) { throw e }
-        catch (_: Exception) { /* A request stays waiting until a successful check. */ }
-        finally { busy = false }
+            if (ended || !backend.isSignedIn) sessionEnded(sessionEndedFailure(false))
+            else if (state is EnrollmentState.Ready) loadToday(false)
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: Exception) { /* No answer is not a removal. */ }
+        finally { phoneChecking = false }
     }
     fun checkAgain(quiet: Boolean = false) = scope.launch(ui) { refresh(quiet); officeUpdate = backend.officeUpdateRequested() }
     fun queueDomain(kind:String,payload:JSONObject,aggregate:String,dependencies:List<String> = emptyList())=scope.launch(ui){
@@ -2641,6 +2682,7 @@ class FieldController(
 
     fun signOut() = scope.launch(ui) {
         sessionGeneration++ // retire pending cache/enrollment reads before fallible teardown
+        syncing = false
         clearAccount()
         busy = true; syncMessage = null
         runCatching { withContext(io) { backend.signOut() } }

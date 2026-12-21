@@ -5,6 +5,14 @@ import com.sunpride.field.telemetry.Telemetry
 
 /** SP-0277: telemetry (and its crash capture) starts with the process, so workers and services are covered too. */
 class FieldApplication : Application() {
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        com.sunpride.field.sell.ui.LookImages.trim()
+    }
+    override fun onLowMemory() {
+        super.onLowMemory()
+        com.sunpride.field.sell.ui.LookImages.trim()
+    }
     override fun onCreate() {
         super.onCreate()
         Telemetry.init(this, BuildConfig.SUNPRIDE_API_ORIGIN)

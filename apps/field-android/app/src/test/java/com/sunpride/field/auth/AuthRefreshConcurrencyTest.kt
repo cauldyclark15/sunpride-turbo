@@ -226,6 +226,10 @@ class AuthRefreshConcurrencyTest {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest) = MockResponse().setBody(tokens("spa_retry"))
         }
+        assertEquals(1, server.requestCount)
+        AuthClientTest.expect(AuthFailure.Kind.SERVER) { second.accessToken() }
+        assertEquals(1, server.requestCount) // A bad connection is not hammered by the next reader.
+        Thread.sleep(2_100) // The first shared transport backoff, not a changed HTTP timeout.
         assertEquals("spa_retry", second.accessToken())
         assertEquals(2, server.requestCount)
         assertTrue(ended.isEmpty())

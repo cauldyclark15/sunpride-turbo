@@ -95,6 +95,33 @@ class FieldControllerTest {
         assertTrue("a pre-load read must be invalidated by the load", reads.any { it in writes })
     }
 
+    @Test fun slowLaunchVerificationAndPhoneChecksNeverOwnTheVisibleBusyFlag() = runBlocking {
+        val b = FakeBackend()
+        val executor = java.util.concurrent.Executors.newCachedThreadPool()
+        val io = executor.asCoroutineDispatcher()
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        try {
+            b.signedIn = true; b.cached = "dev1"
+            b.todayResult = TodayData(customers = listOf(com.sunpride.field.ui.customers.CustomerRecord("one", "Saved store")))
+            b.results += { entered.countDown(); check(release.await(5, java.util.concurrent.TimeUnit.SECONDS)); throw AuthFailure(AuthFailure.Kind.OFFLINE) }
+            val c = FieldController(b, this, io, EmptyCoroutineContext)
+            val start = c.start()
+            kotlinx.coroutines.withContext(Dispatchers.IO) { check(entered.await(5, java.util.concurrent.TimeUnit.SECONDS)) }
+            assertTrue(c.launchSettled)
+            assertFalse(c.busy)
+            assertEquals("Saved store", c.today.customers.single().name)
+            c.openDiagnostic(VisitDisplay("Saved store", "", "", "one")).join()
+            assertEquals("one", c.diagnostic?.outletId)
+            release.countDown(); start.join()
+            b.phoneAction = { throw java.io.IOException("Sample missing answer") }
+            c.phonePulse().join()
+            assertEquals(EnrollmentState.Ready("dev1"), c.state)
+            assertFalse(c.busy)
+            assertEquals(0, b.signOuts)
+        } finally { release.countDown(); io.close(); executor.shutdownNow() }
+    }
+
     @Test fun offlineSavedDataReadFailureStillSettlesIntoAVisibleRecoverableScreen() = run { c, b, _ ->
         b.signedIn = true; b.cached = "dev1"
         b.todayAction = { throw AuthFailure(AuthFailure.Kind.OFFLINE) }
@@ -203,7 +230,8 @@ class FieldControllerTest {
         c.signIn("a@example.test", "fake").join()
         b.todaySyncs.clear()
         b.todayAction = {
-            assertTrue(c.busy)
+            assertFalse(c.busy)
+            assertTrue(c.syncing)
             assertEquals(com.sunpride.field.ui.syncstatus.SyncFeedback.RUNNING, c.syncMessage)
             synced()
         }
@@ -233,7 +261,8 @@ class FieldControllerTest {
             val first = c.syncNow()
             try {
                 kotlinx.coroutines.withContext(Dispatchers.IO) { check(entered.await(5, java.util.concurrent.TimeUnit.SECONDS)) }
-                assertTrue(c.busy)
+                assertFalse(c.busy)
+                assertTrue(c.syncing)
                 assertEquals(com.sunpride.field.ui.syncstatus.SyncFeedback.RUNNING, c.syncMessage)
                 c.syncNow().join()
                 assertEquals(listOf(true), b.todaySyncs)

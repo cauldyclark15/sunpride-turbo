@@ -713,7 +713,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
                         if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) camera = true
                         else cameraPermission.launch(Manifest.permission.CAMERA)
                     }, Modifier.fillMaxWidth().testTag("census-camera"), !busy, glyph = GlyphKind.CAMERA)
-                    jpeg?.let { bytes -> BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.let { Image(it.asImageBitmap(), "Captured storefront", Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop) } }
+                    com.sunpride.field.ui.rememberPhotoPreview(jpeg)?.let { Image(it, "Captured storefront", Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop) }
                 }
             }
             if (history.isNotEmpty()) SectionCard("Saved customers") {
@@ -896,7 +896,7 @@ private fun SearchPickerDialog(label: String, choices: List<Pair<String, String>
     }
 }
 private fun boundedJpeg(bytes: ByteArray): ByteArray {
-    val source = requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
+    val source = requireNotNull(com.sunpride.field.ui.decodePhoto(bytes, 800))
     val ratio = minOf(1.0, 800.0 / maxOf(source.width, source.height))
     val scaled = Bitmap.createScaledBitmap(source, (source.width * ratio).toInt().coerceAtLeast(1), (source.height * ratio).toInt().coerceAtLeast(1), true)
     try {

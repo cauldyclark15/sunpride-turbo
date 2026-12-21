@@ -22,6 +22,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -92,8 +96,20 @@ fun TodayScreen(data: TodayData, busy: Boolean, onSync: () -> Unit, onSignOut: (
             com.sunpride.catalogue.TargetProgressCard(data.targets,
                 Modifier.border(1.dp, Look.hairline, MaterialTheme.shapes.medium), simpleWords = true)
             if (diagnosticEnabled && unplannedEnabled && data.unplannedOutlets.isNotEmpty()) SectionCard("Other customers") {
-                data.unplannedOutlets.forEach { outlet -> ListRow(outlet.outlet, "Unplanned visit", "store",
+                var page by rememberSaveable { mutableStateOf(0) }
+                val pageSize = 25
+                val lastPage = (data.unplannedOutlets.size - 1) / pageSize
+                val current = page.coerceIn(0, lastPage)
+                val start = current * pageSize
+                data.unplannedOutlets.drop(start).take(pageSize).forEach { outlet -> ListRow(outlet.outlet, "Unplanned visit", "store",
                     Modifier.testTag("unplanned-open"), onClick = { onVisit(outlet) }) }
+                if (lastPage > 0) {
+                    Text("${start + 1}–${minOf(start + pageSize, data.unplannedOutlets.size)} of ${data.unplannedOutlets.size}")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SecondaryButton("Previous", { page = current - 1 }, enabled = current > 0)
+                        SecondaryButton("Next", { page = current + 1 }, enabled = current < lastPage)
+                    }
+                }
             }
             data.warning?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.testTag("today-warning")) }

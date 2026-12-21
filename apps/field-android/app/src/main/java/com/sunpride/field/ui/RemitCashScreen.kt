@@ -40,7 +40,7 @@ import java.util.UUID
 
 /** Receipt photo for Finance: longest side ≤ 1024 px, JPEG ≤ 64 KiB (the server's limits). */
 internal fun receiptJpeg(bytes: ByteArray): ByteArray {
-    val source = requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size)) { "Could not read the photo" }
+    val source = requireNotNull(decodePhoto(bytes, RemitCash.MAX_SIDE)) { "Could not read the photo" }
     try {
         for (side in listOf(RemitCash.MAX_SIDE, 800, 640)) {
             val ratio = minOf(1.0, side.toDouble() / maxOf(source.width, source.height))
@@ -136,10 +136,10 @@ fun RemitCashScreen(c: FieldController, modifier: Modifier = Modifier) {
                     if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) camera = true
                     else permission.launch(Manifest.permission.CAMERA)
                 }, Modifier.fillMaxWidth().testTag("remit-camera"), !busy, glyph = GlyphKind.CAMERA)
-                jpeg?.let { bytes -> BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.let {
-                    Image(it.asImageBitmap(), "Receipt photo", Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(16.dp)),
+                rememberPhotoPreview(jpeg)?.let {
+                    Image(it, "Receipt photo", Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(16.dp)),
                         contentScale = ContentScale.Fit)
-                } }
+                }
             }
         }
         FieldTextField(note, { note = it.take(500) }, Modifier.fillMaxWidth().testTag("remit-note"),

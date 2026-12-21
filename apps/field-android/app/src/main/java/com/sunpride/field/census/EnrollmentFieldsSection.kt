@@ -83,8 +83,8 @@ fun EnrollmentFieldsSection(fields: List<EnrollmentFields.Field>, form: Customer
                             TextButton({target=f.key;picker.launch("image/jpeg")},enabled=enabled && !loading) {Text("Choose photo")}
                         }
                         if (value.isNotEmpty()) {
-                            val bitmap = remember(value) { runCatching { val bytes=Base64.getDecoder().decode(value.substringAfter(","));BitmapFactory.decodeByteArray(bytes,0,bytes.size) }.getOrNull() }
-                            bitmap?.let { Image(it.asImageBitmap(),f.label,Modifier.fillMaxWidth().height(120.dp)) }
+                            val bytes = remember(value) { runCatching { Base64.getDecoder().decode(value.substringAfter(",")) }.getOrNull() }
+                            com.sunpride.field.ui.rememberPhotoPreview(bytes)?.let { Image(it,f.label,Modifier.fillMaxWidth().height(120.dp)) }
                             TextButton({set(f.key,"")},enabled=enabled && !loading) {Text("Clear photo")}
                         }
                     }

@@ -43,6 +43,13 @@ class MappingSavesTest {
 
     private suspend fun load(fetch: () -> JSONObject) = MappingSaves.load(store, { true }, fetch)
 
+    @Test fun cachedMappingOpensWithoutCallingTheNetwork(): Unit = runBlocking {
+        load { decisions(capture to "accepted") }
+        val cached = MappingSaves.load(store, { true })
+        assertTrue(cached.single().accepted == true)
+        assertEquals(profile, cached.single().profileId)
+    }
+
     @Test fun approvedCustomerLeavesWaitingWithoutOpeningSavedCustomersOrEditStore(): Unit = runBlocking {
         var requests = 0
         val saves = load { requests++; decisions(capture to "accepted") }

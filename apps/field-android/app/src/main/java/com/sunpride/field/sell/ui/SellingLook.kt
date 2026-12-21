@@ -347,26 +347,25 @@ fun initialsOf(name: String, max: Int = 2): String {
 
 /** Product photos come from the offline, SHA-verified catalogue image cache the sync already fills; nothing is fetched here. */
 object LookImages {
-    private val memory = object : LruCache<String, ImageBitmap>(24) {}
-    private val misses = java.util.Collections.synchronizedSet(HashSet<String>())
+    private val memory = object : LruCache<String, ImageBitmap>(4 * 1024) {
+        override fun sizeOf(key: String, value: ImageBitmap) = (value.width * value.height * 4 / 1024).coerceAtLeast(1)
+    }
+    private val misses = LruCache<String, Boolean>(128)
+    fun trim() { memory.evictAll(); misses.evictAll() }
     fun cached(sha: String): ImageBitmap? = memory.get(sha)
     suspend fun load(context: android.content.Context, product: Product): ImageBitmap? {
         val detail = product.catalogue ?: return null
         val image = detail.image ?: return null
         memory.get(image.sha256)?.let { return it }
-        if (image.sha256 in misses) return null
+        if (misses.get(image.sha256) == true) return null
         return withContext(Dispatchers.IO) {
             val file = runCatching { com.sunpride.catalogue.catalogueImage(context, detail, null) }.getOrNull()
             val bitmap = file?.let {
                 runCatching {
-                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                    BitmapFactory.decodeFile(it.path, bounds)
-                    var sample = 1
-                    while (bounds.outWidth / sample > 640) sample *= 2
-                    BitmapFactory.decodeFile(it.path, BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
+                    com.sunpride.field.ui.decodePhotoFile(it.path, 640)?.asImageBitmap()
                 }.getOrNull()
             }
-            if (bitmap != null) memory.put(image.sha256, bitmap) else misses.add(image.sha256)
+            if (bitmap != null) memory.put(image.sha256, bitmap) else misses.put(image.sha256, true)
             bitmap
         }
     }

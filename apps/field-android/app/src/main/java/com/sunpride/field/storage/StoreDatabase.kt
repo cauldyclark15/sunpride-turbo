@@ -150,6 +150,8 @@ interface StoreDao {
         code: String, name: String, uom: String, barcode: String?)
     @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun insertCallSheet(row: CallSheetRow)
     @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun insertCallSheetLine(row: CallSheetLineRow)
+    @Query("SELECT * FROM call_sheets WHERE account=:account AND deviceId=:device AND scope=:scope AND generation=:generation")
+    suspend fun callSheetHeaders(account: String, device: String, scope: String, generation: String): List<CallSheetRow>
     @Query("SELECT * FROM call_sheets WHERE account=:account AND deviceId=:device AND scope=:scope AND generation=:generation AND outletId=:outlet")
     suspend fun callSheet(account: String, device: String, scope: String, generation: String, outlet: String): CallSheetRow?
     @Query("SELECT * FROM call_sheet_lines WHERE account=:account AND deviceId=:device AND scope=:scope AND generation=:generation AND outletId=:outlet ORDER BY position")
