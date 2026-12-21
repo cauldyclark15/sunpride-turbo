@@ -48,9 +48,19 @@ class OrderSchemesTest {
             assertTrue((0 until activity.getJSONArray("lines").length()).all { activity.getJSONArray("lines").getJSONObject(it).keys().asSequence().toSet()==setOf("productId","uom","quantity") })
         }
     }
-    @Test fun f503ExpiredDifferentOutletAndChangedPricesNeverProduceAKnownNetQuote() {
+    @Test fun orderReviewKeepsItsDownloadedQuoteAfterNinetyDays() {
         val original=draft(fixtures().getJSONObject(2))
-        for(draft in listOf(original.copy(outletId="other-store"),original.copy(lines=original.lines.map { it.copy(unitPriceMinor=999) }),original.copy(updatedAt=10001))) {
+        val expected=OrderSubmission.totals(original)
+        for (at in listOf(10001L,45L*86_400_000,90L*86_400_000)) {
+            val total=OrderSubmission.totals(original.copy(updatedAt=at))
+            assertNull(total.schemeProblem)
+            assertEquals(expected.totalMinor,total.totalMinor)
+            assertEquals(expected.discountMinor,total.discountMinor)
+        }
+    }
+    @Test fun f503DifferentOutletAndChangedPricesNeverProduceAKnownNetQuote() {
+        val original=draft(fixtures().getJSONObject(2))
+        for(draft in listOf(original.copy(outletId="other-store"),original.copy(lines=original.lines.map { it.copy(unitPriceMinor=999) }))) {
             val total=OrderSubmission.totals(draft)
             assertNull(total.totalMinor);assertNotNull(total.schemeProblem)
         }

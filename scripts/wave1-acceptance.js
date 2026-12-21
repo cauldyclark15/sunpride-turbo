@@ -38,6 +38,35 @@ export const TRIP_STEPS = [
   "reconnect_and_sync",
 ];
 
+/** A historical phone clock must not predate the configuration downloaded now.
+ * This validates SAMPLE setup, not an offline work deadline. Never backdate or
+ * replace immutable office configuration to make an acceptance run pass.
+ * @param {any[]} definitions @param {any[]} policies
+ * @param {number} capturedFrom @param {number} now */
+export function requireHistoricalCaptureConfiguration(
+  definitions,
+  policies,
+  capturedFrom,
+  now,
+) {
+  for (const rows of [definitions, policies]) {
+    if (
+      rows.length !== 1 ||
+      !Number.isSafeInteger(capturedFrom) ||
+      capturedFrom < 0 ||
+      capturedFrom >= now ||
+      !Number.isFinite(+new Date(rows[0].effective_from)) ||
+      +new Date(rows[0].effective_from) > capturedFrom ||
+      (rows[0].effective_to !== null &&
+        (!Number.isFinite(+new Date(rows[0].effective_to)) ||
+          +new Date(rows[0].effective_to) <= now))
+    )
+      throw new Error(
+        "Historical SAMPLE captures need the same visit configuration throughout the capture dates and download. Do not rewrite configuration history; the retention-only phone check remains available.",
+      );
+  }
+}
+
 /** Refuse live databases, cross-lane templates and ports before any harness can create data.
  * @param {Record<string,string|undefined>} env */
 export function proofEnvironment(env) {

@@ -637,8 +637,7 @@ let override: Partial<TelemetryDeps> | null = null;
 function defaultEnabled() {
   if (typeof window === "undefined") return false;
   try {
-    // eslint-disable-next-line turbo/no-undeclared-env-vars -- set by Vitest / Next itself.
-    if (process.env.VITEST || process.env.NODE_ENV === "test") return false;
+    if (process.env.NODE_ENV === "test") return false;
   } catch {
     // no process in the browser bundle
   }

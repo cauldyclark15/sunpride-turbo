@@ -105,10 +105,20 @@ class Wave1OfflineAcceptanceTest {
         Unit
     }
 
-    @Test fun captureOffline()=runBlocking {
+    @Test fun captureOffline() = captureDays(0, 2)
+    @Test fun captureFirstDay() = captureDays(0, 0)
+    @Test fun captureMiddleDay() = captureDays(1, 1)
+    @Test fun captureLastDay() = captureDays(2, 2)
+
+    private fun captureDays(first: Int, last: Int)=runBlocking {
         assertFalse("Remove adb reverse AND disable both device network interfaces first",reachable())
         val repo=open();assertTrue(repo.restoredOffline)
         assertEquals(4,repo.customers.first().size)
+        if (first > 0) {
+            val before=JSONObject(File(evidence,"offline.json").readText()).getJSONArray("journal")
+            assertEquals("Earlier dates survive a new process before more work is captured",before.toString(),journal(repo).toString())
+        }
+        if (first == 0) {
         // Independent phone-origin request: no office approval is invented while disconnected.
         val b=backend();checkNotNull(b.domainForms("truckweek",false))
         val requestId=UUID.randomUUID().toString()
@@ -126,15 +136,24 @@ class Wave1OfflineAcceptanceTest {
         assertEquals("loaded",repo.currentTrip.first()?.status)
         repo.startTrip(true,true,odometerKm=1000.0)
         repo.recordReturnable(null,"crate","count",0)
+        }
+        val load=checkNotNull(repo.load.first())
         val printer=FakeReceiptPrinter()
         val order=listOf("SAMPLE Store C","SAMPLE Store A","SAMPLE Store B")
-        for((index,name) in order.withIndex()) {
+        for(index in first..last) {
+            val name=order[index]
             val customer=repo.customers.first().single {it.name==name}
             repo.recordStop(customer.outletId,"arrival")
             repo.recordTemperature(-200,"delivery",customer.outletId)
             repo.recordCall("call.start",customer.outletId,fix(),JSONObject().put("sequenceReason","SAMPLE buyer appointment"))
             val saleId=UUID.randomUUID().toString()
-            val sale=repo.completeSale(CheckoutRequest(saleId,customer.outletId,listOf(CartLine(config.getString("productId"),2)),PaymentInput("cash",200)),200)
+            val sale=try {
+                repo.completeSale(CheckoutRequest(saleId,customer.outletId,listOf(CartLine(config.getString("productId"),2)),PaymentInput("cash",200)),200)
+            } catch (e: CheckoutRefused) {
+                save("checkout-refused",JSONObject().put("capturedAt",System.currentTimeMillis())
+                    .put("issues",JSONArray(e.issues.map {it.problem.name})).put("journal",journal(repo)))
+                throw e
+            }
             assertEquals(200L,sale.totalMinor)
             repo.printReceipt(printer,saleId,false)
             repo.settlePrint(saleId,PrintOutcome.CONFIRMED)
@@ -152,8 +171,18 @@ class Wave1OfflineAcceptanceTest {
             repo.recordStop(customer.outletId,"departure")
             assertFalse(reachable())
         }
-        assertEquals(3,printer.documents.size)
-        File(evidence,"sample-receipts.txt").writeText(printer.documents.joinToString("\n\n") {it.elements.joinToString("\n") {e->e.toString()}})
+        assertEquals(last-first+1,printer.documents.size)
+        File(evidence,"sample-receipts-$first-$last.txt").writeText(printer.documents.joinToString("\n\n") {it.elements.joinToString("\n") {e->e.toString()}})
+        if (last < 2) {
+            val ops=rows(repo)
+            assertTrue(ops.isNotEmpty()&&ops.all {it.status=="pending"})
+            save("offline",JSONObject().put("networkReachable",false).put("storeOrder",JSONArray(order.take(last+1)))
+                .put("capturedAt",System.currentTimeMillis()).put("operationCount",ops.size).put("journal",journal(repo)))
+            save("capture-day-$first",JSONObject().put("capturedAt",System.currentTimeMillis()).put("store",order[first])
+                .put("operationCount",ops.size).put("journal",journal(repo)))
+            mount(repo,Page.RECEIPTS);shot("day-$first-offline-receipts")
+            return@runBlocking
+        }
         val zero=repo.customers.first().single {it.name=="SAMPLE Store D"}
         repo.recordStop(zero.outletId,"arrival")
         repo.recordCall("call.start",zero.outletId,fix(),JSONObject())
@@ -182,6 +211,8 @@ class Wave1OfflineAcceptanceTest {
         assertFalse(reachable())
         save("offline",JSONObject().put("networkReachable",false).put("storeOrder",JSONArray(order)).put("zeroSaleStore",zero.outletId)
             .put("capturedAt",System.currentTimeMillis()).put("operationCount",ops.size).put("journal",journal(repo)).put("closeExceptions",close.checklist.exceptions.size))
+        save("capture-day-$last",JSONObject().put("capturedAt",System.currentTimeMillis()).put("store",order[last])
+            .put("operationCount",ops.size).put("journal",journal(repo)))
         mount(repo,Page.CLOSE_TRIP);shot("02-saved-offline-close")
         Unit
     }

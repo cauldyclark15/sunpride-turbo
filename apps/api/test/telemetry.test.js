@@ -276,9 +276,13 @@ describe("telemetry batch", () => {
 
   test("the shared redactor matches the Field app's Redactor.mask", () => {
     expect(mask('{"email":"a@b.co"}')).toBe("[request body]");
-    expect(
-      mask("token eyJhbGciOiJIUzI1.eyJzdWIiOiIxMjM0.SflKxwRJSMeKKF2Q"),
-    ).toBe("token [token]");
+    // Deliberately invalid token-shaped input, never a copied credential.
+    const token = [
+      "eyJ" + "a".repeat(20),
+      "eyJ" + "b".repeat(20),
+      "c".repeat(30),
+    ].join(".");
+    expect(mask(`token ${token}`)).toBe("token [token]");
     expect(mask("at 14.59951, 120.98422 now")).toBe("at [coordinates] now");
     expect(mask("name: Juan Dela Cruz; ok")).toBe("name=[redacted]; ok");
     expect(mask(`blob ${"A".repeat(70)}`)).toBe("blob [encoded data]");

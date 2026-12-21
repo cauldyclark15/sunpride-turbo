@@ -12,7 +12,10 @@ import { ensureCallflowSamples } from "../packages/db/seed/callflow.js";
 import { ingestMaster } from "../apps/api/src/domains/integration/replicas.js";
 import { sampleMaster } from "../apps/sap-mock/src/sample.js";
 import { today } from "../apps/api/src/domains/van/model.js";
-import { proofEnvironment } from "./wave1-acceptance.js";
+import {
+  proofEnvironment,
+  requireHistoricalCaptureConfiguration,
+} from "./wave1-acceptance.js";
 
 const env = proofEnvironment(process.env);
 const root = resolve(import.meta.dir, "..");
@@ -43,6 +46,9 @@ const app = createApp({
 });
 /** @type {Record<string,any>} */ const people = {};
 const origin = `http://127.0.0.1:${env.PORT}`;
+const multiDate = env.SP_WAVE1_MULTI_DATE === "1";
+const setupNow = Date.now();
+const captureStartMs = setupNow - 10 * 86_400_000 - 600_000;
 /** @param {string} who @param {string} path @param {any} [body] */
 async function call(who, path, body) {
   const r = await fetch(origin + "/api/v1/" + path, {
@@ -62,6 +68,20 @@ async function call(who, path, body) {
   return data;
 }
 try {
+  // Fail before adding SAMPLE rows or touching a phone. Moving the clock before
+  // a published definition existed is an invalid fixture, not old-work proof.
+  if (multiDate) {
+    const [definitions, policies] = await Promise.all([
+      db`select effective_from,effective_to from call_flow_definitions where channel_profile='route_sales' and effective_from<=${new Date(setupNow)} and (effective_to is null or effective_to>${new Date(setupNow)})`,
+      db`select effective_from,effective_to from call_flow_policies where channel_profile='route_sales' and outlet_class='*' and effective_from<=${new Date(setupNow)} and (effective_to is null or effective_to>${new Date(setupNow)})`,
+    ]);
+    requireHistoricalCaptureConfiguration(
+      definitions,
+      policies,
+      captureStartMs,
+      setupNow,
+    );
+  }
   await tx(db, async (t) => {
     await t`select set_config('sunpride.actor','system:sp377-sample',true)`;
     await t`insert into org_units(organization_id,code,name,type_code,status,effective_from) values('sunpride','SUNPRIDE','SAMPLE company','national','active','2026-01-01') on conflict(organization_id,code) do nothing`;
@@ -178,14 +198,25 @@ try {
     if (!r.ok) throw Error("Sample office sign-in failed");
     people[who].cookie = r.headers.get("set-cookie")?.split(";")[0];
   }
-  const planned = await call("office", "van/trips/plan", {
-    vehicleId: vehicle,
-    salespersonProfileId: people.seller.id,
-    routeId: route,
-    sourceLocationId: depot,
-    serviceDate: today(),
-    operationsVersion: 1,
-  });
+  // Historical multi-date setup is explicit SAMPLE data, as in truckweek-journey.test.js:
+  // the ordinary planner intentionally cannot create past trips. Every operation after
+  // this initial trip row (load plan, phone capture and reconnect) uses the real writers.
+  let planned;
+  if (multiDate) {
+    const tripId = crypto.randomUUID();
+    await db`insert into van_trips(id,organization_id,org_unit_id,trip_number,vehicle_id,truck_location_id,source_location_id,route_id,service_date,salesperson_profile_id,salesperson_subject,status,created_by,operations_version)
+      values(${tripId},'sunpride',${unit},${"SAMPLE-SP377-" + tag},${vehicle},${truck},${depot},${route},${today(captureStartMs)},${people.seller.id},${people.seller.userId},'planned','system:sp377-sample',1)`;
+    planned = { tripId };
+  } else {
+    planned = await call("office", "van/trips/plan", {
+      vehicleId: vehicle,
+      salespersonProfileId: people.seller.id,
+      routeId: route,
+      sourceLocationId: depot,
+      serviceDate: today(),
+      operationsVersion: 1,
+    });
+  }
   const load = await call("office", "van/loads/plan", {
     tripId: planned.tripId,
     lines: [{ productId: product, expectedBase: "12" }],
@@ -194,6 +225,7 @@ try {
     await db`select count(*)::int n from coverage_plans where assignee_profile_id=${people.seller.id}`;
   const config = {
     origin,
+    ...(multiDate ? { captureStartMs, captureDayOffsets: [0, 5, 10] } : {}),
     email: people.seller.email,
     password,
     tripId: planned.tripId,

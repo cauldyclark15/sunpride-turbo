@@ -21,7 +21,6 @@ export type AnalyticsQuery = Record<string, string | undefined>;
 export const ANALYTICS_TOPIC = "analytics";
 
 export function fixtureModeAllowed() {
-  // eslint-disable-next-line turbo/no-undeclared-env-vars -- NODE_ENV is set by Next itself, not deployment config.
   return process.env.NODE_ENV !== "production";
 }
 

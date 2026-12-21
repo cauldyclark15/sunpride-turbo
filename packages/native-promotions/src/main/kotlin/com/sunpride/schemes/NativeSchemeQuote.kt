@@ -10,9 +10,14 @@ data class SchemeLine(val productId: String, val uom: String, val quantityMilli:
 data class SchemeQuote(val result: JSONObject, val benefitMinor: Long, val authorityAllowed: Boolean)
 
 object NativeSchemeQuote {
-    fun evaluate(context: JSONObject, outletId: String, lines: List<SchemeLine>, now: Long, requireAuthority: Boolean, requireAccountLink: Boolean = true): SchemeQuote {
+    fun evaluate(context: JSONObject, outletId: String, lines: List<SchemeLine>, now: Long, requireAuthority: Boolean, requireAccountLink: Boolean = true, retainOffline: Boolean = false): SchemeQuote {
         require(context.number("engineVersion") == NativeSchemes.VERSION.toLong() && context.getString("outletId") == outletId)
-        require(now >= context.number("quotedAt") && now < context.number("validUntil"))
+        val quotedAt = context.number("quotedAt")
+        val validUntil = context.number("validUntil")
+        // Field grants stay usable until the next authorized sync replaces them.
+        // Quote age is not a selling deadline; actual offer dates are still checked below.
+        // Other products keep their existing default until explicitly opted in.
+        if (!retainOffline) require(now >= quotedAt && now < validUntil)
         val sourcePrices = context.getJSONArray("prices").objects()
         val wire = JSONArray(lines.map { line ->
             require(line.quantityMilli in 1..1_000_000_000L)

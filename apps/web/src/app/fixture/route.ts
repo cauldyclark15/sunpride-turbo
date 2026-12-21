@@ -17,7 +17,6 @@ const ROLES = new Set([
  * Production builds answer 404.
  */
 export function GET(request: NextRequest) {
-  // eslint-disable-next-line turbo/no-undeclared-env-vars -- NODE_ENV is set by Next itself.
   if (process.env.NODE_ENV === "production")
     return new NextResponse("Not found", { status: 404 });
   const url = request.nextUrl;

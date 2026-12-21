@@ -36,6 +36,10 @@ export default function nextConfig(phase: string): NextConfig {
   const apiOrigin = process.env.API_ORIGIN || "http://127.0.0.1:4310";
   const proxyApi =
     phase === PHASE_DEVELOPMENT_SERVER || Boolean(process.env.API_ORIGIN);
+  // Only public build metadata belongs in client bundles. Do not use Next's
+  // unrestricted `env` option, which also inlines non-public configuration.
+  process.env.NEXT_PUBLIC_SP_BUILD_ID = buildVersion();
+  process.env.NEXT_PUBLIC_SP_COMMIT = buildCommit();
   return {
     devIndicators: false,
     experimental: {
@@ -45,11 +49,6 @@ export default function nextConfig(phase: string): NextConfig {
       proxyTimeout: 60_000,
     },
     transpilePackages: ["@sunpride/ui", "@sunpride/customer-master"],
-    env: {
-      NEXT_PUBLIC_SP_BUILD_ID: buildVersion(),
-      // SP-0276: telemetry's app_version / build.
-      NEXT_PUBLIC_SP_COMMIT: buildCommit(),
-    },
     async headers() {
       return [
         {

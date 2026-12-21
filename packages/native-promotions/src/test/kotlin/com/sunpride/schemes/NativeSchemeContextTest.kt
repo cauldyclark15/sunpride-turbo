@@ -25,6 +25,16 @@ class NativeSchemeContextTest {
         assertFalse(NativeSchemeQuote.evaluate(missing,"sample-store",lines,1000,false).authorityAllowed)
         assertThrows(IllegalStateException::class.java) { NativeSchemeQuote.evaluate(missing,"sample-store",lines,1000,true) }
     }
+    @Test fun retainedOfflineContextHasNoQuoteAgeDeadlineButOfferDatesAndOtherProductsStayUnchanged() {
+        val late=90L*86_400_000
+        assertThrows(IllegalArgumentException::class.java) { NativeSchemeQuote.evaluate(context(),"sample-store",lines,late,true) }
+        val retained=NativeSchemeQuote.evaluate(context(),"sample-store",lines,late,true,retainOffline=true)
+        assertEquals(50L,retained.benefitMinor)
+        val dated=context().apply { getJSONArray("promotions").getJSONObject(0).put("effectiveTo",10000) }
+        assertEquals(0L,NativeSchemeQuote.evaluate(dated,"sample-store",lines,late,true,retainOffline=true).benefitMinor)
+        assertThrows(IllegalArgumentException::class.java) { NativeSchemeQuote.evaluate(context().put("quotedAt","0"),"sample-store",lines,late,true,retainOffline=true) }
+        assertThrows(IllegalArgumentException::class.java) { NativeSchemeQuote.evaluate(context(),"different-store",lines,late,true,retainOffline=true) }
+    }
     @Test fun f503MoneyAndEpochsAreNotCoercedAndApi29OverflowRemainsExact() {
         val price=context().apply { getJSONArray("prices").getJSONObject(0).put("unitPriceCentavos","100") }
         assertThrows(IllegalArgumentException::class.java) { NativeSchemeQuote.evaluate(price,"sample-store",lines,1000,true) }

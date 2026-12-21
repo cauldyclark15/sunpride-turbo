@@ -47,12 +47,11 @@ export function pwaServerSnapshot() {
 
 /** Only production builds run the worker; development keeps hot reload honest. */
 export function serviceWorkerEnabled() {
-  // eslint-disable-next-line turbo/no-undeclared-env-vars -- NODE_ENV is set by Next itself.
   return process.env.NODE_ENV === "production";
 }
 
 export function serviceWorkerUrl() {
-  // Inlined at build time by next.config `env`.
+  // Public build metadata is inlined at build time.
   const build = process.env.NEXT_PUBLIC_SP_BUILD_ID ?? "local";
   return `/sw.js?v=${encodeURIComponent(build)}`;
 }

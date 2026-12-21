@@ -15,7 +15,6 @@ export default async function DashboardLayout({
 }) {
   // Development only: `/fixture` sets this cookie so the cockpit can be
   // reviewed against the contract fixtures without the API or a session.
-  // eslint-disable-next-line turbo/no-undeclared-env-vars -- NODE_ENV is set by Next itself.
   if (process.env.NODE_ENV !== "production") {
     const jar = await cookies();
     if (jar.get("sp_fixture")?.value === "1")

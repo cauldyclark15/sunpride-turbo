@@ -2,6 +2,7 @@
   "$schema": "https://turborepo.dev/schema.json",
   "ui": "tui",
   "globalEnv": [
+    "NODE_ENV",
     "DATABASE_URL",
     "SYNC_CURSOR_SECRET",
     "SP_LANE",

@@ -46,11 +46,22 @@ class CanonicalPromotionsTest {
             assertEquals(expected.getLong("subtotalCentavos")-quote.totalMinor,quote.lines.sumOf { it.discountMinor })
         }
     }
-    @Test fun f511ActualCheckoutRefusesOutOfBandBenefitsAndExpiredContext() {
+    @Test fun fieldCheckoutStillWorksAfterNinetyDaysWithoutRefreshingItsQuote() {
         val fixtures=JSONArray(checkNotNull(javaClass.getResourceAsStream("/scheme-v1-parity.json")).bufferedReader().use { it.readText() })
         val row=fixtures.getJSONObject(2)
         val request=CheckoutRequest(UUID.randomUUID().toString(),"sample-store",listOf(CartLine("sample-a",4),CartLine("sample-b",2)),PaymentInput("cash",1000000))
-        for(c in listOf(context(row,0),context(row).copy(now=10001))) {
+        val expected=CheckoutRules.evaluate(request,context(row)).quote!!.totalMinor
+        for (at in listOf(10001L,45L*86_400_000,90L*86_400_000)) {
+            val result=CheckoutRules.evaluate(request,context(row).copy(now=at))
+            assertTrue(result.issues.toString(),result.ok)
+            assertEquals(expected,result.quote!!.totalMinor)
+        }
+    }
+    @Test fun f511ActualCheckoutRefusesOutOfBandBenefits() {
+        val fixtures=JSONArray(checkNotNull(javaClass.getResourceAsStream("/scheme-v1-parity.json")).bufferedReader().use { it.readText() })
+        val row=fixtures.getJSONObject(2)
+        val request=CheckoutRequest(UUID.randomUUID().toString(),"sample-store",listOf(CartLine("sample-a",4),CartLine("sample-b",2)),PaymentInput("cash",1000000))
+        for(c in listOf(context(row,0))) {
             val result=CheckoutRules.evaluate(request,c)
             assertFalse(result.ok)
             assertTrue(result.issues.any { it.problem==CheckoutProblem.PROMOTION_NEEDS_OFFICE })

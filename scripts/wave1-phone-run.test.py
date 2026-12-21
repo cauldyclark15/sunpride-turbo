@@ -14,6 +14,19 @@ RUNNER = runpy.run_path(str(Path(__file__).with_name("wave1-phone-run.py")))
 
 
 class PhoneRunnerTests(unittest.TestCase):
+    def test_multi_date_clock_plan_requires_past_capture_dates_spanning_ten_days(self):
+        start = 1_800_000_000_000
+        config = {"captureStartMs": start, "captureDayOffsets": [0, 5, 10]}
+        plan = RUNNER["capture_clock_plan"](config, start + 11 * 86_400_000)
+        self.assertEqual([start, start + 5 * 86_400_000, start + 10 * 86_400_000], list(plan.values()))
+        self.assertEqual(["captureFirstDay", "captureMiddleDay", "captureLastDay"], list(plan))
+        self.assertEqual({}, RUNNER["capture_clock_plan"]({}, start))
+        for bad in ({"captureStartMs": True}, {**config, "captureDayOffsets": [0, 1, 2]}, {**config, "captureStartMs": -1}):
+            with self.assertRaises(RuntimeError):
+                RUNNER["capture_clock_plan"](bad, start + 11 * 86_400_000)
+        with self.assertRaisesRegex(RuntimeError, "before the current office time"):
+            RUNNER["capture_clock_plan"](config, start + 10 * 86_400_000)
+
     def test_clock_jump_is_read_back_and_original_time_mode_is_restored(self):
         state = {"ms": 1_800_000_000_000, "automatic": "1"}
         def adb(*args):
@@ -40,6 +53,65 @@ class PhoneRunnerTests(unittest.TestCase):
             return b"1800000000" if args == ("shell", "date", "+%s") else b""
         with self.assertRaisesRegex(RuntimeError, "did not move"):
             RUNNER["set_clock"](adb, 1_800_000_000_000 + 10 * 86_400_000)
+
+    def test_multi_date_runner_restores_time_and_transport_when_middle_capture_fails(self):
+        start = 1_800_000_000_000
+        state = {"ms": start + 11 * 86_400_000, "automatic": "1", "wifi": True, "data": False, "airplane": False}
+        initial = dict(state)
+        calls = []
+        reverse = False
+        def fake_run(command, **kwargs):
+            nonlocal reverse
+            args = command[3:]
+            calls.append(args)
+            value = b""
+            if args == ["get-state"]:
+                value = b"device\n"
+            elif args[:4] == ["shell", "settings", "get", "global"]:
+                key = {"wifi_on": "wifi", "mobile_data": "data", "airplane_mode_on": "airplane", "auto_time": "automatic"}[args[4]]
+                value = str(int(state[key])).encode()
+            elif args[:4] == ["shell", "settings", "put", "global"]:
+                state["automatic"] = args[-1]
+            elif args[:4] == ["shell", "cmd", "alarm", "set-time"]:
+                self.assertFalse(reverse)
+                state["ms"] = int(args[-1])
+            elif args == ["shell", "date", "+%s"]:
+                value = str(state["ms"] // 1000).encode()
+            elif args[:4] == ["shell", "cmd", "connectivity", "airplane-mode"]:
+                state["airplane"] = args[4] == "enable"
+            elif args[:2] == ["shell", "svc"]:
+                state[args[2]] = args[3] == "enable"
+            elif args[:2] == ["reverse", "--list"]:
+                value = b"UsbFfs tcp:5000 tcp:5000\n" if reverse else b""
+            elif args[:2] == ["reverse", "--remove"]:
+                reverse = False
+            elif args[:1] == ["reverse"]:
+                reverse = True
+            elif args[:3] == ["shell", "am", "instrument"]:
+                failed = args[-2].endswith("#captureMiddleDay")
+                if args[-2].endswith(("#captureFirstDay", "#captureMiddleDay")):
+                    self.assertFalse(reverse)
+                    self.assertTrue(state["airplane"])
+                    self.assertFalse(state["wifi"])
+                value = ("INSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS_CODE: " + ("-2\nFAILURES!!!\n" if failed else "0\nOK (1 test)\n")).encode()
+            return subprocess.CompletedProcess(command, 0, value, b"")
+        with tempfile.TemporaryDirectory(prefix="sp377-multidate-") as temp:
+            output = Path(temp)
+            config = {"origin": "http://127.0.0.1:5000", "captureStartMs": start, "captureDayOffsets": [0, 5, 10]}
+            (output / "emulator-private.json").write_text(json.dumps(config))
+            with patch.dict(os.environ, {"SP_LANE": "sp377", "PHONE": "H10P758268A0123"}, clear=True), \
+                 patch.dict(RUNNER["main"].__globals__, {"require_lock": lambda _: None}), \
+                 patch("time.time", return_value=initial["ms"] / 1000), patch("time.monotonic", return_value=100), \
+                 patch("subprocess.run", side_effect=fake_run), patch.object(sys, "argv", ["runner", temp]), \
+                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(1, RUNNER["main"]())
+            result = json.loads((output / "phone-result.json").read_text())
+            self.assertEqual(["prepareOnline", "captureFirstDay", "captureMiddleDay"], [p["phase"] for p in result["phases"]])
+            self.assertEqual([True, True, False], [p["passed"] for p in result["phases"]])
+            self.assertEqual(initial, state)
+            self.assertIsNone(result["cleanupError"])
+            self.assertEqual(initial["ms"], result["clockRestoration"]["actualMs"])
+            self.assertFalse(reverse)
 
     def test_targets_are_explicit_locked_usb_only(self):
         target = RUNNER["target"]

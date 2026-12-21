@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import {
   proofEnvironment,
+  requireHistoricalCaptureConfiguration,
   prerequisites,
   SERVER_SUITES,
   TRIP_STEPS,
@@ -13,6 +14,32 @@ const lane = {
   DATABASE_URL: "postgres://test:unused@localhost/sunpride_lane_sp377",
   SP_TEST_PORT: "5000",
 };
+test("historical capture refuses configurations published after the sample dates without changing office history", () => {
+  const from = Date.parse("2026-12-12T01:00:00Z");
+  const now = Date.parse("2026-12-22T02:00:00Z");
+  const valid = [{ effective_from: new Date(from), effective_to: null }];
+  expect(() =>
+    requireHistoricalCaptureConfiguration(valid, valid, from, now),
+  ).not.toThrow();
+  for (const rows of [
+    [],
+    [...valid, ...valid],
+    [{ effective_from: new Date(from + 1), effective_to: null }],
+    [{ effective_from: new Date(from), effective_to: new Date(now) }],
+    [{ effective_from: "invalid", effective_to: null }],
+    [{ effective_from: new Date(from), effective_to: "invalid" }],
+  ]) {
+    expect(() =>
+      requireHistoricalCaptureConfiguration(rows, valid, from, now),
+    ).toThrow("Do not rewrite configuration history");
+    expect(() =>
+      requireHistoricalCaptureConfiguration(valid, rows, from, now),
+    ).toThrow();
+  }
+  expect(() =>
+    requireHistoricalCaptureConfiguration(valid, valid, now, now),
+  ).toThrow();
+});
 test("offline acceptance preparation refuses production, cross-lane templates and unreserved ports", () => {
   expect(proofEnvironment(lane).PORT).toBe("5000");
   expect(proofEnvironment({ ...lane, SP_TEST_PORT: "5009" }).PORT).toBe("5009");

@@ -12,7 +12,7 @@ object OrderSchemes {
             val context=JSONObject(snapshot)
             val quote=NativeSchemeQuote.evaluate(context,draft.outletId,draft.lines.map {
                 SchemeLine(it.productId,it.uom,Math.multiplyExact(it.quantity.toLong(),1000),it.unitPriceMinor)
-            },now,false)
+            },now,false,retainOffline=true)
             val result=quote.result
             val discounts=result.getJSONArray("lineDiscounts")
             val applied=result.getJSONArray("promotionsApplied")

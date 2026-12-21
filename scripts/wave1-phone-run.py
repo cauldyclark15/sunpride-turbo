@@ -20,6 +20,8 @@ ROOT = Path(__file__).resolve().parent.parent
 PACKAGE = "com.sunpride.field.dev"
 CLASS = "com.sunpride.field.sell.Wave1OfflineAcceptanceTest"
 PHASES = ["prepareOnline", "captureOffline", "reopenOffline", "syncAfterReconnect"]
+MULTI_DATE_PHASES = ["prepareOnline", "captureFirstDay", "captureMiddleDay", "captureLastDay", "reopenOffline", "syncAfterReconnect"]
+OFFLINE_PHASES = {"captureOffline", "captureFirstDay", "captureMiddleDay", "captureLastDay", "reopenOffline"}
 PHONES = {"HD611L161114", "H10P758268A0123"}
 
 
@@ -153,6 +155,20 @@ def restore_clock(adb, original):
     return {"expectedMs": expected, "actualMs": actual, "automatic": automatic}
 
 
+def capture_clock_plan(cfg, now_ms):
+    """Validate explicit historical setup before changing a phone or its time."""
+    start = cfg.get("captureStartMs")
+    offsets = cfg.get("captureDayOffsets")
+    if start is None and offsets is None:
+        return {}
+    if type(start) is not int or offsets != [0, 5, 10] or start < 0:
+        raise RuntimeError("Use the documented historical multi-date fixture")
+    targets = {phase: start + day * 86_400_000 for phase, day in zip(MULTI_DATE_PHASES[1:4], offsets)}
+    if targets["captureLastDay"] >= now_ms:
+        raise RuntimeError("Historical capture must finish before the current office time")
+    return targets
+
+
 def main():
     serial = target(os.environ)
     require_lock(serial)  # Before the first adb command, install or network change.
@@ -170,6 +186,10 @@ def main():
     output.mkdir(parents=True, exist_ok=True, mode=0o700)
     cfg_path = output / "emulator-private.json"  # Existing fixture format, credentials never logged.
     cfg = json.loads(cfg_path.read_text())
+    capture_targets = capture_clock_plan(cfg, int(time.time() * 1000))
+    if capture_targets and (phase or clock_days):
+        raise RuntimeError("Multi-date capture needs all phases and cannot combine with the retention-only clock jump")
+    phases = MULTI_DATE_PHASES if capture_targets else PHASES
     expected_port = "5080" if os.environ["SP_LANE"] == "precheck" else "5000"
     if cfg.get("origin") != "http://127.0.0.1:" + expected_port:
         raise RuntimeError("Only the assigned lane origin is authorized")
@@ -211,9 +231,20 @@ def main():
         adb("shell", "run-as", PACKAGE, "mkdir", "-p", "files")
         # adb joins shell arguments; quote redirection for the inner app-owned shell.
         adb("shell", "run-as " + PACKAGE + " sh -c 'cat > files/wave1-private.json'", data=cfg_path.read_bytes())
-        for name in [phase] if phase else PHASES:
+        for name in [phase] if phase else phases:
             runtime_touched = True
             adb("shell", "am", "force-stop", PACKAGE)
+            if name in capture_targets:
+                # Preserve the real clock before any change; isolate transport before
+                # moving it back, then capture real production operations on each date.
+                isolate_transport(adb, port)
+                if original_clock is None:
+                    original_clock = clock_state(adb)
+                    clock_evidence = {"scope": "Real operations captured on three historical dates spanning ten days; not a completed signed weekly workflow.", "captures": []}
+                actual = set_clock(adb, capture_targets[name])
+                assert clock_evidence is not None
+                clock_evidence["captures"].append({"phase": name, "requestedMs": capture_targets[name], "actualMs": actual})
+                (output / "clock-captures.json").write_text(json.dumps(clock_evidence, indent=2) + "\n")
             if clock_days and name == "reopenOffline":
                 original_clock = clock_state(adb)
                 target_ms = original_clock["epochMs"] + clock_days * 86_400_000
@@ -229,7 +260,7 @@ def main():
                 isolate_transport(adb, port)
             transport = adb("reverse", "--list").decode()
             radios = radio_state(adb)
-            if name in ("captureOffline", "reopenOffline") and not offline_transport(port, transport, radios):
+            if name in OFFLINE_PHASES and not offline_transport(port, transport, radios):
                 raise RuntimeError("Phone transport is not isolated")
             result = subprocess.run([ADB, "-s", serial, "shell", "am", "instrument", "-w", "-r", "-e", "sp377ClockAdvanceDays", str(clock_days if name == "reopenOffline" else 0), "-e", "class", CLASS + "#" + name,
                 PACKAGE + ".test/androidx.test.runner.AndroidJUnitRunner"], capture_output=True, timeout=480)
@@ -273,7 +304,7 @@ def main():
         except (RuntimeError, subprocess.TimeoutExpired) as error:
             cleanup_error = str(error)
         result = {"verdict": "INCOMPLETE", "serial": serial, "package": PACKAGE, "phases": ledger,
-            "scope": "One-day DEV sample, real USB runtime, simulated GPS/paper. Not a full week or Play artifact proof.",
+            "scope": ("Three-date DEV capture spanning ten days; signed weekly checker/remittance and same-request approval are separate, not proved here." if capture_targets else "One-day DEV sample, real USB runtime, simulated GPS/paper. Not a full week or Play artifact proof."),
             "originalRadios": original, "restoredRadios": restored_radios, "betaBefore": before_beta, "betaAfter": after_beta,
             "clockForward": clock_evidence, "clockRestoration": clock_restoration,
             "failure": failure, "cleanupError": cleanup_error}
