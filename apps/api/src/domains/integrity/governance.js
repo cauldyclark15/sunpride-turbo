@@ -83,8 +83,11 @@ export async function gate(c, cap, unit = null) {
 /** @param {any} c @param {string} id @param {string} [cap] */
 export async function scopedDevice(c, id, cap = "admin.manage") {
   if (!isUuid(id)) throw invalid("Choose a phone");
+  // Office commands never change this row's primary key. Keep other writers
+  // and business-operation FOR SHARE guards serialized, but allow the FK
+  // key-share locks needed to save integrity reports and fresh challenges.
   const [d] =
-    await c.db`select * from registered_devices where id=${id} for update`;
+    await c.db`select * from registered_devices where id=${id} for no key update`;
   if (!d) throw forbidden("Phone unavailable");
   await gate(c, cap, d.org_unit_id);
   const [person] =
