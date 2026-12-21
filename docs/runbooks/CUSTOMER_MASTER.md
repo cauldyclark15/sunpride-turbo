@@ -91,6 +91,12 @@ Offline data, smallest correct set:
   (`local.geography`, refreshed after 30 days when online): the pack, the barangays of
   `provinceCodes`, and of any province picked while online. When a province's barangays are not
   on the phone, Barangay is left for the office (not required at capture).
+- **Geography transfer (SP-0392)**: national and per-province packs negotiate gzip with
+  `Accept-Encoding`, keeping the same JSON fields after decompression. Clients that do not
+  accept gzip still receive plain JSON. Responses remain private and are not stored by HTTP
+  caches; one statement reads a consistent snapshot of the current reference rows instead of
+  six sequential reads for the complete national pack, so office corrections are not hidden
+  by a new shared cache. The phone's existing encrypted offline copy is unchanged.
 - Field-required at capture (beyond the shared `draft` rules): Customer Name, Mobile No., Region,
   Province, Municipality, Barangay (when on the phone), Geographical Coordinates (GPS ±<50 m), Sales Organization, Distribution Channel, Customer
   Grp 1/Grp 2 (when the chain has them), Customer Group, Type of Business, Contact Person, and the

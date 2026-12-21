@@ -36,6 +36,7 @@ import {
 } from "./customer-edit.js";
 import { setCustomerFrequency } from "./customer-frequency.js";
 import { REFERENCE_LISTS } from "@sunpride/db/customer-reference";
+import { geographyPackResponse, readGeographyPack } from "./geography-pack.js";
 
 /** @type {readonly string[]} */
 const REFERENCE_LISTS_PUBLIC = REFERENCE_LISTS;
@@ -501,38 +502,25 @@ export function installCustomers(router, platform) {
   // one request) plus barangays one province at a time (the phone keeps its area's provinces).
   router.get("/api/v1/geography/pack", async (/** @type {any} */ ctx) => {
     await requireCapability(ctx, "outlet.read");
-    const [release] =
-      await ctx.db`select release from ph_geography_releases order by created_at desc limit 1`;
-    return {
-      release: release?.release ?? null,
-      postalAreasVersion: 1,
-      // SP-0241: opt-in complete geography for sign-in/sync. Older callers keep the small pack.
-      ...(ctx.url.searchParams.get("barangays") === "all"
-        ? {
-            barangaysComplete: true,
-            barangays:
-              await ctx.db`select code,name,municipality_code as "municipalityCode" from ph_barangays order by municipality_code,name`,
-          }
-        : {}),
-      regions: await ctx.db`select code,name from ph_regions order by code`,
-      provinces:
-        await ctx.db`select code,name,region_code as "regionCode" from ph_provinces order by name`,
-      municipalities:
-        await ctx.db`select code,name,province_code as "provinceCode" from ph_municipalities order by name`,
-      postalCodes:
-        await ctx.db`select municipality_code as "municipalityCode",postal_code as code,area from ph_postal_codes order by municipality_code,postal_code`,
-    };
+    // SP-0241: opt-in complete geography for sign-in/sync; older callers keep the small pack.
+    return geographyPackResponse(
+      ctx.req,
+      await readGeographyPack(
+        ctx.db,
+        ctx.url.searchParams.get("barangays") === "all",
+      ),
+    );
   });
   router.get(
     "/api/v1/geography/pack/barangays",
     async (/** @type {any} */ ctx) => {
       await requireCapability(ctx, "outlet.read");
       const provinceCode = need(ctx.url.searchParams, "provinceCode");
-      return {
+      return geographyPackResponse(ctx.req, {
         provinceCode,
         barangays:
           await ctx.db`select b.code,b.name,b.municipality_code as "municipalityCode" from ph_barangays b join ph_municipalities m on m.code=b.municipality_code where m.province_code=${provinceCode} order by b.municipality_code,b.name`,
-      };
+      });
     },
   );
   geo("release", async (ctx) =>
