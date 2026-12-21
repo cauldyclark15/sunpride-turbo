@@ -39,7 +39,7 @@
  */
 import { createHash } from "node:crypto";
 import { createDb, tx } from "../src/client.js";
-import { BATCH, nextMonth, rowId } from "./store.js";
+import { BATCH, rowId } from "./store.js";
 
 export const DEFAULT_ASSIGNEE = "agent@sunpride.test";
 export const DEFAULT_VAN_SELLER = "van@sunpride.test";
@@ -294,6 +294,13 @@ async function preflight(db, o) {
   } else if (report.stores.length < o.storesPerDay)
     refuse("not_enough_eligible_stores", { found: report.stores.length, needed: o.storesPerDay });
 
+  // Coverage (Wave 2) requires configured work on each store card. Reuse only
+  // verified SAMPLE masters; never invent a client channel or relax that domain rule.
+  const work = await sampleStoreWork(db);
+  if (!work) {
+    refuse("sample_store_work_missing");
+    return finish();
+  }
   if (!conflicts.length) {
     const domain = await loadDomain();
     await domain.withScopeHooks(async () => {
@@ -305,12 +312,16 @@ async function preflight(db, o) {
             assignee_profile_id: agent.id,
             local_month: seg.month,
             effective_from: new Date(midnightMs(seg.from)),
-            effective_to: new Date(midnightMs(`${nextMonth(seg.month)}-01`)),
+            effective_to: new Date(midnightMs(seg.to)),
+            distribution_channel_id: work.channelId,
           };
           if (!ownedPlan || !["approved", "active"].includes(ownedPlan.status))
             domain.beforeMonth(ctx, plan);
-          const context = await domain.plottingContext(ctx, agent.id, seg.month, midnightMs(seg.from));
+          const context = await domain.plottingContext(ctx, agent.id, seg.month, midnightMs(seg.from), { from: midnightMs(seg.from), to: midnightMs(seg.to) });
           const slots = kickoffSlots(seg, report.stores, context.outlets);
+          for (const slot of slots) slot.storeWork = { activityIds: [work.activityId] };
+          const resolved = await domain.resolveStoreWork(db, { activityIds: [work.activityId] }, work.channelId);
+          domain.validateStopActivities(plan, slots.map((s) => ({ ...s, storeWork: resolved })));
           const outlets = report.stores.map((s, i) => ({
             outletId: s.outletId,
             territoryId: s.territoryId,
@@ -324,7 +335,7 @@ async function preflight(db, o) {
             requiredObjectives: ["sell"],
           }));
           await domain.validatePlotting(ctx, plan, outlets, slots, true);
-          report.schedules.push({ month: seg.month, outlets, slots });
+          report.schedules.push({ month: seg.month, outlets, slots, distributionChannelId: work.channelId });
         } catch (e) {
           if (!(e instanceof domain.ApiError)) throw e;
           refuse("coverage_requirements_not_met", { month: seg.month, message: /** @type {Error} */ (e).message });
@@ -333,6 +344,21 @@ async function preflight(db, o) {
     });
   }
   return finish();
+}
+
+/** Resolve existing sample work without creating or changing a client master.
+ * A sample-looking name is not ownership. @param {any} db */
+async function sampleStoreWork(db) {
+  const rows = await db`select a.id as activity_id,c.id as channel_id
+    from store_activity_definitions a join customer_reference_values c
+      on c.id=any(a.distribution_channel_ids) and c.list='distribution_channel' and c.active
+    where a.active and exists(select 1 from sample_data_rows m
+      where m.batch=${BATCH} and m.table_name='store_activity_definitions' and m.row_id=a.id::text)
+    order by a.id,c.id`;
+  const tasks = await verifiedSample(db, "store_activity_definitions", rows.map((/** @type {any} */ r) => r.activity_id));
+  const channels = await verifiedSample(db, "customer_reference_values", rows.map((/** @type {any} */ r) => r.channel_id));
+  const row = rows.find((/** @type {any} */ r) => tasks.has(r.activity_id) && channels.has(r.channel_id));
+  return row ? { activityId: row.activity_id, channelId: row.channel_id } : null;
 }
 
 /** Build only the customer's required visits; never rewrite its settings to fit a demo.
@@ -460,7 +486,7 @@ export async function planKickoffDemo(db, options = {}) {
  * write), and the previous hooks are restored afterwards. */
 async function loadDomain() {
   const base = new URL("../../../apps/api/src/", import.meta.url);
-  const [cov, caps, sync, hookMod, identity, plotting, errors] = await Promise.all([
+  const [cov, caps, sync, hookMod, identity, plotting, errors, work] = await Promise.all([
     import(new URL("domains/coverage/index.js", base).href),
     import(new URL("core/capabilities.js", base).href),
     import(new URL("core/sync.js", base).href),
@@ -468,9 +494,12 @@ async function loadDomain() {
     import(new URL("domains/org/identity.js", base).href),
     import(new URL("domains/coverage/plotting.js", base).href),
     import(new URL("core/errors.js", base).href),
+    import(new URL("domains/coverage/store-work.js", base).href),
   ]);
   return {
     ApiError: errors.ApiError,
+    resolveStoreWork: work.resolveStoreWork,
+    validateStopActivities: work.validateStopActivities,
     plottingContext: plotting.plottingContext,
     validatePlotting: plotting.validatePlotting,
     beforeMonth: plotting.beforeMonth,
@@ -533,10 +562,12 @@ export async function applyKickoffDemo(db, options = {}, deps = {}) {
       );
     const plans = [];
     for (const seg of segments(o.from, o.days)) {
+      const schedule = report.schedules.find((s) => s.month === seg.month);
       const created = await run(agentActor, "plans/create", seg, "create", {
         assigneeProfileId: agent.id,
         localMonth: seg.month,
         effectiveFromDate: seg.from,
+        distributionChannelId: schedule.distributionChannelId,
       });
       const planId = created._id;
       await run(agentActor, "plans/setAssignment", seg, "assign", {
@@ -545,7 +576,6 @@ export async function applyKickoffDemo(db, options = {}, deps = {}) {
         effectiveTo: midnightMs(seg.to),
         reason: "Kickoff demo window",
       });
-      const schedule = report.schedules.find((s) => s.month === seg.month);
       await run(agentActor, "plans/saveOutlets", seg, "outlets", {
         planId,
         outlets: schedule.outlets,

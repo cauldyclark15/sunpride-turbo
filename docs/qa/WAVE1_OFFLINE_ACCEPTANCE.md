@@ -22,6 +22,12 @@ The separate `apps/van-sales-android` also implements selling; it is not a subst
 `com.sunpride.field.beta`. DEV is the separate test flavor of that Field source, not the Play release artifact.
 The 20 December continuation changes Field Android's offline authorization, retained references and session renewal as well as opt-in instrumentation. The separate Van app source and all iOS targets remain unchanged. The shared native-catalogue grant reader has an additive cached-filter argument, with existing default behavior preserved.
 
+## Release-check correction (22 December 2026)
+
+The attempted landing failed in the database-package checks, not in a new phone journey. The correction keeps the independent settlement and replay assertions, but now asserts that approval is complete and creates no SAP posting request. The small coverage-demo helper uses the exact same start/end interval for preflight and public commands, and resolves configured, verified SAMPLE store work and its channel before claiming readiness. Missing sample configuration is reported without creating a master or touching real data. This helper is for coverage demos; it adds no Wave 1 coverage-plan or channel gate.
+
+The dependent signed check-in sample now supplies a complete five-store SAMPLE roster and explicit work masters. The same two real signed check-in/replay checks pass; no authorization or production validation was relaxed. Current proof and final package totals are in `sp-377-report.md` and the private `rectify-1222/` evidence. No Android source or device phase changed in this correction, and the pre-disable/full-week failures below remain open.
+
 ## Multi-date USB continuation (22 December 2026, Manila)
 
 Executed outcome: online preparation, three disconnected capture processes and offline reopen passed, but ordinary reconnect failed. Of 32 retained route operations, 21 were applied and 11 were refused; the separate phone stock request was submitted once. The first two sample dates (12 and 17 December) precede the downloaded route-visit definition, first published on 20 December and replaced on 21 December. This was an invalid historical configuration fixture, not a passed old-route-work proof. Its dependent sales/count/close refusals remain preserved, and no queue or configuration history was repaired. The phone clock/radios were restored and the installed beta identity was unchanged. All 22 persisted trip audit events were indexed exactly once. See `continuation-1222/quote-fix/persisted-readback.json` in the private evidence directory.

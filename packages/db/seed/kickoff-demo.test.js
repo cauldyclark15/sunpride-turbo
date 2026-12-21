@@ -23,6 +23,8 @@ let name = "",
 const anchor = "2026-10-27";
 const now = Date.parse("2026-10-28T09:00:00+08:00");
 const FREE = "2026-12-01"; // no sample plan covers December
+const channelId = rowId("customer_reference_values", "kickoff-channel");
+const activityId = rowId("store_activity_definitions", "kickoff-activity");
 /** Tables this helper is allowed to change (coverage domain + its own ledger/feed/audit/jobs). */
 const ALLOWED = new Set([
   "coverage_plans",
@@ -81,9 +83,23 @@ beforeAll(async () => {
   db = createDb(dbUrl, { max: 4 });
   await migrate(db);
   await seedDemo(db, { anchorDate: anchor, days: 7 });
-  // This disposable fixture intentionally has five active assigned stores, each requiring
-  // seven visits per month. The helper must not alter real/seeded store requirements to
-  // manufacture seven daily calls. Historical executions and every ownership guard stay.
+  // Explicit disposable SAMPLE masters. The helper may select them but may not
+  // create, rename or borrow a real customer's task/channel to make a plan pass.
+  await db`insert into customer_reference_values(id,list,sales_org_code,code,name,sort_order,source)
+    values(${channelId},'distribution_channel','SAMPLE','SP377','SAMPLE kickoff channel',0,'SP-0377 fixture')`;
+  await db`insert into store_activity_definitions(id,name,active,distribution_channel_ids,updated_by)
+    values(${activityId},'SAMPLE kickoff activity',true,${db.array([channelId], "UUID")},'system:sample')`;
+  for (const [table, key, id] of [
+    ["customer_reference_values", "kickoff-channel", channelId],
+    ["store_activity_definitions", "kickoff-activity", activityId],
+  ]) {
+    const markerKey = `${table}:${key}`;
+    await db`insert into sample_data_rows(id,batch,table_name,row_id,key)
+      values(${rowId("sample_data_rows", markerKey)},${BATCH},${table},${id},${markerKey})`;
+  }
+  // Thirty monthly visits prorate to seven visits in this seven-day window.
+  // The helper must not alter these disposable store requirements or silently
+  // reuse full-month counts for a shorter plan. Historical ownership stays.
   const id = await agentId();
   const stores = await db`select o.id from outlets o join outlet_assignments a on a.outlet_id=o.id
     join territory_salespeople ts on ts.territory_id=a.territory_id and ts.profile_id=${id}
@@ -93,8 +109,8 @@ beforeAll(async () => {
   await db`update outlets o set status='inactive' where o.status='active' and o.id not in ${db(stores.map((/** @type {any} */ s) => s.id))}
     and exists(select 1 from outlet_assignments a join territory_salespeople ts on ts.territory_id=a.territory_id
       where a.outlet_id=o.id and ts.profile_id=${id} and a.deleted_at is null)`;
-  await db`update outlets set visit_frequency_days=4,visit_frequency_per_month=7,
-    visit_frequency_period='monthly',visit_frequency_count=7 where id in ${db(stores.map((/** @type {any} */ s) => s.id))}`;
+  await db`update outlets set visit_frequency_days=1,visit_frequency_per_month=30,
+    visit_frequency_period='monthly',visit_frequency_count=30 where id in ${db(stores.map((/** @type {any} */ s) => s.id))}`;
   for (const table of GUARDED)
     baselineIds[table] = (await db.unsafe(`select id::text as id from ${ident(table)}`)).map((/** @type {any} */ r) => r.id);
   baseline = await fingerprint();
@@ -142,6 +158,28 @@ test("dry run is the default, reads only, and finds the five stores", async () =
   expect(await fingerprint()).toEqual(fp);
 });
 
+test("SP-0377 demo preflight reports missing sample work and never borrows unowned tasks or channels", async () => {
+  const before = await counts();
+  const ready = await planKickoffDemo(db, { from: FREE, now });
+  expect(ready.schedules[0].distributionChannelId).toBe(channelId);
+  expect(ready.schedules[0].slots.every((/** @type {any} */ s) =>
+    s.storeWork.activityIds.length === 1 && s.storeWork.activityIds[0] === activityId,
+  )).toBe(true);
+  for (const [table, id] of [
+    ["store_activity_definitions", activityId],
+    ["customer_reference_values", channelId],
+  ]) {
+    await withoutMarkers([[table, id]], () => expectRefused({}, "sample_store_work_missing"));
+  }
+  const rollback = new Error("rollback activity retirement");
+  await expect(tx(db, async (t) => {
+    await t`update store_activity_definitions set active=false where id=${activityId}`;
+    expect(codes(await planKickoffDemo(t, { from: FREE, now }))).toContain("sample_store_work_missing");
+    throw rollback;
+  })).rejects.toBe(rollback);
+  expect(delta(before, await counts())).toEqual({});
+});
+
 test("SP-0327 demo preflight refuses incompatible frequency, omitted stores and late preparation without writes", async () => {
   const before = await counts();
   const fp = await fingerprint();
@@ -149,7 +187,7 @@ test("SP-0327 demo preflight refuses incompatible frequency, omitted stores and 
   await expect(tx(db, async (t) => {
     const ids = (await planKickoffDemo(t, { from: FREE, now })).stores.map((s) => s.outletId);
     await t`update outlets set visit_frequency_period=null,visit_frequency_count=null,
-      visit_frequency_per_month=null,visit_frequency_days=6 where id=${ids[0]}`;
+      visit_frequency_per_month=null,visit_frequency_days=null where id=${ids[0]}`;
     const dry = await planKickoffDemo(t, { from: FREE, now });
     expect(dry.ok).toBe(false);
     expect(codes(dry)).toContain("coverage_requirements_not_met");
@@ -175,10 +213,13 @@ test("SP-0327 demo schedules the configured monthly count rather than repeating 
   await expect(tx(db, async (t) => {
     const ids = (await planKickoffDemo(t, { from: FREE, now })).stores.map((s) => s.outletId);
     await t`update outlets set visit_frequency_days=15,visit_frequency_per_month=2,visit_frequency_count=2 where id in ${t(ids)}`;
-    const dry = await planKickoffDemo(t, { from: FREE, now });
+    const short = await planKickoffDemo(t, { from: FREE, now });
+    expect(short.ok).toBe(true);
+    expect(short.schedules[0].slots).toHaveLength(5);
+    const dry = await planKickoffDemo(t, { from: FREE, days: 31, now });
     expect(dry.ok).toBe(true);
     expect(dry.schedules[0].slots).toHaveLength(10);
-    const applied = await applyKickoffDemo(t, { from: FREE, now, approve: true });
+    const applied = await applyKickoffDemo(t, { from: FREE, days: 31, now, approve: true });
     expect(applied.verify.slots).toBe(10);
     expect(applied.verify.plans[0]).toMatchObject({ status: "approved", signed: true });
     expect((await t`select distinct visit_frequency_count from outlets where id in ${t(ids)}`).map((/** @type {any} */ s) => s.visit_frequency_count)).toEqual([2]);
@@ -537,7 +578,7 @@ test("a window that crosses a month boundary produces one plan per month", async
     expect(r.verify.plans.map((/** @type {any} */ p) => [p.month, p.status])).toEqual([["2027-03", "active"], ["2027-04", "approved"]]);
     expect(r.verify.plannedVisitsPerDay).toEqual({ "2027-03-29": 5 });
   } finally {
-    await db`update outlets set visit_frequency_days=4,visit_frequency_per_month=7,visit_frequency_count=7 where id in ${db(ids)}`;
+    await db`update outlets set visit_frequency_days=1,visit_frequency_per_month=30,visit_frequency_count=30 where id in ${db(ids)}`;
   }
 });
 

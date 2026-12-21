@@ -843,11 +843,12 @@ test("office receipt, cash hand-in and independent settlement approval close the
     await h.db`select physical_base::text q from inventory_balances where location_id=${trip.source_location_id} and product_id=${first.id}`
   )[0];
   expect(Number(depotFirst.q)).toBeGreaterThan(0);
-  // SAP: the approval only QUEUES the posting; nothing here (mock or real) has accepted it.
+  // JC's no-SAP decision: approval finishes without creating a posting request.
+  // Keep the negative assertion as well as the closed/independently approved facts above.
   const requests =
     await h.db`select status,integration_event_id from van_sap_requests where source_id=${settlement.id}`;
-  expect(requests).toHaveLength(1);
-  expect(requests[0].status).toBe("pending");
+  expect(approval.body.postingStatus).toBe("complete");
+  expect(requests).toHaveLength(0);
   // Exact replays: same idempotency key => same stored answer and no second effect; device ops replay as duplicates
   for (const r of [receipt, cash, approval]) expect(r.status).toBe(200);
   const replayApproval = await webPost(
@@ -898,5 +899,5 @@ test("office receipt, cash hand-in and independent settlement approval close the
     (
       await h.db`select count(*)::int n from van_sap_requests where source_id=${settlement.id}`
     )[0].n,
-  ).toBe(1);
+  ).toBe(0);
 });

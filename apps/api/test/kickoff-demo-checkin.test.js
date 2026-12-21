@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { applyKickoffDemo, addDays, manilaDate } from "../../../packages/db/seed/kickoff-demo.js";
 import { seedDemo } from "../../../packages/db/seed/index.js";
+import { BATCH, rowId } from "../../../packages/db/seed/store.js";
 import { domainInstallers } from "../src/domains/index.js";
 import { configuration, profileAt } from "../src/domains/callflow/engine.js";
 import {
@@ -30,10 +31,39 @@ beforeAll(async () => {
   h = await startHarness({ installers: domainInstallers });
   // Seed far enough back that the seeded Oct/Nov-style sample plans do not cover today.
   await seedDemo(h.db, { anchorDate: addDays(today, -90), days: 7 });
+  // Explicit SAMPLE work for this coverage-only fixture, not a Wave 1 plan gate.
+  const channel = rowId("customer_reference_values", "kickoff-checkin-channel");
+  const activity = rowId("store_activity_definitions", "kickoff-checkin-activity");
+  await h.db`insert into customer_reference_values(id,list,sales_org_code,code,name,sort_order,source)
+    values(${channel},'distribution_channel','SAMPLE','SP377-CHECKIN','SAMPLE kickoff channel',0,'SP-0377 fixture')`;
+  await h.db`insert into store_activity_definitions(id,name,active,distribution_channel_ids,updated_by)
+    values(${activity},'SAMPLE kickoff check-in task',true,${h.db.array([channel], "UUID")},'system:sample')`;
+  for (const [table, key, id] of [
+    ["customer_reference_values", "kickoff-checkin-channel", channel],
+    ["store_activity_definitions", "kickoff-checkin-activity", activity],
+  ]) {
+    const marker = `${table}:${key}`;
+    await h.db`insert into sample_data_rows(id,batch,table_name,row_id,key)
+      values(${rowId("sample_data_rows", marker)},${BATCH},${table},${id},${marker})`;
+  }
   [agent] =
     await h.db`select id,user_id,email,org_unit_id from profiles where email='agent@sunpride.test'`;
   const hash = await Bun.password.hash(PASSWORD, { algorithm: "argon2id" });
   await h.db`update users set password_hash=${hash} where id=${agent.user_id}`;
+  // Keep the complete assigned roster to five SAMPLE stores. A one-day window
+  // cannot silently omit other active assignments or borrow a full month's quota.
+  const stores = await h.db`select o.id from outlets o join outlet_assignments a on a.outlet_id=o.id
+    join territory_salespeople ts on ts.territory_id=a.territory_id and ts.profile_id=${agent.id}
+    join route_salespeople rp on rp.route_id=a.route_id and rp.profile_id=${agent.id} and rp.deleted_at is null
+    where o.status='active' and o.deleted_at is null and a.deleted_at is null
+    order by a.sequence nulls last,o.code limit 5`;
+  expect(stores).toHaveLength(5);
+  const ids = stores.map((/** @type {any} */ s) => s.id);
+  await h.db`update outlets o set status='inactive' where o.status='active' and o.id not in ${h.db(ids)}
+    and exists(select 1 from outlet_assignments a join territory_salespeople ts on ts.territory_id=a.territory_id
+      where a.outlet_id=o.id and ts.profile_id=${agent.id} and a.deleted_at is null)`;
+  await h.db`update outlets set visit_frequency_period='monthly',visit_frequency_count=30,
+    visit_frequency_per_month=30,visit_frequency_days=1 where id in ${h.db(ids)}`;
   // The helper under test: real approval by the real supervisor, activated because the window starts today.
   applied = await applyKickoffDemo(h.db, { from: today, days: 1, now, approve: true });
   // Real sign-in. The sample agent's FIRST phone self-registers with the P-256 proof (registerSamplePhone),
