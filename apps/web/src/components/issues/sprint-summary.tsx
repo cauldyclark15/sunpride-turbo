@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Button } from "@heroui/react";
 import type { Sprint, SprintDetail, Wave } from "./planning-model";
 import { daysLeft, progress } from "./planning-model";
-import { formatDate } from "../../lib/format";
+import { formatDate, manilaDay } from "../../lib/format";
 
 export function SprintSummary({
   detail,
@@ -165,9 +165,7 @@ export function SprintEditor({
 }) {
   const [name, setName] = useState(sprint?.name ?? "");
   const [start, setStart] = useState(
-    sprint?.startDate ??
-      defaultStart ??
-      new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Manila" }),
+    () => sprint?.startDate ?? defaultStart ?? manilaDay(Date.now())!,
   );
   const endFor = (value: string) =>
     value && Number.isFinite(Date.parse(value))

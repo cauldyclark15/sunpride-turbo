@@ -238,6 +238,21 @@ it("new sprint defaults to three weeks and adds no required inputs", () => {
   expect(html).toContain('value="2027-01-31"');
   expect(html).not.toContain("required=");
 });
+it("new sprint uses today's Manila date across the UTC day boundary", () => {
+  const now = vi
+    .spyOn(Date, "now")
+    .mockReturnValue(Date.parse("2026-12-20T16:01:00Z"));
+  try {
+    const html = renderToStaticMarkup(
+      <SprintEditor busy={false} onSave={vi.fn()} onCancel={vi.fn()} />,
+    );
+    expect(html).toContain('value="2026-12-21"');
+    expect(html).toContain('value="2027-01-10"');
+    expect(html).not.toContain("required=");
+  } finally {
+    now.mockRestore();
+  }
+});
 it("current page has one-line rows and excludes removed issues", () => {
   state.detail = {
     ...detail,
