@@ -63,6 +63,11 @@ class SyncWorkTest {
         assertTrue(worker.doWork() is androidx.work.ListenableWorker.Result.Success)
         VisitSyncWorker.testSync = { com.sunpride.field.ui.syncstatus.SyncStatus(queued = 1, health = "retry_pending") }
         assertTrue(worker.doWork() is androidx.work.ListenableWorker.Result.Retry)
+        // SP-0390: a pull can lose its reply after the last upload's ack. An empty outbox is not completion.
+        VisitSyncWorker.testSync = { com.sunpride.field.ui.syncstatus.SyncStatus(health = "retry_pending") }
+        assertTrue(worker.doWork() is androidx.work.ListenableWorker.Result.Retry)
+        VisitSyncWorker.testSync = { com.sunpride.field.ui.syncstatus.SyncStatus(health = "never_synced") }
+        assertTrue(worker.doWork() is androidx.work.ListenableWorker.Result.Retry)
         VisitSyncWorker.testSync = { com.sunpride.field.ui.syncstatus.SyncStatus(held = 1, health = "held_for_review") }
         assertTrue(worker.doWork() is androidx.work.ListenableWorker.Result.Success)
         VisitSyncWorker.testSync = { throw CancellationException("stopped") }

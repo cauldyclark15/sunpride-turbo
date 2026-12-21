@@ -55,15 +55,20 @@ class RoomVisitSyncTest {
     }
 
     private class Gateway : VisitTransport {
+        var loseNextPullReply = false
+        var loseNextPushReply = false
         val pushes = mutableListOf<ByteArray>()
         val operations = mutableListOf<JSONObject>()
         val accepted = mutableMapOf<String, JSONObject>()
         override fun challenge(deviceId: String) = UUID.randomUUID().toString() to 60_100L
         override fun token(refresh: Boolean) = "test-only"
         override fun post(path: String, bytes: ByteArray, headers: Map<String, String>, bearer: String): Pair<Int, String> {
-            if (path.endsWith("/pull")) return 200 to JSONObject().put("type", "pull.response")
-                .put("contractVersion", 1).put("serverTime", 150).put("nextCursor", "cursor-next")
-                .put("hasMore", false).put("changes", JSONArray()).toString()
+            if (path.endsWith("/pull")) {
+                if (loseNextPullReply) { loseNextPullReply = false; throw BootstrapFailure(BootstrapFailure.Kind.OFFLINE) }
+                return 200 to JSONObject().put("type", "pull.response")
+                    .put("contractVersion", 1).put("serverTime", 150).put("nextCursor", "cursor-next")
+                    .put("hasMore", false).put("changes", JSONArray()).toString()
+            }
             pushes += bytes.copyOf()
             val sent = JSONObject(String(bytes, Charsets.UTF_8)).getJSONArray("operations")
             val results = JSONArray()
@@ -77,6 +82,7 @@ class RoomVisitSyncTest {
                 results.put(JSONObject().put("kind", op.getString("kind")).put("clientRequestId", id)
                     .put("status", "accepted").put("ack", ack))
             }
+            if (loseNextPushReply) { loseNextPushReply = false; throw BootstrapFailure(BootstrapFailure.Kind.OFFLINE) }
             return 200 to JSONObject().put("type", "push.response").put("contractVersion", 1)
                 .put("serverTime", 150).put("results", results).toString()
         }
@@ -123,6 +129,51 @@ class RoomVisitSyncTest {
         assertEquals("done", store.history().last().second.state)
         assertNotNull(store.ack(activity.requestId))
         Unit
+    }
+
+    /** SP-0390: real encrypted persistence + worker outcome, with only the network replaced. */
+    @Test fun workerRetriesAnEmptyDownloadAfterStoreReopen() = runBlocking {
+        val generation = store.stage(ScopedSnapshot("{}", null, emptyList(), emptyList(), emptyList(), emptyList()))
+        store.swap(generation, "cursor-start", Long.MAX_VALUE, Long.MAX_VALUE)
+        val gateway = Gateway().apply { loseNextPullReply = true }
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val worker = androidx.work.testing.TestListenableWorkerBuilder<com.sunpride.field.sync.work.VisitSyncWorker>(context).build()
+        com.sunpride.field.sync.work.VisitSyncWorker.testSync = { sync(gateway).sync(); store.status() }
+        try {
+            assertTrue(worker.doWork() is androidx.work.ListenableWorker.Result.Retry)
+            assertEquals("retry_pending", store.syncHealth())
+            assertTrue(store.history().isEmpty())
+            assertTrue(gateway.pushes.isEmpty())
+            db.close(); db = EncryptedFieldDatabase.open(context); store = RoomFieldStore(db, scope)
+            assertTrue(com.sunpride.field.sync.work.SyncWork.shouldStart(store.status(), refresh = false, attempt = 0))
+            assertTrue(worker.doWork() is androidx.work.ListenableWorker.Result.Success)
+            assertEquals("synced", store.syncHealth())
+            assertEquals("cursor-next", store.cursor())
+            assertTrue(gateway.pushes.isEmpty())
+        } finally { com.sunpride.field.sync.work.VisitSyncWorker.testSync = null }
+    }
+
+    @Test fun workerRetriesLostUploadReplyAfterReopenWithoutDuplicatingTheVisit() = runBlocking {
+        val intents = queuedVisit()
+        // Room assigns strictly increasing saved timestamps; compare the actual durable rows, not factory inputs.
+        val saved = store.history().map { it.first }
+        val gateway = Gateway().apply { loseNextPushReply = true }
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val worker = androidx.work.testing.TestListenableWorkerBuilder<com.sunpride.field.sync.work.VisitSyncWorker>(context).build()
+        com.sunpride.field.sync.work.VisitSyncWorker.testSync = { sync(gateway).sync(); store.status() }
+        try {
+            assertTrue(worker.doWork() is androidx.work.ListenableWorker.Result.Retry)
+            assertNull(store.ack(intents[0].requestId))
+            assertEquals(listOf("pending", "pending", "pending"), store.history().map { it.second.state })
+            db.close(); db = EncryptedFieldDatabase.open(context); store = RoomFieldStore(db, scope)
+            assertEquals(saved, store.history().map { it.first })
+            assertTrue(worker.doWork() is androidx.work.ListenableWorker.Result.Success)
+            assertArrayEquals(gateway.pushes[0], gateway.pushes[1])
+            assertEquals(3, gateway.accepted.size)
+            assertEquals(4, gateway.pushes.size)
+            assertEquals(listOf("done", "done", "done"), store.history().map { it.second.state })
+            assertEquals("All sent", store.status().label(150))
+        } finally { com.sunpride.field.sync.work.VisitSyncWorker.testSync = null }
     }
 
     @Test fun acceptedWhileSendingCompletesCheckinNoteAndCheckout() = runBlocking {

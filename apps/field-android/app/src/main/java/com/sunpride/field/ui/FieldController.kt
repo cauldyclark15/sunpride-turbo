@@ -287,7 +287,9 @@ data class TodayData(val visits: List<VisitDisplay> = emptyList(), val lastSynce
                      val partnerMode:Boolean=false,val partner:JSONObject?=null,
                      val tomorrow: List<VisitDisplay> = emptyList(),
                      /** A bounded refresh is unfinished; WorkManager retries it with fresh proof. */
-                     val refreshPending: Boolean = false)
+                     val refreshPending: Boolean = false,
+                     /** No reply yet (or another send owns the work); retry without asking for another save. */
+                     val sendPending: Boolean = false)
 
 private const val TEAM_CACHE = "local.team"
 private const val SALES_CACHE = "local.daysales"
@@ -467,7 +469,7 @@ class LiveFieldBackend(
             runCatching { resumeStoreLocations() }
         }
         val status = syncStatus()
-        if (status.queued + status.sending > 0 && status.health != "held_for_review")
+        if (isSignedIn && com.sunpride.field.sync.work.SyncWork.shouldRun(status))
             com.sunpride.field.sync.work.SyncWork.enqueue(context)
         if (status.photosWaiting > 0 && status.health != "held_for_review")
             com.sunpride.field.evidence.EvidenceWork.enqueue(context)
@@ -1161,6 +1163,7 @@ class LiveFieldBackend(
         var fingerprint = prefs.getString("$key.scope", null)
         var warning: String? = null
         var refreshPending = false
+        var waiting: com.sunpride.field.sync.SyncRetry.Waiting? = null
         var failed = prefs.getBoolean("$key.failed", true)
         val terminal = prefs.getInt("$key.updateVersion", -1) == com.sunpride.field.BuildConfig.VERSION_CODE
         if(!sync&&prefs.getBoolean("$key.partner",false))return dsrToday(deviceId,signer,null,expectedKey=key)
@@ -1207,7 +1210,7 @@ class LiveFieldBackend(
                             val done=scoped.history().filter { com.sunpride.field.storage.WorkforceForms.isForm(it.first.kind)&&it.second.state=="done" }
                             if(done.any { scoped.visitPhotos(it.first.clientVisitId).any { p->p.photoType in com.sunpride.field.storage.WorkforceForms.PHOTO_TYPES } })
                                 com.sunpride.field.evidence.EvidenceWork.enqueue(context)
-                        }).sync(existing)
+                        }, onWaiting = { waiting = it }).sync(existing)
                 }
                 val healthScope = storedScope()
                 if(healthScope!=null&&healthScope.fingerprint==verifiedMe.getJSONObject("scope").getString("fingerprint")) {
@@ -1230,12 +1233,23 @@ class LiveFieldBackend(
                 if(!failed) runCatching {sapMasters(true)} // F-004: independent authorized master cursor, no parallel selling book.
                 com.sunpride.field.diagnostics.SafeLog.event(context, if (failed) "sync_retry" else "sync_complete")
                 prefs.edit().putBoolean("$key.failed", failed).apply()
-                Telemetry.process("sync", "run", if (failed) "failed" else "completed", errorCode = if (failed) health ?: "no_partition" else null)
+                Telemetry.process("sync", "run", if (waiting != null) "pending" else if (failed) "failed" else "completed",
+                    errorCode = waiting?.code ?: if (failed) health ?: "no_partition" else null)
                 reportSyncHealth(health ?: "unknown")
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                waiting = if (com.sunpride.field.sync.SyncRetry.waitingForSignal(e))
+                    com.sunpride.field.sync.SyncRetry.Waiting.SIGNAL else null
+                // The account check can lose signal before VisitSync starts. Persist its unfinished
+                // attempt too, so an empty outbox or an app restart cannot discard the wake-up.
+                if (waiting != null && sessionKey() == key) storedScope()?.let { scope ->
+                    val scoped = EncryptedFieldDatabase.store(context, scope)
+                    try { runBlocking { if (scoped.syncHealth() != "held_for_review") scoped.setSyncHealth("retry_pending") } }
+                    finally { scoped.close() }
+                }
                 com.sunpride.field.diagnostics.SafeLog.event(context, "sync_retry")
                 refreshPending = com.sunpride.field.sync.SyncRefresh.pending(e)
-                Telemetry.process("sync", "run", if (refreshPending) "pending" else "failed", errorCode = failureCode(e))
+                Telemetry.process("sync", "run", if (refreshPending || waiting != null) "pending" else "failed", errorCode = failureCode(e))
                 if (!refreshPending && !offlineFailure(e)) Telemetry.error("sync", "sync_failed", e)
                 reportSyncHealth(if (refreshPending) "refresh_pending" else "failed")
                 // FLD-171: the server ended this session; the controller returns to sign-in with the reason.
@@ -1277,11 +1291,11 @@ class LiveFieldBackend(
         }
         // WorkManager persists this delayed retry even if Home closes. The worker owns its own
         // bounded backoff, so it must not append a new job on every unsuccessful refresh.
-        if (scheduleRemainder && refreshPending)
+        if (scheduleRemainder && (refreshPending || waiting != null))
             com.sunpride.field.sync.work.SyncWork.enqueueRefresh(context)
         if (subject == null || fingerprint == null || prefs.getString("$key.device", null) != deviceId)
             return TodayData(warning = warning ?: if (terminal) "Update required" else null, updateRequired = terminal,
-                refreshPending = refreshPending)
+                refreshPending = refreshPending, sendPending = waiting != null)
         val db = EncryptedFieldDatabase.shared(context)
         val store = EncryptedFieldDatabase.store(context, StoreScope(subject, deviceId, fingerprint))
         return runBlocking {
@@ -1329,9 +1343,8 @@ class LiveFieldBackend(
                 com.sunpride.field.ui.team.TeamRepository.offered(store.employeeRole()),
                 routeCode = store.routeCode(), sales = daySales(store, day, sync),targets=targetProgress(store,day,sync),
                 tomorrow = store.todaysVisits(LocalDate.parse(day).plusDays(1).toString()).map { row -> plannedVisitDisplay(row,outletRows,customers) },
-                refreshPending = refreshPending)
-            if (scheduleRemainder && sync && result.syncStatus.queued + result.syncStatus.sending > 0 &&
-                result.syncStatus.held == 0 && result.syncStatus.health != "held_for_review")
+                refreshPending = refreshPending, sendPending = waiting != null)
+            if (scheduleRemainder && sync && waiting == null && com.sunpride.field.sync.work.SyncWork.shouldRun(result.syncStatus))
                 com.sunpride.field.sync.work.SyncWork.enqueue(context)
             // AND-016: a sync may have just delivered the Start ack that photos were waiting for.
             if (sync && result.syncStatus.photosWaiting > 0 && result.syncStatus.health != "held_for_review")

@@ -537,11 +537,89 @@ class VisitSyncTest {
         }
     }
 
+    /** SP-0390: failed downloads still have work to do even with no upload rows. */
+    @Test fun lostPullReplyRemainsPendingThenCompletesWithoutAnotherSave() = runBlocking {
+        val store = Store(); val transport = Transport()
+        val waits = mutableListOf<SyncRetry.Waiting>()
+        val session = FieldSyncSession(identity.account, identity.deviceId, { store }, { error("unnecessary download") },
+            SignedVisitGateway(transport, Signer(), identity.deviceId, { 0L }), onWaiting = { waits += it })
+        transport.handler = { _, _ -> throw BootstrapFailure(BootstrapFailure.Kind.OFFLINE) }
+        session.sync(identity)
+        assertEquals(listOf(SyncRetry.Waiting.SIGNAL), waits)
+        assertEquals("retry_pending", store.health)
+        assertEquals(0, store.successes)
+        assertEquals("old", store.cursor())
+        assertTrue(com.sunpride.field.sync.work.SyncWork.shouldRun(com.sunpride.field.ui.syncstatus.SyncStatus(health = store.health)))
+        waits.clear()
+        transport.handler = { path, _ -> assertTrue(path.endsWith("pull")); 200 to pull("recovered") }
+        session.sync(identity)
+        assertTrue(waits.isEmpty())
+        assertEquals("synced", store.health)
+        assertEquals("recovered", store.cursor())
+        assertEquals(1, store.successes)
+        assertTrue(store.rows.isEmpty())
+    }
+
+    @Test fun lostUploadReplyRetriesTheExactSaveAndDoesNotDuplicateAcceptedWork() = runBlocking {
+        val store = Store(); val transport = Transport(); val saved = enqueue(store, "visit.checkIn")
+        val waits = mutableListOf<SyncRetry.Waiting>()
+        val applied = mutableSetOf<String>(); var dropReply = true
+        transport.handler = { path, body ->
+            if (path.endsWith("pull")) 200 to pull() else {
+                val ops = body.getJSONArray("operations")
+                applied += ops.getJSONObject(0).getString("clientRequestId")
+                if (dropReply) { dropReply = false; throw BootstrapFailure(BootstrapFailure.Kind.OFFLINE) }
+                200 to pushResult(ops)
+            }
+        }
+        val session = FieldSyncSession(identity.account, identity.deviceId, { store }, { error("unnecessary download") },
+            SignedVisitGateway(transport, Signer(), identity.deviceId, { 0L }), onWaiting = { waits += it })
+        session.sync(identity)
+        assertEquals(listOf(SyncRetry.Waiting.SIGNAL), waits)
+        assertNull(store.ack(saved.requestId))
+        assertEquals("pending", store.history().single().second.state)
+        assertEquals(saved, store.history().single().first)
+        waits.clear()
+        session.sync(identity)
+        assertTrue(waits.isEmpty())
+        val pushes = transport.sent.filter { it.first.endsWith("push") }
+        assertEquals(2, pushes.size)
+        assertArrayEquals(pushes[0].second, pushes[1].second)
+        assertEquals(setOf(saved.requestId), applied)
+        assertEquals("done", store.history().single().second.state)
+        assertEquals(saved, store.history().single().first)
+        assertEquals("synced", store.health)
+    }
+
+    @Test fun anOverlappingSendIsPendingNotAnotherFailedAttempt() = runBlocking {
+        val store = Store(); val transport = Transport()
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        transport.handler = { _, _ ->
+            entered.countDown()
+            check(release.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            200 to pull()
+        }
+        val first = async(kotlinx.coroutines.Dispatchers.Default) { engine(store, transport).sync() }
+        try {
+            assertTrue(entered.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            val waits = mutableListOf<SyncRetry.Waiting>()
+            FieldSyncSession(identity.account, identity.deviceId, { store }, { error("unnecessary download") },
+                SignedVisitGateway(transport, Signer(), identity.deviceId, { 0L }), onWaiting = { waits += it }).sync(identity)
+            assertEquals(listOf(SyncRetry.Waiting.IN_PROGRESS), waits)
+        } finally { release.countDown() }
+        assertTrue(first.await())
+        assertEquals("synced", store.health)
+    }
+
     @Test fun unknownPullConflictDoesNotEnterTheQuietRefreshPath() = runBlocking {
         val store = Store(); val transport = Transport()
         var downloads = 0
+        val waits = mutableListOf<SyncRetry.Waiting>()
         transport.handler = { _, _ -> 409 to """{"version":2,"serverTime":123,"error":{"code":"future_conflict","retryable":false}}""" }
-        engine(store, transport) { downloads++ }.sync()
+        FieldSyncSession(identity.account, identity.deviceId, { store }, { downloads++; identity.fingerprint },
+            SignedVisitGateway(transport, Signer(), identity.deviceId, { 0L }), onWaiting = { waits += it }).sync(identity)
+        assertTrue(waits.isEmpty())
         assertEquals(0, downloads)
         assertEquals("retry_pending", store.health)
         assertEquals(0, store.successes)

@@ -107,10 +107,14 @@ class VisitSync(private val gateway: SignedVisitGateway, private val store: Fiel
         private val flights = java.util.concurrent.ConcurrentHashMap<StoreScope, Mutex>()
         private val attempts = java.util.concurrent.ConcurrentHashMap<StoreScope, java.util.concurrent.atomic.AtomicInteger>()
     }
+    /** Per-attempt cause only; never persist or display a transport message. */
+    internal var lastFailure: Exception? = null
+        private set
     private val flight = flights.computeIfAbsent(scope) { Mutex() }
     private val retry = attempts.computeIfAbsent(scope) { java.util.concurrent.atomic.AtomicInteger() }
     suspend fun sync(): Boolean = withContext(Dispatchers.IO) {
         if (!flight.tryLock()) return@withContext false
+        lastFailure = null
         try {
             store.resetSending() // Recover an interrupted send; replay retains the immutable request ID.
             if (store.syncHealth() == "held_for_review") return@withContext true
@@ -131,7 +135,9 @@ class VisitSync(private val gateway: SignedVisitGateway, private val store: Fiel
                 }
                 retry.set(0)
                 store.markSyncSuccess(now())
+                lastFailure = null
             } catch (e: BootstrapFailure) {
+                lastFailure = e
                 when (e.kind) {
                     // A confirmed removal also drops the cached plan/prices (QSR-010); an unexplained
                     // 401 or an update gate only holds, so a recoverable state keeps offline reads.
@@ -142,7 +148,7 @@ class VisitSync(private val gateway: SignedVisitGateway, private val store: Fiel
                     else -> backoff()
                 }
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-            catch (_: Exception) { backoff() }
+            catch (e: Exception) { lastFailure = e; backoff() }
             true
         } finally {
             kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { store.resetSending() }
@@ -165,8 +171,10 @@ class VisitSync(private val gateway: SignedVisitGateway, private val store: Fiel
                 pull()
                 retry.set(0)
                 store.markSyncSuccess(now())
+                lastFailure = null
                 return
             } catch (e: BootstrapFailure) {
+                lastFailure = e
                 when (e.kind) {
                     BootstrapFailure.Kind.RESTART -> {
                         store.holdForReview()

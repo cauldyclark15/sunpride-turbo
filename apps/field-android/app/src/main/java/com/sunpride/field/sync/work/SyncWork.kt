@@ -46,9 +46,8 @@ object SyncWork {
      * changed today's plan) is retried once through the same verified path as "Sync now" (fresh sign-in check +
      * bootstrap proof), instead of waiting for a manual tap. Work from an earlier sign-in/work area stays held.
      */
-    fun shouldRun(s: com.sunpride.field.ui.syncstatus.SyncStatus): Boolean = s.pending &&
-        com.sunpride.field.ui.syncstatus.SyncStatus.HELD_EARLIER !in s.heldReasons &&
-        (s.queued + s.sending > 0 || s.held > 0)
+    fun shouldRun(s: com.sunpride.field.ui.syncstatus.SyncStatus): Boolean =
+        com.sunpride.field.sync.SyncRetry.shouldRun(s)
 
     /** A normal send can finish its last row before the next pull asks for a refresh. */
     fun shouldStart(status: com.sunpride.field.ui.syncstatus.SyncStatus, refresh: Boolean, attempt: Int): Boolean =
@@ -81,7 +80,7 @@ class VisitSyncWorker(context: Context, parameters: WorkerParameters) : Coroutin
             SafeLog.event(app, "sync_started")
             val data = backend.today(device, backend.loadSigner(), sync = true, scheduleRemainder = false)
             if (data.syncStatus.health == "synced") runCatching { backend.warmCustomerSetup() }
-            outcome(data.syncStatus, app, data.refreshPending)
+            outcome(data.syncStatus, app, data.refreshPending, data.sendPending)
         } catch (e: kotlinx.coroutines.CancellationException) {
             SafeLog.event(app, "worker_stopped")
             throw e
@@ -89,14 +88,15 @@ class VisitSyncWorker(context: Context, parameters: WorkerParameters) : Coroutin
             SafeLog.event(app, "sync_retry"); Result.retry()
         } finally { SyncWork.finishedRun() }
     }
-    private fun outcome(status: com.sunpride.field.ui.syncstatus.SyncStatus, app: Context, refreshPending: Boolean = false): Result = when {
+    private fun outcome(status: com.sunpride.field.ui.syncstatus.SyncStatus, app: Context, refreshPending: Boolean = false, sendPending: Boolean = false): Result = when {
+        sendPending -> { SafeLog.event(app, "sync_retry"); Result.retry() }
         refreshPending && com.sunpride.field.sync.SyncRefresh.retry(runAttemptCount) -> {
             SafeLog.event(app, "sync_retry"); Result.retry()
         }
         refreshPending || status.held > 0 || status.health == "held_for_review" -> {
             SafeLog.event(app, "sync_held"); Result.success()
         }
-        status.queued + status.sending > 0 -> { SafeLog.event(app, "sync_retry"); Result.retry() }
+        com.sunpride.field.sync.SyncRetry.shouldRun(status) -> { SafeLog.event(app, "sync_retry"); Result.retry() }
         else -> { SafeLog.event(app, "sync_complete"); Result.success() }
     }
 }

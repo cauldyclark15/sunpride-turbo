@@ -15,6 +15,7 @@ class FieldSyncSession(
     private val bootstrap: () -> String,
     private val gateway: SignedVisitGateway,
     private val afterSync: suspend (FieldStore) -> Unit = {},
+    private val onWaiting: (SyncRetry.Waiting) -> Unit = {},
 ) {
     suspend fun sync(cached: StoreScope?): StoreScope = SyncPullRecovery.track { recovery ->
         require(cached == null || cached.account == subject && cached.deviceId == deviceId)
@@ -37,11 +38,14 @@ class FieldSyncSession(
         val active = current
         val store = stores(active)
         try {
-            VisitSync(gateway, store, active, bootstrap = { current = download() }).sync()
+            val attempt = VisitSync(gateway, store, active, bootstrap = { current = download() })
+            val ran = attempt.sync()
+            if (!ran) onWaiting(SyncRetry.Waiting.IN_PROGRESS)
+            else if (SyncRetry.waitingForSignal(attempt.lastFailure)) onWaiting(SyncRetry.Waiting.SIGNAL)
             afterSync(store)
             // SP-0282: do not hide the refusal just because VisitSync returned (it also returns on retry/hold).
             // A different scope must not certify the earlier partition's recovery.
-            if (current == active && store.syncHealth() == "synced" && store.cursor() != null)
+            if (ran && attempt.lastFailure == null && current == active && store.syncHealth() == "synced" && store.cursor() != null)
                 recovery.recovered()
         } finally { store.close() }
         current
