@@ -4,6 +4,19 @@ Temporary cloud hosting on jc's LKE cluster (`lke495913-ctx`). Other production 
 cluster: **touch only namespace `sunpride`**. Shared things we only read: IngressClass `nginx`,
 ClusterIssuer `cnc-cert`, secret `default/regcred` (copied into `sunpride`).
 
+## Sunpride equipment move preparation (SP-0397)
+
+For the 21 December 2026 on-premises discussion, use the
+[readiness brief](../../docs/runbooks/SP-0397_ON_PREMISES_READINESS.md) and
+[transfer record](../../docs/templates/SP-0397_TRANSFER_RECORD.md).
+They distinguish inspected source configuration from unverified Sunpride equipment/access,
+and a one-time host transfer from the unresolved scheduled-copy proposal. No move, second
+live transaction store, outage, purchase, SAP connection or release-schedule change is approved.
+
+The Mac-to-LKE copy/cutover instructions below describe the earlier transfer direction;
+`copy-data.sh` writes to the current LKE namespace, recreates its database and replaces files.
+Do not run it for SP-0397 preparation or treat those old timings as a new outage commitment.
+
 ## What runs
 
 | Workload | Kind | Image | Requests / limits | Storage |
