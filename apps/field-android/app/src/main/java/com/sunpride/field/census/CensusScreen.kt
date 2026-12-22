@@ -100,6 +100,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
         locationJob?.cancel(); locationJob = null; locating = false
     }
     var savingDraft by remember { mutableStateOf(false) }
+    var confirmDiscard by rememberSaveable { mutableStateOf(false) }
     // Edit store: the same form, filled from the store; the office checks the changes before they replace the record.
     // E2E-010: keyed by the store, so the form fills from the customer even when the record arrives after the
     // first frame (it otherwise kept the empty first values: name, owner and phone had to be retyped).
@@ -139,6 +140,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
     var pending by remember { mutableStateOf<JSONObject?>(null) }
     // SP-0170 Add customer: the client's fields; reference lists from the census setup, geography kept on the phone.
     val setup = remember(config) { CustomerCapture.setup(config) }
+    var draftSource by remember { mutableStateOf(held) }
     var form by remember { mutableStateOf(held?.form ?: CustomerCapture.Form()) }
     // Search text may be a store, code or address. Offer it explicitly, never as the person's name.
     var searchedName by remember { mutableStateOf(initialName.trim().take(200).takeIf {
@@ -196,6 +198,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
                 savedDrafts = keep.customers.saved
                 showDrafts = requestedDrafts || (keep.customers.active == null && initialName.isBlank() && savedDrafts.isNotEmpty())
                 val kept = keep.draft
+                draftSource = kept
                 if (kept != null && (!kept.isEmpty() || keep.customers.activeId != null)) {
                     form = kept.form; searchedName = null
                     fix = kept.fix; jpeg = kept.photo ?: jpeg; if (kept.fix != null) mode = "gps"; draftRestored = true
@@ -212,10 +215,30 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
                 else "Lists unavailable. Connect, then reopen Add customer."
         }
     }
+    // A holder restored after opening is newer than these inputs. Hydrate it before
+    // automatic retention can replace it; ordinary local edits acknowledge their own writes below.
+    LaunchedEffect(held) {
+        if (!edit && held != draftSource && keep.session == draftSession && backend?.customerDraftOwner == draftOwner) {
+            held?.let { restored ->
+                form = restored.form; fix = restored.fix; jpeg = restored.photo
+                mode = if (restored.fix == null) "" else "gps"
+                searchedName = null; draftRestored = !restored.isEmpty()
+            }
+            savedDrafts = keep.customers.saved
+            draftSource = held
+        }
+    }
     // SP-0176: keep the draft on every change (debounced), and once more when the screen closes.
-    val draftAllowed by rememberUpdatedState(draftLoaded && !edit && savedNotice == null && !savingDraft && !busy && !showDrafts && keep.session == draftSession)
-    // SP-0196: every change is kept above the screen at once; the phone copy follows (numbered, newest wins).
-    SideEffect { if (draftAllowed) keep.keep(CustomerCapture.Draft(form, fix, jpeg)) }
+    val draftAllowed by rememberUpdatedState(draftLoaded && !edit && savedNotice == null && !savingDraft && !busy && !showDrafts && keep.session == draftSession && held == draftSource)
+    // Never apply an older composition after a preload replaced its holder.
+    val checkpointDraft = CustomerCapture.Draft(form, fix, jpeg)
+    val checkpointAllowed = draftAllowed
+    SideEffect {
+        if (checkpointAllowed && keep.draft === held) {
+            keep.keep(checkpointDraft)
+            draftSource = keep.draft
+        }
+    }
     fun persistDraft(json: String?, ticket: Long) {
         val b = backend ?: error("Customer draft storage unavailable")
         check(b.customerDraftOwner == draftOwner) { "Session changed" }
@@ -228,7 +251,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
     }
     fun draftCheckpoint(): (() -> Boolean)? {
         val b = backend ?: return null
-        if (!draftAllowed || busy || savingDraft || showDrafts || savedNotice != null || keep.session != draftSession) return null
+        if (!draftAllowed || busy || savingDraft || showDrafts || savedNotice != null || keep.session != draftSession || keep.draft != draftSource) return null
         // Read the current input states even if the last keystroke has not recomposed yet.
         return keep.checkpoint(CustomerCapture.Draft(form, fix, jpeg)) { json ->
             check(keep.session == draftSession && b.customerDraftOwner == draftOwner) { "Session changed" }
@@ -403,7 +426,8 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
                 }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                saveNote = "Draft not saved. Tap Save as draft to retry."
+                saveNote = if (notice == DRAFT_DISCARDED) "Draft not discarded. Your details are still here. Try again."
+                    else "Draft not saved. Tap Save as draft to retry."
             } finally { busy = false; savingDraft = false }
         }
     }
@@ -420,7 +444,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
         if (requestedDrafts && draftLoaded && keep.customers.active?.isEmpty() == false) browseDrafts()
     }
     fun discardDraft(after: () -> Unit = {}) {
-        storeDrafts(keep.customers.clear(), "Draft discarded", after = after)
+        storeDrafts(keep.customers.clear(), DRAFT_DISCARDED, after = after)
     }
     fun openDraft(id: String) {
         if (busy) return
@@ -428,7 +452,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
         val d = checkNotNull(next.active)
         reset(keepLocation = false); keep.replace(next)
         form = CustomerCapture.resolveBarangay(CustomerCapture.resolveMunicipality(CustomerCapture.resolveAssignment(d.form, setup), geography), geography)
-        fix = d.fix; jpeg = d.photo; mode = if (d.fix == null) "" else "gps"
+        fix = d.fix; jpeg = d.photo; mode = if (d.fix == null) "" else "gps"; draftSource = d
         camera = false; showDrafts = false
         draftRestored = true; message = DRAFT_KEPT
     }
@@ -735,8 +759,8 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
             }, Modifier.fillMaxWidth().testTag("customer-drafts-new"), !busy)
             else {
             if (!edit && draftLoaded && (!CustomerCapture.Draft(form, fix, jpeg).isEmpty() || keep.customers.activeId != null))
-                TextButton({ discardDraft() },
-                    Modifier.fillMaxWidth().testTag("census-discard"), enabled = !busy) { Text("Discard draft") }
+                TextButton({ focus.clearFocus(); keyboard?.hide(); confirmDiscard = true },
+                    Modifier.fillMaxWidth().testTag("census-discard"), enabled = !busy) { Text("Discard and start again") }
             val note = saveNote ?: if (marked.isNotEmpty()) CensusRules.missingSummary(marked.size)
                 else if (customerMarks.size == 1) customerMarks.values.single()
                 else if (customerMarks.isNotEmpty()) CensusRules.missingSummary(customerMarks.size) else null
@@ -752,6 +776,11 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
             }
         }
     }
+    if (confirmDiscard && !edit) CustomerDiscardDialog(
+        onKeepEditing = { confirmDiscard = false },
+        onSaveDraft = { confirmDiscard = false; saveAsDraft() },
+        onDiscard = { confirmDiscard = false; discardDraft() },
+    )
     savedNotice?.let { text ->
         AlertDialog(onDismissRequest = { savedNotice = null; onBack() },
             confirmButton = { TextButton({ savedNotice = null; onBack() }, Modifier.testTag("census-saved-ok")) { Text("OK") } },
@@ -782,6 +811,7 @@ internal const val SAVED_ONLINE = "Sent · awaiting approval"
 internal const val SAVED_OFFLINE = "Saved on phone · will send when connected"
 internal const val DRAFT_KEPT = "Draft restored"
 internal const val DRAFT_SAVED = "Draft saved"
+internal const val DRAFT_DISCARDED = "Draft discarded"
 private fun isOnline(context: android.content.Context): Boolean = runCatching {
     val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
     val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false

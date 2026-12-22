@@ -24,7 +24,8 @@ import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 
-/** SP-0244: fake boundaries only; no camera, location permission, network or phone mutation is needed. */
+/** SP-0244: fake boundaries only; no camera, location permission, network or phone mutation is needed.
+ * Use title-cased sample names to isolate retention from the existing on-blur formatting policy (SP-0182). */
 class CustomerDraftScreenTest {
     @get:Rule val rule = createAndroidComposeRule<androidx.activity.ComponentActivity>()
     private class Backend : FieldBackend {
@@ -62,14 +63,14 @@ class CustomerDraftScreenTest {
         rule.onAllNodesWithText("Save as draft").assertCountEquals(1)
         rule.onNodeWithTag("customer-save-draft-top").assertDoesNotExist()
         rule.onNodeWithTag("customer-save-draft").assertIsDisplayed()
-        rule.onNodeWithTag("customer-firstName").performScrollTo().performTextInput("First customer")
+        rule.onNodeWithTag("customer-firstName").performScrollTo().performTextInput("First Customer")
         rule.onNodeWithTag("census-camera").performScrollTo()
         rule.onAllNodesWithText("Save as draft").assertCountEquals(1)
         rule.onNodeWithTag("customer-save-draft").assertIsDisplayed().performClick()
         waitTag("customer-drafts-new")
         rule.onAllNodesWithText("Save as draft").assertCountEquals(0)
         rule.onNodeWithTag("customer-drafts-new").performClick()
-        rule.onNodeWithTag("customer-firstName").performScrollTo().performTextInput("Second customer")
+        rule.onNodeWithTag("customer-firstName").performScrollTo().performTextInput("Second Customer")
         rule.onNodeWithTag("customer-save-draft").performClick()
         waitTag("customer-drafts-new")
         rule.runOnIdle { generation.value++ }
@@ -77,7 +78,7 @@ class CustomerDraftScreenTest {
         rule.onNodeWithTag("customer-draft-${CustomerDrafts.parse(backend.disk).saved.first().id}").performScrollTo().performClick()
         rule.onAllNodesWithText("Save as draft").assertCountEquals(1)
         rule.onNodeWithTag("customer-save-draft").assertIsDisplayed()
-        rule.onNodeWithTag("customer-firstName").assertTextContains("First customer")
+        rule.onNodeWithTag("customer-firstName").assertTextContains("First Customer")
         rule.onNodeWithTag("census-save").performClick()
         waitTag("customer-missing-registeredName")
         rule.onNodeWithTag("customer-missing-coordinates").assertDoesNotExist() // SP-0243: location never blocks final Save.
@@ -95,16 +96,16 @@ class CustomerDraftScreenTest {
             androidx.compose.runtime.key(generation.value) { MaterialTheme { CensusScreen(backend, noLocation, {}) } }
         }
         waitTag("customer-save-draft")
-        rule.onNodeWithTag("customer-firstName").performScrollTo().performTextInput("Kept sample")
-        rule.waitUntil(10_000) { CustomerDrafts.parse(backend.disk).active?.form?.firstName == "Kept sample" }
+        rule.onNodeWithTag("customer-firstName").performScrollTo().performTextInput("Kept Sample")
+        rule.waitUntil(10_000) { CustomerDrafts.parse(backend.disk).active?.form?.firstName == "Kept Sample" }
         rule.runOnIdle { generation.value++ }
         waitTag("customer-save-draft")
-        rule.onNodeWithTag("customer-firstName").performScrollTo().assertTextContains("Kept sample")
+        rule.onNodeWithTag("customer-firstName").performScrollTo().assertTextContains("Kept Sample")
         assertTrue(backend.queued.isEmpty())
         assertTrue(backend.refreshHeld)
         rule.onNodeWithTag("customer-save-draft").performClick()
         waitTag("customer-drafts-new")
-        assertEquals("Kept sample", CustomerDrafts.parse(backend.disk).saved.single().draft.form.firstName)
+        assertEquals("Kept Sample", CustomerDrafts.parse(backend.disk).saved.single().draft.form.firstName)
         assertTrue(backend.refreshHeld)
         assertTrue(backend.queued.isEmpty())
     }
@@ -112,7 +113,7 @@ class CustomerDraftScreenTest {
     @Test fun parallelPreloadBetweenCompositionAndOpeningNeverReplacesTheSavedFormWithEmptyInputs() {
         val backend = Backend()
         val holder = CustomerDraftHolder()
-        val draft = CustomerCapture.Draft(CustomerCapture.Form(firstName = "Preloaded customer", email = "unfinished@"), null, null)
+        val draft = CustomerCapture.Draft(CustomerCapture.Form(firstName = "Preloaded Customer", email = "unfinished@", salesOrgCode = "1000"), null, null)
         var preloaded = false
         rule.setContent { MaterialTheme {
             CensusScreen(backend, noLocation, {}, draftHolder = holder)
@@ -121,7 +122,15 @@ class CustomerDraftScreenTest {
             }
         } }
         waitTag("customer-firstName")
-        rule.onNodeWithTag("customer-firstName").performScrollTo().assertTextContains("Preloaded customer")
+        // The field can exist before the asynchronous holder hydration has rendered.
+        try {
+            rule.waitUntil(10_000) {
+                runCatching { rule.onNodeWithTag("customer-firstName").assertTextContains("Preloaded Customer") }.isSuccess
+            }
+        } catch (e: androidx.compose.ui.test.ComposeTimeoutException) {
+            throw AssertionError("Preload not visible: loaded=${holder.loaded}, holderFirst=${holder.draft?.form?.firstName}, diskFirst=${CustomerDrafts.parse(backend.disk).active?.form?.firstName}", e)
+        }
+        rule.onNodeWithTag("customer-firstName").performScrollTo().assertTextContains("Preloaded Customer")
         rule.runOnIdle { assertEquals(draft.form, holder.draft!!.form) }
     }
 
@@ -129,15 +138,15 @@ class CustomerDraftScreenTest {
         val backend = Backend()
         rule.setContent { MaterialTheme { CensusScreen(backend, noLocation, {}) } }
         waitTag("customer-save-draft")
-        rule.onNodeWithTag("customer-firstName").performScrollTo().performTextInput("Not lost")
+        rule.onNodeWithTag("customer-firstName").performScrollTo().performTextInput("Not Lost")
         backend.failWrites = true
         rule.onNodeWithTag("customer-save-draft").performClick()
         waitTag("census-save-note")
-        rule.onNodeWithTag("customer-firstName").performScrollTo().assertTextContains("Not lost")
+        rule.onNodeWithTag("customer-firstName").performScrollTo().assertTextContains("Not Lost")
         assertTrue(backend.queued.isEmpty())
         backend.failWrites = false
         rule.onNodeWithTag("customer-save-draft").performClick()
         waitTag("customer-drafts-new")
-        assertEquals("Not lost", CustomerDrafts.parse(backend.disk).saved.single().draft.form.firstName)
+        assertEquals("Not Lost", CustomerDrafts.parse(backend.disk).saved.single().draft.form.firstName)
     }
 }
