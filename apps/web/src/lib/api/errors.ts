@@ -41,12 +41,92 @@ export class ApiError extends Error {
   }
 }
 
+/** Exact known refusals, not a pass-through for arbitrary diagnostics.
+ * Match both code and sentence: shared codes can describe different next steps.
+ */
+const refusalMessages: ReadonlyArray<readonly [string, string, string]> = [
+  [
+    "price_unknown",
+    "Set up the missing prices and create a corrected order before approval",
+    "Prices are missing. Set up prices, then create a corrected order before approval.",
+  ],
+  [
+    "price_unknown",
+    "This order was priced before VAT was added to before-VAT prices. Create a corrected order before approval",
+    "This order is missing VAT. Create a corrected order before approval.",
+  ],
+  [
+    "credit_unavailable",
+    "SAP credit is unknown or stale; keep this document pending",
+    "Credit could not be checked. Keep this pending and try again later.",
+  ],
+  [
+    "credit_required",
+    "SAP refused the credit amount; request a credit exception",
+    "Credit was refused. Request a credit exception before approval.",
+  ],
+  [
+    "credit_expired",
+    "Refresh SAP credit before confirming",
+    "The credit check expired. Check credit again before approval.",
+  ],
+  [
+    "credit_conflict",
+    "Credit facts changed",
+    "Credit details changed. Refresh and check credit again.",
+  ],
+  [
+    "business_rule",
+    "This key is already registered; manage the existing phone instead",
+    'This phone is already registered. Open it in Setup > Phones and choose "Give to another person".',
+  ],
+  [
+    "business_rule",
+    "This phone is not known yet. On the phone tap Check again, then it appears in the list above.",
+    "This phone is not in the list yet. Tap Check again on the phone, then refresh the waiting list.",
+  ],
+  [
+    "business_rule",
+    "More than one phone matches. Choose the phone from the waiting list above.",
+    "More than one phone matches. Choose the phone from the waiting list.",
+  ],
+  [
+    "business_rule",
+    "This phone was already registered or rejected. Refresh the waiting list above.",
+    "This phone was already registered or rejected. Refresh the waiting list.",
+  ],
+  [
+    "conflict",
+    "This phone was already registered or rejected",
+    "This phone was already registered or rejected. Refresh the waiting list.",
+  ],
+  [
+    "business_rule",
+    "Finish the pending recovery or handover before reinstating this phone",
+    "This phone has an unfinished recovery or handover. Finish it before reinstating the phone.",
+  ],
+  [
+    "out_of_scope",
+    "Price conditions are maintained at national office scope",
+    "Price conditions are managed by the national office. Ask them to update the prices.",
+  ],
+];
+
 /** Plain screen copy. Never change the error's identity, retry rules or details. */
 export function userErrorMessage(code: string, message: string): string {
+  const text = message.replace(/\s+/g, " ").trim();
+  const refusal = refusalMessages.find(
+    ([knownCode, knownMessage]) => code === knownCode && text === knownMessage,
+  );
+  if (refusal) return refusal[2];
   if (code === "unauthenticated" || code === "session_expired")
     return "Sign-in ended. Tap Sign in.";
   if (code === "forbidden" || code === "permission_denied")
     return "Not allowed. Ask the office for access.";
+  if (code === "out_of_scope")
+    return "This is outside your area. Ask the office for access.";
+  if (code === "no_scope")
+    return "Your account has no area assigned. Ask the office to set it.";
   if (code === "not_found") return "Item unavailable. Refresh the list.";
   if (code === "conflict" || code === "stale_version")
     return "Details changed. Refresh, then try again.";
@@ -55,7 +135,6 @@ export function userErrorMessage(code: string, message: string): string {
   if (code === "network_error")
     return "No connection. Check your signal, then try again.";
   if (code === "aborted") return "Stopped. Tap Try again.";
-  const text = message.replace(/\s+/g, " ").trim();
   const technical =
     /\b(sync\w*|outbox|queue\w*|projection\w*|posting|version|device\s*id|envelope|idempotenc\w*|payload|server|database|schema|canonical|bootstrap|ledger|endpoint|HTTP|SQL|SP-\d+)\b|[{}_]|https?:\/\/|[a-f\d]{8}-[a-f\d-]{27,}/i;
   // Short field errors retain the useful field name; arbitrary diagnostics don't.
