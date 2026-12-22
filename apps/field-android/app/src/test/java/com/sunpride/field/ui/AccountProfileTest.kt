@@ -62,6 +62,44 @@ class AccountProfileTest {
         assertNull(AccountProfileRepository(session, saved) { throw offline }.load())
     }
 
+    @Test fun cachedDisplayHasNoNetworkAndNeverBorrowsAnotherSignInsCopy() {
+        val session = InMemorySessionVault().apply { saveSession("sps_sample_a") }
+        val saved = InMemorySessionVault()
+        val value = AccountProfileRepository(session, saved) { me() }.load()
+        val repo = AccountProfileRepository(session, saved) { fail("A local display read cannot fetch"); me() }
+        assertEquals(value, repo.cached())
+        session.wipe()
+        assertNull(repo.cached())
+        session.saveSession("sps_sample_b")
+        assertNull(repo.cached())
+    }
+
+    @Test fun refusalBlocksTheCopyEvenWhenDeletingItFailsAndOldSuccessCannotRestoreIt() {
+        val session = InMemorySessionVault().apply { saveSession("sps_sample_a") }
+        val stored = InMemorySessionVault()
+        AccountProfileRepository(session, stored) { me() }.load()
+        val saved = object : com.sunpride.field.auth.SessionVault by stored {
+            override fun wipe() { error("Injected storage failure") }
+        }
+        var action: () -> JSONObject = { throw ServerError("profile_unavailable") }
+        val repo = AccountProfileRepository(session, saved) { action() }
+        assertThrows(ServerError::class.java) { repo.load() }
+        assertNotNull(stored.readSession()) // Reads still work: the latch, not a broken reader, blocks the old copy.
+        assertNull(repo.cached())
+        action = { throw offline }
+        assertNull(repo.load())
+        action = {
+            action = { throw ServerError("profile_unavailable") }
+            assertThrows(ServerError::class.java) { repo.load() }
+            me("Delayed old answer")
+        }
+        assertThrows(CancellationException::class.java) { repo.load() }
+        assertNull(repo.cached())
+        action = { me("Current answer") }
+        assertEquals("Current answer", repo.load()?.fullName)
+        assertEquals("Current answer", repo.cached()?.fullName)
+    }
+
     @Test fun lateAnswerCannotSaveOrReturnAnOldAccountAfterSameTokenRenewal() {
         val session = InMemorySessionVault().apply { saveSession("sps_sample_a") }
         val saved = InMemorySessionVault()

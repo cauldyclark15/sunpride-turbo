@@ -61,6 +61,46 @@ class TelemetryQueueTest {
         assertEquals(listOf("id-2", "id-4", "id-5"), queue.peek(10).map { it.id })
     }
 
+    @Test fun unicodeBatchBudgetCountsUtf8BytesAndReopenKeepsUnsentEvents() {
+        val file = folder.newFile("unicode")
+        val q = TelemetryQueue(file, clock = { now })
+        val first = event(1, props = JSONObject().put("label", "店舗".repeat(80)))
+        q.append(first); q.append(first.copy(id = "id-2")); q.append(event(3))
+        val oneByteBudget = first.wire().toString().toByteArray(Charsets.UTF_8).size + 1
+        assertEquals(listOf("id-1"), q.peek(10, oneByteBudget + 10).map { it.id })
+        q.remove(setOf("id-1"))
+        assertEquals(listOf("id-2", "id-3"), TelemetryQueue(file, clock = { now }).peek(10).map { it.id })
+        assertEquals(emptyList<TelemetryEvent>(), q.peek(0))
+    }
+
+    @Test fun failedReplacementPreservesEveryUnacknowledgedByte() {
+        val file = folder.newFile("failure")
+        val q = TelemetryQueue(file, clock = { now })
+        q.append(event(1)); q.append(event(2))
+        val original = file.readText()
+        // An unwriteable staging path: the original must never be truncated as a fallback.
+        java.io.File(file.path + ".new").mkdir()
+        org.junit.Assert.assertThrows(java.io.IOException::class.java) { q.remove(setOf("id-1")) }
+        assertEquals(original, file.readText())
+    }
+
+    @Test fun streamingCompactionKeepsTheExactNewestSuffixWithMixedSizesAndExpiredRows() {
+        val file = folder.newFile("mixed")
+        val q = TelemetryQueue(file, maxBytes = 5_000, maxEvents = 10, clock = { now })
+        repeat(40) { i ->
+            q.append(event(i, props = JSONObject().put("pad", "x".repeat((i % 4) * 150))))
+            assertTrue(file.length() <= 5_000)
+            assertTrue(q.size() <= 10)
+        }
+        val kept = q.peek(100).map { it.id.removePrefix("id-").toInt() }
+        assertEquals((kept.first()..39).toList(), kept)
+        now += TelemetryQueue.MAX_AGE_MS + 1
+        q.append(event(40))
+        q.remove(setOf("not-present"))
+        assertEquals(listOf("id-40"), q.peek(100).map { it.id })
+        assertEquals(1, file.readLines().size)
+    }
+
     @Test fun anEventRoundTripsWithItsSessionAndVersion() {
         val e = event(7, session = "abc").copy(screen = null)
         val back = TelemetryEvent.parse(e.line())!!

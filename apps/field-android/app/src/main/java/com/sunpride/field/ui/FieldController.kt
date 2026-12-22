@@ -68,6 +68,7 @@ interface FieldBackend {
     fun queueMockRefusal(outletId: String) { error("Integrity attempt storage unavailable") }
     fun signOut()
     fun accountProfile(): AccountProfile? = null
+    fun cachedAccountProfile(): AccountProfile? = null
     fun phoneControls(): Boolean = false
     fun officeUpdateRequested(): Boolean = false
     /** FLD-014/171: the plain reason the server last ended this phone's session, until the next sign-in. */
@@ -332,6 +333,7 @@ class LiveFieldBackend(
     private val accountCopy = com.sunpride.field.auth.KeystoreSessionVault(context, "field_account_profile", "sunpride-field-account-profile-aes-v1")
     private val accountRepository = AccountProfileRepository(vault, accountCopy) { functions.api.me() }
     override fun accountProfile(): AccountProfile? = accountRepository.load()
+    override fun cachedAccountProfile(): AccountProfile? = accountRepository.cached()
     private val prefs = context.getSharedPreferences("field_v2_cache_index", Context.MODE_PRIVATE)
     /** FLD-014/171: why the last session ended; survives sign-out's index clear and the worker's process. */
     private val sessionEnd = context.getSharedPreferences("field_session_end", Context.MODE_PRIVATE)
@@ -1731,6 +1733,10 @@ class FieldController(
         val generation = sessionGeneration
         accountLoading = true; accountMessage = null
         try {
+            val saved = withContext(io) { backend.cachedAccountProfile() }
+            if (request != accountRequest || generation != sessionGeneration) return@launch
+            accountProfile = saved
+            // Show this sign-in's saved name/email while the online check runs, not after its timeout.
             val value = withContext(io) { backend.accountProfile() }
             if (request == accountRequest && generation == sessionGeneration) {
                 accountProfile = value

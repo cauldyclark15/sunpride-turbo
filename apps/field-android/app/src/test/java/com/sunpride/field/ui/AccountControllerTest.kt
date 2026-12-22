@@ -7,6 +7,7 @@ import com.sunpride.field.device.DeviceSigner
 import com.sunpride.field.device.JcaDeviceSigner
 import com.sunpride.field.device.KeyProtection
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
@@ -17,12 +18,39 @@ class AccountControllerTest {
         var signedIn = true
         var value: AccountProfile? = AccountProfile("Sample Ana Cruz", "ana@example.test", "sales")
         var read: (() -> AccountProfile?)? = null
+        var cached: AccountProfile? = null
+        override fun cachedAccountProfile() = cached
         override val isSignedIn get() = signedIn
         override fun loadSigner(): DeviceSigner = JcaDeviceSigner(CryptoVectors.privateKey, CryptoVectors.publicKey, KeyProtection.STRONGBOX)
         override fun signIn(email: String, password: String) { signedIn = true }
         override fun signOut() { signedIn = false }
         override fun refreshEnrollment(signer: DeviceSigner) = EnrollmentState.Unregistered
         override fun accountProfile(): AccountProfile? = read?.invoke() ?: value
+    }
+
+    @Test fun savedAccountIsVisibleWhileTheOnlineCheckIsStillWaitingAndSignOutRetiresIt() = runBlocking {
+        val b = Backend().apply { cached = value }
+        val executor = java.util.concurrent.Executors.newSingleThreadExecutor()
+        val io = executor.asCoroutineDispatcher()
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        try {
+            val c = FieldController(b, this, io, EmptyCoroutineContext)
+            c.start().join()
+            b.read = { entered.countDown(); check(release.await(5, java.util.concurrent.TimeUnit.SECONDS)); b.value }
+            val load = c.loadAccount()
+            kotlinx.coroutines.withContext(Dispatchers.IO) { check(entered.await(5, java.util.concurrent.TimeUnit.SECONDS)) }
+            assertEquals(b.cached, c.accountProfile)
+            assertTrue(c.accountLoading)
+            assertFalse(c.busy)
+            // Do not let sign-out wait for the single-thread IO executor occupied by this controlled check.
+            val signOut = c.signOut()
+            kotlinx.coroutines.yield()
+            assertNull(c.accountProfile)
+            release.countDown(); load.join(); signOut.join()
+            assertEquals(EnrollmentState.SignedOut, c.state)
+            assertNull(c.accountProfile)
+        } finally { release.countDown(); io.close(); executor.shutdownNow() }
     }
 
     @Test fun accountWorksBeforePhoneRegistrationAndRefreshesTheCurrentIdentity() = runBlocking {
