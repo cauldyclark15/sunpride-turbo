@@ -1354,3 +1354,112 @@ test("SP-0321 sales orders require an approved MCP for the service month, withou
     before + 1,
   );
 });
+
+test("SP-0412 unplanned phone order explains missing monthly approval to office and seller, then retries once", async () => {
+  const seller = await person("sales", "No approved plan", unit);
+  await h.db`update coverage_plans set status='draft' where assignee_profile_id=${seller.id}`;
+  await h.db`insert into sales_assignments(salesperson_subject,customer_code,territory,active) values(${seller.userId},'ACCT','NORTH',true)`;
+  const [visit] =
+    await h.db`insert into visit_executions(organization_id,client_visit_id,assignee_profile_id,outlet_id,org_unit_id,service_date,source,state,productivity,last_server_time,checked_in_at,checked_out_at)
+    values('sunpride',${crypto.randomUUID()},${seller.id},${outlet},${unit},${today()},'unplanned','completed','pending',now(),now()-interval '1 hour',now()) returning id`;
+  const original = {
+    kind: "order_intent",
+    clientOrderId: crypto.randomUUID(),
+    lines: [{ productId: product, uom: "PC", quantity: 1 }],
+  };
+  const [activity] =
+    await h.db`insert into visit_activities(organization_id,org_unit_id,visit_id,assignee_profile_id,outlet_id,activity_kind,activity,device_time,server_time)
+    values('sunpride',${unit},${visit.id},${seller.id},${outlet},'order_intent',${original},now()-interval '30 minutes',now()) returning id`;
+  const before = (await h.db`select count(*)::int n from orders`)[0].n;
+  const reason =
+    "Salesman has no approved coverage plan for the order's month. Approve the plan for that month before retrying.";
+  const drain = () =>
+    drainFieldOrders({ db: h.db, env: h.env, publish: async () => {} });
+  expect(await drain()).toEqual({ captured: 0, review: 1 });
+  const [queued] =
+    await h.db`select * from order_intent_queue where activity_id=${activity.id}`;
+  expect(queued.status).toBe("review");
+  expect(queued.review_code).toBe("mcp_required");
+  const office = await api(admin, "orders/field-review");
+  expect(office.status).toBe(200);
+  expect(
+    office.body.rows.find((/** @type {any} */ r) => r.id === queued.id),
+  ).toMatchObject({
+    salespersonName: seller.name,
+    reviewCode: "mcp_required",
+    reason,
+  });
+  const { orderDecisions } =
+    await import("../src/domains/fieldreports/mobile.js");
+  const phone = (/** @type {string} */ profileId) =>
+    orderDecisions({ db: h.db }, { profileId, serviceDate: today() });
+  expect(await phone(seller.id)).toEqual([
+    { clientOrderId: original.clientOrderId, status: "office_review", reason },
+  ]);
+  expect(
+    (await phone(sales.id)).some(
+      (/** @type {any} */ r) => r.clientOrderId === original.clientOrderId,
+    ),
+  ).toBe(false);
+  expect((await h.db`select count(*)::int n from orders`)[0].n).toBe(before);
+  expect(
+    await h.db`select id from field_order_captures where visit_id=${visit.id}`,
+  ).toHaveLength(0);
+  expect(
+    (
+      await h.db`select activity from visit_activities where id=${activity.id}`
+    )[0].activity,
+  ).toEqual(original);
+  const retry = async () => {
+    const result = await api(admin, "orders/field-review/retry", {
+      id: queued.id,
+      idempotencyKey: crypto.randomUUID(),
+    });
+    expect(result.status).toBe(200);
+  };
+  // Retry does not bypass the existing approval rule or discard the captured evidence.
+  await retry();
+  expect(await drain()).toEqual({ captured: 0, review: 1 });
+  expect(
+    (
+      await h.db`select review_code from order_intent_queue where id=${queued.id}`
+    )[0].review_code,
+  ).toBe("mcp_required");
+  // A signed prerequisite fixture, not proof of the coverage-plan approval workflow.
+  await h.db`update coverage_plans set status='approved' where assignee_profile_id=${seller.id}`;
+  await retry();
+  expect(await drain()).toEqual({ captured: 1, review: 0 });
+  expect(await drain()).toEqual({ captured: 0, review: 0 });
+  expect(await phone(seller.id)).toEqual([]);
+  expect(
+    (await api(admin, "orders/field-review")).body.rows.some(
+      (/** @type {any} */ r) => r.id === queued.id,
+    ),
+  ).toBe(false);
+  expect(
+    await h.db`select id from field_order_captures where visit_id=${visit.id}`,
+  ).toHaveLength(1);
+  expect((await h.db`select count(*)::int n from orders`)[0].n).toBe(
+    before + 1,
+  );
+  expect(
+    (
+      await h.db`select activity from visit_activities where id=${activity.id}`
+    )[0].activity,
+  ).toEqual(original);
+});
+
+test("SP-0412 monthly approval review uses the structured code, never the error wording", async () => {
+  const { reviewCodeOf, reviewReason } =
+    await import("../src/domains/orders/field-queue.js");
+  const { ApiError } = await import("../src/core/errors.js");
+  expect(
+    reviewCodeOf(new ApiError("mcp_required", 422, "Wording can change")),
+  ).toBe("mcp_required");
+  expect(reviewReason("mcp_required")).toContain(
+    "no approved coverage plan for the order's month",
+  );
+  expect(
+    reviewCodeOf(new ApiError("invalid_request", 422, "MCP required")),
+  ).toBe("needs_review");
+});

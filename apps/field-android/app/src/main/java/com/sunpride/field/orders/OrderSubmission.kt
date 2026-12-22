@@ -38,6 +38,7 @@ enum class OrderStatus(val label: String) {
     // The office has the order; it is not yet a priced sales order (no price list yet). SP-0124: no
     // "posted" wording; that implies the accounting system, which is out of scope for the beta.
     RECEIVED("Received by office"),
+    OFFICE_REVIEW("Waiting for office action"),
     // E2E-018: the office's decision, learned on sync. A rejected order is never shown as merely received.
     APPROVED("Approved by office"),
     REJECTED("Rejected by office"),
@@ -202,6 +203,7 @@ object OrderSubmission {
         val state = rows.firstOrNull { it.first.requestId == id }?.second
         // E2E-018: the office's decision wins once known (the order reached it, so the request was delivered).
         when (decisions[draft.draftId]?.status) {
+            "office_review" -> return OrderStatus.OFFICE_REVIEW
             "rejected", "voided" -> return OrderStatus.REJECTED
             "approved", "posted", "fulfilled" -> return OrderStatus.APPROVED
         }

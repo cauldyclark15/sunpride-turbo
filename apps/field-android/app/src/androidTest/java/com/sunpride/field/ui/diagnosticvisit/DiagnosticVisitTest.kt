@@ -52,8 +52,9 @@ class DiagnosticVisitTest {
         override fun today(deviceId: String, signer: DeviceSigner, sync: Boolean) = TodayData(
             plans,
             stale = true, queuedCount = visitStates().count { it.second == "pending" }, unplannedOutlets = unplanned,
-            customers = customers,
+            customers = customers, sales = sales,
             syncStatus = com.sunpride.field.ui.syncstatus.SyncStatus(queued = visitStates().count { it.second == "pending" }))
+        var sales = com.sunpride.field.ui.today.DaySalesView()
         override fun visitStates(): List<Pair<IntentRow, String>> {
             val store = scoped()
             return try { runBlocking { store.history().map { it.first to it.second.state } } }
@@ -546,6 +547,51 @@ class DiagnosticVisitTest {
         rule.onNodeWithTag("activity-order_intent").assertDoesNotExist() // no office rule asks for an order here
         assertEquals(2, backend.visitStates().size)
     }
+    /** SP-0412: real Compose + encrypted store; the office response is an explicit fixture. */
+    @Test fun officeReviewShowsMissingPlanAndNextStepWithoutAnotherSendButton() {
+        val sheet = CallSheet("outlet-1", 1, CallSheetHeader("Test account", null, null, null, null, null, null, null, null, "SRP"),
+            listOf(CallSheetProduct("product-1", "SKU-1", "Test product", "PC", null, null)))
+        val outlet = JSONObject().put("id", "outlet-1").put("name", "Test outlet")
+            .put("customerId", "customer-1")
+        val store = scoped()
+        runBlocking {
+            store.swap(store.stage(ScopedSnapshot("{\"id\":\"test\"}", null, emptyList(),
+                listOf(SnapshotItem("outlet-1", outlet.toString())),
+                listOf(SnapshotItem("customer-1", "{\"id\":\"customer-1\",\"code\":\"CUST-1\"}")), emptyList(),
+                listOf(sheet))), "cursor", Long.MAX_VALUE, Long.MAX_VALUE)
+        }
+        store.close()
+        val backend = Backend()
+        backend.queueVisit("visit.checkIn", null, null, null, "planned-1", "outlet-1", emptyList(), null, null, null, null, null)
+        val check = backend.visitStates().single().first
+        val draft = backend.saveOrderDraft(null, check.clientVisitId, check.requestId, listOf("product-1" to 1))
+        backend.submitOrderDraft(draft.draftId, check.requestId)
+        val reason = "Salesman has no approved coverage plan for the order's month. Approve the plan for that month before retrying."
+        backend.sales = com.sunpride.field.ui.today.DaySalesView(com.sunpride.field.ui.today.DaySales(
+            draft.serviceDate, null, 0, null, null, 0, null,
+            orderDecisions = mapOf(draft.draftId to com.sunpride.field.ui.today.OrderDecision("office_review", reason))))
+        val location = object : VisitLocation { override val requiresPermission = false; override suspend fun fix(): JSONObject? = null }
+        rule.setContent { FieldApp(AppEnvironment("http://127.0.0.1:5000"),
+            dark = false, debug = true, backend = backend, visitLocation = location) }
+        rule.waitUntil(10_000) { rule.onAllNodesWithTag("diagnostic-open").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("diagnostic-open").performScrollTo().performClick()
+        rule.onNodeWithTag("order-sent").performScrollTo().assertTextContains("Waiting for office action", substring = true).performClick()
+        rule.onNodeWithTag("order-status").assertTextContains("Waiting for office action")
+        rule.onNodeWithTag("order-office-review-reason").performScrollTo().assertTextContains(reason)
+        rule.onNodeWithText("Ask the office to check Work > Orders and retry this order after setup. Do not send another copy.")
+            .performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("order-submit").assertDoesNotExist()
+        rule.onNodeWithTag("order-edit").assertDoesNotExist()
+        assertEquals(2, backend.visitStates().size)
+        rule.waitForIdle()
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()?.let { image ->
+            context.openFileOutput("sp412-office-review.png", android.content.Context.MODE_PRIVATE).use {
+                image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+            }
+            image.recycle()
+        } ?: error("Phone screenshot unavailable")
+    }
+
     @After fun cleanup() {
         KeystoreDeviceKey.delete(alias)
         PhotoCameraSeam.fake = null

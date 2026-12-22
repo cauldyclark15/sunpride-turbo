@@ -117,6 +117,28 @@ class OrderSubmissionTest {
         assertEquals(draft, OrderDraftCodec.decode(legacy.toString()))
     }
 
+    @Test fun officeReviewOverridesDeliveredStateAndClearsWhenTheOfficeHasRetried() = runBlocking {
+        val store = ready(); val check = checkIn(store)
+        val draft = saveOrderDraftIn(store, null, check.clientVisitId, check.requestId, listOf("product-2" to 1), 500)
+        val sent = submitOrderDraftIn(store, scope, draft.draftId, check.requestId, 600)
+        val delivered = rows(store).map { it.first to "done" }
+        val reason = "Salesman has no approved coverage plan for the order's month. Approve the plan for that month before retrying."
+        val report = JSONObject().put("serviceDate", sent.serviceDate)
+            .put("targets", JSONObject().put("daily", JSONObject.NULL).put("monthly", JSONObject.NULL))
+            .put("totals", JSONObject().put("todaySales", 0).put("todayPct", JSONObject.NULL).put("mtdSales", 0))
+            .put("orderDecisions", JSONArray().put(JSONObject().put("clientOrderId", draft.draftId)
+                .put("status", "office_review").put("reason", reason)))
+        val decisions = com.sunpride.field.ui.today.DaySalesCodec.decode(report.toString()).orderDecisions
+        assertEquals(reason, decisions[draft.draftId]?.reason)
+        assertEquals(OrderStatus.OFFICE_REVIEW, OrderSubmission.status(sent, delivered, decisions))
+        assertEquals("Waiting for office action", OrderStatus.OFFICE_REVIEW.label)
+        assertEquals(OrderStatus.RECEIVED, OrderSubmission.status(sent, delivered, emptyMap()))
+        assertEquals(OrderStatus.APPROVED, OrderSubmission.status(sent, delivered,
+            mapOf(draft.draftId to com.sunpride.field.ui.today.OrderDecision("approved", null))))
+        assertEquals(OrderStatus.RECEIVED, OrderSubmission.status(sent, delivered,
+            mapOf("another-order" to com.sunpride.field.ui.today.OrderDecision("office_review", reason))))
+    }
+
     @Test fun forgedOrUnmatchedOrderRequestsNeverReachTheOutbox() = runBlocking {
         val store = ready(); val check = checkIn(store)
         val draft = saveOrderDraftIn(store, null, check.clientVisitId, check.requestId, listOf("product-2" to 12), 500)

@@ -549,6 +549,33 @@ describe("FIELDSYNC projections through real core proof/cursor harness", () => {
       bundle.body.bundles[0].data.accountSummaries[0].sales.amountMinor,
     ).toBe(10000);
   });
+  test("SP-0412 own signed sales download includes an uncaptured order's office hold", async () => {
+    const clientOrderId = crypto.randomUUID();
+    const [activity] =
+      await h.db`insert into visit_activities(organization_id,org_unit_id,visit_id,assignee_profile_id,outlet_id,activity_kind,activity,device_time,server_time)
+      values('sunpride',${f.unit},${f.visit},${who.profile.id},${f.outlet},'order_intent',${{ kind: "order_intent", clientOrderId, lines: [] }},${new Date(now)},${new Date(now)}) returning id`;
+    await h.db`update order_intent_queue set status='review',review_code='mcp_required' where activity_id=${activity.id}`;
+    const result = await pull("field.sales", {
+      profileId: who.profile.id,
+      serviceDate: date,
+    });
+    expect(result.res.status).toBe(200);
+    expect(result.body.bundles[0].data.orderDecisions).toEqual([
+      {
+        clientOrderId,
+        status: "office_review",
+        reason:
+          "Salesman has no approved coverage plan for the order's month. Approve the plan for that month before retrying.",
+      },
+    ]);
+    await h.db`update order_intent_queue set status='pending',review_code=null where activity_id=${activity.id}`;
+    const retried = await pull("field.sales", {
+      profileId: who.profile.id,
+      serviceDate: date,
+    });
+    expect(retried.res.status).toBe(200);
+    expect(retried.body.bundles[0].data.orderDecisions).toEqual([]);
+  });
   test("suggestions explicitly unavailable without analytics read model", async () => {
     const r = await pull("suggested-order", {
       outletId: f.outlet,

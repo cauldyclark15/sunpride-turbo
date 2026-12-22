@@ -57,7 +57,7 @@ fun OrderReviewScreen(visit: VisitDisplay, controller: FieldController, modifier
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row {
                     StatusChip(status.label, when (status) {
-                        OrderStatus.NEEDS_REVIEW, OrderStatus.REJECTED -> Look.Tone.BAD
+                        OrderStatus.NEEDS_REVIEW, OrderStatus.REJECTED, OrderStatus.OFFICE_REVIEW -> Look.Tone.BAD
                         OrderStatus.RECEIVED, OrderStatus.APPROVED -> Look.Tone.GOOD
                         else -> Look.Tone.NEUTRAL
                     }, textTag = "order-status")
@@ -142,7 +142,11 @@ fun OrderReviewScreen(visit: VisitDisplay, controller: FieldController, modifier
             if (status == OrderStatus.REJECTED) NoticeCard(
                 "The office rejected this order." + (controller.orderRejectionReason(draft)?.let { " Reason: $it" } ?: ""),
                 tone = Look.Tone.BAD, textTag = "order-rejected-reason")
-            Text(if (status == OrderStatus.REJECTED) "Rejected orders can't be changed. Start a new order if the customer still needs it."
+            if (status == OrderStatus.OFFICE_REVIEW) NoticeCard(
+                controller.orderRejectionReason(draft) ?: "The office needs to check this order.",
+                tone = Look.Tone.BAD, textTag = "order-office-review-reason")
+            Text(if (status == OrderStatus.OFFICE_REVIEW) "Ask the office to check Work > Orders and retry this order after setup. Do not send another copy."
+                else if (status == OrderStatus.REJECTED) "Rejected orders can't be changed. Start a new order if the customer still needs it."
                 else if (status == OrderStatus.RECEIVED || status == OrderStatus.APPROVED) "The office has this order. Sent orders can't be changed."
                 else if (sent) "Sent orders can't be changed. It reaches the office the next time this phone syncs."
                 else "Sending queues this order on the phone. It reaches the office the next time this phone syncs, " +

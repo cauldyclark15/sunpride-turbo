@@ -212,6 +212,34 @@ describe("commercial control workspace", () => {
       ),
     ).not.toContain("Save decision");
   });
+  it("SP-0412 shows the missing coverage approval and retry action on a phone order", () => {
+    const reason =
+      "Salesman has no approved coverage plan for the order's month. Approve the plan for that month before retrying.";
+    state.values["field-review"] = {
+      rows: [
+        {
+          id: "private-queue-id",
+          storeName: "Market Store",
+          salespersonName: "Ana Reyes",
+          serviceDate: "2026-12-23",
+          status: "review",
+          reviewCode: "mcp_required",
+          reason,
+        },
+      ],
+      total: 1,
+      truncated: false,
+    };
+    const html = renderToStaticMarkup(createElement(OrdersWorkspace));
+    const visible = html.replace(/<[^>]+>/g, " ").replaceAll("&#x27;", "'");
+    expect(visible).toContain(reason);
+    expect(visible).toContain("Retry after setup");
+    expect(visible).not.toContain("mcp_required");
+    expect(visible).not.toContain("private-queue-id");
+    expect(visible).not.toContain(
+      "Captured order needs selling setup or authorization review",
+    );
+  });
   it("does not show stale rows after a refusal", () => {
     state.error = { message: "Outside your area" };
     const html = renderToStaticMarkup(createElement(OrdersWorkspace));

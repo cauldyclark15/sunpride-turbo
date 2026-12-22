@@ -1,6 +1,7 @@
 import { date, fail, requireCapability, uuid } from "./common.js";
 import { dsr } from "./reads.js";
 import { exceptions, teamDay } from "./team.js";
+import { reviewReason } from "../orders/field-review-reasons.js";
 
 /**
  * E2E-018: office decisions on this person's phone orders (field_order_captures → orders), newest reason first.
@@ -8,21 +9,33 @@ import { exceptions, teamDay } from "./team.js";
  */
 export async function orderDecisions(c, p) {
   const rows = await c.db`
-    select f.client_order_id, o.status,
-      (select h.reason from order_history h where h.order_id=o.id and h.to_status=o.status
-        order by h.created_at desc limit 1) as reason
-    from field_order_captures f join orders o on o.id=f.order_id join visit_executions v on v.id=f.visit_id
-    where v.assignee_profile_id=${p.profileId} and v.deleted_at is null and o.deleted_at is null
-      and v.service_date>${p.serviceDate}::date-3 and v.service_date<=${p.serviceDate}::date
-      and o.status in ('approved','rejected','posted','fulfilled','voided')
-    order by f.created_at, f.client_order_id limit 200`;
+    select * from (
+      select f.client_order_id::text, o.status,
+        (select h.reason from order_history h where h.order_id=o.id and h.to_status=o.status
+          order by h.created_at desc limit 1) as reason,
+        null::text as review_code, f.created_at
+      from field_order_captures f join orders o on o.id=f.order_id join visit_executions v on v.id=f.visit_id
+      where v.assignee_profile_id=${p.profileId} and v.deleted_at is null and o.deleted_at is null
+        and v.service_date>${p.serviceDate}::date-3 and v.service_date<=${p.serviceDate}::date
+        and o.status in ('approved','rejected','posted','fulfilled','voided')
+      union all
+      select a.activity->>'clientOrderId', 'office_review', null::text, q.review_code, q.created_at
+      from order_intent_queue q join visit_activities a on a.id=q.activity_id join visit_executions v on v.id=a.visit_id
+      where q.status='review' and a.deleted_at is null and v.deleted_at is null
+        and a.assignee_profile_id=${p.profileId} and v.assignee_profile_id=${p.profileId}
+        and v.service_date>${p.serviceDate}::date-3 and v.service_date<=${p.serviceDate}::date
+        and jsonb_typeof(a.activity->'clientOrderId')='string'
+        and not exists (select 1 from field_order_captures f where f.visit_id=v.id and f.client_order_id::text=a.activity->>'clientOrderId')
+    ) decisions order by created_at, client_order_id limit 200`;
   return rows.map((/** @type {any} */ r) => ({
     clientOrderId: r.client_order_id,
     status: r.status,
     reason:
-      ["rejected", "voided"].includes(r.status) && r.reason
-        ? String(r.reason).slice(0, 500)
-        : null,
+      r.status === "office_review"
+        ? reviewReason(r.review_code)
+        : ["rejected", "voided"].includes(r.status) && r.reason
+          ? String(r.reason).slice(0, 500)
+          : null,
   }));
 }
 

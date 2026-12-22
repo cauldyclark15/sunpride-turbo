@@ -2022,9 +2022,9 @@ class FieldController(
     fun orderStatus(draft: OrderDraft) = com.sunpride.field.orders.OrderSubmission.status(draft, diagnosticRows, orderDecisions())
     /** E2E-018: the office's decisions on this seller's phone orders, from the last synced sales report. */
     private fun orderDecisions() = today.sales.sales?.orderDecisions.orEmpty()
-    /** E2E-018: why the office refused this order, when it did. */
+    /** Why the office refused this order or needs to review its setup. */
     fun orderRejectionReason(draft: OrderDraft): String? =
-        orderDecisions()[draft.draftId]?.takeIf { it.status == "rejected" || it.status == "voided" }?.reason
+        orderDecisions()[draft.draftId]?.takeIf { it.status in setOf("rejected", "voided", "office_review") }?.reason
     /** Submit the reviewed draft: queue its order request behind the call's latest request. */
     fun submitOrder() = scope.launch(ui) {
         val visit = diagnostic ?: return@launch
