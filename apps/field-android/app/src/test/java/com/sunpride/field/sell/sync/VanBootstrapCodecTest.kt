@@ -7,20 +7,6 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class VanBootstrapCodecTest {
-    @Test fun stockInIsRetainedOnTheWireButExcludedFromFrozenV1Validation() {
-        val envelope=JSONObject(fixture("push-request.json"))
-        val op=envelope.getJSONArray("operations").getJSONObject(1)
-        op.getJSONObject("payload").put("openingFloatCentavos",0)
-            .put("stockIn",JSONArray().put(JSONObject().put("productId","sample").put("confirmedBase",20)))
-        val original=op.toString()
-        assertTrue(runCatching { VanWireSchema.validate(JSONObject(String(VanBootstrapCodec.pushRequest(envelope.getString("deviceId"),listOf(original))))) }.isFailure)
-        val validation=VanBootstrapCodec.v1ValidationOperation(original)
-        VanWireSchema.validate(JSONObject(String(VanBootstrapCodec.pushRequest(envelope.getString("deviceId"),listOf(validation)))))
-        assertFalse(JSONObject(validation).getJSONObject("payload").has("stockIn"))
-        assertFalse(JSONObject(validation).getJSONObject("payload").has("openingFloatCentavos"))
-        assertEquals(original,op.toString())
-        assertEquals(20,op.getJSONObject("payload").getJSONArray("stockIn").getJSONObject(0).getInt("confirmedBase"))
-    }
     @Test fun tripStartFactsAreAnExtensionNotAFrozenV1Key() {
         val o = JSONObject(fixture())
         o.getJSONObject("policy").put("tripFacts", JSONObject().put("startOdometerKm", 48210))

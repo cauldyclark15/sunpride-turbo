@@ -1,4 +1,3 @@
-import { recordStockIn } from "./stock-in.js";
 import { captureRouteStore } from "./route-stores.js";
 import { modeAt } from "../storepos/model.js";
 import { bindCreditDecision } from "../integration/credit.js";
@@ -470,7 +469,6 @@ async function dispatchOperation(ctx, env) {
           !text(p.note)
         )
           refuse("Choose why checks were skipped", "invalid_request");
-        await recordStockIn(db,trip,actor,p.stockIn);
         const openingFloatCentavos = openingFloat(p, "openingFloatCentavos");
         await db`update van_trips set status='active',opening_float_centavos=${String(openingFloatCentavos)},started_at=now(),started_device_id=${device.id},driver_name=coalesce(${text(p.driverName, 80)},driver_name),helper_name=coalesce(${text(p.helperName, 80)},helper_name),start_odometer_km=${p.odometerKm ?? null},start_note=${text(p.note)},updated_at=now() where id=${trip.id}`;
         result = { entityId: trip.id };

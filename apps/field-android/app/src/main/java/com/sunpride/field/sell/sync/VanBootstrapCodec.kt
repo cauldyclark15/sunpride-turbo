@@ -225,14 +225,6 @@ object VanBootstrapCodec {
             policy(o.getJSONObject("policy").put("operationsVersion",operationsVersion)),t,l,stocks,ps,cs,prices,o.optJSONArray("damageRecords")?.let(::damageRecords) ?: emptyList(),promotions,routeOps?.toString())
     } catch (_: Exception) { throw VanWireFailure() }
     fun bootstrapRequest(deviceId: String): ByteArray = JSONObject().put("type","van.bootstrap.request").put("contractVersion",1).put("deviceId",deviceId).toString().toByteArray(Charsets.UTF_8)
-    /** Validation copy only: v2 additions do not belong to the frozen v1 schema.
-     * Never enqueue or transmit this copy; the original operation retains its exact fields. */
-    internal fun v1ValidationOperation(op: String): String = JSONObject(op).also { o ->
-        o.optJSONObject("payload")?.apply {
-            remove(com.sunpride.field.sell.pos.OpeningFloat.FIELD)
-            remove("stockIn")
-        }
-    }.toString()
     /** Concatenate persisted operation JSON verbatim, never parse/re-serialize queued bytes. */
     fun pushRequest(deviceId: String, operations: List<String>): ByteArray {
         require(operations.size in 1..20)

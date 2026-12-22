@@ -132,19 +132,19 @@ class RoomVanStore(val db: VanDatabase, override val scope: StoreScope, private 
         return checkNotNull(dao.trip(s,d)) { "No trip assigned" }
     }
     private fun text(value: String?, max: Int): String? = value?.trim()?.takeIf { it.isNotEmpty() }?.also { require(it.length <= max && it.none(Char::isISOControl)) }
-
+    private fun withoutV2Fields(op: String): String = JSONObject(op).also { it.optJSONObject("payload")?.remove(com.sunpride.field.sell.pos.OpeningFloat.FIELD) }.toString()
     private suspend fun enqueue(kind: String, tripId: String, payload: JSONObject, metadataJson: String? = null): OutboxRow {
         val id = UUID.randomUUID().toString()
         val at = maxOf(clock(),Math.addExact(dao.latestCreatedAt(s,d) ?: 0L,1L))
         RouteOpsStore(this).prepare(payload)
         val op = JSONObject().put("kind",kind).put("clientRequestId",id).put("payload",payload).toString()
         val row = OutboxRow(s,d,id,tripId,kind,op,at,metadataJson)
-        // Validate the frozen fields without discarding v2 float or stock-in facts from the queued operation.
+        // The frozen v1 schema predates the v2 `openingFloatCentavos` field: validate everything else, send the field as saved.
         if (kind == "route.store.capture") {
             check(s.startsWith("v2|")) { "Connect and try again." }
             com.sunpride.field.sell.sync.V2VanCodec.operation(row)
         } else if (RouteOpsStore(this).version()==0)
-            com.sunpride.field.sell.sync.VanWireSchema.validate(JSONObject(String(VanBootstrapCodec.pushRequest(d,listOf(VanBootstrapCodec.v1ValidationOperation(op))),Charsets.UTF_8)))
+            com.sunpride.field.sell.sync.VanWireSchema.validate(JSONObject(String(VanBootstrapCodec.pushRequest(d,listOf(withoutV2Fields(op))),Charsets.UTF_8)))
         dao.insertOutbox(row)
         return row
     }
@@ -182,7 +182,7 @@ class RoomVanStore(val db: VanDatabase, override val scope: StoreScope, private 
     }
     suspend fun startTrip(vehicleConfirmed: Boolean, routeConfirmed: Boolean, driverName: String?, helperName: String?, odometerKm: Double?, note: String?,
         /** IP-P0 (SPEC 6.7): cash the seller starts with, integer centavos 0..10_000_000; wire field `openingFloatCentavos`. */
-        openingFloatCentavos: Long = 0L, stockIn: Map<String,Long>? = null): String = db.withTransaction {
+        openingFloatCentavos: Long = 0L): String = db.withTransaction {
         val t = writable(); require(vehicleConfirmed && routeConfirmed)
         check(RouteDayStore(this).snapshot()?.optJSONObject("stockIn")?.optBoolean("confirmed") != false) { "Check loaded stock. Then tap Confirm." }
         require(openingFloatCentavos in 0..com.sunpride.field.sell.pos.OpeningFloat.MAX_CENTAVOS) { "Opening float must be between ₱0 and ₱100,000" }
@@ -196,10 +196,6 @@ class RoomVanStore(val db: VanDatabase, override val scope: StoreScope, private 
         text(driverName,80)?.let { p.put("driverName",it) }; text(helperName,80)?.let { p.put("helperName",it) }
         odometerKm?.let { p.put("odometerKm",it) }; text(note,300)?.let { p.put("note",it) }
         p.put(com.sunpride.field.sell.pos.OpeningFloat.FIELD,openingFloatCentavos)
-        stockIn?.let { values ->
-            require(values.values.all { it>=0L })
-            p.put("stockIn",JSONArray(values.map { (id,quantity)->JSONObject().put("productId",id).put("confirmedBase",quantity) }))
-        }
         enqueue("trip.start",t.tripId,p).clientRequestId
     }
     suspend fun confirmLoad(lines: List<LoadActual>): String = db.withTransaction {

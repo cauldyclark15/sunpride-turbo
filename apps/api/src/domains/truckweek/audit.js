@@ -57,8 +57,11 @@ export async function auditBasis(db, w) {
   const d = await weekDetail(db, w);
   const events =
     await db`select e.product_id,e.kind,sum(e.delta_base)::text as quantity from van_stock_events e join truck_week_trips x on x.trip_id=e.trip_id where x.week_id=${w.id} and e.kind in ('load','reload','reload_recount','unload') group by e.product_id,e.kind order by e.product_id,e.kind`;
-  const [phone] = await db`select c.id from van_stock_counts c join van_trips t on t.id=c.trip_id join truck_week_trips x on x.trip_id=t.id where x.week_id=${w.id} order by t.service_date desc,c.created_at desc,c.id desc limit 1`;
-  const phoneCounts = phone ? await db`select product_id,sum(counted_base)::text as quantity from van_stock_count_lines where count_id=${phone.id} group by product_id` : [];
+  const [phone] =
+    await db`select c.id from van_stock_counts c join van_trips t on t.id=c.trip_id join truck_week_trips x on x.trip_id=t.id where x.week_id=${w.id} order by t.service_date desc,c.created_at desc,c.id desc limit 1`;
+  const phoneCounts = phone
+    ? await db`select product_id,sum(counted_base)::text as quantity from van_stock_count_lines where count_id=${phone.id} group by product_id`
+    : [];
   const ids = new Set([
     ...d.lines.map((/** @type {any} */ l) => l.productId),
     ...events.map((/** @type {any} */ e) => e.product_id),
@@ -92,7 +95,14 @@ export async function auditBasis(db, w) {
       loadedBase,
       soldBase: line?.soldBase ?? 0,
       returnedBase: -sum(["unload"]),
-      salesmanBase: line?.countedBase ?? (phoneCounts.find((/** @type {any} */ p) => p.product_id === id) ? Number(phoneCounts.find((/** @type {any} */ p) => p.product_id === id).quantity) : null),
+      salesmanBase:
+        line?.countedBase ??
+        (phoneCounts.find((/** @type {any} */ p) => p.product_id === id)
+          ? Number(
+              phoneCounts.find((/** @type {any} */ p) => p.product_id === id)
+                .quantity,
+            )
+          : null),
     });
   }
   const trips =
@@ -141,12 +151,25 @@ export async function captureCheck(c, p, office = false) {
       empties: quantity(l.empties),
       remainingBase: quantity(l.remainingBase),
     };
-    const unclassifiedBase = office && l.countedBase != null ? quantity(l.countedBase) : 0;
-    const returned = unclassifiedBase + splits.unsoldBase + splits.damagedBase + splits.expiredBase;
+    const unclassifiedBase =
+      office && l.countedBase != null ? quantity(l.countedBase) : 0;
+    const returned =
+      unclassifiedBase +
+      splits.unsoldBase +
+      splits.damagedBase +
+      splits.expiredBase;
     const varianceBase =
       source.loadedBase - source.soldBase - returned - splits.remainingBase;
     const reason = typeof l.reason === "string" ? l.reason.trim() : "";
-    if (reason.length > 300 || (!office && (varianceBase !== 0 || returned !== source.returnedBase || splits.remainingBase !== 0 || source.salesmanBase !== returned + splits.remainingBase) && !reason))
+    if (
+      reason.length > 300 ||
+      (!office &&
+        (varianceBase !== 0 ||
+          returned !== source.returnedBase ||
+          splits.remainingBase !== 0 ||
+          source.salesmanBase !== returned + splits.remainingBase) &&
+        !reason)
+    )
       throw invalid("Give a reason for the difference or stock left.");
     return {
       ...source,
@@ -159,7 +182,9 @@ export async function captureCheck(c, p, office = false) {
       reason,
     };
   });
-  const sign = office ? { confirmedBy: c.actor.profileId, name: c.actor.name, at: c.now } : signature(p.signature);
+  const sign = office
+    ? { confirmedBy: c.actor.profileId, name: c.actor.name, at: c.now }
+    : signature(p.signature);
   const facts = {
     ...basis,
     lines,
@@ -189,7 +214,10 @@ export async function lockWeek(c, p, office = false) {
     await c.db`select * from truck_week_checks where week_id=${w.id} order by created_at desc,id desc limit 1`;
   if (!check || check.id !== p.checkId)
     throw conflict("Open the latest checker count.");
-  if ((!office && check.checker_id === c.actor.profileId) || w.salesperson_profile_id === c.actor.profileId)
+  if (
+    (!office && check.checker_id === c.actor.profileId) ||
+    w.salesperson_profile_id === c.actor.profileId
+  )
     throw forbidden("Another person must approve the count.");
   const basis = await auditBasis(c.db, w);
   if (basisHash(basis) !== check.basis_hash)
@@ -202,7 +230,8 @@ export async function lockWeek(c, p, office = false) {
   )
     throw invalid("Finish the linked trips first.");
   const ids = office ? [] : p.remittanceIds;
-  const [cashReceipt] = await c.db`select received_by,expected_minor::text as "expectedMinor",received_minor::text as "receivedMinor",note,created_at from truck_week_cash_receipts where week_id=${w.id} order by created_at desc,id desc limit 1`;
+  const [cashReceipt] =
+    await c.db`select r.received_by,p.name as "receivedBy",r.expected_minor::text as "expectedMinor",r.received_minor::text as "receivedMinor",r.note,r.created_at from truck_week_cash_receipts r join profiles p on p.id=r.received_by where r.week_id=${w.id} order by r.created_at desc,r.id desc limit 1`;
   if (office && (!cashReceipt || cashReceipt.expectedMinor !== basis.cashMinor))
     throw invalid("Receive the week's cash first.");
   if (
@@ -224,14 +253,17 @@ export async function lockWeek(c, p, office = false) {
   )
     throw invalid("Choose confirmed remittances for this salesman.");
   if (
-    !office && remittances.reduce(
+    !office &&
+    remittances.reduce(
       (/** @type {bigint} */ n, /** @type {any} */ r) =>
         n + BigInt(r.amount_minor),
       0n,
     ) !== BigInt(basis.cashMinor)
   )
     throw invalid("Remitted cash must match the week's cash.");
-  const sign = office ? { confirmedBy: c.actor.profileId, name: c.actor.name, at: c.now } : signature(p.signature);
+  const sign = office
+    ? { confirmedBy: c.actor.profileId, name: c.actor.name, at: c.now }
+    : signature(p.signature);
   // Physical stock is never zeroed here. A carried remainder needs its recorded reason.
   const balances =
     await c.db`select product_id,sum(physical_base)::text as quantity from inventory_balances where location_id=${w.request_facts?.truckLocationId ?? null} and deleted_at is null group by product_id having sum(physical_base)<>0`;
@@ -293,16 +325,29 @@ export async function readAudit(c, w) {
   const remittances = roleHas(c.actor.role, "van.week.lock")
     ? await c.db`select r.id,r.amount_minor::text as "amountMinor",r.channel,r.reference_number as reference from field_cash_remittances r where r.salesman_profile_id=${w.salesperson_profile_id} and r.status='confirmed' and not exists(select 1 from truck_week_remittances x where x.remittance_id=r.id) order by r.remitted_at desc,r.id limit 101`
     : [];
-  const [cashReceipt] = await c.db`select r.id,r.expected_minor::text as "expectedMinor",r.received_minor::text as "receivedMinor",r.note,p.name as "receivedBy" from truck_week_cash_receipts r join profiles p on p.id=r.received_by where r.week_id=${w.id} order by r.created_at desc,r.id desc limit 1`;
+  const [cashReceipt] =
+    await c.db`select r.id,r.expected_minor::text as "expectedMinor",r.received_minor::text as "receivedMinor",r.note,p.name as "receivedBy" from truck_week_cash_receipts r join profiles p on p.id=r.received_by where r.week_id=${w.id} order by r.created_at desc,r.id desc limit 1`;
   return {
-    canCheck: roleHas(c.actor.role, "van.check") && c.actor.profileId !== w.salesperson_profile_id,
-    canReceive: roleHas(c.actor.role, "van.cash.approve") && c.actor.profileId !== w.salesperson_profile_id,
-    canClose: roleHas(c.actor.role, "van.week.lock") && c.actor.profileId !== w.salesperson_profile_id,
+    canCheck:
+      roleHas(c.actor.role, "van.check") &&
+      c.actor.profileId !== w.salesperson_profile_id,
+    canReceive:
+      roleHas(c.actor.role, "van.cash.approve") &&
+      c.actor.profileId !== w.salesperson_profile_id,
+    canClose:
+      roleHas(c.actor.role, "van.week.lock") &&
+      c.actor.profileId !== w.salesperson_profile_id,
     cashReceipt: locked?.facts?.cashReceipt ?? cashReceipt ?? null,
     weekId: w.id,
     locked: Boolean(locked),
     contentHash: locked?.content_hash ?? null,
-    status: locked ? (locked.facts?.officeClosed ? "Closed" : "Approved") : check ? "Count checked" : "Awaiting checker",
+    status: locked
+      ? locked.facts?.officeClosed
+        ? "Closed"
+        : "Approved"
+      : check
+        ? "Count checked"
+        : "Awaiting checker",
     basis,
     basisHash: basis ? basisHash(basis) : null,
     check: check

@@ -64,18 +64,9 @@ import com.sunpride.field.sell.pos.PosMoney
     val km = odometer.takeIf { it.isNotBlank() }?.toDoubleOrNull()
     val validKm = odometer.isBlank() || km != null && km.isFinite() && km in 0.0..10_000_000.0
     val floatCentavos = OpeningFloat.centavos(floatPesos)
-    val counts = remember(trip?.tripId) { mutableStateMapOf<String,String>() }
-    val actual = c.stock.associate { row ->
-        val product=c.products.firstOrNull { it.productId==row.productId }
-        row.productId to product?.let { VanRules.parseQuantity(counts[row.productId] ?: it.displayQuantity(row.availableBase+row.damagedBase),it.quantityScale) }
-    }
     ScreenFrame("Start day",c::back,action = "Start day",actionTag = "start-trip",
-        enabled = !c.busy && VanRules.canStart(trip,truck,true) && validKm && (km != null || skip != null) && OpeningFloat.valid(floatCentavos) && actual.values.all { it != null && it >= 0L },
-        onAction = { c.startTrip(truck,true,"","",km,skip?.let { "Checks skipped: $it" } ?: "",checkNotNull(floatCentavos),actual.mapValues { checkNotNull(it.value) }) },message = c.message) {
-        Text("Stock in",style=MaterialTheme.typography.titleMedium)
-        c.stock.forEach { row -> c.products.firstOrNull { it.productId==row.productId }?.let { product ->
-            LabeledField(product.name,counts[row.productId] ?: product.displayQuantity(row.availableBase+row.damagedBase),{counts[row.productId]=it},"stock-in-${row.productId}",numeric=true,maxLength=24)
-        } }
+        enabled = !c.busy && VanRules.canStart(trip,truck,true) && validKm && (km != null || skip != null) && OpeningFloat.valid(floatCentavos),
+        onAction = { c.startTrip(truck,true,"","",km,skip?.let { "Checks skipped: $it" } ?: "",checkNotNull(floatCentavos)) },message = c.message) {
         Confirmation(trip?.vehicle?.plateNumber ?: "My van",truck,{ truck = it },"confirm-truck")
         LabeledField("Opening cash",floatPesos,{ floatPesos = it },"opening-cash",numeric = true,maxLength = 12)
         LabeledField("Odometer · km",odometer,{ odometer = it },"odometer",numeric = true,maxLength = 20)

@@ -203,8 +203,8 @@ describe("SP-0374 stock request", () => {
         permissions={{ canEncode: true, canApprove: true, canManage: true }}
       />,
     );
-    expect(html).toContain(">Approve request</button>");
-    expect(html).toContain("Return reason");
+    expect(html).toContain(">Approve</button>");
+    expect(html).toContain("Rejection reason");
     expect(html).toContain("Approve SAMPLE beef");
     expect(html).not.toContain("Save number");
   });

@@ -30,13 +30,43 @@ export function LeftoverTable({ facts }: { facts?: LeftoverFacts | null }) {
           Last count · {formatDateTime(facts.countedAt)}
         </p>
       )}
-      {facts?.lines.map(l=><div key={l.productId} className="grid gap-3 border-t border-border py-3 text-sm">
-        <div>{l.name}<span className="block text-xs text-muted">{l.code} · {l.uom}</span></div>
-        <dl className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-          {([['unsold','Unsold'],['damaged','Damaged'],['expired','Expired'],['customerReturns','Customer returns']] as const).map(([key,label])=><div key={key}><dt className="text-xs text-muted">{label}</dt><dd className="tabular-nums">{l.quantities?.[key]??'—'}</dd></div>)}
-          <div><dt className="text-xs text-muted">Total</dt><dd className="tabular-nums">{l.totalBase}{!l.quantities&&<span className="block text-xs text-muted">Unclassified</span>}</dd></div>
-        </dl>
-      </div>)}
+      {facts?.lines.map((l) => (
+        <div
+          key={l.productId}
+          className="grid gap-3 border-t border-border py-3 text-sm"
+        >
+          <div>
+            {l.name}
+            <span className="block text-xs text-muted">
+              {l.code} · {l.uom}
+            </span>
+          </div>
+          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+            {(
+              [
+                ["unsold", "Unsold"],
+                ["damaged", "Damaged"],
+                ["expired", "Expired"],
+                ["customerReturns", "Customer returns"],
+              ] as const
+            ).map(([key, label]) => (
+              <div key={key}>
+                <dt className="text-xs text-muted">{label}</dt>
+                <dd className="tabular-nums">{l.quantities?.[key] ?? "—"}</dd>
+              </div>
+            ))}
+            <div>
+              <dt className="text-xs text-muted">Total</dt>
+              <dd className="tabular-nums">
+                {l.totalBase}
+                {!l.quantities && (
+                  <span className="block text-xs text-muted">Unclassified</span>
+                )}
+              </dd>
+            </div>
+          </dl>
+        </div>
+      ))}
       {!facts?.lines.length && (
         <p className="text-sm text-muted">No earlier count</p>
       )}
@@ -198,38 +228,42 @@ export function RequestEditor({
             {formatDate(w.weekStart)}
           </p>
         </div>
-        <section>
-          <div className="mb-2 flex justify-between gap-4">
-            <h3 className="text-sm font-semibold">Additional stock</h3>
-            <span className="text-xs text-muted">
-              {approved ? "Approved" : "Requested"}
-            </span>
-          </div>
-          <div className="divide-y divide-border">
-            {w.lines
-              .filter(
-                (l) =>
-                  l.requestedBase > 0 ||
-                  (approved && (l.approvedBase ?? 0) > 0),
-              )
-              .map((l) => (
-                <div
-                  key={l.productId}
-                  className="flex justify-between gap-4 py-2 text-sm"
-                >
-                  <span>
-                    {l.name}
-                    <span className="block text-xs text-muted">
-                      {l.code} · {l.uom}
+        {w.requestStatus === "submitted" && p.canApprove ? (
+          <RequestDecision id={w.id} />
+        ) : (
+          <section>
+            <div className="mb-2 flex justify-between gap-4">
+              <h3 className="text-sm font-semibold">Additional stock</h3>
+              <span className="text-xs text-muted">
+                {approved ? "Approved" : "Requested"}
+              </span>
+            </div>
+            <div className="divide-y divide-border">
+              {w.lines
+                .filter(
+                  (l) =>
+                    l.requestedBase > 0 ||
+                    (approved && (l.approvedBase ?? 0) > 0),
+                )
+                .map((l) => (
+                  <div
+                    key={l.productId}
+                    className="flex justify-between gap-4 py-2 text-sm"
+                  >
+                    <span>
+                      {l.name}
+                      <span className="block text-xs text-muted">
+                        {l.code} · {l.uom}
+                      </span>
                     </span>
-                  </span>
-                  <span className="tabular-nums">
-                    {approved ? (l.approvedBase ?? "—") : l.requestedBase}
-                  </span>
-                </div>
-              ))}
-          </div>
-        </section>
+                    <span className="tabular-nums">
+                      {approved ? (l.approvedBase ?? "—") : l.requestedBase}
+                    </span>
+                  </div>
+                ))}
+            </div>
+          </section>
+        )}
         <LeftoverTable facts={w.leftoverFacts} />
         {w.requestApproval && (
           <p className="text-sm text-muted">
@@ -266,7 +300,14 @@ export function RequestEditor({
               </button>
             </div>
           )}
-        {p.canApprove && w.requestStatus && <RequestDecision id={w.id} />}
+        {w.requestStatus === "approved" && (p.canManage || p.canApprove) && (
+          <Link
+            className={button + " inline-flex items-center"}
+            href={`/van-trips?weekId=${w.id}`}
+          >
+            Load stock
+          </Link>
+        )}
         <div className="flex flex-wrap gap-2">
           {p.canManage &&
             ["draft", "rejected"].includes(w.requestStatus ?? "draft") && (

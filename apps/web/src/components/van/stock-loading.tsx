@@ -160,7 +160,7 @@ export function LoadingForm({
       const requestKey = key ?? crypto.randomUUID();
       setKey(requestKey);
       await mutate(
-        `/api/v1/truck-weeks/${approve ? w.requestStatus === "approved" && canManage ? "prepare-loading" : "approve-loading" : "load"}`,
+        `/api/v1/truck-weeks/${approve ? (w.requestStatus === "approved" && canManage ? "prepare-loading" : "approve-loading") : "load"}`,
         body,
         { idempotencyKey: requestKey, invalidate: [["truck-weeks"], ["van"]] },
       );
@@ -259,14 +259,39 @@ export function LoadingForm({
                 <h4 className="text-sm font-medium">{l.name}</h4>
                 <p className="text-xs text-muted">
                   {l.code} · {l.uom}
-
                 </p>
               </div>
               <div className="grid grid-cols-2 gap-3 text-sm tabular-nums sm:grid-cols-4">
-                <span><small className="block text-muted">Requested</small>{l.requestedBase}</span>
-                <span><small className="block text-muted">Approved</small>{actual?.approvedBase ?? l.approvedBase ?? l.requestedBase}</span>
-                <span className={actual?.loadedBase!=null && actual.loadedBase!==l.requestedBase?"rounded bg-warning/15 px-2 font-semibold":""}><small className="block text-muted">Loaded</small>{actual?.loadedBase ?? "—"}</span>
-                <span className={actual?.confirmedBase != null && actual.confirmedBase !== actual.loadedBase ? "rounded bg-warning/15 px-2 font-semibold" : ""}><small className="block text-muted">Salesman</small>{actual?.confirmedBase ?? "Waiting"}</span>
+                <span>
+                  <small className="block text-muted">Requested</small>
+                  {l.requestedBase}
+                </span>
+                <span>
+                  <small className="block text-muted">Approved</small>
+                  {actual?.approvedBase ?? l.approvedBase ?? l.requestedBase}
+                </span>
+                <span
+                  className={
+                    actual?.loadedBase != null &&
+                    actual.loadedBase !== l.requestedBase
+                      ? "rounded bg-warning/15 px-2 font-semibold"
+                      : ""
+                  }
+                >
+                  <small className="block text-muted">Loaded</small>
+                  {actual?.loadedBase ?? "—"}
+                </span>
+                <span
+                  className={
+                    actual?.confirmedBase != null &&
+                    actual.confirmedBase !== actual.loadedBase
+                      ? "rounded bg-warning/15 px-2 font-semibold"
+                      : ""
+                  }
+                >
+                  <small className="block text-muted">Salesman</small>
+                  {actual?.confirmedBase ?? "Waiting"}
+                </span>
               </div>
               {actual && entered ? (
                 <>
@@ -325,33 +350,39 @@ export function LoadingForm({
             </div>
           );
         })}
-      {!loading && (canApprove || (canManage && w.requestStatus === "approved")) && w.status === "open" && (
-        <>
-          {w.requestFacts?.trips && w.requestFacts.trips.length > 1 && <FormField label="Loading trip">
-            <select
-              value={tripId}
-              onChange={(e) => {
-                setTripId(e.target.value);
-                setKey(undefined);
-              }}
+      {!loading &&
+        (canApprove || (canManage && w.requestStatus === "approved")) &&
+        w.status === "open" && (
+          <>
+            {w.requestFacts?.trips && w.requestFacts.trips.length > 1 && (
+              <FormField label="Loading trip">
+                <select
+                  value={tripId}
+                  onChange={(e) => {
+                    setTripId(e.target.value);
+                    setKey(undefined);
+                  }}
+                >
+                  <option value="">Choose trip</option>
+                  {w.requestFacts?.trips.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.number}
+                    </option>
+                  ))}
+                </select>
+              </FormField>
+            )}
+            <button
+              className={`${button} bg-accent text-accent-foreground`}
+              disabled={busy}
+              onClick={() => void send(true)}
             >
-              <option value="">Choose trip</option>
-              {w.requestFacts?.trips.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.number}
-                </option>
-              ))}
-            </select>
-          </FormField>}
-          <button
-            className={`${button} bg-accent text-accent-foreground`}
-            disabled={busy}
-            onClick={() => void send(true)}
-          >
-            {w.requestStatus === "approved" ? "Start loading" : "Approve load"}
-          </button>
-        </>
-      )}
+              {w.requestStatus === "approved"
+                ? "Start loading"
+                : "Approve load"}
+            </button>
+          </>
+        )}
       {loading && loading.status !== "closed" && canManage && (
         <button
           className={`${button} bg-accent text-accent-foreground`}

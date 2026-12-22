@@ -83,7 +83,7 @@ class OfficeWeekLiveTest {
         f.optString("alias").takeIf{it.startsWith("sp383-") }?.let{alias=it}
         check(BuildConfig.DEBUG&&BuildConfig.APPLICATION_ID=="com.sunpride.field.dev")
         check(InstrumentationRegistry.getArguments().getString("sp383UsbProof")=="SP-0383")
-        val environment=AppEnvironment(f.getString("origin"));check(environment.apiOrigin=="http://127.0.0.1:5020")
+        val environment=AppEnvironment(f.getString("origin"));check(environment.apiOrigin=="http://127.0.0.1:5000")
         val key=KeystoreDeviceKey.loadOrCreate(context,alias)
         gate("register",JSONObject().put("alias",alias).put("publicKey",key.publicKeyBase64).put("keyId",RequestSigner.bodyDigest(key.publicKeySpki)))
         val backend=LiveFieldBackend(environment,KeystoreSessionVault(context,"$alias-session","$alias-vault"),context){key}

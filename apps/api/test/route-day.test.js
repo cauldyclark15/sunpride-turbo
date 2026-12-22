@@ -163,7 +163,6 @@ test("SP-0380 starts with a recorded skip reason and no load document or reading
           vehicleConfirmed: true,
           routeConfirmed: true,
           openingFloatCentavos: 0,
-          stockIn: [{productId:product,confirmedBase:19}],
           note: "Checks skipped: No meter",
           deviceTime: at,
         },
@@ -181,12 +180,6 @@ test("SP-0380 starts with a recorded skip reason and no load document or reading
   expect(trip.started_device_id).toBe(seller.deviceId);
   expect(trip.start_odometer_km).toBeNull();
   expect(trip.start_note).toBe("Checks skipped: No meter");
-  const [stockIn]=await h.db`select * from van_stock_in_lines where trip_id=${trip.id}`;
-  expect(stockIn.confirmed_base).toBe("19");
-  expect(stockIn.expected_base).toBe("20");
-  expect(stockIn.confirmed_by).toBe(seller.profile.id);
-  // The independent confirmation must not silently overwrite the office's posted load.
-  expect((await h.db`select physical_base from inventory_balances where location_id=${truck}`)[0].physical_base).toBe("20");
 });
 
 test("SP-0380 selling withdrawal cannot open or reuse the day", async () => {

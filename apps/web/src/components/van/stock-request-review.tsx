@@ -96,56 +96,49 @@ export function StockRequestReview({ request: r }: { request: StockRequest }) {
         {r.status === "submitted" ? "Waiting" : r.status}
       </p>
       {r.rejectionReason && <Notice tone="warning" title={r.rejectionReason} />}
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[560px] text-sm [&_th]:p-2 [&_td]:p-2">
-          <thead>
-            <tr className="text-right text-muted">
-              <th className="text-left">Product</th>
-              <th>Requested</th>
-              <th>Approved</th>
-              <th>Served</th>
-              <th>Counted</th>
-            </tr>
-          </thead>
-          <tbody>
-            {r.lines.map((l) => (
-              <tr
-                key={l.productId}
-                className="border-t border-border text-right"
-              >
-                <td className="text-left">
-                  {l.name}
-                  <span className="block text-xs text-muted">
-                    {l.code} · {l.uom}
-                    {l.quantityScale !== "1" ? ` / ${l.quantityScale}` : ""}
-                  </span>
-                </td>
-                <td>{l.requestedBase}</td>
-                <td>
-                  {r.canDecide && !done ? (
-                    <input
-                      aria-label={`Approve ${l.name}`}
-                      className="h-10 w-24 rounded-lg border border-border bg-surface px-2 text-right"
-                      inputMode="numeric"
-                      value={quantities[l.productId] ?? String(l.requestedBase)}
-                      onChange={(e) =>
-                        setQuantities({
-                          ...quantities,
-                          [l.productId]: e.target.value,
-                        })
-                      }
-                      disabled={busy}
-                    />
-                  ) : (
-                    (l.approvedBase ?? "—")
-                  )}
-                </td>
-                <td>{l.servedBase}</td>
-                <td>{l.countedBase ?? "Not counted"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <div className="grid divide-y divide-border">
+        {r.lines.map((l) => (
+          <div key={l.productId} className="grid gap-3 py-3">
+            <div className="text-sm font-medium">
+              {l.name}
+              <span className="block text-xs font-normal text-muted">
+                {l.code} · {l.uom}
+              </span>
+            </div>
+            <dl className="grid grid-cols-3 gap-3 text-sm">
+              <div>
+                <dt className="text-xs text-muted">Requested</dt>
+                <dd>{l.requestedBase}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted">Served</dt>
+                <dd>{l.servedBase}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted">Counted</dt>
+                <dd>{l.countedBase ?? "Not counted"}</dd>
+              </div>
+            </dl>
+            {r.canDecide && !done ? (
+              <FormField label="Approved">
+                <input
+                  aria-label={`Approve ${l.name}`}
+                  inputMode="numeric"
+                  value={quantities[l.productId] ?? String(l.requestedBase)}
+                  onChange={(e) =>
+                    setQuantities({
+                      ...quantities,
+                      [l.productId]: e.target.value,
+                    })
+                  }
+                  disabled={busy}
+                />
+              </FormField>
+            ) : (
+              <p className="text-sm">Approved {l.approvedBase ?? "—"}</p>
+            )}
+          </div>
+        ))}
       </div>
       {r.canDecide && !done && (
         <>

@@ -1,5 +1,5 @@
 -- SP-0383: actual cash received at the office, separate from the phone's count.
-create table truck_week_cash_receipts (
+create table if not exists truck_week_cash_receipts (
   id uuid primary key default gen_random_uuid(),
   week_id uuid not null references truck_weeks(id),
   received_by uuid not null references profiles(id),
@@ -8,4 +8,4 @@ create table truck_week_cash_receipts (
   note text not null default '',
   created_at timestamptz not null default now()
 );
-create trigger truck_week_cash_receipts_immutable before update or delete on truck_week_cash_receipts for each row execute function fiscal_immutable();
+create or replace trigger truck_week_cash_receipts_immutable before update or delete on truck_week_cash_receipts for each row execute function fiscal_immutable();

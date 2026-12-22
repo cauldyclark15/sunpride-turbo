@@ -348,10 +348,10 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
         repository.openRouteDay(); page = Page.START
     }
     fun confirmLoad(lines: List<LoadActual>) = command { repository.confirmLoad(lines) }
-    fun startTrip(truck: Boolean, route: Boolean, driver: String, helper: String, odometer: Double?, note: String, openingFloatCentavos: Long = 0L, stockIn: Map<String,Long>? = null) {
+    fun startTrip(truck: Boolean, route: Boolean, driver: String, helper: String, odometer: Double?, note: String, openingFloatCentavos: Long = 0L) {
         val start: suspend () -> Unit = {
             check(VanRules.canStart(trip,truck,route))
-            repository.startTrip(truck,route,driver.takeIf { it.isNotBlank() },helper.takeIf { it.isNotBlank() },odometer,note.takeIf { it.isNotBlank() },openingFloatCentavos,stockIn)
+            repository.startTrip(truck,route,driver.takeIf { it.isNotBlank() },helper.takeIf { it.isNotBlank() },odometer,note.takeIf { it.isNotBlank() },openingFloatCentavos)
             page = Page.HOME
             refreshSharing()
         }
