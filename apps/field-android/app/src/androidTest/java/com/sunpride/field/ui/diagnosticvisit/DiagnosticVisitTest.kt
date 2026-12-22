@@ -778,8 +778,22 @@ class DiagnosticVisitTest {
     @Test fun refusedEndAfterReceivedOrderCanFinishAndStartTheNextStore() {
         val first = VisitDisplay("Sample review store", "Planned", "Scheduled", "first", "p-first", sequence = 0)
         val next = VisitDisplay("Sample next store", "Planned", "Scheduled", "next", "p-next", sequence = 1)
-        val backend = Backend(listOf(first, next))
         val day = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Manila")).toString()
+        val backend = object : Backend(listOf(first, next)) {
+            override fun today(deviceId: String, signer: DeviceSigner, sync: Boolean): TodayData {
+                val data = super.today(deviceId, signer, sync)
+                val rows = visitStates()
+                // Match the real backend's Room-history projection, not permanently Scheduled fixture rows.
+                return data.copy(visits = data.visits.map { visit ->
+                    val call = VisitCallRules.related(visit.plannedVisitId, visit.outletId, day, rows)
+                    visit.copy(status = when {
+                        VisitCallRules.closed(call) -> "Done"
+                        VisitCallRules.started(call) -> "In progress"
+                        else -> visit.status
+                    })
+                })
+            }
+        }
         val sheet = CallSheet("first", 1, CallSheetHeader("Sample review store", "Sample address", "Buyer",
             "Contact", "Account lead", null, "Distributor", "Wednesday", null, "SRP"),
             listOf(CallSheetProduct("sample-product", "SAMPLE", "Sample product", "PC", null, null)))
@@ -818,7 +832,7 @@ class DiagnosticVisitTest {
         rule.setContent { FieldApp(AppEnvironment("http://127.0.0.1:5020"),
             dark = false, debug = true, backend = backend, visitLocation = location) }
         rule.waitUntil(20_000) { rule.onAllNodesWithTag("diagnostic-open").fetchSemanticsNodes().size == 2 }
-        rule.onAllNodesWithTag("diagnostic-open")[0].performScrollTo().performClick()
+        rule.onNode(hasTestTag("diagnostic-open") and androidx.compose.ui.test.hasText(first.outlet)).performScrollTo().performClick()
         rule.waitUntil(20_000) { rule.onAllNodesWithTag("order-sent").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("order-sent").performScrollTo().assertTextContains("Received by office", substring = true)
         rule.onNodeWithTag("diagnostic-outcome-completed").performScrollTo().performClick()
@@ -839,10 +853,19 @@ class DiagnosticVisitTest {
         rule.waitUntil(20_000) { rule.onAllNodesWithTag("visit-result").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("visit-back").performClick()
         rule.waitUntil(20_000) { rule.onAllNodesWithTag("diagnostic-open").fetchSemanticsNodes().size == 2 }
-        rule.onAllNodesWithTag("diagnostic-open")[1].performScrollTo().performClick()
+        // The queued End refreshes Today after the encrypted-store write; wait for that projection, not only navigation.
+        rule.waitUntil(20_000) { runCatching { rule.onNodeWithTag("today-calls").assertTextContains("1 of 2", substring = true) }.isSuccess }
+        rule.onNodeWithTag("today-next-store").assertTextContains(next.outlet, substring = true).performClick()
+        rule.onNodeWithTag("diagnostic-title").assertTextContains("Not started", substring = true)
+        val beforeStart = checkNotNull(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
+        java.io.File(context.getExternalFilesDir(null), "sp410-next-store-ready.png").outputStream().use {
+            beforeStart.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }
+        beforeStart.recycle()
         rule.waitUntil(20_000) { runCatching { rule.onNodeWithTag("diagnostic-checkin").assertIsEnabled() }.isSuccess }
         rule.onNodeWithTag("diagnostic-checkin").performClick()
         rule.waitUntil(20_000) { backend.visitStates().count { it.first.kind == "visit.checkIn" } == 2 }
+        rule.waitUntil(20_000) { runCatching { rule.onNodeWithTag("diagnostic-title").assertTextContains("In progress", substring = true) }.isSuccess }
         val bitmap = checkNotNull(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
         java.io.File(context.getExternalFilesDir(null), "sp410-next-store.png").outputStream().use {
             bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
