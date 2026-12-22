@@ -14,5 +14,5 @@ resources:
 images:
   - {name: cauldyclark15/sunpride-api, newTag: "33ecbae875"}
   - {name: cauldyclark15/sunpride-web, newTag: "d6260ee811"}
-  - {name: cauldyclark15/sunpride-sap-mock, newTag: "42c3ee65a2"}
+  - {name: cauldyclark15/sunpride-sap-mock, newTag: "1953a5c1fb"}
   - {name: cauldyclark15/sunpride-docs, newTag: "42c3ee65a2"}
