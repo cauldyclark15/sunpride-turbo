@@ -12,7 +12,10 @@ beforeAll(async () => {
   dir = await mkdtemp(
     `${process.env.TMPDIR ?? process.env.HOME + "/.hermes/cache/scratch"}/sap-contract-`,
   );
-  sap = startMock({ path: dir + "/state.sqlite", port: 0 });
+  sap = startMock({
+    path: dir + "/state.sqlite",
+    port: Number(process.env.SP_TEST_SAP_PORT ?? 0),
+  });
 });
 afterAll(async () => {
   sap.stop();
@@ -240,13 +243,98 @@ test("F-112 reservations are shared across channels, exact retries do not reserv
     ).status,
   ).toBe(409);
 });
+test.each([false, true])(
+  "SP-0416 unknown credit is rechecked after setup without double reservation (legacy cached answer: %s)",
+  async (legacy) => {
+    const request = {
+      schemaVersion: 1,
+      customerCode: `SAMPLE-SP416-${legacy}`,
+      amountCentavos: 600,
+      currency: "PHP",
+      requestId: `confirm:order:sp416-${legacy}`,
+      reserve: true,
+    };
+    const first = await post("/v1/credit/check", request);
+    expect(first.status).toBe(200);
+    const unknown = validate("creditResult", await first.json());
+    expect(unknown.status).toBe("unknown");
+    expect(unknown.expiresAt).toBeGreaterThan(Date.now());
+    expect(
+      sap.db
+        .query("select count(*) as n from reservations where request=?")
+        .get(request.requestId).n,
+    ).toBe(0);
+    if (legacy) {
+      // Reproduce an answer retained by older versions; retry must recover it too.
+      sap.db
+        .query("insert or replace into decisions values(?,?,?)")
+        .run(request.requestId, payloadHash(request), JSON.stringify(unknown));
+    } else {
+      expect(
+        sap.db
+          .query("select count(*) as n from decisions where request=?")
+          .get(request.requestId).n,
+      ).toBe(0);
+      expect(
+        (await (await post("/v1/credit/check", request)).json()).status,
+      ).toBe("unknown");
+      expect(
+        sap.db
+          .query("select count(*) as n from decisions where request=?")
+          .get(request.requestId).n,
+      ).toBe(0);
+    }
+    expect(
+      (
+        await post("/control/credit", {
+          customerCode: request.customerCode,
+          limitCentavos: 1000,
+          exposureCentavos: 100,
+        })
+      ).status,
+    ).toBe(200);
+    const results = await Promise.all([
+      post("/v1/credit/check", request),
+      post("/v1/credit/check", request),
+    ]);
+    for (const result of results) expect(result.status).toBe(200);
+    const [accepted, replay] = await Promise.all(results.map((r) => r.json()));
+    expect(accepted.status).toBe("within");
+    expect(replay).toEqual(accepted);
+    expect(accepted.decisionToken).not.toBe(unknown.decisionToken);
+    expect(accepted.exposureCentavos).toBe(100);
+    expect(accepted.projectedExposureCentavos).toBe(700);
+    expect(
+      sap.db
+        .query("select exposure from credit_accounts where customer=?")
+        .get(request.customerCode).exposure,
+    ).toBe(700);
+    expect(
+      sap.db
+        .query("select count(*) as n from reservations where request=?")
+        .get(request.requestId).n,
+    ).toBe(1);
+    expect(
+      (
+        await post("/v1/credit/check", {
+          ...request,
+          amountCentavos: 601,
+        })
+      ).status,
+    ).toBe(409);
+  },
+);
+
 test("F-003 SQLite state survives mock service restart without changing receipt identity", async () => {
   const b = envelope("settlement");
   b.effectId = "RESTART-SETTLEMENT";
   const result = await (await post("/v1/postings/settlement", b)).json();
   const path = dir + "/state.sqlite";
   sap.stop();
-  sap = startMock({ path, port: 0 });
+  sap = startMock({
+    path,
+    port: Number(process.env.SP_TEST_SAP_PORT ?? 0),
+  });
   expect(
     await (await fetch(sap.origin + "/v1/postings/" + b.effectId)).json(),
   ).toEqual(result);

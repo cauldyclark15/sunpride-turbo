@@ -273,7 +273,11 @@ export function startMock(opts) {
                 db.query("delete from decisions where request=?").run(
                   b.requestId,
                 );
-              } else if (decision.expiresAt > Date.now()) return decision;
+              } else if (
+                decision.status !== "unknown" &&
+                decision.expiresAt > Date.now()
+              )
+                return decision;
               db.query("delete from decisions where request=?").run(
                 b.requestId,
               );
@@ -333,11 +337,13 @@ export function startMock(opts) {
                 : null,
               source: "sample",
             });
-            db.query("insert into decisions values(?,?,?)").run(
-              b.requestId,
-              hash,
-              JSON.stringify(r),
-            );
+            // Unknown credit made no commitment; the next retry must recheck it.
+            if (status !== "unknown")
+              db.query("insert into decisions values(?,?,?)").run(
+                b.requestId,
+                hash,
+                JSON.stringify(r),
+              );
             // SAP-issued commitment: competing channels see the reservation, not a local sum.
             if (b.reserve && ["within", "no_limit"].includes(status)) {
               if (exception)

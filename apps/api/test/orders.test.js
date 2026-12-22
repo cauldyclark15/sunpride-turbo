@@ -276,6 +276,81 @@ describe("orders and governed prices on Postgres", () => {
     ).toBe("unknown");
     await h.db`update orders set status='rejected' where id=${r.body.id}`;
   });
+  test("SP-0416 the same order approval retries unknown credit after setup and reserves only once", async () => {
+    const customerCode = "SAMPLE-SP416";
+    await h.db`insert into customers(code,name,channel,territory,credit_limit,active) values(${customerCode},'SAMPLE credit retry','gt','NORTH',0,true)`;
+    const made = await create({ customerCode, outletId: null });
+    expect(made.status).toBe(200);
+    const id = made.body.id;
+    const decision = {
+      id,
+      reason: "SAMPLE credit retry",
+      idempotencyKey: crypto.randomUUID(),
+    };
+    const refused = await api(admin, "orders/approve", decision);
+    expect(refused.status).toBe(503);
+    expect(refused.body.error.code).toBe("credit_unavailable");
+    expect(refused.body.error.retryable).toBe(true);
+    const pending = await api(admin, `orders/detail?id=${id}`);
+    expect(pending.body.status).toBe("pending_approval");
+    expect(pending.body.credit.status).toBe("unknown");
+    expect(
+      (await h.db`select * from order_history where order_id=${id}`).length,
+    ).toBe(1);
+    expect(
+      (
+        await h.db`select * from integration_events where source_type='order' and source_id=${id}`
+      ).length,
+    ).toBe(0);
+    expect(
+      (
+        await h.db`select * from sap_credit_decisions where request_id=${`confirm:order:${id}`}`
+      ).length,
+    ).toBe(0);
+    const setup = await fetch(sap.origin + "/control/credit", {
+      method: "POST",
+      body: JSON.stringify({
+        customerCode,
+        limitCentavos: 100000,
+        exposureCentavos: 100,
+      }),
+    });
+    expect(setup.status).toBe(200);
+    const [approved, replay] = await Promise.all([
+      api(admin, "orders/approve", decision),
+      api(admin, "orders/approve", decision),
+    ]);
+    expect(approved.status).toBe(200);
+    expect(replay).toEqual(approved);
+    const reopened = await api(admin, `orders/detail?id=${id}`);
+    expect(reopened.body.status).toBe("approved");
+    expect(reopened.body.credit.status).toBe("within");
+    const [bound] =
+      await h.db`select * from sap_credit_decisions where consumed_by=${`order:${id}`}`;
+    expect(bound.request_id).toBe(`confirm:order:${id}`);
+    expect(bound.status).toBe("within");
+    expect(Number(bound.amount_centavos)).toBe(reopened.body.totalCentavos);
+    expect(
+      sap.db
+        .query("select count(*) as n from reservations where request=?")
+        .get(bound.request_id).n,
+    ).toBe(1);
+    expect(
+      sap.db
+        .query("select exposure from credit_accounts where customer=?")
+        .get(customerCode).exposure,
+    ).toBe(100 + reopened.body.totalCentavos);
+    expect(
+      (
+        await h.db`select * from integration_events where source_type='order' and source_id=${id}`
+      ).length,
+    ).toBe(1);
+    expect(
+      (
+        await h.db`select * from order_history where order_id=${id} and action='approved'`
+      ).length,
+    ).toBe(1);
+  });
   test("WEB-103: an order stored before price snapshots (no pricing_snapshot) can be approved and posts its stored lines", async () => {
     const r = await create({ channelKey: "no-price" });
     expect(r.status).toBe(200);
