@@ -1,66 +1,60 @@
 # Sunpride Field app: guide for salesmen
 
-For salesmen · 16 December 2026 · One Android app, **Sunpride Field**, includes **Truck selling**. Business Processes walkthrough pictures show made-up sample data, not live work.
+For salesmen · 23 December 2026 · One Android app, **Sunpride Field**, includes **Customer mapping**, **Field visits** and **Truck selling**. Pictures use made-up sample data, not live work.
 
-## A. First sign-in and your app mode
+## A. Sign in and choose your work
 
-1. Install from the **public Play Store**. See **Install the Field app (Google Play)**; no testing invitation is needed.
-2. Open the app, enter your work email and password, then tap **Sign in**.
-3. If you see **Register phone**, tell your office administrator your phone is waiting. Stay connected; the app checks again and downloads your lists when approved.
-4. Choose your app mode if asked. The office enables **Customer mapping**, **Field visits** and **Truck selling** per person. A change arrives at the next sync; you do not need to reinstall.
-5. If you have more than one mode, use **More > Switch mode** to change it.
+1. Install or update through Google Play. An update keeps saved work; do not uninstall.
+2. Open the app and tap **Sign in** with your work email and password.
+3. If it shows **Register phone**, tell the office your phone is waiting. Stay connected for registration and the first download.
+4. Choose your mode if asked. To change it later, open **More > Switch mode**. Only office-enabled modes appear.
+5. **More > Account** shows your name, email and role, password and fingerprint options.
 
-![Customer mapping](../img/p-bar-mapping.png "strip") ![Field visits](../img/p-bar-visits.png "strip") ![Truck selling](../img/p-bar-selling.png "strip")
+## B. Customer mapping
 
-**Messages** is at the top right. **More > Account** shows your **name, email and role**, password and fingerprint options. Ask the office if these details are wrong; do not share accounts.
+6. On **Home**, tap **Add customer**. Enter the name and the details you have. Name fields are required; a missing location does not stop sending.
+7. Take the store photo and **Use my location** when available. Tap an address choice to select it; searching alone does not select.
+8. To finish later, tap **Save as draft**. Reopen **Add customer** and choose the draft. It keeps the form and address choices if the signal drops or the app restarts.
+9. When ready, tap **Submit for approval**. Check any possible duplicate before continuing. Saving a draft does not ask the office to approve it.
+10. Check its sending and approval status. Use **More > Send work** to see whether it has reached the office.
 
-## B. Customer mapping: finish now or save for later
-
-6. On **Home**, tap **Add customer**.
-7. Fill the red-star fields, take the store photo and **Use my location** at the store. Tap a listed name or circle to select it; search alone does not select.
-8. To finish later, tap **Save as draft**. Reopen **Add customer** and choose the draft. This does not request approval.
-9. The form keeps entries and address choices if the signal drops or the app restarts. For missing lists, keep the draft, reconnect and reopen Add customer.
-10. When ready, tap **Submit for approval**. Check similar stores before choosing **It's a different customer**.
-11. The confirmation says **Customer saved. Sent to the office for approval.** Without signal, it waits to send; check Sync before assuming the office has it.
-
-![Save as draft or Submit for approval.](../img/process-15-customers-add-customer-1.png "phone") ![Customer submitted for approval.](../img/process-20-customers-submitted.png "phone")
-
-Full customer steps: **Guides > How to add customers**.
+Full steps: **Guides > For salesmen > Add customers**.
 
 <!-- pagebreak -->
 
-## C. Field visits: start, visit and end the day
+## C. Field visits
 
-12. In **Field visits**, open **Today** and tap **Start day**.
-13. Read the location explanation, tap **I agree** and allow the requested location access. Sharing runs during the work day, not after **End day**.
-14. Use **Today** or **Route** to open the next store and tap **Start**.
-15. Complete the planned activities and forms. If taking an order, review its quantities, prices and total before **Send order**; sending is not office approval.
-16. Tap **End call**, choose the result, then **Confirm end**. At the end of work, tap **End day**.
+11. In **Field visits**, open **Today** and tap **Start day**.
+12. Read the location explanation, tap **I agree** and follow Android's permission prompts. Check whether location sharing is on.
+13. Open the store from **Today** or **Route** and tap **Start** or **Start visit** as shown.
+14. Save the checklist activities and forms. For an order, use **Save draft**, **Review order**, then **Send order** after checking the customer's agreement.
+15. Tap **End call**, review the result, then **Confirm end**. At the end of work, tap **End day**.
 
-![Field visits: Start opens the next store; End day stops the work day's sharing.](../img/process-37-salesman-day-day-started.png "phone") ![More: Sync, Switch mode and the entry to Account. The Account details are on the next screen.](../img/process-45-salesman-day-more-2.png "phone")
+Field visits and planning are separate from unplanned Wave 1 truck selling. See **Guides > For salesmen > Visits & orders**.
 
-## D. Check what is sent
+## D. Check sending
 
-17. Read the top status, then open **More > Sync**. With signal, tap **Sync now** and read any item still needing attention.
-18. **Waiting to send** means the office may not have it yet. **Sent** means it was received. **Waiting for approval** on a customer means a separate office decision is still needed.
-19. If work needs checking or is held, contact the office before recording it again. Some work may still be only on your phone; some may already be in the office. The office must reconcile it before you recapture it.
+16. Open **More > Send work**. With signal, tap **Send now**.
+17. Read the status and any work needing attention. A customer waiting for approval still needs a separate office decision after it is sent.
+18. Keep the same account and saved work if signal is missing. The office must check what it already received before you record anything again.
 
-> **No signal?** Keep the same account and your saved work. Missing lists or checks may need a connection. **Never uninstall, clear app data or use Discard and start again to restore signal**; that loses the form. If the app cannot keep changes, use **Save as draft** and check the result before leaving.
+![More: Send work and Account. SAMPLE screen.](../img/g415-more.png "tall")
+
+> Never uninstall, clear app data or discard a form to restore signal. Use Save as draft and check the result before leaving an unfinished form.
 
 <!-- pagebreak -->
 
-## E. Truck selling: the same app, a different job
+## E. Truck selling
 
-20. Ask the office to enable **Truck selling** and assign the truck, route, prices, receipt numbers and approved coverage plan. Switch with **More > Switch mode** when offered.
-21. Open **Sell**. The truck tools include **Trip**, **Sell**, **Stock**, **Receipts** and **More**.
-22. Under **Accept the load**, count the real goods by product and batch, using cases and pieces. **Same as sent** fills matching quantities; do not use it for a difference. Tap **Send my count**.
-23. **Start trip** with the correct truck, route and opening float, plus odometer and temperature when requested.
-24. Choose the store, **Check in**, **Start sale**, add products, then **Checkout**. Check payment and change before **Complete**. Print from **Receipts**, then **Check out** at the store. Only accepted truck stock can be sold.
+19. Ask the office to enable **Truck selling** and prepare your van stock, prices and receipt numbers. No approved coverage plan is needed for Wave 1.
+20. Open **Sell > Trip**. Check **Loaded stock**, enter **Actual** quantities and **Confirm**. Open **Start day**, check the van and enter **Opening cash**. Use the missing-reading choice if needed.
+21. Tap **Next store**, find the store and tap **Sell**. Add products, **Checkout**, check payment and change, then **Complete**.
+22. **Show receipt** displays the saved receipt; it does not print paper. Use the printer controls for paper, and check the actual print.
+23. Use **Return** for returned goods. At day's end open **End day**, **Count cash** and **Count stock**, then finish **End day**. The office separately checks returned stock and cash.
+24. In the inner **Sell > More**, use **Send now** and **Saved work**. In the main **More**, use **Remit cash** to record money already sent and **Truck stock** for stock requests and counts.
 
-![Count the goods before Send my count.](../img/process-55-route-sales-accept-load.png "phone") ![Complete means Saved on this phone; check Sync separately.](../img/process-67-route-sales-sale-complete.png "phone")
+![Start day: no coverage-plan step.](../img/g415-start-day.png "tall") ![Receipt preview, not paper printing.](../img/g415-receipt.png "tall")
 
-25. Use **Route controls** for returns, containers, temperature and **Request a reload**. A request or an office dispatch alone adds no sellable stock. Confirm the exact dispatched quantities only after physically receiving them.
-26. At the end, **Count cash**, **Count stock**, save the unload manifest and follow **Close trip**. The office separately receives goods and cash; follow any remaining checklist or next action. Do not assume tapping Close trip means the office has settled it.
-27. **More > Remit cash** records a remittance; **More > Truck stock** is used for the weekly stock count. A remittance record is not a cashier receipt by itself.
+Full steps: **Guides > For salesmen > Route sales**.
 
-> **Need help?** Contact your office administrator for phone registration, account details, app modes or work needing a check. For a program problem use **Messages** or **More > Report an issue**; say what you tapped and include a screenshot, never your password. Update through Google Play without uninstalling.
+> Need help? Contact your office team through Messages with what you tapped and a screenshot, never your password. The office follows problems in Issues on the website; there is no Report an issue entry in the phone's More menu.

@@ -2,7 +2,7 @@
 
 For salesmen · 16 December 2026 · Use the website to plan your store visits. Pictures come from the Business Processes walkthrough and show made-up SAMPLE data, not Sunpride's live customers.
 
-Before you start: the office has assigned your stores, territory and route, set each customer's visit frequency, and prepared activities for your channel. Find this guide at **Guides > For salesmen > Prepare the monthly coverage plan**.
+Before you start: the office has assigned your stores, territory and route, set each customer's visit frequency, and prepared activities for your channel. Find this guide at **Guides > For salesmen > Monthly plans**.
 
 ## 1. Choose the month and channel
 

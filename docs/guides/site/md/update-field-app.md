@@ -23,7 +23,7 @@ For everyone with the Android phone app · 16 December 2026 · Updates come from
 ## C. Check which version you have
 
 11. In the app, tap **More** at the bottom.
-12. The version is at the very bottom, under **Sign out** (for example *Sunpride Field 1.0*). **Support info** shows it too.
+12. Open **App details** to check the installed version.
 
 **Do NOT uninstall the app.** Uninstalling deletes customers and other work that are not sent yet. An update keeps everything.
 

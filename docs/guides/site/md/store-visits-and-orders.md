@@ -1,8 +1,8 @@
 # Store visits and orders
 
-For salesmen · 16 December 2026 · Sunpride Field on Android, **Field visits** mode. The pictures are from the Business Processes walkthrough: made-up SAMPLE data in a separate test copy, not real Sunpride customers, prices or results. They show example screens, not one continuous day's figures.
+For salesmen · 23 December 2026 · Sunpride Field on Android, **Field visits** mode. The pictures are from the Business Processes walkthrough: made-up SAMPLE data in a separate test copy, not real Sunpride customers, prices or results. They show example screens, not one continuous day's figures.
 
-Find this guide at **Guides > For salesmen > Store visits and orders**. Use it after customers are added and approved. The office must give you **Field visits**, register your phone, and prepare your customers, products, prices and approved coverage plan. Stay where you have signal for the first download.
+Find this guide at **Guides > For salesmen > Visits & orders**. This is **Field visits**, not Wave 1 truck selling: use **Route sales** for unplanned sales from the van. The office prepares your Field visits access, phone registration, customers, products, prices and visit plan. Stay where you have signal for the first download.
 
 ## 1. Start day and location sharing
 
@@ -11,7 +11,7 @@ Find this guide at **Guides > For salesmen > Store visits and orders**. Use it a
 3. On **Today**, tap **Start day**.
 4. Read the location-sharing explanation, then tap **I agree**.
 5. Allow location access when Android asks. Follow the phone's prompts for precise and background location; the wording depends on your phone.
-6. Check that **Today** says **Location sharing on** and shows your next store. Use **Keep sharing on all day** if the phone asks you to check battery or background settings.
+6. Check that **Today** says **Location sharing on** and shows your next store. If the phone asks for a background or battery setting, follow **More > Location settings**.
 
 ![Read the location-sharing explanation before agreeing.](../img/35-salesman-day-startday-1.png "tall") ![Today after Start day: sharing is on and the next store has Start.](../img/37-salesman-day-day-started.png "tall")
 
@@ -72,20 +72,20 @@ Find this guide at **Guides > For salesmen > Store visits and orders**. Use it a
 ## 5. End day and check sending
 
 30. After your visits, open **Today** and tap **End day**.
-31. Check for **Day ended — location sharing off**.
-32. When you have signal, open **More > Sync** and tap **Sync now**. Read any items still waiting or needing attention; ending the day does not send them by itself.
+31. Check that location sharing is off.
+32. With signal, open **More > Send work** and tap **Send now**. Read any work still waiting or needing attention; ending the day does not send it by itself.
 
 ## 6. Remit cash
 
-33. After sending the collected money through the agreed remittance service or bank, open **More > Remit cash**.
-34. Enter **Amount remitted (₱)**.
-35. Under **Sent through**, choose the actual service, such as **Palawan Express**, **Cebuana Lhuillier**, **GCash** or **Bank deposit**.
+33. After sending the collected money through the agreed service or bank, open **More > Remit cash**.
+34. Enter **Amount (₱)**.
+35. Under **Where did you send it?**, choose the actual service, such as **Palawan Express**, **Cebuana Lhuillier**, **GCash** or **Bank deposit**.
 36. Enter the **Reference number** printed on the receipt.
-37. Check **Date and time remitted** and correct it to when you sent the money.
-38. Tap **Open camera for the receipt**, then **Take receipt photo**. Make sure the receipt is readable.
+37. Check the displayed date and time. Tap **Change** beside it to set when you sent the money.
+38. Under **Receipt photo**, tap **Open camera**, then **Take photo**. Make sure the receipt is readable.
 39. Add a **Note (optional)** if needed.
 40. Tap **Save remittance**. Keep the paper receipt. The phone sends the record when there is signal, and Finance checks it; saving is not Finance confirmation or a money transfer.
 
-![End day stops sharing; Start day is shown again.](../img/43-salesman-day-end-day.png "tall") ![The green message means saved on this phone, not confirmed by Finance.](../img/44-salesman-day-remit-saved.png "tall")
+![Remit cash: Amount and the service used. SAMPLE form, not money sent.](../img/g415-remit-top.png "tall") ![Retake photo appears after this SAMPLE photo. Save remittance does not transfer money.](../img/g415-remit-photo.png "tall")
 
-> **If something goes wrong:** keep the app and its data. Never uninstall or clear data to fix sending. Open **More > Sync** when signal returns. Send the office a screenshot of any item needing attention, or use **More > Report an issue**. Do not repeat an order or remittance just because it is waiting to send.
+> **If something goes wrong:** keep the app and its data. Never uninstall or clear data to fix sending. Open **More > Send work** when signal returns. Contact your office team through **Messages** with a screenshot of the item needing attention. The office follows the problem in **Issues** on the website. Do not repeat an order or remittance just because it is waiting to send.

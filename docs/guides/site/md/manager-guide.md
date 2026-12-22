@@ -53,9 +53,9 @@ For managers and supervisors · 16 December 2026 · Website: **sunpride.cauldncl
 
 15. Open **Decide** to find waiting items. Filter by type and open the underlying record to check its facts. Follow the action offered; some decisions must be made by a different authorized person, not the sender, receiver or requester.
 
-![Decide: sample waiting work, including an independent-review restriction.](../img/process-94-monitoring-decide.png "full")
+![Decide: two SAMPLE waiting items. Open the record before making a decision.](../img/g415-decide.png "full")
 
 16. Start daily follow-up in **Today**. Click a person's name for the day and trail; use **Live map** for the last known location and its update time, and **Field team** for more supervision detail.
-17. For targets, adherence, vans and cash, exports and **Work > DAR / ROAR**, open **Guides > For managers > Dashboards and reports for managers**. It covers **Today**, **Sales & targets**, **Coverage & people**, **Vans & cash**, **Live map**, **Reports**, **DAR / ROAR** and **Decide**, with pictures.
+17. For targets, adherence, vans and cash, exports and **Work > Activity reports**, open **Guides > For managers > Dashboards & reports**. It covers **Today**, **Sales & targets**, **Coverage & people**, **Vans & cash**, **Live map**, **Reports**, **DAR / ROAR** and **Decide**, with pictures.
 
 > **Need help?** Ask your office administrator about access, customer details, a wrong pin or missing plans. Report a program problem through **Messages** or **Issues**, with the page and what you clicked. Never include passwords. A last known map point, empty report or printable settlement is not proof that work is finished.

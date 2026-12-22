@@ -1,6 +1,6 @@
 # Dashboards and reports for managers
 
-For managers and supervisors · 16 December 2026 · Pictures are from the Business Processes walkthrough, using made-up sample data in a separate test copy, not Sunpride's live performance. A grey Beta notice or DEMO DATA label belongs to that example.
+For managers and supervisors · 23 December 2026 · Pictures are from the Business Processes walkthrough, using made-up sample data in a separate test copy, not Sunpride's live performance. A grey Beta notice or DEMO DATA label belongs to that example.
 
 Start with the exception, open the person, store or trip behind it, and agree the next action. Choose the same dates, team and channel before comparing screens. Your access decides which people, figures and decisions you can see.
 
@@ -13,14 +13,16 @@ Start with the exception, open the person, store or trip behind it, and agree th
 
 ![Today: sample field statuses and people to follow up.](../img/process-87-monitoring-today.png "web")
 
+<!-- pagebreak -->
+
 ## 2. Sales & targets: are we on track?
 
 5. Open **Sales & targets > Performance**.
 6. Choose **Today**, **This week**, **Month to date**, **Last month** or **Custom**, then the organization and channel.
-7. Compare **Sales**, **Target for selected period**, **Attainment**, **Balance to sell this month** and **Needed each selling day this month**.
+7. Compare **Sales** with the target shown for that period, then read attainment, the balance to sell this month and what is needed per selling day.
 8. Use **vs prior period** or **vs last year**, and **Cumulative** or **Daily**, to distinguish a one-day change from a trend. Open the area or salesman behind a shortfall and agree what to follow up.
 
-![Sales & targets: sample targets, attainment and running total.](../img/process-88-monitoring-sales-targets.png "web")
+![Sales & targets: sample period figures, target comparisons and running total.](../img/g415-sales.png "web")
 
 <!-- pagebreak -->
 
@@ -28,7 +30,7 @@ Start with the exception, open the person, store or trip behind it, and agree th
 
 9. Open **Coverage & people** and choose the period, organization and channel.
 10. Read **MCP compliance**, **Missed stops**, **Off-plan visits** and **Productive calls** separately. A completed call is not automatically a productive one.
-11. Check **PP adherence: four complete weeks** and the person or area breakdown. Follow the missed stores and activities back to the plan; use **Work > Coverage plans** when the plan itself needs review.
+11. Check four-week adherence and the person or area breakdown. Follow the missed stores and activities back to the plan; use **Work > Coverage plans** when the plan itself needs review.
 
 ![Coverage & people: sample adherence and missed-stop exceptions.](../img/process-89-monitoring-coverage-people.png "web")
 
@@ -36,7 +38,7 @@ Start with the exception, open the person, store or trip behind it, and agree th
 
 12. Open **Vans & cash**, choose the day and organization, then compare sales, cash and stock indicators.
 13. Open **Van trips** to inspect the truck and its next action. Sales are not the same as remitted cash; a phone cash count is not the cashier's receipt.
-14. Follow missing receipts or stock counts with the warehouse or cashier. Use **Guides > For the office > Van day, reloads and trip settlement** for the detailed receiving steps.
+14. Follow missing receipts or stock counts with the warehouse or cashier. Use **Guides > For the office > Vans & cash** for the detailed receiving steps.
 
 ![Vans & cash: Pending trip settlement and Not measured yet are not zero.](../img/process-90-monitoring-vans-cash.png "web")
 
@@ -66,7 +68,7 @@ Start with the exception, open the person, store or trip behind it, and agree th
 
 ## 7. DAR / ROAR: review the daily activity report
 
-23. Open **Work > DAR / ROAR**.
+23. Open **Work > Activity reports**.
 24. Select **My DAR** for your own report, or **Team submissions** for the team's submitted reports when your access allows it.
 25. Choose the date and person or submission. Check store calls, productive calls, work notes and submission details, then follow up missing work with the person.
 26. Use **Print / Save PDF** for the report you are viewing.
@@ -76,10 +78,10 @@ Start with the exception, open the person, store or trip behind it, and agree th
 ## 8. Decide: what is waiting for my decision?
 
 27. Open **Decide** and read the waiting list. The number is the work still needing a decision, not a count of completed approvals.
-28. Filter the queue, for example **Everything**, **Transfer difference**, **Cash review** or **Bad order**. Open the underlying record and read the facts and reason.
+28. Filter the queue, for example **Everything**, **Transfer difference**, **Cash difference** or **Bad order**. Open the underlying record and read the facts and reason.
 29. Follow the action offered for your access. Some items link to another page, such as **Open the transfer**; deciding on an item is not always done on the dashboard itself.
 30. If you sent or received the item, or prepared the request, follow the independent-review message and have another authorized person decide. Check that the source record and waiting list reflect the decision afterwards.
 
-![Decide: sample waiting items, including an item requiring a different reviewer.](../img/process-94-monitoring-decide.png "web")
+![Decide: two SAMPLE waiting items, one Cash difference and one Transfer difference.](../img/g415-decide.png "web")
 
 **Plan approval:** see **Website guide for managers** and **Work > Coverage plans > Review**. For empty screens check dates, filters and access; report problems through **Issues**, never passwords.

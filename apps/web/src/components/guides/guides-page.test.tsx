@@ -185,9 +185,9 @@ describe("Guides page (SP-0201)", () => {
         "sync",
         "Field visits",
         "Truck selling",
-        "Today's route",
+        "does not wait for this plan",
       ],
-      images: 5,
+      images: 4,
     },
   ])(
     "publishes the illustrated $id guide for $group (SP-0358)",
@@ -206,7 +206,7 @@ describe("Guides page (SP-0201)", () => {
         import.meta.url,
       );
       const src = readFileSync(srcUrl, "utf8");
-      expect(src).toContain("16 December 2026");
+      expect(src).toMatch(/(?:16|23) December 2026/);
       expect(src).toContain("made-up SAMPLE data");
       expect(src).toContain("Business Processes walkthrough");
       expect(src).toContain("14–31 December");
@@ -242,7 +242,7 @@ describe("Guides page (SP-0201)", () => {
         "End day",
         "More > Remit cash",
         "Reference number",
-        "Take receipt photo",
+        "Take photo",
         "Save remittance",
       ],
       pictures: 11,
@@ -251,37 +251,39 @@ describe("Guides page (SP-0201)", () => {
       id: "route-sales",
       title: "Route sales",
       steps: [
-        "Accept load",
-        "Same as sent",
-        "Send my count",
-        "Start trip",
-        "Opening float",
-        "Cold chain",
-        "Save temperature",
+        "Loaded stock",
+        "Actual",
+        "Confirm",
+        "Start day",
+        "Opening cash",
+        "Odometer · km",
+        "No meter",
         "Stock",
-        "Check in",
-        "Start sale",
+        "Start visit",
+        "Sell",
         "Checkout",
         "Complete",
+        "Show receipt",
         "Print receipt",
         "Did it print?",
         "REPRINT",
-        "Check out",
-        "Add return",
+        "Next store",
+        "Return",
         "Save return",
-        "Save reload request",
-        "Reload dispatched · still in transit",
-        "Confirm exact dispatched quantities received",
-        "Reload received",
-        "Save cash count",
-        "Save stock count",
-        "Save unload manifest",
-        "Close trip",
-        "Closing odometer km",
-        "Closed on this phone and at the office",
+        "Batch",
+        "Store contact",
+        "Count cash",
+        "Count stock",
+        "Counted",
+        "Sellable",
+        "Damaged",
+        "I checked",
+        "Day ended",
         "End day",
+        "Send now",
+        "Saved work",
       ],
-      pictures: 19,
+      pictures: 5,
     },
   ])(
     "publishes the illustrated $title walkthrough for salesmen (SP-0359)",
@@ -314,9 +316,13 @@ describe("Guides page (SP-0201)", () => {
         import.meta.url,
       );
       const source = readFileSync(sourceUrl, "utf8");
-      expect(source).toContain("16 December 2026");
+      expect(source).toMatch(/(?:16|23) December 2026/);
       expect(source).toContain("SAMPLE data in a separate test copy");
-      expect(source).toContain("Business Processes walkthrough");
+      expect(source).toContain(
+        id === "route-sales"
+          ? "SAMPLE data in a separate test copy"
+          : "Business Processes walkthrough",
+      );
       expect(source.toLowerCase()).toContain("never uninstall or clear data");
       for (const step of steps) expect(source, step).toContain(step);
       const numbers = [...source.matchAll(/^(\d+)\. /gm)].map((match) =>
@@ -331,7 +337,9 @@ describe("Guides page (SP-0201)", () => {
       expect(images).toHaveLength(pictures);
       for (const [, image] of images) {
         // Only the supplied walkthrough pictures; exclude its misleading zero-total/review examples.
-        expect(image).toMatch(/\/\d{2}-(salesman-day|preselling|route-sales)-/);
+        expect(image).toMatch(
+          /\/(?:g415-[a-z-]+|\d{2}-(?:salesman-day|preselling|route-sales)-[a-z0-9-]+)\.png$/,
+        );
         expect(image).not.toMatch(/\/(48|49|76)-/);
         expect(readFileSync(new URL(image!, sourceUrl)).subarray(0, 8)).toEqual(
           Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
@@ -365,7 +373,7 @@ describe("Guides page (SP-0201)", () => {
       "utf8",
     );
     expect(route).toContain(
-      "If anything differs, tell the office; do not confirm an exact match",
+      "Record what is on the van, not what was requested",
     );
     expect(route).toContain(
       "closing on the phone is not the same as those checks being finished",
@@ -394,14 +402,14 @@ describe("Guides page (SP-0201)", () => {
   it("covers the office and manager workflow steps, not just their names (SP-0360)", () => {
     const topics: Record<string, string[]> = {
       "activities-and-routines": [
-        "Setup > Activities and routines",
+        "Setup > Field work > Activities and routines",
         "Add activity",
         "Save activity",
         "Add routine",
         "Save routine",
         "Edit routine",
         "distribution channels",
-        "Setup > Non-visit activities",
+        "Setup > Field work > Non-visit activities",
         "Add non-visit activity",
         "Existing plans keep",
       ],
@@ -433,7 +441,7 @@ describe("Guides page (SP-0201)", () => {
         "Confirm cash received",
         "Hand-in reference",
         "Print settlement",
-        "Sign off this version",
+        "Sign off",
         "Return for correction",
         "Prepare correction for a second reviewer",
         "Weekly truck stock",
@@ -448,7 +456,7 @@ describe("Guides page (SP-0201)", () => {
         "Vans & cash",
         "Live map",
         "Reports",
-        "Work > DAR / ROAR",
+        "Work > Activity reports",
         "Team submissions",
         "Print / Save PDF",
         "Show report",
@@ -466,9 +474,9 @@ describe("Guides page (SP-0201)", () => {
         "name, email and role",
         "More > Switch mode",
         "Truck selling",
-        "Send my count",
-        "Close trip",
-        "check Sync",
+        "Confirm",
+        "End day",
+        "Send now",
       ],
       "manager-guide": [
         "Customers > Prospects",
@@ -482,12 +490,12 @@ describe("Guides page (SP-0201)", () => {
         "Return plan",
         "mid-month",
         "Decide",
-        "Dashboards and reports for managers",
+        "Guides > For managers > Dashboards & reports",
       ],
     };
     for (const [name, required] of Object.entries(topics)) {
       const source = guideSource(name);
-      expect(source).toContain("16 December 2026");
+      expect(source).toMatch(/(?:16|23) December 2026/);
       expect(source).toContain("sample data");
       for (const topic of required)
         expect(source, `${name}: ${topic}`).toContain(topic);
@@ -506,7 +514,7 @@ describe("Guides page (SP-0201)", () => {
   it("replaces tester-only installation and keeps Play updates on Play (SP-0360)", () => {
     for (const name of ["install-field-app", "update-field-app"]) {
       const source = guideSource(name);
-      expect(source).toContain("16 December 2026");
+      expect(source).toMatch(/(?:16|23) December 2026/);
       expect(source).toContain(
         "https://play.google.com/store/apps/details?id=com.sunpride.field.beta",
       );

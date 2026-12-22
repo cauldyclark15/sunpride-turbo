@@ -22,7 +22,7 @@ For Android users · 16 December 2026 · **Sunpride Field is on the public Play 
 ## C. Keep the app up to date
 
 8. In **Play Store > Sunpride Field**, open the three-dot menu and turn on **Enable auto update** if offered.
-9. For an update now, open the same public store page and tap **Update**. See **Guides > Update the Field app** for the longer steps.
+9. For an update now, open the same public store page and tap **Update**. See **Guides > For salesmen > Update Field app** for the longer steps.
 
 > **If something goes wrong**
 > Cannot find the app? Use the public link above; ask the office to check Android compatibility and your Play Store account.

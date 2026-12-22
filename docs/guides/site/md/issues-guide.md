@@ -4,15 +4,15 @@
 
 ## A. Issue or message?
 
-   - **Issue:** a problem or a request that needs fixing and follow-up. Example: *"The customer list is empty after Sync now."*
+   - **Issue:** a problem or a request that needs fixing and follow-up. Example: *"The customer list is empty after **Send now**."*
    - **Message:** a quick question. Use **Messages** for this (see the Messages guide).
 
 Not sure? Message a **Developer** (Mark Aven, Dominic Solomon or Aries Go). They make an issue if one is needed.
 
 ## B. Open Issues
 
-1. **On the phone:** tap **More** at the bottom, then **Report an issue**. Your phone opens the website. Sign in with the same email and password as the app.
-2. **On the website:** click **Issues** in the menu on the left, or **Report an issue** at the top of any page.
+1. **On the phone:** send your office team a message with the problem, what you tapped and a screenshot. Use the speech-bubble icon at the top right. The office records the issue and checks the fix with you; there is no issue-reporting entry in the phone's More menu.
+2. **On the website:** the office opens **Issues** in the left menu, or **Report an issue** at the top of a page.
 
 ![The Issues board](../img/w-issues.png "wide")
 
@@ -43,4 +43,4 @@ Not sure? Message a **Developer** (Mark Aven, Dominic Solomon or Aries Go). They
 You do not get an email or phone alert for issues. Open your issue to check for news.
 
 > **If something goes wrong**
-> Cannot open Issues on the phone: sign in to the website in the phone's browser with your app email and password. Cannot save: the **Title** is required. Urgent (you cannot work): also message a **Developer** with your issue number.
+> For a phone problem, message the office with a screenshot. The office opens Issues on the website, records the problem and checks the fix with you. Cannot save a new issue: the **Title** is required. Urgent (you cannot work): also contact your office team.

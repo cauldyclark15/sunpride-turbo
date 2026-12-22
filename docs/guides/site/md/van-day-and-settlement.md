@@ -1,6 +1,6 @@
 # Van day, reloads and trip settlement
 
-For the office, warehouse and authorized approvers · 16 December 2026 · Pictures are from the Business Processes walkthrough, using made-up sample data in a separate test copy, not Sunpride's live trips, stock or cash.
+For the office, warehouse and authorized approvers · 23 December 2026 · Pictures are from the Business Processes walkthrough, using made-up sample data in a separate test copy, not Sunpride's live trips, stock or cash.
 
 The office prepares loads; the salesman uses **Truck selling** in Field. The warehouse receives goods and a different authorized person receives cash. Requests, approvals and printouts are not receipts.
 
@@ -22,7 +22,7 @@ The office prepares loads; the salesman uses **Truck selling** in Field. The war
 
 ![Roster: recurring truck, route and people assignments.](../img/process-52-route-sales-van-day-roster.png "web")
 
-**Before a trip:** check truck, depot, route, prices, receipt numbers, Truck selling access and an approved coverage plan. A roster does not load stock.
+**Before a trip:** check truck, depot, prices, receipt numbers and Truck selling access. Wave 1 Route Sales needs no coverage plan or fixed route order. Use **Work > Stock requests** for the request, Channel Development Manager review and loading; the Roster and Suggested loads below are separate optional office tools. A roster does not load stock.
 
 <!-- pagebreak -->
 
@@ -36,7 +36,7 @@ The office prepares loads; the salesman uses **Truck selling** in Field. The war
 
 ![Suggested loads: check the trip and its state before opening it. Some sample loads are not approved yet.](../img/process-53-route-sales-van-day-loads.png "web")
 
-**Next:** the warehouse prepares goods. The salesman checks products and batches under **Accept the load** and taps **Send my count**. Differences need review; load approval is not physical acceptance.
+**Next:** the warehouse prepares goods. On the phone's **Loaded stock** screen, the salesman checks the real goods, enters **Actual** quantities and taps **Confirm**. Differences need review; load approval is not physical acceptance.
 
 ## 4. Approve and dispatch a reload
 
@@ -61,7 +61,7 @@ The office prepares loads; the salesman uses **Truck selling** in Field. The war
 
 ![Open trip: the status and next action explain what is missing. Print settlement does not finish the trip.](../img/process-83-route-sales-settle-trip-top.png "web")
 
-**What the salesman does first.** On the phone he counts cash, counts sellable and damaged stock by batch, saves the unload manifest and requests **Close trip**. The office must check the physical return and receive cash; the phone's count alone is not an office receipt.
+**What the salesman does first.** On the phone he opens **End day**, uses **Count cash** and **Count stock**, confirms the actual counts and ends the day. The office must check the physical return and receive cash; the phone's count alone is not an office receipt.
 
 > **Not counted**, **Not captured** and **Cost not set** mean information is missing, not zero. A trip with an unresolved difference or an open next action is not settled because its report can be printed.
 
@@ -79,10 +79,10 @@ The office prepares loads; the salesman uses **Truck selling** in Field. The war
 
 ## 7. Sign off or correct the settlement
 
-28. Under **Settlement version**, the authorized supervisor checks the facts, enters a **Decision note**, then **Sign off this version** or **Return for correction**. **Approved — SAP pending** is not **Posted to SAP**.
+28. Under **Settlement · Copy**, the authorized supervisor checks the facts, enters a **Decision note**, then clicks **Sign off** or **Return for correction**. The result reads **Approved** or **Returned for correction**; there is no SAP posting step to wait for.
 29. For a difference, use **Resolve receipt and cash differences**, select the correction and enter facts and **Reason and evidence**, then **Prepare correction for a second reviewer**.
 30. A different authorized reviewer checks the correction and chooses **Independently approve** or **Reject**, with a reason.
-31. Once corrections are approved, use **Prepare new settlement version** for a rejected settlement. Check the new version and remaining next actions.
+31. Once corrections are approved, use **Prepare a correction** for a rejected settlement. Check the new copy and remaining next actions.
 
 > Confirm only goods and money actually received. Keep the first receipt and count; never invent zero to clear a difference.
 
@@ -93,7 +93,7 @@ The office prepares loads; the salesman uses **Truck selling** in Field. The war
 32. At the bottom of **Vans & cash > Van trips**, find **Weekly truck stock**.
 33. Choose the week with **Previous week** or **Next week**, then click **Add salesman stock**.
 34. Choose **Salesman** and **Truck (returns to its issuing depot)**. Choose the pricing channel for the cashier stock value if needed.
-35. Tick **POS trips included in this week** before stock is served. Another trip for the same salesman is not included automatically. The coverage plan must be approved for the whole Monday–Saturday week.
+35. Tick **POS trips included in this week** before stock is served. Another trip for the same salesman is not included automatically. Match the included trips to the actual working week; Wave 1 does not wait for coverage-plan approval.
 36. Choose each **Product** and enter **Requested** and **Actually loaded** using the units and scale stated on the form. Add more lines with **Add product**.
 37. Click **Save** and check the saved row. The stock request and actual load are separate facts.
 
@@ -110,4 +110,4 @@ The office prepares loads; the salesman uses **Truck selling** in Field. The war
 
 ![Weekly comparison: this sample still awaits its Saturday count and includes differences to investigate.](../img/process-86-route-sales-weekly-list.png "full")
 
-> **If something is missing:** check the selected day or week, the truck and salesman, included trips, the approved coverage plan and the goods or cash still awaiting receipt. Buttons depend on your access and the trip's stage. Ask the office administrator if you can read a trip but cannot perform the needed action.
+> **If something is missing:** check the selected day or week, the truck and salesman, included trips and the goods or cash still awaiting receipt. Wave 1 selling does not wait for a coverage plan. Buttons depend on your access and the trip's stage. Ask the office administrator if you can read a trip but cannot perform the needed action.

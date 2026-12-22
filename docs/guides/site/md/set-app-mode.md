@@ -18,10 +18,12 @@
 
 ![Tick the person, then Set app mode](../img/w-people-selected.png "web")
 
+<!-- pagebreak -->
+
 ## On the phone
 
-8. The phone changes at its next sync. To make it change now, the person taps **More**, then **Sync**, then **Sync now** (with signal).
-9. If several modes are enabled, the phone asks **Choose app mode**. Tap the mode to use. It remembers that choice on this phone.
+8. The phone changes after sending and downloading. With signal, open **More > Send work** and tap **Send now**.
+9. If several modes are enabled, the phone asks **Choose mode**. Tap the mode to use. It remembers that choice on this phone.
 10. To change modes later, tap **More**, then **Switch mode**. Only the enabled modes appear. With just one mode, the phone opens it as before.
 11. Nothing saved is deleted when you switch. If a sale is waiting to send, return to **Truck selling** and sync it with signal.
 
@@ -30,4 +32,4 @@ _People who are not active cannot be changed. They are left out and the drawer s
 
 > **If something goes wrong**
 > **Save** stays grey with **Only Sales people can use Truck selling.**: one of the people you ticked is not Sales. Untick them, or pick another mode.
-> The phone still shows the old screens: ask the person to tap **Sync now** with signal. Still wrong: message a **Developer** in **Messages**.
+> The phone still shows the old screens: ask the person to tap **Send now** with signal. Still wrong: message a **Developer** in **Messages**.

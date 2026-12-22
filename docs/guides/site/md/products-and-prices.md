@@ -2,7 +2,7 @@
 
 For the office · 15 December 2026 · Use the website as an office pricing editor. Screenshots show made-up SAMPLE data in a separate test copy, not Sunpride's live products or prices.
 
-Follow this order: **Imports > Products**, **Imports > Prices**, **Prices > Price conditions**, then **Check a price**. Find this PDF again at **Guides > For the office > Load products and prices**.
+Follow this order: **Imports > Products**, **Imports > Prices**, **Prices > Price conditions**, then **Check a price**. Find this PDF again at **Guides > For the office > Products & prices**.
 
 ## 1. Load products / materials
 

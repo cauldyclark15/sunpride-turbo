@@ -2,7 +2,7 @@
 
 For supervisors and managers · 16 December 2026 · Use the website. Pictures from the Business Processes walkthrough show made-up SAMPLE data, not Sunpride's live customers.
 
-Before you start: the plan is submitted and you are its direct supervisor or authorized approver. Find this PDF at **Guides > For managers > Review and approve a coverage plan**.
+Before you start: the plan is submitted and you are its direct supervisor or authorized approver. Find this PDF at **Guides > For managers > Approve plans**.
 
 ## 1. Find the person's plan
 
@@ -32,9 +32,9 @@ Before you start: the plan is submitted and you are its direct supervisor or aut
 ## 4. From the approved plan to the phone
 
 7. After approval, **Daily routes from this approved plan** shows each route's date and stops. Open a route to check the visiting order and planned activities. A future approved plan waits until its start date; activation makes its dated visits available.
-8. Ask the salesman to sync the Field app with a connection when the plan takes effect. In **Field visits**, that day's stops appear under **Today** and **Route**. In **Truck selling**, open **Sell > Today's route**. Only the day's stores appear, not the entire monthly calendar.
+8. Ask the salesman to send and download in the Field app with a connection when the plan takes effect. In **Field visits**, that day's stops appear under **Today** and **Route**. Only the day's stores appear, not the entire monthly calendar. Wave 1 **Truck selling** uses unplanned store visits and does not wait for this plan.
 
-![Field visits: ordered stops on Route.](../img/p-coverage-plan-route.png "tall") ![Truck selling: Sell > Today's route.](../img/p-coverage-plan-selling-route.png "tall")
+![Field visits: ordered stops on Route. This is a SAMPLE planning example, not a requirement for Wave 1 truck selling.](../img/p-coverage-plan-route.png "phone")
 
 9. If the route is missing, check the person, approved month, start date and today's visits, then sync again. Draft or returned plans do not become new routes. To change an approved plan, prepare and approve a revision; the earlier approved route remains until its replacement takes effect.
 

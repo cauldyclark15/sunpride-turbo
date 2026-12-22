@@ -1,12 +1,12 @@
 # Activities, routines and non-visit activities
 
-For the office · 16 December 2026 · Use the website as an office administrator. Pictures are from the Business Processes walkthrough, using made-up sample data in a separate test copy, not Sunpride's live records.
+For the office · 23 December 2026 · Use the website as an office administrator. Pictures use made-up sample data in a separate test copy, not Sunpride's live records. Store activities and routines belong to coverage planning; they are not a requirement to start Wave 1 Route Sales.
 
 An **activity** is one job at a store. A **routine** groups activities often planned together. A **non-visit activity** is time away from store visits, such as a meeting or training. The example names below are suggestions, not Sunpride rules.
 
 ## 1. Add a store activity
 
-1. Open **Setup > Activities and routines**.
+1. Open **Setup > Field work > Activities and routines**.
 2. Click **Add activity**.
 3. Enter the **Name**, for example Shelf check.
 4. Leave **Active** ticked if salesmen should be able to choose it.
@@ -14,7 +14,7 @@ An **activity** is one job at a store. A **routine** groups activities often pla
 6. Enter a short **Reason for this change**.
 7. Click **Save activity**.
 
-![Add activity: name, Active, channels and the reason before Save activity.](../img/process-09-setup-activities-activity-add.png "full")
+![Add activity: name, Active, channels and the reason before Save activity.](../img/g415-activity.png "full")
 
 > An activity must be active and available for the plan's channel before it can be selected. If a choice is missing, check its channels here rather than adding a second copy.
 
@@ -22,13 +22,13 @@ An **activity** is one job at a store. A **routine** groups activities often pla
 
 ## 2. Group activities into a routine
 
-8. On **Setup > Activities and routines**, click **Add routine**.
+8. On **Setup > Field work > Activities and routines**, click **Add routine**.
 9. Enter the **Name**, for example Standard van stop.
 10. Leave **Active** ticked and tick **Activities in this routine**.
 11. Enter a **Reason for this change**.
 12. Click **Save routine**.
 
-![Add routine: choose the activities to plan together, then Save routine.](../img/process-10-setup-activities-routine-add.png "wide")
+![Add routine: choose the activities to plan together, then Save routine. Both routine buttons are still present.](../img/g415-routine.png "wide")
 
 13. Check that the activity and routine appear in the lists.
 14. To change one later, use **Edit** for an activity or **Edit routine** for a routine, then save with a reason. To stop new selections, untick **Active** instead of renaming an old job to mean something else.
@@ -41,7 +41,7 @@ An **activity** is one job at a store. A **routine** groups activities often pla
 
 ## 3. Add work without a store visit
 
-15. Open **Setup > Non-visit activities**.
+15. Open **Setup > Field work > Non-visit activities**.
 16. Click **Add non-visit activity**.
 17. Enter **Activity name**, for example Training.
 18. Leave **Active** ticked and click **Save activity**.

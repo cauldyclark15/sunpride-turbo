@@ -13,7 +13,7 @@ The list on the page is `apps/web/src/config/guides.ts`.
 | `md/<name>.md` | One guide in plain markdown. Builds `apps/web/public/docs/sunpride-<name>.pdf`. |
 | `img/` | Screenshots used by the md guides (`w-*` website at 1440 wide, `p-*` phone, others kept from 13 Nov). |
 | `make-pdf.py` | md -> HTML -> PDF (headless Chrome, A4). |
-| `add-customers/build.py` | Builds `sunpride-add-customers.pdf` (the 18 Nov phone guide) from `add-customers/shots/`. |
+| `add-customers/build.py` | Compatibility entry point; delegates `md/add-customers.md` to the shared builder at the existing PDF path. |
 | `add-customers/shots/CAPTURE-NOTES.md` | How and where the phone shots were taken. |
 
 ## Rebuild
@@ -80,6 +80,10 @@ SP-0217 refresh: `img/w-people-selected.png` and `img/w-set-app-mode.png` were r
 
 Take website shots from a lane or sample database, never live customer data. Phone shots come from the
 Xiaomi test phone with the DEV app on a lane server (see `add-customers/shots/CAPTURE-NOTES.md`).
+
+## SP-0415 wording refresh
+
+All twenty PDFs were rebuilt at their existing filenames after checking current Field and website labels. See [SP-0415-verification.md](SP-0415-verification.md) for the wording reconciliation, current versus retained SAMPLE image provenance, rendering boundaries and complete PDF-page checks. The `g415-` prefix identifies this refresh, not a claim that every picture was freshly captured.
 
 ## SP-0360 office / manager walkthrough guides and refresh
 
