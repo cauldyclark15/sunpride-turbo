@@ -8,12 +8,12 @@ import { collectExport } from "./master-data/export";
 import { downloadReportCsv, type ReportColumn } from "../lib/report-csv";
 import {
   Card,
+  CompactQueueRow,
   ListRow,
   Notice,
   Pager,
   StatusPill,
   WorkspaceIcon,
-  type DataColumn,
 } from "@sunpride/ui";
 import { useMutation, useQuery } from "./master-data/api";
 import type { FunctionArgs } from "./master-data/api";
@@ -28,7 +28,8 @@ import { PhoneCode } from "./phone-code";
 import { PhoneCustodyActions } from "./phone-custody-actions";
 import { PhoneControls } from "./phone-controls";
 import { useSetupParam } from "./master-data/location";
-import { ShortRow } from "./page-visuals";
+import { rowActionClass } from "./page-visuals";
+import { usePageSelection } from "./list-page/selection";
 
 export type DeviceAction = "suspend" | "revoke" | "reinstate";
 type DeviceStatus = "active" | "suspended" | "revoked";
@@ -240,6 +241,15 @@ export function DevicesAdmin() {
     required: ["reason"],
   });
   const reportDeviceId = report?.device.deviceId;
+  const rows = (devices?.page ?? []).map((device) => ({
+    ...device,
+    id: device.deviceId,
+  }));
+  const selection = usePageSelection(
+    rows,
+    (row) => row.deviceId,
+    JSON.stringify([search, personSearch.trim(), statusFilter, permissions]),
+  );
 
   useEffect(() => {
     if (selectedId && reportDeviceId === selectedId) {
@@ -330,77 +340,32 @@ export function DevicesAdmin() {
     }
   }
 
-  const rows = (devices?.page ?? []).map((device) => ({
-    ...device,
-    id: device.deviceId,
-  }));
-  const columns: DataColumn<(typeof rows)[number]>[] = [
-    {
-      key: "phone",
-      label: "Phone",
-      render: (row) => (
-        <div className="min-w-40 max-w-64">
-          <PhoneCode value={row.inventoryTag} />
-          <span
-            className="mt-1 block truncate text-xs text-muted"
-            title={`${platformLabel(row.platform)} · ${row.model}`}
-          >
-            {platformLabel(row.platform)} · {row.model}
-          </span>
-        </div>
-      ),
-    },
-    {
-      key: "person",
-      label: "Person",
-      render: (row) => row.employeeName ?? "Unassigned",
-    },
-    {
-      key: "status",
-      label: "Status",
-      render: (row) => (
-        <span className="whitespace-nowrap">
-          <StatusPill tone={statusTone(row.status)}>
-            {row.lost ? "Lost" : row.status}
-          </StatusPill>
-        </span>
-      ),
-    },
-    {
-      key: "lastSeen",
-      label: "Last contact",
-      render: (row) => formatManilaDateTime(row.lastSeenAt),
-    },
-    {
-      key: "actions",
-      label: "Actions",
-      align: "right",
-      render: (row) => (
-        <div className="flex flex-wrap justify-end gap-2">
-          {row.status === "suspended" ? (
-            <Button
-              size="sm"
-              variant="outline"
-              className="h-8 whitespace-nowrap"
-              isDisabled={pending}
-              onPress={() => openPhone(row.deviceId, "reinstate")}
-            >
-              Reinstate phone
-            </Button>
-          ) : null}
+  function phoneActions(row: Device) {
+    return (
+      <div className="flex flex-wrap justify-end gap-2">
+        {row.status === "suspended" ? (
           <Button
             size="sm"
             variant="outline"
             className="h-8 whitespace-nowrap"
             isDisabled={pending}
-            onPress={() => openPhone(row.deviceId)}
+            onPress={() => openPhone(row.deviceId, "reinstate")}
           >
-            View phone
+            Reinstate phone
           </Button>
-        </div>
-      ),
-    },
-  ];
+        ) : null}
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-8 whitespace-nowrap"
+          isDisabled={pending}
+          onPress={() => openPhone(row.deviceId)}
+        >
+          View phone
+        </Button>
+      </div>
+    );
+  }
 
   const device = report?.device;
   return (
@@ -428,7 +393,21 @@ export function DevicesAdmin() {
                 isDisabled={exporting || devices === undefined}
                 onPress={() => void exportPhones()}
               >
-                {exporting ? "Preparing CSV…" : "Export CSV"}
+                {exporting ? "Preparing CSV…" : "Export all"}
+              </Button>
+              <Button
+                variant="outline"
+                className="min-h-11"
+                isDisabled={exporting || selection.chosen.length === 0}
+                onPress={() =>
+                  downloadReportCsv(
+                    "phones.csv",
+                    phoneExportColumns,
+                    selection.chosen,
+                  )
+                }
+              >
+                Export selected
               </Button>
               <a
                 className="inline-flex min-h-11 items-center rounded-lg border border-border px-4 text-sm font-medium"
@@ -446,8 +425,23 @@ export function DevicesAdmin() {
             </p>
           ) : null}
           <p className="px-4 pt-3 text-sm text-muted">
-            Search by the person’s name, then open their phone.
+            Click a row to open the phone and its person. Export all includes
+            every page in this list. Selections stay as you change pages.
           </p>
+          {selection.chosen.length ? (
+            <div
+              className="flex items-center gap-3 px-4 pt-3 text-sm"
+              aria-live="polite"
+            >
+              <span>{selection.chosen.length} selected</span>
+              <Button
+                variant="outline"
+                onPress={() => selection.setPicked(new Set())}
+              >
+                Clear selection
+              </Button>
+            </div>
+          ) : null}
           <div className="grid items-end gap-3 border-b border-separator p-4 sm:grid-cols-3">
             <SetupSearch
               label="Search phones"
@@ -489,40 +483,59 @@ export function DevicesAdmin() {
           {devices === undefined ? (
             <p className="p-4 text-sm text-muted">Loading phones…</p>
           ) : rows.length ? (
-            <ul
-              aria-label="Registered phones"
-              className="divide-y divide-separator"
-            >
-              {rows.map((row) => (
-                <li
-                  key={row.id}
-                  className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start"
-                >
-                  <ShortRow
-                    name={row.employeeName || "Unassigned phone"}
-                    meta={row.model}
-                    amount=""
-                    status={row.lost ? "Lost" : formatStatus(row.status)}
+            <>
+              <label className="flex min-h-11 items-center gap-3 border-b border-separator px-4 text-sm text-muted">
+                <input
+                  type="checkbox"
+                  aria-label="Select all phones on this page"
+                  checked={selection.allPicked}
+                  onChange={selection.togglePage}
+                  className="size-4"
+                />
+                Select all on this page
+              </label>
+              <ul
+                aria-label="Registered phones"
+                className="divide-y divide-separator"
+              >
+                {rows.map((row) => (
+                  <li
+                    key={row.id}
+                    className="grid min-w-0 grid-cols-[2.5rem_minmax(0,1fr)_auto] items-start"
                   >
-                    <dl className="grid gap-3 sm:grid-cols-2">
-                      {columns
-                        .filter((column) => column.key !== "actions")
-                        .map((column) => (
-                          <div key={column.key}>
-                            <dt className="text-muted">{column.label}</dt>
-                            <dd>{column.render(row)}</dd>
-                          </div>
-                        ))}
-                    </dl>
-                  </ShortRow>
-                  <div className="px-3 pt-3">
-                    {columns
-                      .find((column) => column.key === "actions")
-                      ?.render(row)}
-                  </div>
-                </li>
-              ))}
-            </ul>
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${row.employeeName || "Unassigned phone"} · ${row.inventoryTag}`}
+                      checked={selection.picked.has(row.deviceId)}
+                      onChange={() => selection.toggle(row.deviceId)}
+                      className="ml-4 mt-5 size-4"
+                    />
+                    <button
+                      type="button"
+                      aria-label={`Open phone for ${row.employeeName || "Unassigned phone"} · ${row.inventoryTag}`}
+                      disabled={pending}
+                      onClick={() => openPhone(row.deviceId)}
+                      className="min-w-0 text-left hover:bg-default-soft disabled:opacity-40"
+                    >
+                      <CompactQueueRow
+                        name={row.employeeName || "Unassigned phone"}
+                        meta={`${platformLabel(row.platform)} · ${row.model}`}
+                        amount=""
+                        age={row.lost ? "Lost" : formatStatus(row.status)}
+                        action={<span className={rowActionClass}>Open</span>}
+                      />
+                    </button>
+                    <div className="px-3 pt-3">{phoneActions(row)}</div>
+                    <div className="col-start-2 col-end-4 grid gap-1 px-4 pb-3 text-xs text-muted">
+                      <PhoneCode value={row.inventoryTag} />
+                      <span>
+                        Last contact: {formatManilaDateTime(row.lastSeenAt)}
+                      </span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </>
           ) : (
             <p className="p-4 text-sm text-muted">
               {devices.isDone

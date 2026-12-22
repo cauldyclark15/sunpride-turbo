@@ -80,6 +80,7 @@ vi.mock("./master-data/api", async (original) => ({
 vi.mock("./master-data/location", () => ({ useSetupParam: () => "" }));
 vi.mock("./integrity/fleet", () => ({ WaitingPhones: () => null }));
 vi.mock("./page-visuals", () => ({
+  rowActionClass: "row-action",
   ShortRow: ({
     name,
     children,
@@ -167,6 +168,24 @@ vi.mock("@sunpride/ui", () => ({
       ))}
     </div>
   ),
+  CompactQueueRow: ({
+    name,
+    meta,
+    age,
+    action,
+  }: {
+    name: string;
+    meta?: string;
+    age?: string;
+    action?: React.ReactNode;
+  }) => (
+    <div>
+      {name}
+      {meta}
+      {age}
+      {action}
+    </div>
+  ),
   ListRow: () => null,
   Notice: ({ title }: { title: string }) => <p>{title}</p>,
   Pager: () => null,
@@ -210,10 +229,10 @@ beforeEach(() => {
 it("SP-0266 offers Reinstate phone directly on a suspended row before opening details", () => {
   const html = render();
   expect(html).toContain('<ul aria-label="Registered phones"');
-  expect(html).toContain("<summary>Sample Person</summary>");
-  expect(html.match(/<summary[^>]*>[\s\S]*?<\/summary>/)?.[0]).not.toContain(
-    "SAMPLE-PHONE",
+  expect(html).toContain(
+    'aria-label="Open phone for Sample Person · SAMPLE-PHONE"',
   );
+  expect(html).not.toContain("<summary>Sample Person</summary>");
   expect(html).toContain("Reinstate phone");
   expect(html).not.toContain('aria-label="Phone detail"');
   expect(state.submit).toBeUndefined();

@@ -26,7 +26,8 @@ import { AddPosition } from "./people/add-position";
 import { LatestFieldApp } from "./latest-field-app";
 import { useFormTelemetry } from "../lib/telemetry";
 import { ShortRow } from "./page-visuals";
-import type { ReportColumn } from "../lib/report-csv";
+import { downloadReportCsv, type ReportColumn } from "../lib/report-csv";
+import { collectExport } from "./master-data/export";
 
 type Person = Doc<"profiles">;
 export type AssignableRole =
@@ -416,7 +417,47 @@ export function PeopleAdmin() {
     filter,
     onFilter,
     exportName: "people",
+    selectionScope: JSON.stringify([
+      q,
+      filter,
+      current?.authSubject,
+      permissions,
+    ]),
   };
+
+  async function exportAllPeople() {
+    const all = await collectExport<Person>(api.people.queries.list, {
+      ...(unassigned ? { unassigned: "true" } : {}),
+      ...(q ? { q } : {}),
+    });
+    // Supervisors can be on another page; use the complete permitted report.
+    const names = new Map(
+      all.map((person) => [person.authSubject, person.name]),
+    );
+    downloadReportCsv(
+      "people.csv",
+      exportColumns.map((column) =>
+        column.label === "Supervisor"
+          ? {
+              ...column,
+              text: (row: Person) =>
+                (row.supervisorSubject
+                  ? names.get(row.supervisorSubject)
+                  : undefined) ?? supervisorOf(row.supervisorSubject),
+            }
+          : column,
+      ),
+      all,
+    );
+  }
+
+  async function exportAllInvitations() {
+    const all = await collectExport<Invitation>(
+      api.domains.profiles.listInvitations,
+      q ? { q } : {},
+    );
+    downloadReportCsv("people.csv", invitationExportColumns, all);
+  }
 
   const exportColumns: ReportColumn<Person>[] = [
     { label: "Name", text: (row) => row.name },
@@ -718,6 +759,7 @@ export function PeopleAdmin() {
           range={cursorRange(cursors.length, PEOPLE_PAGE_SIZE, invitationPage)}
           columns={invitationColumns}
           exportColumns={invitationExportColumns}
+          onExportAll={exportAllInvitations}
           rowKey={(row) => row._id}
         />
       ) : (
@@ -728,6 +770,7 @@ export function PeopleAdmin() {
           range={cursorRange(cursors.length, PEOPLE_PAGE_SIZE, result)}
           columns={columns}
           exportColumns={exportColumns}
+          onExportAll={exportAllPeople}
           rowKey={(row) => row._id}
           rowEnd={editOrHistory}
           compactRow={(row) => (

@@ -38,6 +38,17 @@ const state = vi.hoisted(() => ({
   inviteRole: "viewer",
   falseIndex: 0,
   exportGrid: [] as unknown[][],
+  exportAll: undefined as undefined | (() => Promise<void>),
+  exportFetch: vi.fn(),
+  download: vi.fn(),
+}));
+vi.mock("../lib/api", async (original) => ({
+  ...(await original<typeof import("../lib/api")>()),
+  apiFetch: (...args: unknown[]) => state.exportFetch(...args),
+}));
+vi.mock("../lib/import-csv-export", async (original) => ({
+  ...(await original<typeof import("../lib/import-csv-export")>()),
+  downloadCsv: (...args: unknown[]) => state.download(...args),
 }));
 vi.mock("./list-page/list-page", async (original) => {
   const actual = await original<typeof import("./list-page/list-page")>();
@@ -45,6 +56,7 @@ vi.mock("./list-page/list-page", async (original) => {
     ...actual,
     ListPage: (props: Parameters<typeof actual.ListPage>[0]) => {
       const columns = props.exportColumns ?? [];
+      state.exportAll = props.onExportAll;
       state.exportGrid = [
         columns.map((column) => column.label),
         ...(props.rows ?? []).map((row) =>
@@ -349,6 +361,9 @@ const html = (component: React.ReactNode) => {
 };
 
 beforeEach(() => {
+  state.exportAll = undefined;
+  state.exportFetch.mockReset();
+  state.download.mockReset();
   state.historyId = null;
   state.selectedOverride = null;
   state.unitOverride = null;
@@ -612,6 +627,99 @@ describe("People list", () => {
       "Customer mapping",
     ]);
     expect(state.exportGrid).toHaveLength(3);
+  });
+  it("SP-0402 downloads all People pages with the same search and separate fields", async () => {
+    state.params = { q: "Sample", filter: "unassigned" };
+    state.exportFetch
+      .mockResolvedValueOnce({
+        page: [person],
+        isDone: false,
+        continueCursor: "next-person",
+      })
+      .mockResolvedValueOnce({
+        page: [],
+        isDone: false,
+        continueCursor: "empty-page",
+      })
+      .mockResolvedValueOnce({
+        page: [manager],
+        isDone: true,
+        continueCursor: "",
+      });
+    html(createElement(PeopleAdmin));
+    await state.exportAll!();
+    expect(
+      state.exportFetch.mock.calls.map(([, options]) => options.query),
+    ).toEqual([
+      {
+        q: "Sample",
+        unassigned: "true",
+        paginationOpts: JSON.stringify({ numItems: 100, cursor: null }),
+      },
+      {
+        q: "Sample",
+        unassigned: "true",
+        paginationOpts: JSON.stringify({
+          numItems: 100,
+          cursor: "next-person",
+        }),
+      },
+      {
+        q: "Sample",
+        unassigned: "true",
+        paginationOpts: JSON.stringify({ numItems: 100, cursor: "empty-page" }),
+      },
+    ]);
+    expect(
+      state.exportFetch.mock.calls.every(
+        ([path]) => path === "/api/v1/people/list",
+      ),
+    ).toBe(true);
+    expect(state.download).toHaveBeenCalledOnce();
+    const [name, csv] = state.download.mock.calls[0]!;
+    expect(name).toBe("people.csv");
+    expect(csv).toContain('"Name","Email","Employee ID"');
+    expect(csv).toContain(`"${person.name}","${person.email}"`);
+    expect(csv).toContain(`"${manager.name}","${manager.email}"`);
+  });
+  it("SP-0402 downloads no partial People file after a later refusal", async () => {
+    state.exportFetch
+      .mockResolvedValueOnce({
+        page: [person],
+        isDone: false,
+        continueCursor: "next-person",
+      })
+      .mockRejectedValueOnce(new Error("Refused"));
+    html(createElement(PeopleAdmin));
+    await expect(state.exportAll!()).rejects.toThrow("Refused");
+    expect(state.download).not.toHaveBeenCalled();
+  });
+  it("SP-0402 exports every invited page instead of mixing in registered people", async () => {
+    admin();
+    state.params = { filter: "invited", q: "Jo" };
+    state.exportFetch
+      .mockResolvedValueOnce({
+        page: [invitationsFixture[0]],
+        isDone: false,
+        continueCursor: "invited-2",
+      })
+      .mockResolvedValueOnce({
+        page: [invitationsFixture[1]],
+        isDone: true,
+        continueCursor: "",
+      });
+    html(createElement(PeopleAdmin));
+    await state.exportAll!();
+    expect(
+      state.exportFetch.mock.calls.every(
+        ([path, options]) =>
+          path === "/api/v1/people/invitations/list" &&
+          options.query.q === "Jo",
+      ),
+    ).toBe(true);
+    expect(state.download.mock.calls[0]?.[1]).toContain(
+      '"Jo Santos","jo@example.com"',
+    );
   });
   it("SP-0398 keeps invited names and emails in separate export columns", () => {
     state.params = { filter: "invited" };

@@ -26,6 +26,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { reportCsv, type ReportColumn } from "../../lib/report-csv";
 import { downloadCsv } from "../../lib/import-csv-export";
+import { usePageSelection } from "./selection";
 
 export type ListColumn<T> = {
   key: string;
@@ -238,6 +239,8 @@ export function ListPage<T>({
   rowEnd,
   bulkActions = [],
   exportName,
+  onExportAll,
+  selectionScope,
   loading = false,
   range,
   filterPanel,
@@ -272,6 +275,10 @@ export function ListPage<T>({
   rowEnd?: (row: T) => ReactNode;
   bulkActions?: BulkAction<T>[];
   exportName?: string;
+  /** Downloads the complete filtered list, independently of the visible page. */
+  onExportAll?: () => Promise<void>;
+  /** Opt in to cross-page selection; change this key when filters or access change. */
+  selectionScope?: string;
   loading?: boolean;
   /** Cursor lists without a total: the rows shown and whether more follow (L1). */
   range?: { from: number; to: number; more: boolean } | null;
@@ -286,20 +293,28 @@ export function ListPage<T>({
   empty?: { title: string; detail: string; action?: ReactNode };
 }) {
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const keys = (rows ?? []).map(rowKey);
-  // a new page or search starts with nothing picked
-  const pageKey = keys.join("|");
-  const [sel, setSel] = useState<{ page: string; keys: Set<string> }>({
-    page: pageKey,
-    keys: new Set(),
-  });
-  const picked = sel.page === pageKey ? sel.keys : new Set<string>();
-  const setPicked = (next: Set<string> | ((s: Set<string>) => Set<string>)) =>
-    setSel({
-      page: pageKey,
-      keys: typeof next === "function" ? next(picked) : next,
-    });
-  const chosen = (rows ?? []).filter((r) => picked.has(rowKey(r)));
+  // Existing lists stay page-local unless they explicitly opt in.
+  const { picked, chosen, setPicked, allPicked, togglePage, toggle } =
+    usePageSelection(
+      rows ?? [],
+      rowKey,
+      selectionScope ?? (rows ?? []).map(rowKey).join("|"),
+    );
+  const [exportState, setExportState] = useState({ busy: false, error: "" });
+  async function exportAll() {
+    if (!onExportAll || exportState.busy) return;
+    setExportState({ busy: true, error: "" });
+    try {
+      await onExportAll();
+      setExportState({ busy: false, error: "" });
+    } catch {
+      setExportState({
+        busy: false,
+        error:
+          "Could not download the list. No file was downloaded. Try again.",
+      });
+    }
+  }
   const add = addLabel ?? `Add ${noun.one}`;
   const query = q.trim();
   const emptyQueue =
@@ -312,7 +327,6 @@ export function ListPage<T>({
       ? empty
       : undefined;
   const pages = total ? Math.max(1, Math.ceil(total / pageSize)) : 1;
-  const allPicked = keys.length > 0 && keys.every((k) => picked.has(k));
   const actions: BulkAction<T>[] = [
     ...((exportColumns?.length ?? columns.some((c) => c.text))
       ? [
@@ -330,13 +344,6 @@ export function ListPage<T>({
       : []),
     ...bulkActions,
   ];
-  const toggle = (key: string) =>
-    setPicked((s) => {
-      const n = new Set(s);
-      if (n.has(key)) n.delete(key);
-      else n.add(key);
-      return n;
-    });
   const primary = columns.find((c) => c.primary) ?? columns[0]!;
   const rest = columns.filter((c) => c !== primary);
   // Preserve readable columns from sm up. Zero-minimum tracks squeezed wide
@@ -353,6 +360,16 @@ export function ListPage<T>({
     <div className="grid gap-4 pb-20 text-foreground sm:pb-0">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <SearchBox q={q} placeholder={searchPlaceholder} onSearch={onSearch} />
+        {onExportAll ? (
+          <button
+            type="button"
+            disabled={loading || exportState.busy}
+            onClick={() => void exportAll()}
+            className="h-12 shrink-0 rounded-xl border border-border px-5 text-[15px] font-medium disabled:opacity-40"
+          >
+            {exportState.busy ? "Preparing CSV…" : "Export all"}
+          </button>
+        ) : null}
         {onAdd ? (
           <button
             type="button"
@@ -365,6 +382,18 @@ export function ListPage<T>({
           </button>
         ) : null}
       </div>
+
+      {onExportAll ? (
+        <p className="text-[13px] text-muted">
+          Export all includes every page in this list. Selections stay as you
+          change pages.
+        </p>
+      ) : null}
+      {exportState.error ? (
+        <p role="alert" className="text-sm text-danger">
+          {exportState.error}
+        </p>
+      ) : null}
 
       {filterPanel ? (
         <div className="grid gap-2" data-testid="list-filter-panel">
@@ -431,6 +460,7 @@ export function ListPage<T>({
               <button
                 key={a.label}
                 type="button"
+                disabled={exportState.busy}
                 onClick={() => a.run(chosen)}
                 className="h-8 rounded-lg border border-border px-3 font-medium text-foreground hover:bg-default-soft"
               >
@@ -526,7 +556,7 @@ export function ListPage<T>({
               type="checkbox"
               aria-label={`Select all ${noun.many} on this page`}
               checked={allPicked}
-              onChange={() => setPicked(allPicked ? new Set() : new Set(keys))}
+              onChange={togglePage}
               className="size-4"
             />
             Select all
@@ -577,9 +607,7 @@ export function ListPage<T>({
                   type="checkbox"
                   aria-label={`Select all ${noun.many} on this page`}
                   checked={allPicked}
-                  onChange={() =>
-                    setPicked(allPicked ? new Set() : new Set(keys))
-                  }
+                  onChange={togglePage}
                   className="size-4"
                 />
               </span>

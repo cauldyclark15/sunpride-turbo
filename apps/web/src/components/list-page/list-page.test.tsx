@@ -327,6 +327,15 @@ describe("ListPage", () => {
     expect(out).toContain("No things yet");
     expect(out).not.toContain("Add thing");
   });
+  it("SP-0402 offers Export all without selecting rows, independently of the page", () => {
+    const run = vi.fn().mockResolvedValue(undefined);
+    const out = html(
+      <ListPage {...base} rows={[]} total={null} page={2} onExportAll={run} />,
+    );
+    expect(out).toContain("Export all");
+    expect(out).toContain("every page in this list");
+    expect(out).not.toContain("Export selected");
+  });
   it("exports chosen rows as CSV", () => {
     expect(
       toCsv(columns, [

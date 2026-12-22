@@ -10,7 +10,10 @@ const state = vi.hoisted(() => ({
   cursor: 0,
   canManage: true,
   query: vi.fn(),
+  page: [] as Device[],
   inputs: {} as Record<string, (event: ChangeEvent<HTMLInputElement>) => void>,
+  selectedExport: undefined as undefined | (() => void),
+  rowOpen: undefined as undefined | (() => void),
   status: undefined as undefined | ((value: string) => void),
   next: undefined as undefined | (() => void),
   export: undefined as undefined | (() => void),
@@ -39,6 +42,11 @@ vi.mock("react/jsx-runtime", async (original) => {
   const wrap =
     (fn: typeof actual.jsx) =>
     (type: React.ElementType, props: Record<string, unknown>, key: string) => {
+      if (
+        type === "button" &&
+        String(props["aria-label"]).startsWith("Open phone for")
+      )
+        state.rowOpen = props.onClick as () => void;
       if (type === "input" && props["aria-label"])
         state.inputs[String(props["aria-label"])] =
           props.onChange as (typeof state.inputs)[string];
@@ -51,8 +59,13 @@ vi.mock("react/jsx-dev-runtime", async (original) => {
   return {
     ...actual,
     jsxDEV: (...args: Parameters<typeof actual.jsxDEV>) => {
+      const props = args[1] as Record<string, unknown>;
+      if (
+        args[0] === "button" &&
+        String(props["aria-label"]).startsWith("Open phone for")
+      )
+        state.rowOpen = props.onClick as () => void;
       if (args[0] === "input") {
-        const props = args[1] as Record<string, unknown>;
         if (props["aria-label"])
           state.inputs[String(props["aria-label"])] =
             props.onChange as (typeof state.inputs)[string];
@@ -72,7 +85,7 @@ vi.mock("./master-data/api", async (original) => ({
       };
     if (path === "people/devices/list")
       return {
-        page: [],
+        page: state.page,
         isDone: false,
         continueCursor: "next-phone-page",
       };
@@ -82,6 +95,7 @@ vi.mock("./master-data/api", async (original) => ({
 }));
 vi.mock("./integrity/fleet", () => ({ WaitingPhones: () => null }));
 vi.mock("./page-visuals", () => ({
+  rowActionClass: "row-action",
   ShortRow: ({
     name,
     children,
@@ -117,7 +131,8 @@ vi.mock("@heroui/react", () => ({
     onPress?: () => void;
     isDisabled?: boolean;
   }) => {
-    if (children === "Export CSV") state.export = onPress;
+    if (children === "Export all") state.export = onPress;
+    if (children === "Export selected") state.selectedExport = onPress;
     return (
       <button disabled={isDisabled} onClick={onPress}>
         {children}
@@ -139,6 +154,24 @@ vi.mock("@sunpride/ui", () => ({
       {actions}
       {children}
     </section>
+  ),
+  CompactQueueRow: ({
+    name,
+    meta,
+    age,
+    action,
+  }: {
+    name: string;
+    meta?: string;
+    age?: string;
+    action?: React.ReactNode;
+  }) => (
+    <div>
+      {name}
+      {meta}
+      {age}
+      {action}
+    </div>
   ),
   DataTable: ({ empty }: { empty: React.ReactNode }) => <>{empty}</>,
   ListRow: () => null,
@@ -167,6 +200,9 @@ function type(label: string, value: string) {
   state.inputs[label]!({ target: { value } } as ChangeEvent<HTMLInputElement>);
 }
 beforeEach(() => {
+  state.page = [];
+  state.selectedExport = undefined;
+  state.rowOpen = undefined;
   state.values = [];
   state.canManage = true;
   state.status = undefined;
@@ -193,6 +229,57 @@ const phone: Device = {
   statusAt: null,
   offlineLeaseExpiresAt: null,
 };
+
+it("SP-0402 exports only selected phones across pages and selection never opens a phone", async () => {
+  const blobs: Blob[] = [];
+  vi.spyOn(URL, "createObjectURL").mockImplementation((blob) => {
+    blobs.push(blob as Blob);
+    return "blob:phones";
+  });
+  vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+  vi.stubGlobal("document", { createElement: () => ({ click: vi.fn() }) });
+  state.page = [
+    phone,
+    { ...phone, deviceId: "skip-phone", inventoryTag: "SKIP" },
+  ];
+  render();
+  type(`Select ${phone.employeeName} · ${phone.inventoryTag}`, "");
+  render();
+  expect(
+    state.query.mock.calls.find(
+      ([path]) => path === "people/devices/report",
+    )?.[1],
+  ).toBe("skip");
+  state.next!();
+  const second = { ...phone, deviceId: "second-phone", inventoryTag: "SECOND" };
+  state.page = [second];
+  render();
+  type(`Select ${second.employeeName} · ${second.inventoryTag}`, "");
+  expect(render()).toContain("2 selected");
+  state.selectedExport!();
+  const csv = await blobs[0]!.text();
+  const grid = splitCsv(csv.slice(csv.indexOf("\r\n") + 2));
+  expect(grid).toHaveLength(3);
+  expect(grid.slice(1).map((row) => row[0])).toEqual([
+    phone.inventoryTag,
+    "SECOND",
+  ]);
+  expect(state.fetch).not.toHaveBeenCalled();
+  type("Person", "Another person");
+  expect(render()).not.toContain("2 selected");
+  type("Person", "");
+  expect(render()).not.toContain("2 selected");
+});
+it("SP-0402 clicking the row requests that phone and person directly", () => {
+  state.page = [phone];
+  render();
+  expect(state.rowOpen).toBeTypeOf("function");
+  state.rowOpen!();
+  render();
+  expect(state.query).toHaveBeenCalledWith("people/devices/report", {
+    deviceId: phone.deviceId,
+  });
+});
 
 it("SP-0398 downloads every filtered phone page as separate fields with no partial download", async () => {
   const blobs: Blob[] = [];
@@ -319,7 +406,7 @@ it("SP-0398 shows a retry message and downloads nothing when a later page is ref
     expect(render()).toContain("Could not download phones. Try again."),
   );
   expect(create).not.toHaveBeenCalled();
-  expect(render()).toContain("Export CSV");
+  expect(render()).toContain("Export all");
 });
 
 it("SP-0232 shows a labelled Person search without changing the initial phone list", () => {
