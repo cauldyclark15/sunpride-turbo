@@ -2,6 +2,7 @@
 import { formatDateTime, formatMonth, formatStatus } from "../lib/format";
 
 import { Button } from "@heroui/react";
+import Link from "next/link";
 import { Card } from "@sunpride/ui";
 import { useRef, useState } from "react";
 import { apiFetch, mutate, useApi, useLive } from "../lib/api";
@@ -351,7 +352,10 @@ function Loader({ kind }: { kind: Kind }) {
           },
         );
         const errors = (response.errors ?? []).map((e) => ({
-          rowNumber: e.row,
+          rowNumber:
+            kind === "prices"
+              ? (file.rows[e.row - 1]?.rowNumber ?? e.row)
+              : e.row,
           code: "invalid_format",
           message: e.message,
         }));
@@ -435,6 +439,24 @@ function Loader({ kind }: { kind: Kind }) {
           >
             Template
           </Button>
+          {kind === "products" && (
+            <p className="text-sm text-muted">
+              Use the same product code to update an existing product. Units can
+              be saved unit codes or full names; names shared by several units
+              need a code. Existing products and stock history are kept. No unit
+              conversion is guessed.
+            </p>
+          )}
+          {kind === "prices" && (
+            <p className="text-sm text-muted">
+              This template is for one price list. For customer-specific prices
+              or price conditions, use{" "}
+              <Link className="underline" href="/pricing?tab=conditions">
+                Prices &gt; Price conditions
+              </Link>
+              ; the two templates have different columns.
+            </p>
+          )}
           {kind === "mcp" && (
             <>
               <label>

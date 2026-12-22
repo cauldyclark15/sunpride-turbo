@@ -33,8 +33,8 @@ for opening stock that means **one movement per chunk**, each with its own idemp
 | `product_code`                      | Required. `^[A-Z0-9][A-Z0-9-]{2,31}$` after trim and uppercase. **Immutable** once created.    |
 | `name`                              | Required. ≤ 120 characters.                                                                    |
 | `category`                          | Required. ≤ 60 characters.                                                                     |
-| `base_uom`                          | Required. Must exist in units of measure (`CASE`, `EACH`, `KG`, `L` after provisioning).       |
-| `selling_uoms`                      | Optional. `;`-separated codes; must exist; at most 8; must include `base_uom`.                 |
+| `base_uom`                          | Required. An active unit code or unique full unit name. |
+| `selling_uoms`                      | Optional. `;`-separated active codes or unique full names; at most 8 distinct units; the base unit is included automatically. |
 | `barcode`                           | Optional. Digits only, 8–14 characters. Unique among active barcodes. Mapped to the base unit. |
 | `tracking_mode`                     | Required. `lot` or `none`.                                                                     |
 | `allocation_policy`                 | Required when `tracking_mode=lot`. `fefo` or `fifo`.                                           |
@@ -44,8 +44,20 @@ for opening stock that means **one movement per chunk**, each with its own idemp
 | `minimum_remaining_shelf_life_days` | Optional integer ≥ 0. Defaults to `0`.                                                         |
 | `external_id`                       | Optional. ≤ 64 characters. The SAP or supplier identifier.                                     |
 
-A valid row imports even when other rows in the same chunk are rejected; errors are
-reported per row. Renaming a product code is not an edit — it creates a second product.
+A product code updates the existing product instead of replacing it. A bad row rejects the
+whole product chunk; fix the marked rows and choose the corrected file again. Renaming a
+product code is not an edit — it creates a second product.
+
+Unit codes or exact full names of active units are accepted, ignoring letter case and outer
+spaces. A name shared by several units needs an explicit code. The rejected-row report names
+the uploaded unit and lists accepted codes and names; base-unit and selling-unit errors are
+reported in their own columns. No aliases, pack sizes or conversions are inferred.
+
+For older products with text-only units, uploading the same code can attach the matching saved
+unit without replacing the product or changing its stock history. Retained quantity scales are
+kept. A different or unrecognized historical stock unit, conflicting stored unit facts, or a
+tracking change still needs office review rather than silently reinterpreting stock. Existing
+movements, balances, orders and earlier prices are not rewritten by this correction.
 
 ## Opening stock
 

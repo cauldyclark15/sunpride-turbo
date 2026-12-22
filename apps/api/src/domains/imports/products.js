@@ -8,6 +8,24 @@ export async function validateProducts(db, rows) {
   const resolved = [];
   const codes = new Set(),
     barcodes = new Set();
+  const activeUnits =
+    await db`select * from units_of_measure where organization_id=${ORGANIZATION} and active and deleted_at is null order by code`;
+  const accepted = activeUnits.length
+    ? `Accepted units: ${activeUnits.map((/** @type {any} */ u) => `${u.code} (${u.name})`).join(", ")}.`
+    : "No active units are available. Ask your office administrator to set up units, then check this file again.";
+  /** A code takes precedence; a full name must identify exactly one saved unit. No aliases or conversions.
+   * @param {string} value */
+  const matches = (value) => {
+    const normalized = value.trim().toUpperCase();
+    const codes = activeUnits.filter(
+      (/** @type {any} */ u) => u.code.toUpperCase() === normalized,
+    );
+    return codes.length
+      ? codes
+      : activeUnits.filter(
+          (/** @type {any} */ u) => u.name.trim().toUpperCase() === normalized,
+        );
+  };
   for (const row of rows) {
     const start = errors.length;
     const code = cell(row, "product_code").toUpperCase();
@@ -41,44 +59,64 @@ export async function validateProducts(db, rows) {
       fail("tracking_mode", "Choose none or lot for stock tracking.");
     if (!["fefo", "fifo", "explicit_only"].includes(allocation))
       fail("allocation_policy", "Choose fefo, fifo or explicit_only.");
-    const base = cell(row, "base_uom").toUpperCase();
+    const base = cell(row, "base_uom");
     const selling = [
-      ...new Set([
-        base,
-        ...cell(row, "selling_uoms")
-          .split(";")
-          .map((x) => x.trim().toUpperCase())
-          .filter(Boolean),
-      ]),
+      base,
+      ...cell(row, "selling_uoms")
+        .split(";")
+        .map((x) => x.trim())
+        .filter(Boolean),
     ];
-    if (selling.length > 8)
-      fail("selling_uoms", "Use at most eight selling units.");
     /** @type {any[]} */
     const units = [];
-    for (const unit of selling) {
-      const [found] =
-        await db`select * from units_of_measure where organization_id=${ORGANIZATION} and code=${unit} and active and deleted_at is null`;
-      if (!found)
+    let baseUnit;
+    for (const [index, unit] of selling.entries()) {
+      const found = matches(unit);
+      if (found.length !== 1)
         fail(
-          "base_uom",
-          `Unknown active unit: ${unit || "(empty)"}.`,
+          index === 0 ? "base_uom" : "selling_uoms",
+          found.length
+            ? `Unit “${unit}” matches more than one unit. Use its code instead. ${accepted}`
+            : `Unit “${unit || "(empty)"}” is not an active unit. ${accepted}`,
           "unknown_reference",
         );
-      else units.push(found);
+      else {
+        if (index === 0) baseUnit = found[0];
+        if (!units.some((u) => u.id === found[0].id)) units.push(found[0]);
+      }
     }
+    if (units.length > 8)
+      fail("selling_uoms", "Use at most eight selling units.");
     const [existing] = await db`select * from products where code=${code}`;
-    // Reinterpreting retained stock with a different base unit would corrupt its meaning.
-    if (
-      existing &&
-      (existing.base_uom_id !== units[0]?.id ||
-        existing.tracking_mode !== tracking)
-    ) {
+    const [policy] = existing
+      ? await db`select * from product_inventory_policies where product_id=${existing.id} and organization_id=${ORGANIZATION} and deleted_at is null`
+      : [];
+    // Binding a legacy name to the SAME saved unit is not a conversion. Explicit
+    // stock unit facts still win; never reinterpret or rewrite retained history.
+    if (existing && baseUnit) {
+      const legacy = matches(existing.uom);
+      const oldBase =
+        existing.base_uom_id ?? (legacy.length === 1 ? legacy[0].id : null);
+      const oldTracking =
+        existing.tracking_mode ?? policy?.tracking_mode ?? "none";
       const [used] =
         await db`select 1 from inventory_movement_lines where product_id=${existing.id} limit 1`;
-      if (used)
+      const [conflict] =
+        used && !existing.base_uom_id
+          ? await db`select 1 from inventory_movement_lines where product_id=${existing.id} and base_uom_id is not null and base_uom_id<>${baseUnit.id} limit 1`
+          : [];
+      if (
+        used &&
+        (oldBase !== baseUnit.id ||
+          oldTracking !== tracking ||
+          conflict ||
+          (policy &&
+            (policy.base_uom_id !== baseUnit.id ||
+              policy.tracking_mode !== tracking)))
+      )
         fail(
           "base_uom",
-          "A product with stock movements cannot change its base unit or tracking mode.",
+          `Product ${code} has saved stock history in “${existing.uom}”. Unit “${base}” and tracking must keep the same meaning; no conversion was made. ${accepted}`,
           "policy_locked",
         );
     }
@@ -132,6 +170,12 @@ export async function validateProducts(db, rows) {
         barcode,
         units,
         existing,
+        scale:
+          existing?.quantity_scale ??
+          policy?.quantity_scale ??
+          (existing && !existing.base_uom_id
+            ? 1
+            : 10 ** baseUnit.decimal_places),
         integers,
         booleans,
         external,
@@ -148,11 +192,11 @@ export async function writeProducts(db, rows) {
   const ids = [];
   for (const r of rows) {
     const base = r.units[0];
-    const scale = r.existing?.quantity_scale ?? 10 ** base.decimal_places;
+    const scale = r.scale;
     const [product] =
       await db`insert into products (code,name,category,uom,unit_price,active,external_id,organization_id,base_uom_id,quantity_scale,tracking_mode,allocation_policy,catalog_source,catalog_updated_at)
       values (${r.code},${r.name},${r.category},${base.code},0,true,${r.external || null},${ORGANIZATION},${base.id},${scale},${r.tracking},${r.allocation},'import',now())
-      on conflict (code) do update set name=excluded.name, category=excluded.category, uom=excluded.uom, base_uom_id=excluded.base_uom_id, tracking_mode=excluded.tracking_mode, allocation_policy=excluded.allocation_policy, external_id=coalesce(excluded.external_id,products.external_id), catalog_source='import', catalog_updated_at=now() returning id`;
+      on conflict (code) do update set name=excluded.name, category=excluded.category, uom=excluded.uom, base_uom_id=excluded.base_uom_id, quantity_scale=excluded.quantity_scale, tracking_mode=excluded.tracking_mode, allocation_policy=excluded.allocation_policy, external_id=coalesce(excluded.external_id,products.external_id), catalog_source='import', catalog_updated_at=now() returning id`;
     ids.push(product.id);
     await db`update product_selling_uoms set deleted_at=now() where product_id=${product.id} and deleted_at is null`;
     for (let i = 0; i < r.units.length; i++)

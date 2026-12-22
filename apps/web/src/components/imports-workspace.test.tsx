@@ -496,6 +496,34 @@ describe("task-based API import workspace", () => {
       rows: [{ productCode: "001", uom: "PC", unitPriceCentavos: 12345 }],
     });
   });
+  it("SP-0399 explains legacy product units and keeps condition templates separate", () => {
+    expect(choose("Products")).toContain("saved unit codes or full names");
+    expect(render()).toContain("Existing products and stock history are kept");
+    state.hooks = [];
+    const prices = choose("Prices");
+    expect(prices).toContain("This template is for one price list");
+    expect(prices).toContain('href="/pricing?tab=conditions"');
+  });
+  it("SP-0399 maps rejected price rows back to the uploaded sheet including its header and blank rows", async () => {
+    choose("Prices");
+    field("Price-list code", "SAMPLE-SP399");
+    field("Channel", "SAMPLE-SP399");
+    field("Effective date (Manila)", "2026-12-22");
+    await upload(
+      `${PRICE_HEADERS.join(",")}\nSAMPLE-A,PC,1250\n\nSAMPLE-B,UNKNOWN,1250`,
+    );
+    await preview();
+    state.mutation.mockResolvedValue({
+      ok: false,
+      errors: [{ row: 2, message: "This selling unit is not available" }],
+    });
+    state.buttons["Load rows"]!();
+    await vi.waitFor(() =>
+      expect(render()).toContain("This selling unit is not available"),
+    );
+    expect(render()).toMatch(/<td class="p-3">4<\/td>/);
+    expect(render()).not.toContain("rows loaded");
+  });
   it("keeps price/target upload request keys bounded and stable without losing file or settings identity (SP-0351)", async () => {
     const fields = {
       month: "",
