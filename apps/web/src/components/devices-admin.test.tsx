@@ -278,7 +278,7 @@ it("SP-0398 downloads every filtered phone page as separate fields with no parti
     "Model",
     "Operating system",
     "App",
-    "App version",
+    "App update",
     "Status",
     "Lost",
     "Last contact",

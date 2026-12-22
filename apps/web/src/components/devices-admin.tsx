@@ -122,7 +122,7 @@ export const phoneExportColumns: ReportColumn<Device>[] = [
           ? "Van app"
           : row.allowedApp,
   },
-  { label: "App version", text: (row) => row.appVersion },
+  { label: "App update", text: (row) => row.appVersion },
   { label: "Status", text: (row) => formatStatus(row.status) },
   { label: "Lost", text: (row) => (row.lost ? "Yes" : "No") },
   {
