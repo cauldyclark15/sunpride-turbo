@@ -81,7 +81,7 @@ object EvidencePhotos {
         if (start == null || start.first.kind != "visit.checkIn" || start.first.clientVisitId != clientVisitId ||
             com.sunpride.field.storage.OutboxState.refused(start.second))
             throw VisitRuleFailure(VisitRuleFailure.Code.CALL_NOT_OPEN)
-        if (history.any { it.first.clientVisitId == clientVisitId && it.first.kind == "visit.checkOut" })
+        if (history.any { it.first.clientVisitId == clientVisitId && it.first.kind == "visit.checkOut" && !OutboxState.refused(it.second) })
             throw VisitRuleFailure(VisitRuleFailure.Code.ALREADY_ENDED)
     }
 

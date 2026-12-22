@@ -1886,7 +1886,7 @@ class FieldController(
         try {
             refreshDiagnostic()
             val start=openCheckIn(visit) ?: error("Start the call first")
-            val previous=relatedCall(visit).lastOrNull()?.first?.requestId ?: start.requestId
+            val previous=continuingCall(visit).lastOrNull()?.first?.requestId ?: start.requestId
             val saved=withContext(io) {backend.saveRetail(call,start.clientVisitId,start.requestId,previous,answers,quantities)}
             refreshDiagnostic()
             if(saved!=null){orderDraftId=saved.draftId;orderOpen=true}
@@ -1953,7 +1953,7 @@ class FieldController(
         val checkin = openCheckIn(visit)
         when {
             checkin == null -> { diagnosticFailure = VisitRuleFailure.Code.CALL_NOT_OPEN; diagnosticError = VisitRuleFailure.Code.CALL_NOT_OPEN.text }
-            diagnosticRows.any { it.first.clientVisitId == checkin.clientVisitId && it.first.kind == "visit.checkOut" } -> {
+            VisitCallRules.closed(relatedCall(visit)) -> {
                 diagnosticFailure = VisitRuleFailure.Code.ALREADY_ENDED; diagnosticError = VisitRuleFailure.Code.ALREADY_ENDED.text }
             else -> photoCaptureOpen = true
         }
@@ -1971,7 +1971,7 @@ class FieldController(
             refreshDiagnostic()
             if (photoTypeChoices().none { it.code == photoType }) throw IllegalArgumentException("type")
             val checkin = openCheckIn(visit) ?: throw VisitRuleFailure(VisitRuleFailure.Code.CALL_NOT_OPEN)
-            if (diagnosticRows.any { it.first.clientVisitId == checkin.clientVisitId && it.first.kind == "visit.checkOut" })
+            if (VisitCallRules.closed(relatedCall(visit)))
                 throw VisitRuleFailure(VisitRuleFailure.Code.ALREADY_ENDED)
             withContext(io) { backend.savePhoto(checkin.clientVisitId, checkin.requestId, visit.outletId, photoType, jpeg, capturedAt) }
             Telemetry.process("photo_upload", "capture", "completed", ref = checkin.clientVisitId)
@@ -2035,7 +2035,7 @@ class FieldController(
             refreshDiagnostic() // Re-read before enforcing, never trust a stale screen projection.
             val draft = visitOrderDrafts.firstOrNull { it.draftId == id } ?: throw OrderDraftFailure(OrderDraftFailure.Code.CALL_NOT_OPEN)
             if (draft.submittedRequestId != null) throw OrderDraftFailure(OrderDraftFailure.Code.SUBMITTED)
-            val related = diagnosticRows.filter { it.first.clientVisitId == draft.clientVisitId }
+            val related = continuingCall(visit).filter { it.first.clientVisitId == draft.clientVisitId }
             if (related.any { it.first.kind == "visit.checkOut" }) throw OrderDraftFailure(OrderDraftFailure.Code.CALL_ENDED)
             val previous = related.lastOrNull()?.first?.requestId ?: throw OrderDraftFailure(OrderDraftFailure.Code.CALL_NOT_OPEN)
             withContext(io) { backend.submitOrderDraft(id, previous) }
@@ -2130,6 +2130,8 @@ class FieldController(
         SnapshotItem(visit.plannedVisitId ?: "", json.toString(), serviceDay(), visit.listPosition ?: index)
     }
     fun relatedCall(visit: VisitDisplay) = VisitCallRules.related(visit.plannedVisitId, visit.outletId, serviceDay(), diagnosticRows)
+    /** A refused attempt stays in history, but cannot close a call or become a retry dependency (SP-0410). */
+    private fun continuingCall(visit: VisitDisplay) = relatedCall(visit).filterNot { com.sunpride.field.storage.OutboxState.refused(it.second) }
     fun startFailure(visit: VisitDisplay) = VisitCallRules.startFailure(visit.plannedVisitId, visit.outletId,
         serviceDay(), plans(), diagnosticRows)
     fun recordCollection(amount: String, method: String, reference: String) = scope.launch(ui) {
@@ -2242,7 +2244,7 @@ class FieldController(
             val checkin = relatedCall(visit).lastOrNull { (row, state) ->
                 row.kind == "visit.checkIn" && !com.sunpride.field.storage.OutboxState.refused(state)
             }?.first ?: throw VisitRuleFailure(VisitRuleFailure.Code.CALL_NOT_OPEN)
-            val related = diagnosticRows.filter { it.first.clientVisitId == checkin.clientVisitId }
+            val related = continuingCall(visit).filter { it.first.clientVisitId == checkin.clientVisitId }
             if (related.any { it.first.kind == "visit.checkOut" }) throw VisitRuleFailure(VisitRuleFailure.Code.ALREADY_ENDED)
             withContext(io) { backend.queueCallSheet(checkin.clientVisitId, checkin.requestId,
                 related.last().first.requestId, visit.outletId, drafts) }
@@ -2265,7 +2267,7 @@ class FieldController(
             refreshDiagnostic()
             com.sunpride.field.ui.diagnosticvisit.ActivityForms.validate(activity, diagnosticCallSheet)
             val checkin = openCheckIn(visit) ?: throw VisitRuleFailure(VisitRuleFailure.Code.CALL_NOT_OPEN)
-            val related = diagnosticRows.filter { it.first.clientVisitId == checkin.clientVisitId }
+            val related = continuingCall(visit).filter { it.first.clientVisitId == checkin.clientVisitId }
             if (related.any { it.first.kind == "visit.checkOut" }) throw VisitRuleFailure(VisitRuleFailure.Code.ALREADY_ENDED)
             withContext(io) { backend.queueActivity(checkin.clientVisitId, checkin.requestId,
                 related.last().first.requestId, visit.outletId, activity) }
@@ -2288,7 +2290,7 @@ class FieldController(
         try {
             refreshDiagnostic()
             val start=openCheckIn(visit) ?: throw VisitRuleFailure(VisitRuleFailure.Code.CALL_NOT_OPEN)
-            val related=relatedCall(visit)
+            val related=continuingCall(visit)
             if(related.any { it.first.kind=="visit.checkOut" }) throw VisitRuleFailure(VisitRuleFailure.Code.ALREADY_ENDED)
             val photoIds=diagnosticPhotos.filter { it.state in setOf("pending","uploaded") }.takeLast(1).map { it.localId }
             withContext(io) { backend.queueRetail(start.clientVisitId,start.requestId,related.last().first.requestId,kind,data,photoIds) }
@@ -2314,7 +2316,7 @@ class FieldController(
         if (kind != "visit.checkOut") endReview = null // a new activity changes what End would record
         try {
             refreshDiagnostic() // Re-read before enforcing, never trust a stale screen projection.
-            val related = relatedCall(visit)
+            val related = continuingCall(visit)
             val checkin = related.lastOrNull { it.first.kind == "visit.checkIn" && !com.sunpride.field.storage.OutboxState.refused(it.second) }?.first
             if (kind == "visit.checkIn") VisitCallRules.requireStart(visit.plannedVisitId, visit.outletId,
                 serviceDay(), plans(), diagnosticRows, if (diagnosticFlow != null) flowOptions?.optString("sequenceReason") else null)

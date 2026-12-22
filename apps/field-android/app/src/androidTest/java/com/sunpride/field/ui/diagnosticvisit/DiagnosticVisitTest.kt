@@ -773,6 +773,83 @@ class DiagnosticVisitTest {
         rule.onAllNodesWithTag("diagnostic-open")[1].performScrollTo().performClick()
         rule.waitUntil(10_000) { runCatching { rule.onNodeWithTag("diagnostic-checkin").assertIsEnabled() }.isSuccess }
     }
+    /** SP-0410: a previously refused End is recoverable through the real UI and encrypted store after reopen.
+     * Transport/office responses are deliberately seeded, not a live-service proof. */
+    @Test fun refusedEndAfterReceivedOrderCanFinishAndStartTheNextStore() {
+        val first = VisitDisplay("Sample review store", "Planned", "Scheduled", "first", "p-first", sequence = 0)
+        val next = VisitDisplay("Sample next store", "Planned", "Scheduled", "next", "p-next", sequence = 1)
+        val backend = Backend(listOf(first, next))
+        val day = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Manila")).toString()
+        val sheet = CallSheet("first", 1, CallSheetHeader("Sample review store", "Sample address", "Buyer",
+            "Contact", "Account lead", null, "Distributor", "Wednesday", null, "SRP"),
+            listOf(CallSheetProduct("sample-product", "SAMPLE", "Sample product", "PC", null, null)))
+        val seed = scoped()
+        runBlocking {
+            val plans = listOf(first, next).map { v -> SnapshotItem(v.plannedVisitId!!, JSONObject()
+                .put("id", v.plannedVisitId).put("outletId", v.outletId).put("serviceDate", day).put("sequence", v.sequence).toString(), day) }
+            seed.swap(seed.stage(ScopedSnapshot("{}", null, plans, listOf(SnapshotItem("first", "{\"id\":\"first\"}")),
+                emptyList(), emptyList(), listOf(sheet))), "cursor", Long.MAX_VALUE, Long.MAX_VALUE)
+        }
+        seed.close()
+        backend.queueVisit("visit.checkIn", null, null, null, "p-first", "first", emptyList(), null, null, null, null, null)
+        val start = backend.visitStates().single().first
+        val initial = scoped()
+        lateinit var refused: IntentRow
+        lateinit var poisoned: IntentRow
+        lateinit var order: IntentRow
+        runBlocking {
+            val draft = saveOrderDraftIn(initial, null, start.clientVisitId, start.requestId,
+                listOf("sample-product" to 2), System.currentTimeMillis())
+            com.sunpride.field.orders.submitOrderDraftIn(initial, identity, draft.draftId, start.requestId, System.currentTimeMillis())
+            order = initial.history().last().first
+            initial.recordAck(start.requestId, "sample-visit", "[]", System.currentTimeMillis())
+            initial.recordAck(order.requestId, "sample-order", "[]", System.currentTimeMillis())
+            refused = VisitIntentFactory.create(identity, "visit.checkOut", start.clientVisitId, start.requestId,
+                order.requestId, null, "first", emptyList(), null, null, "completed", null, null)
+            initial.enqueue(refused, System.currentTimeMillis())
+            initial.recordRejection(refused.requestId, "invalid_transition", kept = true)
+            poisoned = VisitIntentFactory.create(identity, "visit.checkOut", start.clientVisitId, start.requestId,
+                refused.requestId, null, "first", emptyList(), null, null, "completed", null, null)
+            initial.enqueue(poisoned, System.currentTimeMillis())
+            initial.recordRejection(poisoned.requestId, "dependency_missing")
+        }
+        initial.close()
+        val location = object : VisitLocation { override val requiresPermission = false; override suspend fun fix(): JSONObject? = null }
+        rule.setContent { FieldApp(AppEnvironment("http://127.0.0.1:5020"),
+            dark = false, debug = true, backend = backend, visitLocation = location) }
+        rule.waitUntil(20_000) { rule.onAllNodesWithTag("diagnostic-open").fetchSemanticsNodes().size == 2 }
+        rule.onAllNodesWithTag("diagnostic-open")[0].performScrollTo().performClick()
+        rule.waitUntil(20_000) { rule.onAllNodesWithTag("order-sent").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("order-sent").performScrollTo().assertTextContains("Received by office", substring = true)
+        rule.onNodeWithTag("diagnostic-outcome-completed").performScrollTo().performClick()
+        rule.waitUntil(20_000) { runCatching { rule.onNodeWithTag("diagnostic-checkout").assertIsEnabled() }.isSuccess }
+        rule.onNodeWithTag("diagnostic-checkout").performClick()
+        rule.waitUntil(20_000) { rule.onAllNodesWithTag("diagnostic-confirm-end").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("diagnostic-confirm-end").performClick()
+        rule.waitUntil(20_000) { backend.visitStates().count { it.first.kind == "visit.checkOut" } == 3 }
+        val reopened = scoped()
+        runBlocking {
+            val retry = reopened.history().last().first
+            assertEquals(order.requestId, JSONObject(retry.serializedOperation).getJSONArray("dependsOn").getString(0))
+            assertEquals(refused.serializedOperation, reopened.intent(refused.requestId)!!.serializedOperation)
+            assertEquals(poisoned.serializedOperation, reopened.intent(poisoned.requestId)!!.serializedOperation)
+            reopened.recordAck(retry.requestId, "sample-visit", "[]", System.currentTimeMillis())
+        }
+        reopened.close()
+        rule.waitUntil(20_000) { rule.onAllNodesWithTag("visit-result").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("visit-back").performClick()
+        rule.waitUntil(20_000) { rule.onAllNodesWithTag("diagnostic-open").fetchSemanticsNodes().size == 2 }
+        rule.onAllNodesWithTag("diagnostic-open")[1].performScrollTo().performClick()
+        rule.waitUntil(20_000) { runCatching { rule.onNodeWithTag("diagnostic-checkin").assertIsEnabled() }.isSuccess }
+        rule.onNodeWithTag("diagnostic-checkin").performClick()
+        rule.waitUntil(20_000) { backend.visitStates().count { it.first.kind == "visit.checkIn" } == 2 }
+        val bitmap = checkNotNull(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
+        java.io.File(context.getExternalFilesDir(null), "sp410-next-store.png").outputStream().use {
+            bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }
+        bitmap.recycle()
+    }
+
     @Test fun missingLocationNeverBlocksStartOrEnd() = runScenario(false, missingFix = true)
     @Test fun realFusedCaptureReportsMissingPermissionInsteadOfFailing() = runBlocking {
         // The test APK is never granted location; the real capture must explain why there is no fix.

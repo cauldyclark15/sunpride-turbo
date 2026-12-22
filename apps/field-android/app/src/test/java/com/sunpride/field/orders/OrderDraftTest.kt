@@ -97,6 +97,22 @@ class OrderDraftTest {
         assertTrue(store.orderDrafts().isEmpty())
     }
 
+    @Test fun refusedEndKeepsDraftEditableAndSendable() = runBlocking {
+        for (kept in listOf(false, true)) {
+            val store = ready()
+            val start = checkIn(store)
+            val end = VisitIntentFactory.create(scope, "visit.checkOut", start.clientVisitId, start.requestId,
+                start.requestId, null, "outlet-1", emptyList(), null, null, "completed", null, null, at = 200)
+            store.enqueue(end, 200)
+            store.recordRejection(end.requestId, "invalid_transition", kept)
+            val draft = saveOrderDraftIn(store, null, start.clientVisitId, start.requestId, listOf("product-1" to 2), 300)
+            assertEquals(OrderStatus.DRAFT, OrderSubmission.status(draft, store.history().map { it.first to it.second.state }))
+            val submitted = submitOrderDraftIn(store, scope, draft.draftId, start.requestId, 400)
+            assertNotNull(submitted.submittedRequestId)
+            assertEquals(end.serializedOperation, store.intent(end.requestId)!!.serializedOperation)
+        }
+    }
+
     @Test fun olderServerWithoutTerritoryStillSavesWithNullTerritory() = runBlocking {
         val store = ready(snapshot(JSONObject(outletJson.toString()).apply { remove("territoryId"); remove("territoryCode") }))
         val check = checkIn(store)

@@ -198,7 +198,8 @@ object OrderSubmission {
     fun status(draft: OrderDraft, rows: List<Pair<IntentRow, String>>,
         decisions: Map<String, com.sunpride.field.ui.today.OrderDecision> = emptyMap()): OrderStatus {
         val id = draft.submittedRequestId ?: return if (rows.any {
-                it.first.clientVisitId == draft.clientVisitId && it.first.kind == "visit.checkOut"
+                it.first.clientVisitId == draft.clientVisitId && it.first.kind == "visit.checkOut" &&
+                    !com.sunpride.field.storage.OutboxState.refused(it.second)
             }) OrderStatus.NOT_SENT else OrderStatus.DRAFT
         val state = rows.firstOrNull { it.first.requestId == id }?.second
         // E2E-018: the office's decision wins once known (the order reached it, so the request was delivered).

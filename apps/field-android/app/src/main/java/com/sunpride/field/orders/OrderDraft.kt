@@ -159,7 +159,8 @@ object OrderDraftRules {
             ?: throw OrderDraftFailure(OrderDraftFailure.Code.CALL_NOT_OPEN)
         if (checkIn.first.kind != "visit.checkIn" || checkIn.first.clientVisitId != clientVisitId ||
             com.sunpride.field.storage.OutboxState.refused(checkIn.second.state)) throw OrderDraftFailure(OrderDraftFailure.Code.CALL_NOT_OPEN)
-        if (history.any { it.first.clientVisitId == clientVisitId && it.first.kind == "visit.checkOut" })
+        if (history.any { it.first.clientVisitId == clientVisitId && it.first.kind == "visit.checkOut" &&
+                !com.sunpride.field.storage.OutboxState.refused(it.second.state) })
             throw OrderDraftFailure(OrderDraftFailure.Code.CALL_ENDED)
         return payload(checkIn.first.serializedOperation)
     }

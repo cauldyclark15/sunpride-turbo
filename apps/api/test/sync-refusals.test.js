@@ -152,6 +152,21 @@ async function office(role) {
   };
 }
 
+test("SP-0410 office refusal wording does not claim the visit has ended", async () => {
+  const d = await boundDevice(h, profiles);
+  const attempt = op({ refuse: "invalid_transition" });
+  expect((await push(d, [attempt])).body.results[0].code).toBe(
+    "invalid_transition",
+  );
+  const admin = await office("super_admin");
+  const list = await admin("/api/v1/phone-saves");
+  expect(list.status).toBe(200);
+  const refusal = list.body.rows.find(
+    (/** @type {any} */ row) => row.code === "invalid_transition",
+  );
+  expect(refusal.why).toBe("This step could not be saved at its current stage");
+});
+
 test("office list: admins see plain words and mark Done; salesmen cannot", async () => {
   const d = await boundDevice(h, profiles);
   const o = {
@@ -180,9 +195,9 @@ test("office list: admins see plain words and mark Done; salesmen cannot", async
   const detail = await admin(`/api/v1/phone-saves/${mine.id}`);
   expect(detail.status).toBe(200);
   expect(detail.body.values).toEqual(o.payload);
-  expect(
-    (await sales(`/api/v1/phone-saves/${mine.id}/done`, {})).status,
-  ).toBe(403);
+  expect((await sales(`/api/v1/phone-saves/${mine.id}/done`, {})).status).toBe(
+    403,
+  );
   const done = await admin(`/api/v1/phone-saves/${mine.id}/done`, {
     note: "Added by the office",
   });
@@ -190,9 +205,9 @@ test("office list: admins see plain words and mark Done; salesmen cannot", async
   expect(done.body.resolvedAt).toEqual(expect.any(Number));
   expect(done.body.note).toBe("Added by the office");
   const open = await admin("/api/v1/phone-saves");
-  expect(
-    open.body.rows.some((/** @type {any} */ x) => x.id === mine.id),
-  ).toBe(false);
+  expect(open.body.rows.some((/** @type {any} */ x) => x.id === mine.id)).toBe(
+    false,
+  );
   const all = await admin("/api/v1/phone-saves?show=all");
   expect(all.body.rows.some((/** @type {any} */ x) => x.id === mine.id)).toBe(
     true,

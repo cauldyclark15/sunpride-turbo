@@ -14,19 +14,19 @@ These masters are nationwide. Publication reuses the platform's national-scope g
 
 ## F-006 F-107: existing writers are adapters
 
-| Surface | Adapter                                    | Authoritative fact                                                                                               |
-| ------- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
-| Field   | check_in                                   | Existing visit check-in and execution event, in the same transaction                                             |
-| Field   | stock_check                                | Existing inventory-check or call-sheet activity                                                                  |
-| Field   | order_build                                | Existing accepted, non-review field order capture; drafts/rejected/voided orders do not satisfy no-order closure |
-| Field   | evidence                                   | Existing validated, uploaded visit evidence attachment                                                           |
-| Field   | note                                       | Existing persisted note activity                                                                                 |
-| Field   | check_out                                  | Existing visit checkout plus shared call closure                                                                 |
-| Van     | check_in / check_out                       | Shared call.start / call.close operations in the existing v2 outbox                                              |
-| Van     | stock_check / note                         | Persisted call.step observation/note, not a done checkbox                                                        |
-| Van     | order_build / discount / invoice / payment | Existing atomic sale writer after its pricing, receipt and payment validation; all roll back if the flow refuses |
-| Van     | return_pickup                              | Existing return writer; original-sale and stock semantics are unchanged                                          |
-| Van     | evidence                                   | Existing camera/compression/private capture-file and SHA-256-bound device/trip media-upload adapter              |
+| Surface | Adapter                                    | Authoritative fact                                                                                                                        |
+| ------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Field   | check_in                                   | Existing visit check-in and execution event, in the same transaction                                                                      |
+| Field   | stock_check                                | Existing inventory-check or call-sheet activity                                                                                           |
+| Field   | order_build                                | Persisted order activity; an office-review or rejected/voided order still counts for End, not as commercial approval; drafts do not count |
+| Field   | evidence                                   | Existing validated, uploaded visit evidence attachment                                                                                    |
+| Field   | note                                       | Existing persisted note activity                                                                                                          |
+| Field   | check_out                                  | Existing visit checkout plus shared call closure                                                                                          |
+| Van     | check_in / check_out                       | Shared call.start / call.close operations in the existing v2 outbox                                                                       |
+| Van     | stock_check / note                         | Persisted call.step observation/note, not a done checkbox                                                                                 |
+| Van     | order_build / discount / invoice / payment | Existing atomic sale writer after its pricing, receipt and payment validation; all roll back if the flow refuses                          |
+| Van     | return_pickup                              | Existing return writer; original-sale and stock semantics are unchanged                                                                   |
+| Van     | evidence                                   | Existing camera/compression/private capture-file and SHA-256-bound device/trip media-upload adapter                                       |
 
 The engine does not become financial authority. SAP retains pricing, credit, stock valuation and posting authority. Integration of SAP/FISCAL policy remains in their owning lanes; a completed step is not a claim of SAP posting or fiscal accreditation.
 
@@ -48,7 +48,9 @@ Checkout approval is issued against the open call's frozen policy even after a n
 
 ## F-120: no order means a governed reason
 
-The shared effective-dated list is snapshotted at check-in. Every no-order close requires an offered reason, regardless of the chosen visit outcome. Optional call evidence remains linked through actual photo attachments. A voided van sale or a rejected/review field order does not turn a call into an order-producing call. Productive-call rules remain separate and are not redefined as order conversion.
+The shared effective-dated list is snapshotted at check-in. Every genuinely no-order close requires an offered reason, regardless of the chosen visit outcome. For Field End call, a received order awaiting office review or later rejected/voided still records that the agent took an order; no extra no-order reason is requested. The checkout step uses those same facts for conditional steps. This does not book, approve, price or count the order as a sale; drafts and deleted activities do not qualify, and voided van sales keep their existing behavior. Productive-call rules remain separate and are not redefined as order conversion.
+
+SP-0410 recovery: a refused Field End remains in immutable phone history but does not close the call. A new End or corrective activity uses a fresh request and depends on the last usable step of that call, never on the refused attempt. A queued, sending or accepted End still prevents duplicate endings and later activities.
 
 ## F-204 F-205: sequence, off-route and reporting
 

@@ -18,6 +18,7 @@ import {
   locationMissing,
   unavailableReason,
   PROFILE_FIELD,
+  hasOrder,
   validateSteps,
 } from "../src/domains/callflow/engine.js";
 import { ensureCallflowSamples } from "../../../packages/db/seed/callflow.js";
@@ -110,7 +111,7 @@ async function fixture(options = {}) {
 async function config(f) {
   return configuration(h.db, PROFILE_FIELD, { id: f.outlet }, f.now);
 }
-/** @param {string} type @param {any} p */
+/** @param {string} type @param {any} p @returns {{clientOpId:string,opType:string,clientTime:number,dependsOn:string[],payload:any}} */
 function operation(type, p) {
   return {
     clientOpId: crypto.randomUUID(),
@@ -273,6 +274,112 @@ test("F-120 no-order closes require a snapshotted controlled reason for every ou
     ).toBe("rejected");
   expect((await push(f, await end(f, id)))[0].status).toBe("applied");
 });
+// SP-0410: office review is the order's outcome, not a barrier to ending the store visit.
+test("SP-0410 a received review order ends the planned call and leaves the next store usable", async () => {
+  const { drainFieldOrders } =
+    await import("../src/domains/orders/field-queue.js");
+  const { digest } = await import("../src/domains/coverage/workflow.js");
+  for (const reviewCode of ["unknown_store", "store_not_set_up"]) {
+    const f = await fixture();
+    // The callflow fixture has an intentionally opaque approval. Commercial capture needs signed content.
+    const [plan] = await h.db`select * from coverage_plans where id=${f.plan}`;
+    const signed = {
+      plan: {
+        id: plan.id,
+        version: plan.version,
+        assignee: plan.assignee_profile_id,
+        unit: plan.org_unit_id,
+        month: plan.local_month,
+        effectiveFrom: +new Date(plan.effective_from),
+        effectiveTo: +new Date(plan.effective_to),
+      },
+      slots: [],
+    };
+    const hash = digest(signed),
+      approvedAt = f.now - 1;
+    await h.db`update coverage_plans set approved_by='SAMPLE-MCP',approved_at=${new Date(approvedAt)},
+      signed_content=${signed},content_hash=${hash},approval_signature=${`${plan.id}:${plan.version}:SAMPLE-MCP:${approvedAt}:${hash}`} where id=${plan.id}`;
+    const [account] =
+      await h.db`insert into call_sheet_accounts(organization_id,outlet_id,revision,header_account_name,updated_by,updated_at)
+      values('sunpride',${f.outlet},1,'Sample store',${f.d.userId},${new Date(f.now - 86400000)}) returning id`;
+    await h.db`insert into call_sheet_account_lines(call_sheet_account_id,ordinal,product_id) values(${account.id},0,${f.sku})`;
+    if (reviewCode === "unknown_store")
+      await h.db`update outlet_customer_links set deleted_at=now() where outlet_id=${f.outlet}`;
+    const s = await start(f);
+    expect(s.result.status).toBe("applied");
+    const id = s.result.ack.entityId;
+    const order = operation("visit.activity", {
+      visitId: id,
+      deviceTime: f.now + 1,
+      activity: {
+        kind: "order_intent",
+        clientOrderId: crypto.randomUUID(),
+        lines: [{ productId: f.sku, uom: "PC", quantity: 1 }],
+      },
+    });
+    order.dependsOn = [s.op.clientOpId];
+    const received = (await push(f, order))[0];
+    expect(received.status).toBe("applied");
+    if (reviewCode === "store_not_set_up")
+      await h.db`update call_sheet_accounts set deleted_at=now() where id=${account.id}`;
+    expect(
+      await drainFieldOrders({ db: h.db, env: h.env, publish: async () => {} }),
+    ).toEqual({ captured: 0, review: 1 });
+    const [queued] =
+      await h.db`select * from order_intent_queue where activity_id=${received.ack.entityId}`;
+    expect(queued.review_code).toBe(reviewCode);
+    // A required no-order-only step must not become applicable after office review either.
+    const [call] =
+      await h.db`select * from call_executions where visit_id=${id}`;
+    const steps = [...call.definition_snapshot.steps];
+    steps.splice(steps.length - 1, 0, {
+      key: "no_order_note",
+      adapter: "promotion",
+      label: "No-order note",
+      required: true,
+      condition: "no_order",
+    });
+    await h.db`update call_executions set definition_snapshot=${{ ...call.definition_snapshot, steps }} where id=${call.id}`;
+    expect(await hasOrder({ db: h.db }, call)).toBe(false);
+    expect(await hasOrder({ db: h.db }, call, { forClose: true })).toBe(true);
+    const e = await end(f, id, {
+      outcome: "completed",
+      reasonCode: null,
+      zeroSaleReason: null,
+    });
+    e.dependsOn = [order.clientOpId];
+    expect((await push(f, e))[0].status).toBe("applied");
+    expect((await push(f, e))[0].status).toBe("duplicate");
+    const [ended] =
+      await h.db`select v.state,c.state as call_state,c.zero_sale_reason from visit_executions v join call_executions c on c.visit_id=v.id where v.id=${id}`;
+    expect(ended).toMatchObject({
+      state: "checked-out",
+      call_state: "closed",
+      zero_sale_reason: null,
+    });
+    const [stillQueued] =
+      await h.db`select * from order_intent_queue where id=${queued.id}`;
+    expect(stillQueued).toEqual(queued);
+    expect(
+      await h.db`select id from field_order_captures where activity_id=${received.ack.entityId}`,
+    ).toHaveLength(0);
+    expect(
+      await h.db`select id from execution_events where entity_id=${id} and kind='visit.checked_out'`,
+    ).toHaveLength(1);
+    const [nextOutlet] =
+      await h.db`insert into outlets(organization_id,code,name,status,custodian_org_unit_id,created_by)
+      values('sunpride',${crypto.randomUUID()},'Sample next store','active',${f.unit},${f.d.userId}) returning id`;
+    await h.db`insert into outlet_assignments(outlet_id,territory_id,effective_from,actor_subject,reason)
+      values(${nextOutlet.id},${f.territory},${new Date(f.now - 86400000)},${f.d.userId},'Sample next store')`;
+    await h.db`insert into outlet_pins(outlet_id,latitude,longitude,radius_meters,source,status,effective_from,proposed_by,proposed_at,verified_by,verified_at)
+      values(${nextOutlet.id},10.33,123.94,100,'fixture','verified',${new Date(f.now - 86400000)},'first',now(),'second',now())`;
+    const next = { ...f, outlet: nextOutlet.id, now: f.now + 2000 };
+    expect(
+      (await start(next, { plannedVisitId: null, location: null })).result,
+    ).toMatchObject({ status: "applied" });
+  }
+});
+
 // FLD-176 (call f07fa710, agent1 SMP-C0292): the office rejected the call's order, then End call (Completed, no
 // no-order reason because the phone took an order) was refused invalid_transition and the call stayed open, so
 // every later Start was refused call_open. A rejected or voided order still counts as the call's order for End;

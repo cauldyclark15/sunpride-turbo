@@ -89,6 +89,11 @@ class SyncStatusTest {
         assertEquals("Waiting to send (1)", status.label(endAt))
     }
 
+    @Test fun retryGuidanceDoesNotInventAClosedOrUnstartedVisit() {
+        assertEquals("Not accepted. Open the call and try again.", SyncStatus.itemState("office", "invalid_transition"))
+        assertEquals("Earlier step not accepted. Open the call and try again.", SyncStatus.itemState("review", "dependency_missing"))
+    }
+
     @Test fun newCustomerHasAName() {
         assertEquals("New customer", SyncStatus.describe("census.capture"))
         assertEquals("Order", SyncStatus.describe("order_intent"))

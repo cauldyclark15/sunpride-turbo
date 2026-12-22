@@ -131,6 +131,36 @@ class VisitSyncTest {
         runBlocking { store.enqueue(row, 1) }
         return row
     }
+    @Test fun freshEndAfterRefusedAttemptsReachesTransportUsingTheAcceptedVisitAck() = runBlocking {
+        val store = Store(); val transport = Transport()
+        val start = enqueue(store, "visit.checkIn")
+        val order = enqueue(store, "visit.activity", start.clientVisitId, start.requestId, start.requestId)
+        store.recordAck(start.requestId, "accepted-visit", "[]", 100)
+        store.recordAck(order.requestId, "accepted-order", "[]", 100)
+        val refused = enqueue(store, "visit.checkOut", start.clientVisitId, start.requestId, order.requestId)
+        store.recordRejection(refused.requestId, "invalid_transition", kept = true)
+        val poisoned = enqueue(store, "visit.checkOut", start.clientVisitId, start.requestId, refused.requestId)
+        store.recordRejection(poisoned.requestId, "dependency_missing")
+        val retry = enqueue(store, "visit.checkOut", start.clientVisitId, start.requestId, order.requestId)
+        transport.handler = { path, body ->
+            if (path.endsWith("push")) {
+                val sent = body.getJSONArray("operations")
+                assertEquals(1, sent.length())
+                assertEquals(retry.requestId, sent.getJSONObject(0).getString("clientRequestId"))
+                assertEquals(order.requestId, sent.getJSONObject(0).getJSONArray("dependsOn").getString(0))
+                assertEquals("accepted-visit", sent.getJSONObject(0).getJSONObject("payload").getString("visitId"))
+                200 to pushResult(sent)
+            } else 200 to pull()
+        }
+        val sync = engine(store, transport)
+        sync.sync()
+        assertNull(sync.lastFailure)
+        assertEquals("done", store.rows.last().second.state)
+        assertEquals(refused.serializedOperation, store.intent(refused.requestId)!!.serializedOperation)
+        assertEquals(poisoned.serializedOperation, store.intent(poisoned.requestId)!!.serializedOperation)
+        assertEquals(listOf("done", "done", "office", "review", "done"), store.rows.map { it.second.state })
+    }
+
     @Test fun locationFollowUpWaitsForCaptureAckAndNeverNeedsAVisitId() = runBlocking {
         val store = Store(); val transport = Transport()
         val original = enqueue(store, "visit.checkIn")

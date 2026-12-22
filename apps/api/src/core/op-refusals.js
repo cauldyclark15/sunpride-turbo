@@ -81,7 +81,7 @@ const WHY = /** @type {Record<string,string>} */ ({
   out_of_scope: "This store or work is not assigned to this salesman",
   dependency_missing:
     "An earlier step (for example the visit start) was not saved",
-  invalid_transition: "The visit was already ended or changed",
+  invalid_transition: "This step could not be saved at its current stage",
   call_open: "Another call was still open",
   mcp_order: "Stores were visited out of plan order",
   wrong_date: "The phone's date did not match the visit date",

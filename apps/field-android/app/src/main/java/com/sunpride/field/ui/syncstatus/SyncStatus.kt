@@ -80,8 +80,8 @@ data class SyncStatus(
         fun salesmanReason(code: String?): String = when (code) {
             "invalid_plan", "rebootstrap_visit_changed" -> "Visit changed. Tap Send now for updates."
             "out_of_scope", "scope_changed" -> "Assignment changed. Ask the office for help."
-            "dependency_missing" -> "Visit didn't start. Ask the office for help."
-            "invalid_transition" -> "Visit already ended. Open Customers to check."
+            "dependency_missing" -> "Earlier step not accepted. Open the call and try again."
+            "invalid_transition" -> "Not accepted. Open the call and try again."
             "call_open" -> "Another call is open. Tap Continue visit first."
             "mcp_order" -> "Visit order changed. Tap Send now."
             "wrong_date" -> "Dates differ. Check the phone's date, then retry."
@@ -181,8 +181,8 @@ data class SyncStatus(
             "invalid_request" to "The phone sent something the office system could not read. Ask your supervisor",
             "invalid_plan" to "This visit was changed or closed by the office (for example marked missed)",
             "out_of_scope" to "This store or work is no longer assigned to you",
-            "dependency_missing" to "Check-in was not accepted; dependent visit needs review",
-            "invalid_transition" to "This visit was already ended or changed, so this step was not accepted",
+            "dependency_missing" to "An earlier required step was not accepted",
+            "invalid_transition" to "This step was not accepted at the call's current stage",
             "call_open" to "Finish the open call first",
             "mcp_order" to "Visit customers in plan order",
             "wrong_date" to "Visit date does not match the phone date",

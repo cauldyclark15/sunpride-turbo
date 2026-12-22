@@ -444,20 +444,20 @@ export async function ownedCall(ctx, key, allowClosed = false) {
     refuse("out_of_scope");
   return call ?? null;
 }
-/** FLD-176: `forClose` also counts an order the office later rejected or voided. The agent did take that order
- * at the store, so End call needs no no-order reason; the office decision is the order's own outcome. Without
- * this the phone (which sent the order) was refused invalid_transition and the call stayed open for good.
+/** `forClose` counts a received order awaiting office review or later rejected/voided by the office.
+ * The agent did take that order at the store: its commercial outcome must not block End call (SP-0410).
+ * Ordinary progression still uses commercial facts; closing a call does not approve or book the order.
  * @param {any} ctx @param {any} call @param {{ forClose?: boolean }} [options] */
 export async function hasOrder(ctx, call, { forClose = false } = {}) {
   if (call.visit_id) {
     // FLD-160: a distributor's order request is never captured as a Sunpride order; it always lands in the
     // office's review queue by design. That queued request IS the call's order, so End call is not refused
-    // for want of a no-order reason. Employee orders that failed capture still do not count.
+    // for want of a no-order reason. Employee review orders also count when closing only.
     const partner = !!ctx[DSR_ACCESS];
     const [r] =
       await ctx.db`select exists(select 1 from visit_activities a where a.visit_id=${call.visit_id} and a.activity_kind='order_intent' and a.deleted_at is null
       and jsonb_array_length(a.activity->'lines')>0
-      and (${partner}::boolean or not exists(select 1 from order_intent_queue q where q.activity_id=a.id and q.status='review'))
+      and (${forClose}::boolean or ${partner}::boolean or not exists(select 1 from order_intent_queue q where q.activity_id=a.id and q.status='review'))
       and not exists(select 1 from field_order_captures f join orders o on o.id=f.order_id where f.activity_id=a.id and o.status in ('draft','rejected','voided')
         and not (${forClose}::boolean and o.status in ('rejected','voided')))) as yes`;
     return r.yes;
@@ -492,7 +492,9 @@ export async function advance(ctx, call, adapter, entityId) {
   const events =
     await ctx.db`select step_key,adapter from call_step_events where call_id=${call.id}`;
   const done = new Set(events.map((/** @type {any} */ e) => e.step_key));
-  const order = adapter === "order_build" || (await hasOrder(ctx, call));
+  const order =
+    adapter === "order_build" ||
+    (await hasOrder(ctx, call, { forClose: adapter === "check_out" }));
   const index = steps.findIndex(
     (/** @type {any} */ s) =>
       s.adapter === adapter && applies(s, order) && !done.has(s.key),
@@ -515,7 +517,7 @@ export async function advance(ctx, call, adapter, entityId) {
       )
   )
     refuse();
-  // Required conditional steps are rechecked at close using final accepted order facts.
+  // Checkout uses the same received-order facts as closeCall, independent of office review.
   await ctx.db`insert into call_step_events (call_id,step_key,adapter,operation_key,entity_id,facts,device_time,actor_subject)
     values (${call.id},${steps[index].key},${adapter},${ctx.op.clientOpId},${entityId},${{ observation: ctx.payload.observation ?? null, note: ctx.payload.note ?? null }},${new Date(ctx.payload.deviceTime ?? ctx.payload.capturedAt)},${ctx.actor.subject})`;
 }

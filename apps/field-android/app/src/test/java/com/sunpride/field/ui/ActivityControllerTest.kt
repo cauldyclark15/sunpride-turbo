@@ -151,6 +151,65 @@ class ActivityControllerTest {
         Unit
     }
 
+    /** SP-0410: old refused End attempts stay immutable; a new End depends on the last usable call step. */
+    @Test fun refusedEndCanBeRetriedAfterReopenWithoutDependingOnEitherRefusedAttempt() = runBlocking {
+        val (first, store) = controller()
+        first.openDiagnostic(planned).join()
+        first.queueDiagnostic("visit.checkIn", null, null, null, null).join()
+        first.queueActivity(ActivityForms.merchandising("compliant", "")).join()
+        val accepted = store.history().map { it.first }
+        accepted.forEach { store.recordAck(it.requestId, "office-${it.requestId}", "[]", 100) }
+        first.queueDiagnostic("visit.checkOut", null, null, "completed", null).join()
+        val refused = store.history().last().first
+        store.recordRejection(refused.requestId, "invalid_transition")
+        val poisoned = VisitIntentFactory.create(scope, "visit.checkOut", refused.clientVisitId,
+            accepted.first().requestId, refused.requestId, null, planned.outletId, emptyList(), null, null,
+            "completed", null, null, at = 100)
+        store.enqueue(poisoned, 100)
+        store.recordRejection(poisoned.requestId, "dependency_missing")
+        // A fresh controller represents reopening the app with the same durable records.
+        val c = FieldController(Backend(store), this, Dispatchers.Unconfined, EmptyCoroutineContext, now = { 100L })
+        c.openDiagnostic(planned).join()
+        assertNull(c.visitResult(planned))
+        c.reviewEnd("completed", null).join()
+        assertNotNull(c.endReview)
+        c.queueDiagnostic("visit.checkOut", null, null, "completed", null).join()
+        assertNull(c.diagnosticError)
+        val retry = store.history().last().first
+        assertNotEquals(refused.requestId, retry.requestId)
+        assertEquals(accepted.last().requestId, JSONObject(retry.serializedOperation).getJSONArray("dependsOn").getString(0))
+        assertEquals(refused, store.intent(refused.requestId))
+        assertEquals(poisoned.serializedOperation, store.intent(poisoned.requestId)!!.serializedOperation)
+        store.recordAck(retry.requestId, "office-visit", "[]", 101)
+        c.openDiagnostic(planned).join()
+        assertEquals("Accepted", c.visitResult(planned)!!.sync)
+        val next = VisitDisplay("Next sample store", "Unplanned", "", "outlet-2")
+        assertNull(c.startFailure(next))
+        c.openDiagnostic(next).join()
+        c.toggleIntent("merchandise").join()
+        c.queueDiagnostic("visit.checkIn", null, null, null, null).join()
+        assertNull(c.diagnosticError)
+        assertEquals("outlet-2", JSONObject(store.history().last().first.serializedOperation).getJSONObject("payload").getString("outletId"))
+    }
+
+    @Test fun refusedEndDoesNotBlockCorrectingAnActivityOrAddingAPhoto() = runBlocking {
+        val (c, store) = controller()
+        c.openDiagnostic(planned).join()
+        c.queueDiagnostic("visit.checkIn", null, null, null, null).join()
+        c.queueActivity(ActivityForms.merchandising("compliant", "")).join()
+        val previous = store.history().last().first
+        c.queueDiagnostic("visit.checkOut", null, null, "completed", null).join()
+        store.recordRejection(store.history().last().first.requestId, "invalid_transition", kept = true)
+        c.openDiagnostic(planned).join()
+        c.openPhotoCapture().join()
+        assertTrue(c.photoCaptureOpen)
+        val start = store.history().first().first
+        EvidencePhotos.requireOpenCall(start.clientVisitId, start.requestId, c.diagnosticRows)
+        c.queueActivity(ActivityForms.promotion("Sample promo", "executed")).join()
+        assertNull(c.diagnosticError)
+        assertEquals(previous.requestId, JSONObject(store.history().last().first.serializedOperation).getJSONArray("dependsOn").getString(0))
+    }
+
     @Test fun notProductiveEndSkipsForms() = runBlocking {
         val (c, store) = controller()
         c.openDiagnostic(planned).join()
