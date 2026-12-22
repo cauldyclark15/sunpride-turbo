@@ -25,6 +25,14 @@ export function savedPhoneAuthority(db, actor, deviceId) {
  * No password, session/access credential, read permission or new binding is issued.
  * @param {import('./context.js').Ctx} ctx */
 export async function savedPhoneIdentity(ctx) {
+  // The USB counterexample accepts an after-withdrawal capture when the phone's
+  // wall clock trails the office clock. Until recording-time provenance is solved,
+  // this candidate must not grant withdrawal-time authority in a shipped service.
+  // Keep the experiment reproducible only on this issue's private lane databases.
+  if (ctx.env.SP419_RECOVERY_PROOF_ONLY !== "1") throw unauthenticated();
+  const [database] = await ctx.db`select current_database() as name`;
+  if (!/^sunpride_lane_sp419(?:_t[a-f0-9]{12})?$/.test(database.name))
+    throw unauthenticated();
   const id = ctx.body?.deviceId;
   if (!isUuid(id)) throw unauthenticated();
   const [row] = await ctx.db`select c.* from phone_upload_cutoffs c
