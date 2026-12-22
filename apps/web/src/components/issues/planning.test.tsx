@@ -426,6 +426,41 @@ it("shortcuts never hijack typing, modifiers or repeated keystrokes", () => {
   expect(issueShortcut(e, false, false)).toBeNull();
   expect(issueShortcut({ ...e, repeat: true }, false, true)).toBeNull();
 });
+it("sprint list and review show the same recorded counts and hide zeros", () => {
+  const issue = {
+    ...detail.issues[0]!,
+    historySummary: { returnedForFix: 2, sprints: 3 },
+  };
+  const list = renderToStaticMarkup(
+    <PlanningList issues={[issue]} onOpen={vi.fn()} />,
+  );
+  const review = renderToStaticMarkup(
+    <SprintReviewPage
+      detail={{ ...detail, issues: [issue] }}
+      access={{
+        canRead: true,
+        canWrite: true,
+        canTriage: true,
+        canManage: true,
+        maxVideoBytes: 75000000,
+      }}
+      onSaved={vi.fn()}
+      onOpen={vi.fn()}
+    />,
+  );
+  for (const html of [list, review])
+    expect(html).toContain("2 returns for fixing · 3 sprints");
+  expect(
+    renderToStaticMarkup(
+      <PlanningList
+        issues={[
+          { ...issue, historySummary: { returnedForFix: 0, sprints: 0 } },
+        ]}
+        onOpen={vi.fn()}
+      />,
+    ),
+  ).not.toContain("Recorded issue counts");
+});
 it("list pagination reaches beyond the old board cap instead of omitting backlog items", () => {
   const rows = Array.from({ length: 510 }, (_, n) => ({
     ...card,

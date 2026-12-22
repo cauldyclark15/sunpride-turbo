@@ -171,10 +171,18 @@ export function activityText(event: {
   fromStatus?: IssueStatus;
   toStatus?: IssueStatus;
   changes?: { field: string; from: string | null; to: string | null }[];
+  note?: string;
 }): string {
   if (event.kind === "status_changed")
     return `moved the issue from ${event.fromStatus ? ISSUE_STATUS_LABELS[event.fromStatus] : "Backlog"} to ${event.toStatus ? ISSUE_STATUS_LABELS[event.toStatus] : "Backlog"}`;
   if (event.kind === "updated" && event.changes?.length) {
+    const sprint = event.changes.find(
+      (change) => change.field === "sprintName",
+    );
+    if (sprint && event.note?.startsWith("Finished in "))
+      return `finished in ${sprint.from ?? "a sprint"}`;
+    if (sprint)
+      return `moved from ${sprint.from ?? "Backlog"} to ${sprint.to ?? "Backlog"}`;
     const fields: Record<string, string> = {
       assigneeId: "assignee",
       title: "title",

@@ -153,6 +153,26 @@ describe("issue activity and errors", () => {
       "changed assignee from empty to Ana Cruz · edited description · changed priority from medium to high",
     );
   });
+  it("uses sprint names instead of internal identifiers in Activity", () => {
+    expect(
+      client.activityText({
+        kind: "updated",
+        changes: [
+          { field: "sprintId", from: "private-id-1", to: "private-id-2" },
+          { field: "sprintName", from: "Sprint 1", to: "Sprint 2" },
+        ],
+      }),
+    ).toBe("moved from Sprint 1 to Sprint 2");
+  });
+  it("does not describe finished sprint work as a move to the backlog", () => {
+    expect(
+      client.activityText({
+        kind: "updated",
+        note: "Finished in Sprint 1",
+        changes: [{ field: "sprintName", from: "Sprint 1", to: null }],
+      }),
+    ).toBe("finished in Sprint 1");
+  });
   it("shows the server's message for a rejected mutation", async () => {
     const { ApiError } = await import("./api/errors");
     expect(

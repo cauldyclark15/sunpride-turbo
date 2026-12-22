@@ -1,6 +1,7 @@
 import { ApiError, invalid } from "../../core/errors.js";
 import * as S from "./service.js";
 import { issueDto } from "./queries.js";
+import { historySummaries } from "./history.js";
 
 /** @typedef {import('@sunpride/db/client').Db} Db */
 /** @typedef {S.Actor} Actor */
@@ -96,8 +97,17 @@ export async function assign(db, issue, b, a) {
       if (id)
         await db`insert into issue_sprint_items(sprint_id,issue_id,entry_status) values(${id},${issue.id},${issue.status})`;
       await db`update issues set sprint_id=${id},updated_by=${a.profileId} where id=${issue.id}`;
+      let targetName = null;
+      let sourceName = null;
+      if (id) targetName = (await sprint(db, id)).name;
+      if (issue.sprint_id)
+        sourceName = (await sprint(db, issue.sprint_id)).name;
       await S.activity(db, a, issue.id, "updated", {
-        note: id ? "Moved into a sprint" : "Moved to the backlog",
+        note: `${sourceName ?? "Backlog"} → ${targetName ?? "Backlog"}`,
+        changes: [
+          { field: "sprintId", from: issue.sprint_id, to: id },
+          { field: "sprintName", from: sourceName, to: targetName },
+        ],
       });
     }
   }
@@ -121,6 +131,9 @@ export async function closeSprint(db, b, a) {
     if (target.closed_at || target.id === source.id)
       throw invalid("Choose a different unfinished sprint");
   }
+  const destinationName = destination
+    ? (await sprint(db, destination)).name
+    : null;
   const rows =
     await db`select * from issues where sprint_id=${source.id} order by number`;
   for (const issue of rows) {
@@ -132,7 +145,19 @@ export async function closeSprint(db, b, a) {
     await S.activity(db, a, issue.id, "updated", {
       note: finished
         ? `Finished in ${source.name}`
-        : `Rolled over from ${source.name}${destination ? " to the next sprint" : " to the backlog"}`,
+        : `Rolled over from ${source.name}${destinationName ? ` to ${destinationName}` : " to the backlog"}`,
+      changes: [
+        {
+          field: "sprintId",
+          from: source.id,
+          to: finished ? null : destination,
+        },
+        {
+          field: "sprintName",
+          from: source.name,
+          to: finished ? null : destinationName,
+        },
+      ],
     });
   }
   await db`update issue_sprints set closed_at=now(),updated_at=now() where id=${source.id}`;
@@ -188,10 +213,15 @@ export async function planning(db, actor) {
     await db`select code,name,wave_id as "waveId" from issue_wave_features order by code`;
   const memberships =
     await db`select m.*,i.wave_id from issue_sprint_items m join issues i on i.id=m.issue_id where (${actor.role !== "sales"} or i.reporter_id=${actor.profileId}) order by m.joined_at,m.id`;
+  const summaries = await historySummaries(
+    db,
+    rows.map((/** @type {any} */ r) => r.id),
+  );
   return {
     today: manilaDay(),
     issues: rows.map((/** @type {any} */ r) => ({
       ...issueDto(r),
+      historySummary: summaries.get(r.id),
       reporterName: r.reporter_name,
       assigneeName: r.assignee_name ?? undefined,
     })),
@@ -254,6 +284,7 @@ export async function sprintDetail(db, id, actor) {
     await db`select a.*,f.status from issue_attachments a join files f on f.id=a.storage_id join issue_comments c on c.id=a.comment_id join issues i on i.id=a.issue_id where c.deleted_at is null and (${actor.role !== "sales"} or i.reporter_id=${actor.profileId}) and exists(select 1 from issue_sprint_reviews r where r.sprint_id=${s.id} and r.comment_id=c.id)`;
   const latest = new Map();
   for (const m of members) latest.set(m.issue_id, m);
+  const summaries = await historySummaries(db, [...latest.keys()]);
   return {
     sprint: {
       id: s.id,
@@ -266,6 +297,7 @@ export async function sprintDetail(db, id, actor) {
     },
     issues: [...latest.values()].map((m) => ({
       ...issueDto(m),
+      historySummary: summaries.get(m.issue_id),
       reporterName: m.reporter_name,
       outcome: m.outcome,
       exitStatus: m.exit_status,

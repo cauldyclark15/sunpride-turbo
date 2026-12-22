@@ -8,7 +8,19 @@ export type IssueAccess = {
 };
 export type IssueAssignee = { _id: string; name: string; role: string };
 export type IssueReporter = { _id: string; name: string };
+export type IssueHistorySummary = { returnedForFix: number; sprints: number };
+export type IssueHistoryEvent = {
+  _id: string;
+  kind: "status" | "sprint";
+  from: string;
+  to: string;
+  actorName: string;
+  createdAt: number;
+  note?: string;
+  attachments: IssueAttachment[];
+};
 export type Issue = {
+  historySummary?: IssueHistorySummary;
   _id: string;
   number: number;
   title: string;
@@ -71,6 +83,7 @@ export type IssueAttachment = {
   url: string | null;
 };
 export type IssueDetail = {
+  history?: IssueHistoryEvent[];
   issue: Issue;
   key: string;
   reporterName: string;

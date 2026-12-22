@@ -2,6 +2,7 @@ import { invalid } from "../../core/errors.js";
 import { roleHas } from "../../core/capabilities.js";
 import * as C from "./constants.js";
 import { enumValue, uuid, requireIssueAccess } from "./service.js";
+import { historySummaries, issueHistory } from "./history.js";
 /** @typedef {import('@sunpride/db/client').Db} Db */
 /** @param {any} v */
 const ms = (v) => (v == null ? undefined : new Date(v).getTime());
@@ -201,8 +202,11 @@ export async function detail(db, issue, actor) {
     await db`select a.*,f.status from issue_attachments a join files f on f.id=a.storage_id where a.issue_id=${issue.id}`;
   const activity =
     await db`select a.*,coalesce(a.actor_label,p.name,'Agent') as actor_name from issue_activity a left join profiles p on p.id=a.actor_id where a.issue_id=${issue.id} order by a.created_at desc,a.id desc`;
+  const historySummary = (await historySummaries(db, [issue.id])).get(issue.id);
+  const history = await issueHistory(db, issue.id);
   return {
-    issue: issueDto(issue),
+    issue: { ...issueDto(issue), historySummary },
+    history,
     key: C.formatIssueKey(issue.number),
     reporterName: name(issue.reporter_id, issue.reporter_label),
     assigneeName: issue.assignee_id ? name(issue.assignee_id) : undefined,

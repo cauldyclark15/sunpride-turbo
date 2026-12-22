@@ -36,9 +36,17 @@ Issues → Current sprint / Upcoming sprint / Past sprints → Edit sprint has a
 
 In Sprint review, Steps followed and result uses the existing saved review comment, so older notes remain readable. A tester can select an existing MP4, M4V, WebM or MOV recording alongside pictures. Upload, authenticated playback/download and retries reuse the same issue attachments as discussion comments. No new evidence requirement blocks a Pass or Fail choice. Selecting or uploading files, viewing a review or ending a sprint does not approve an issue.
 
-The Activity tab already records every status move, its from/to labels, person, date and time, including returns from Done to Needs fix. That path is retained rather than duplicated; regression tests cover a full return-to-fixing/retest sequence. Earlier restored records without historical activity are not reconstructed or invented.
+The Activity tab continues to record status moves, their from/to labels, person, date and time, including returns from Done to Needs fix. The separate History tab described below provides the focused view. Earlier restored records without historical activity are not reconstructed or invented.
 
 The 22 December sprint-planning notes and transcript (00:11:42–00:26:09) replace the proposed automatic approval with explicit human decisions and request recordings plus written steps. The earlier 21 December checkpoint's screenshots and shorter sprint cadence remain compatible. The 18 December delivery approach describes wave acceptance, not an automatic sprint approval rule. The original seeded 10 January end date noted above is historical: the 22 December meeting decision extends the current sprint through 17 January 2027; this scope/evidence change does not reschedule it.
+
+## Issue history (22 December planning)
+
+Each issue has a History tab beside Discussion and Activity, on both the full page and the sprint side panel. It lists only recorded status and sprint moves, oldest first, with from/to, person and Manila date/time. Discussion comments and small edits remain in their existing views. The top line counts recorded transitions into Needs fix and distinct retained sprints; leaving and rejoining the same sprint does not increase the sprint count. The sprint issue list and Sprint review show the same counts, omitting each zero count.
+
+Review notes, pictures and recordings appear beside their status move using the existing authenticated attachment reader. Older records are matched only at the exact PostgreSQL transaction timestamp, with the same actor and one unambiguous comment/status move. Nearby or ambiguous comments are not presented as the reason. Removed comments and attachments stay removed. A repeated Fail while already in Needs fix remains a review check, not a new status return.
+
+Existing sprint membership supplies earlier joins, removals and carryovers; a transfer is one Sprint 1 → Sprint 2 move, not a fictional backlog stop. Initial seeded memberships have no recorded actor/source: History says Not recorded rather than naming the latest editor. New moves retain sprint IDs and names in existing activity metadata, including named carryover destinations, so later renames do not rewrite those captured names. No new schema, required input, deadline or approval rule is introduced.
 
 ## Management summary
 

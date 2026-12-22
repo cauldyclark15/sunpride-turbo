@@ -6,6 +6,7 @@ import { IssuesBoard } from "./issues-board";
 import { IssuesList } from "./issues-list";
 import { IssueCreatePage } from "./issue-create-page";
 import { IssueActivity, IssueDetailPage } from "./issue-detail-page";
+import { IssueHistory, IssueHistoryCounts } from "./issue-history";
 import { AttachmentRenderer } from "./attachment-renderer";
 import { selectedFileError, uploadIssueFiles } from "./attachment-picker";
 import { absoluteTimestamp, ISSUE_STATUSES } from "../../lib/issues";
@@ -804,6 +805,97 @@ describe("issue detail", () => {
     expect(html).toContain("<video");
     expect(html).toContain("<img");
     expect(html).toContain("Remove evidence.png");
+  });
+  it("opens History on the same issue page used by the side panel", () => {
+    state.tab = "history";
+    state.values["/api/v1/issues/detail"] = {
+      ...detail,
+      issue: {
+        ...detail.issue,
+        historySummary: { returnedForFix: 2, sprints: 2 },
+      },
+      history: [
+        {
+          _id: "join",
+          kind: "sprint",
+          from: "Sprint 1",
+          to: "Sprint 2",
+          actorName: "Ana",
+          createdAt: timestamp,
+          note: "Carried over",
+          attachments: [],
+        },
+        {
+          _id: "return",
+          kind: "status",
+          from: "Done",
+          to: "Needs fix",
+          actorName: "Loren",
+          createdAt: timestamp + 60000,
+          note: "The total still doubles",
+          attachments,
+        },
+      ],
+    } satisfies IssueDetail;
+    const html = render(<IssueDetailPage number="1" />);
+    expect(html).toContain('aria-current="page">History');
+    for (const text of [
+      "2 returns for fixing · 2 sprints",
+      "Sprint 1 → Sprint 2",
+      "Done → Needs fix",
+      "Loren",
+      "The total still doubles",
+      "Carried over",
+      "Only recorded moves",
+      "evidence.png",
+      "recording.mp4",
+    ])
+      expect(html).toContain(text);
+    expect(html).toContain("<video");
+    expect(html.indexOf("Sprint 1 → Sprint 2")).toBeLessThan(
+      html.indexOf("Done → Needs fix"),
+    );
+    expect(html).toContain(absoluteTimestamp(timestamp + 60000));
+    expect(html).not.toContain("changed priority");
+    expect(html).not.toContain("Confirmed in QA");
+    expect(html).not.toContain("Remove evidence.png");
+  });
+  it("does not invent moves or counts when older history is absent", () => {
+    const html = render(
+      <IssueHistory
+        detail={{
+          ...detail,
+          history: [],
+          issue: {
+            ...detail.issue,
+            historySummary: { returnedForFix: 0, sprints: 0 },
+          },
+        }}
+      />,
+    );
+    expect(html).toContain("0 returns for fixing · 0 sprints");
+    expect(html).toContain("No status or sprint moves recorded yet");
+    expect(html).not.toContain("Confirmed in QA");
+    expect(render(<IssueHistory detail={detail} />)).toContain(
+      "History is unavailable",
+    );
+  });
+  it("hides zero counters on lists and uses singular words", () => {
+    expect(
+      render(
+        <IssueHistoryCounts summary={{ returnedForFix: 0, sprints: 0 }} />,
+      ),
+    ).toBe("");
+    expect(
+      render(
+        <IssueHistoryCounts summary={{ returnedForFix: 1, sprints: 0 }} />,
+      ),
+    ).toContain("1 return for fixing");
+    expect(
+      render(
+        <IssueHistoryCounts summary={{ returnedForFix: 0, sprints: 1 }} />,
+      ),
+    ).not.toContain("return");
   });
   it("renders human activity sentences in the Activity tab", () => {
     state.tab = "activity";

@@ -15,6 +15,7 @@ import { uploadIssueFiles, selectedFileError } from "./attachment-picker";
 import { AttachmentRenderer } from "./attachment-renderer";
 import { IssueStatusPill } from "./issue-pills";
 import { IssueTimestamp } from "./issue-timestamp";
+import { IssueHistoryCounts } from "./issue-history";
 
 export function downloadCsv(text: string, name: string) {
   const url = URL.createObjectURL(
@@ -107,6 +108,7 @@ export function ReviewIssue({
           )}
         </div>
       </header>
+      <IssueHistoryCounts summary={issue.historySummary} />
       {latest ? (
         <div className="grid gap-2 rounded-lg bg-surface-secondary p-3">
           <p className="whitespace-pre-wrap break-words text-sm">

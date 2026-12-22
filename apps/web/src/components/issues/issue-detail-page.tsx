@@ -43,6 +43,7 @@ import {
 import { AttachmentRenderer } from "./attachment-renderer";
 import { IssuePriorityPill, IssueStatusPill } from "./issue-pills";
 import { IssueTimestamp } from "./issue-timestamp";
+import { IssueHistory } from "./issue-history";
 
 type Comment = IssueDetail["comments"][number];
 type EditFields = {
@@ -54,7 +55,7 @@ type EditFields = {
   externalRef: string;
   milestone: string;
 };
-const ISSUE_DETAIL_TABS = ["discussion", "activity"] as const;
+const ISSUE_DETAIL_TABS = ["discussion", "history", "activity"] as const;
 
 export function IssueDetailPage({ number }: { number: string }) {
   const { access, canRead, loading, error: accessError } = useIssueAccess();
@@ -529,6 +530,7 @@ function IssueDetailContent({
                 items={
                   [
                     ["discussion", `Discussion (${issue.commentCount})`],
+                    ["history", "History"],
                     ["activity", "Activity"],
                   ] as const
                 }
@@ -537,7 +539,9 @@ function IssueDetailContent({
               />
             </div>
             <div className="grid gap-4 p-4">
-              {tab === "activity" ? (
+              {tab === "history" ? (
+                <IssueHistory detail={detail} />
+              ) : tab === "activity" ? (
                 <IssueActivity activity={detail.activity} />
               ) : (
                 <>

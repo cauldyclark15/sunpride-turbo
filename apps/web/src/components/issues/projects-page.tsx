@@ -30,6 +30,7 @@ import { IssuesBoard } from "./issues-board";
 import { IssuesPage } from "./issues-page";
 import { IssueDetailPage } from "./issue-detail-page";
 import { IssuePriorityPill, IssueStatusPill } from "./issue-pills";
+import { IssueHistoryCounts } from "./issue-history";
 import { formatDate } from "../../lib/format";
 import "./planning.css";
 
@@ -135,8 +136,11 @@ export function PlanningList({
                 <span className="shrink-0 font-mono text-xs text-muted">
                   {i.key}
                 </span>
-                <span className="truncate" title={i.title}>
-                  {i.title}
+                <span className="min-w-0">
+                  <span className="block truncate" title={i.title}>
+                    {i.title}
+                  </span>
+                  <IssueHistoryCounts summary={i.historySummary} />
                 </span>
               </button>
               <span className="hidden text-xs text-muted xl:inline">

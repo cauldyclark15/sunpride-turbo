@@ -238,6 +238,20 @@ test("review Pass/Fail keeps notes and proof and moves through the original stat
   expect(d.issues[0].reviews).toHaveLength(2);
   const detail = await ok(`detail?number=${i.number}`);
   expect(detail.comments).toHaveLength(2);
+  const returned = detail.history.find(
+    (/** @type {any} */ e) => e.to === "Needs fix",
+  );
+  expect(returned).toMatchObject({
+    actorName: "sales",
+    note: expect.stringContaining("Cash total differs"),
+  });
+  expect(returned.attachments).toEqual([proof]);
+  await ok("deleteComment", { commentId: r.body.commentId }, "sales");
+  const removed = (await ok(`detail?number=${i.number}`)).history.find(
+    (/** @type {any} */ e) => e.to === "Needs fix",
+  );
+  expect(removed.note).toBe("Review note removed");
+  expect(removed.attachments).toEqual([]);
   expect(
     detail.activity.some(
       (/** @type {any} */ a) => a.toStatus === "need_to_rectify",
@@ -309,6 +323,13 @@ test("video proof and multiline steps are retained; only explicit review choices
   });
   expect(response.status).toBe(200);
   expect(new Uint8Array(await response.arrayBuffer())).toEqual(bytes);
+  const savedHistory = (await ok(`detail?number=${i.number}`)).history;
+  expect(
+    savedHistory.find((/** @type {any} */ e) => e.to === "Done"),
+  ).toMatchObject({
+    note: expect.stringContaining(steps),
+    attachments: [proof],
+  });
   await ok("planning/review", {
     issueId: i.issueId,
     sprintId: s.sprintId,
@@ -590,4 +611,164 @@ test("burn-up counts unique completions, reopening, scope removal and frozen clo
     ).map((p) => p.total),
   ).toEqual([1, 0, 0, 0]);
   expect(addDays("2026-12-21", 20)).toBe("2027-01-10");
+});
+
+test("issue history separates moves, counts real returns and unique sprints, and keeps named transfers", async () => {
+  const a = await sprint({ name: "History Sprint 1" });
+  const b = await sprint({ name: "History Sprint 2" });
+  const i = await issue();
+  await ok("planning/assign", { issueId: i.issueId, sprintId: a.sprintId });
+  await ok("planning/assign", { issueId: i.issueId, sprintId: null });
+  await ok("planning/assign", { issueId: i.issueId, sprintId: a.sprintId });
+  await ok("move", { issueId: i.issueId, status: "for_retest" });
+  await ok("planning/review", {
+    issueId: i.issueId,
+    sprintId: a.sprintId,
+    result: "fail",
+    comment: "The total is still wrong",
+  });
+  // Another failed check without a move is not another return for fixing.
+  await ok("planning/review", {
+    issueId: i.issueId,
+    sprintId: a.sprintId,
+    result: "fail",
+    comment: "Same outstanding problem",
+  });
+  await ok("move", { issueId: i.issueId, status: "dev_work_ongoing" });
+  await ok("move", { issueId: i.issueId, status: "for_retest" });
+  await ok("agent/update", {
+    issueId: i.issueId,
+    status: "need_to_rectify",
+    comment: "Try saving twice",
+  });
+  await ok("addComment", { issueId: i.issueId, body: "Unrelated discussion" });
+  await ok("update", { issueId: i.issueId, title: "Small edit" });
+  await ok("planning/assign", { issueId: i.issueId, sprintId: b.sprintId });
+  const d = await ok(`detail?number=${i.number}`);
+  expect(d.issue.historySummary).toEqual({ returnedForFix: 2, sprints: 2 });
+  const moves = d.history.filter((/** @type {any} */ e) => e.kind === "sprint");
+  expect(moves.map((/** @type {any} */ e) => [e.from, e.to])).toEqual([
+    ["Backlog", "History Sprint 1"],
+    ["History Sprint 1", "Backlog"],
+    ["Backlog", "History Sprint 1"],
+    ["History Sprint 1", "History Sprint 2"],
+  ]);
+  expect(
+    moves.every(
+      (/** @type {any} */ e) => e.actorName === "admin" && e.createdAt > 0,
+    ),
+  ).toBe(true);
+  const returns = d.history.filter(
+    (/** @type {any} */ e) => e.to === "Needs fix",
+  );
+  expect(returns.map((/** @type {any} */ e) => e.note)).toEqual([
+    expect.stringContaining("The total is still wrong"),
+    "Try saving twice",
+  ]);
+  expect(JSON.stringify(d.history)).not.toContain("Unrelated discussion");
+  expect(JSON.stringify(d.history)).not.toContain("Same outstanding problem");
+  expect(d.activity.some((/** @type {any} */ e) => e.kind === "updated")).toBe(
+    true,
+  );
+  for (const p of [await ok("planning"), await ok(`sprint?id=${b.sprintId}`)]) {
+    expect(
+      p.issues.find((/** @type {any} */ r) => r._id === i.issueId)
+        .historySummary,
+    ).toEqual(d.issue.historySummary);
+  }
+  // Future renaming cannot replace the names captured by a new move.
+  await ok("planning/saveSprint", {
+    sprintId: a.sprintId,
+    name: "Renamed sprint",
+  });
+  expect(
+    (await ok(`detail?number=${i.number}`)).history.filter(
+      (/** @type {any} */ e) => e.kind === "sprint",
+    ),
+  ).toEqual(moves);
+});
+
+test("legacy sprint membership and generic activity recover joins, removals and rollover without inventing actors", async () => {
+  const a = await sprint({ name: "Legacy Sprint 1" });
+  const b = await sprint({ name: "Legacy Sprint 2" });
+  const i = await issue({ status: "need_to_rectify" });
+  // Retained pre-feature rows, including the initial migration's un-attributed membership.
+  await h.db`insert into issue_sprint_items(sprint_id,issue_id,entry_status,joined_at,left_at,exit_status,outcome,destination_id)
+    values(${a.sprintId},${i.issueId},'draft','2026-12-01T01:00:00Z','2026-12-02T01:00:00Z','for_retest','rolled_over',${b.sprintId})`;
+  await h.db`insert into issue_sprint_items(sprint_id,issue_id,entry_status,joined_at,left_at,exit_status,outcome)
+    values(${b.sprintId},${i.issueId},'for_retest','2026-12-02T01:00:00Z','2026-12-03T01:00:00Z','for_retest','removed')`;
+  await h.db`insert into issue_activity(issue_id,actor_id,kind,note,created_at)
+    values(${i.issueId},${users.admin.id},'updated','Rolled over from Legacy Sprint 1 to the next sprint','2026-12-02T01:00:00Z'),
+    (${i.issueId},${users.admin.id},'updated','Moved to the backlog','2026-12-03T01:00:00Z')`;
+  const d = await ok(`detail?number=${i.number}`);
+  expect(d.issue.historySummary).toEqual({ returnedForFix: 0, sprints: 2 });
+  expect(
+    d.history.map((/** @type {any} */ e) => [e.from, e.to, e.actorName]),
+  ).toEqual([
+    ["Not recorded", "Legacy Sprint 1", "Not recorded"],
+    ["Legacy Sprint 1", "Legacy Sprint 2", "admin"],
+    ["Legacy Sprint 2", "Backlog", "admin"],
+  ]);
+  expect(d.history[1].note).toBe("Carried over");
+  const fresh = await issue({ status: "need_to_rectify" });
+  const empty = await ok(`detail?number=${fresh.number}`);
+  expect(empty.history).toEqual([]);
+  expect(empty.issue.historySummary).toEqual({ returnedForFix: 0, sprints: 0 });
+});
+
+test("history orders sub-millisecond moves and refuses nearby or ambiguous comments", async () => {
+  const i = await issue();
+  const first = "ffffffff-ffff-4fff-8fff-ffffffffffff";
+  const second = "00000000-0000-4000-8000-000000000001";
+  await h.db`insert into issue_activity(id,issue_id,actor_id,kind,from_status,to_status,created_at)
+    values(${first},${i.issueId},${users.admin.id},'status_changed','for_retest','need_to_rectify','2026-12-01T01:00:00.000100Z'),
+    (${second},${i.issueId},${users.admin.id},'status_changed','need_to_rectify','dev_work_ongoing','2026-12-01T01:00:00.000200Z')`;
+  await h.db`insert into issue_comments(issue_id,author_id,body,created_at)
+    values(${i.issueId},${users.admin.id},'Nearby is not a reason','2026-12-01T01:00:00.000300Z')`;
+  let d = await ok(`detail?number=${i.number}`);
+  expect(d.history.map((/** @type {any} */ e) => e._id)).toEqual([
+    first,
+    second,
+  ]);
+  expect(d.history.every((/** @type {any} */ e) => !e.note)).toBe(true);
+  await h.db`insert into issue_comments(issue_id,author_id,body,created_at)
+    values(${i.issueId},${users.admin.id},'Ambiguous A','2026-12-01T01:00:00.000100Z'),
+    (${i.issueId},${users.admin.id},'Ambiguous B','2026-12-01T01:00:00.000100Z')`;
+  d = await ok(`detail?number=${i.number}`);
+  expect(d.history[0].note).toBeUndefined();
+  expect(
+    (await request(`detail?number=${i.number}`, undefined, "sales")).status,
+  ).toBe(404);
+});
+
+test("named sprint closure keeps one carryover and a finished-sprint move", async () => {
+  const a = await sprint({ name: "Closing sprint" });
+  const b = await sprint({ name: "Following sprint" });
+  const open = await issue();
+  const done = await issue({ status: "completed" });
+  for (const i of [open, done])
+    await ok("planning/assign", { issueId: i.issueId, sprintId: a.sprintId });
+  await ok("planning/closeSprint", {
+    sprintId: a.sprintId,
+    destinationId: b.sprintId,
+  });
+  const d = await ok(`detail?number=${open.number}`);
+  expect(d.history).toHaveLength(2);
+  expect(d.history[1]).toMatchObject({
+    kind: "sprint",
+    from: "Closing sprint",
+    to: "Following sprint",
+    note: "Carried over",
+    actorName: "admin",
+  });
+  const finished = await ok(`detail?number=${done.number}`);
+  expect(finished.history[1]).toMatchObject({
+    from: "Closing sprint",
+    to: "Sprint finished",
+    actorName: "admin",
+  });
+  expect(finished.issue.historySummary).toEqual({
+    returnedForFix: 0,
+    sprints: 1,
+  });
 });
