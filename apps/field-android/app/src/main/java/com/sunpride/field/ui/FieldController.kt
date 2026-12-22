@@ -1792,8 +1792,12 @@ class FieldController(
             catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (_: Exception) { false }
             if (changed && generation == sessionGeneration && state is EnrollmentState.Ready && epoch == backend.authorizationEpoch) {
-                val updated = withContext(io) { backend.mappingSaves() }
-                if (generation == sessionGeneration && state is EnrollmentState.Ready && epoch == backend.authorizationEpoch)
+                val updatedVersion = ++mappingRefreshVersion
+                val updated = try { withContext(io) { backend.mappingSaves() } }
+                catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (_: Exception) { null }
+                if (updated != null && generation == sessionGeneration && state is EnrollmentState.Ready &&
+                    epoch == backend.authorizationEpoch && updatedVersion == mappingRefreshVersion)
                     mappingSaves = updated
             }
         }

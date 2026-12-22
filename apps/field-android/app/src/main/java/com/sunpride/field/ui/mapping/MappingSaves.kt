@@ -15,20 +15,26 @@ object MappingSaves {
     private const val DECISIONS = "local.storechanges"
     private const val GEOGRAPHY = "local.geography"
 
+    // A newer read or an ended session retires this work; it is not an app failure.
+    private fun requireCurrent(current: () -> Boolean) {
+        if (!current()) throw CancellationException("Customer refresh superseded")
+    }
+
     suspend fun decisions(store: FieldStore, current: () -> Boolean, fetch: (() -> JSONObject)? = null): JSONObject? {
-        check(current()) { "Session changed" }
+        requireCurrent(current)
         val live = try { fetch?.invoke()?.toString() }
         catch (e: CancellationException) { throw e }
         catch (_: Exception) { null }
-        check(current()) { "Session changed" }
+        requireCurrent(current)
         if (live != null) store.putLocalCache(DECISIONS, "decisions", live, System.currentTimeMillis(), "decisions")
         val text = live ?: store.localCache(DECISIONS, "decisions")?.takeUnless { it.tombstone }?.json
+        requireCurrent(current)
         return text?.let { runCatching { JSONObject(it) }.getOrNull() }
     }
 
     /** Display reads use the encrypted copy; callers may refresh it independently in the background. */
     suspend fun load(store: FieldStore, current: () -> Boolean, fetch: (() -> JSONObject)? = null): List<MappingSave> {
-        check(current()) { "Session changed" }
+        requireCurrent(current)
         val rows = store.history().filter { it.first.kind == CensusRules.KIND }.mapNotNull { (intent, outbox) ->
             val p = runCatching { JSONObject(intent.serializedOperation).getJSONObject("payload") }.getOrNull() ?: return@mapNotNull null
             if (CensusRules.isChange(p)) return@mapNotNull null
@@ -83,7 +89,7 @@ object MappingSaves {
                     p.has("location") && p.isNull("location") && decided[p.optString("captureId")] == null && decided[root] == null
                 })
         }
-        check(current()) { "Session changed" }
+        requireCurrent(current)
         return saves
     }
 }

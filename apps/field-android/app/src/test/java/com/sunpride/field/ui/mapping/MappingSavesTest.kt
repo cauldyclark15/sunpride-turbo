@@ -262,8 +262,58 @@ class MappingSavesTest {
         try {
             MappingSaves.load(store, { current }) { current = false; decisions(capture to "accepted") }
             fail("Ended request must not succeed")
-        } catch (_: IllegalStateException) { }
+        } catch (_: CancellationException) { }
         assertNull(store.localCache("local.storechanges", "decisions"))
+    }
+
+    @Test fun supersededHistoryReadCancelsBeforeDecisionsWithoutChangingSavedWork(): Unit = runBlocking {
+        var current = true
+        val original = store.history()
+        val superseded = object : FieldStore by store {
+            override suspend fun history() = original.also { current = false }
+        }
+        try {
+            MappingSaves.load(superseded, { current }) { error("Retired reads must not fetch") }
+            fail("Retired history read must cancel")
+        } catch (_: CancellationException) { }
+        assertEquals(original, store.history())
+        assertNull(store.localCache("local.storechanges", "decisions"))
+        assertEquals(1, MappingSaves.load(store, { true }).size)
+    }
+
+    @Test fun endedSessionBeforeReadCancelsWithoutFetchingOrReadingHistory(): Unit = runBlocking {
+        val unread = object : FieldStore by store {
+            override suspend fun history(): List<Pair<IntentRow, OutboxRow>> = error("Retired reads must not open history")
+        }
+        try {
+            MappingSaves.load(unread, { false }) { error("Retired reads must not fetch") }
+            fail("Ended session must cancel")
+        } catch (_: CancellationException) { }
+    }
+
+    @Test fun sessionRetiredDuringCachedDecisionReadCannotReturnOldDecisions(): Unit = runBlocking {
+        load { decisions(capture to "accepted") }
+        var current = true
+        val retired = object : FieldStore by store {
+            override suspend fun localCache(entity: String, key: String) = store.localCache(entity, key).also { current = false }
+        }
+        try {
+            MappingSaves.decisions(retired, { current })
+            fail("Retired cached read must cancel")
+        } catch (_: CancellationException) { }
+        assertEquals(true, MappingSaves.load(store, { true }).single().accepted)
+    }
+
+    @Test fun sessionRetiredDuringSaveProjectionCannotReturnOldCustomers(): Unit = runBlocking {
+        var current = true
+        val retired = object : FieldStore by store {
+            override suspend fun ack(requestId: String) = store.ack(requestId).also { current = false }
+        }
+        try {
+            MappingSaves.load(retired, { current })
+            fail("Retired projection must cancel")
+        } catch (_: CancellationException) { }
+        assertEquals(1, store.history().size)
     }
 
     @Test fun cancellationIsNotTreatedAsAnOfflineCacheRead(): Unit = runBlocking {

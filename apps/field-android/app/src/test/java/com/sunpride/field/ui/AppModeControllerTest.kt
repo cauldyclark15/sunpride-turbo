@@ -24,6 +24,9 @@ class AppModeControllerTest {
         var onChoiceRead: (() -> Unit)? = null
         var saves = listOf<MappingSave>()
         var onSavesRead: (() -> Unit)? = null
+        var onDecisionRefresh: (() -> Boolean)? = null
+        var epoch = 1L
+        override val authorizationEpoch get() = epoch
         override val isSignedIn get() = signedIn
         override fun loadSigner(): DeviceSigner = JcaDeviceSigner(CryptoVectors.privateKey, CryptoVectors.publicKey, KeyProtection.STRONGBOX)
         override fun signIn(email: String, password: String) { signedIn = true }
@@ -35,12 +38,18 @@ class AppModeControllerTest {
         override fun appModeChoice(): AppMode? { val got = choice; onChoiceRead?.invoke(); return got }
         override fun saveAppModeChoice(mode: AppMode?) { choice = mode }
         override fun mappingSaves(): List<MappingSave> { val got = saves; onSavesRead?.invoke(); return got }
+        override fun refreshCustomerDecisions() = onDecisionRefresh?.invoke() ?: false
     }
 
     private fun run(block: suspend (FieldController, Backend) -> Unit) = runBlocking {
         val backend = Backend()
         val controller = FieldController(backend, this, Dispatchers.Unconfined, EmptyCoroutineContext) {}
         block(controller, backend)
+    }
+
+    /** Decision refresh is a sibling job, not a child of the returned local-read job. */
+    private suspend fun settleBackgroundReads() {
+        kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]!!.children.toList().forEach { it.join() }
     }
 
     @Test fun anOlderServerKeepsTodaysAppWithoutSell() = run { c, _ ->
@@ -144,6 +153,7 @@ class AppModeControllerTest {
             runBlocking { c.refreshMappingSaves().join() }
         }
         c.refreshMappingSaves().join()
+        settleBackgroundReads()
         assertEquals(b.saves, c.mappingSaves)
         assertTrue(com.sunpride.field.ui.mapping.MappingHome.waiting(c.mappingSaves, "").isEmpty())
     }
@@ -157,7 +167,91 @@ class AppModeControllerTest {
             runBlocking { c.signOut().join(); c.signIn("a@example.test", "fake").join() }
         }
         c.refreshMappingSaves().join()
+        settleBackgroundReads()
         assertEquals(emptyList<MappingSave>(), c.mappingSaves)
+    }
+
+    @Test fun backgroundDecisionReadFailureKeepsCustomersAndTheNextRefreshRecovers() = run { c, b ->
+        b.modes = AppModes(AppMode.MAPPING)
+        b.saves = listOf(MappingSave("Sample waiting store", null, true, 1L))
+        c.signIn("a@example.test", "fake").join()
+        var reads = 0
+        b.onDecisionRefresh = { true }
+        b.onSavesRead = { if (++reads == 2) throw java.io.IOException("Synthetic saved-work read failure") }
+        c.refreshMappingSaves().join()
+        settleBackgroundReads()
+        assertEquals(2, reads)
+        assertEquals(b.saves, c.mappingSaves)
+        b.saves = listOf(b.saves.single().copy(accepted = true))
+        b.onSavesRead = null
+        c.refreshMappingSaves().join()
+        settleBackgroundReads()
+        assertEquals(b.saves, c.mappingSaves)
+        assertTrue(com.sunpride.field.ui.mapping.MappingHome.waiting(c.mappingSaves, "").isEmpty())
+    }
+
+    @Test fun cancelledBackgroundDecisionReadKeepsCustomersAndDoesNotCancelTheController() = run { c, b ->
+        b.saves = listOf(MappingSave("Sample store", null, true, 1L))
+        c.signIn("a@example.test", "fake").join()
+        var reads = 0
+        b.onDecisionRefresh = { true }
+        b.onSavesRead = { if (++reads == 2) throw kotlinx.coroutines.CancellationException("Superseded") }
+        c.refreshMappingSaves().join()
+        settleBackgroundReads()
+        assertEquals(2, reads)
+        assertEquals(b.saves, c.mappingSaves)
+        b.onSavesRead = null
+        b.saves = listOf(b.saves.single().copy(accepted = true))
+        c.refreshMappingSaves().join()
+        settleBackgroundReads()
+        assertEquals(b.saves, c.mappingSaves)
+    }
+
+    @Test fun oldBackgroundDecisionReadCannotOverwriteANewerCustomerRefresh() = run { c, b ->
+        b.saves = listOf(MappingSave("Sample store", null, true, 1L))
+        c.signIn("a@example.test", "fake").join()
+        var reads = 0
+        var decisions = 0
+        b.onDecisionRefresh = { decisions++ == 0 }
+        b.onSavesRead = {
+            if (++reads == 2) {
+                b.onSavesRead = null
+                b.saves = listOf(b.saves.single().copy(accepted = true))
+                runBlocking { c.refreshMappingSaves().join() }
+            }
+        }
+        c.refreshMappingSaves().join()
+        settleBackgroundReads()
+        assertEquals(b.saves, c.mappingSaves)
+        assertTrue(com.sunpride.field.ui.mapping.MappingHome.waiting(c.mappingSaves, "").isEmpty())
+    }
+
+    @Test fun backgroundDecisionReadCannotRestoreCustomersAfterSignOutAndSameAccountSignIn() = run { c, b ->
+        b.saves = listOf(MappingSave("Previous session store", null, true, 1L))
+        c.signIn("a@example.test", "fake").join()
+        var reads = 0
+        b.onDecisionRefresh = { true }
+        b.onSavesRead = {
+            if (++reads == 2) {
+                b.onSavesRead = null
+                runBlocking { c.signOut().join(); c.signIn("a@example.test", "fake").join() }
+            }
+        }
+        c.refreshMappingSaves().join()
+        settleBackgroundReads()
+        assertEquals(emptyList<MappingSave>(), c.mappingSaves)
+    }
+
+    @Test fun backgroundDecisionReadCannotPublishAfterAuthorizationChanges() = run { c, b ->
+        b.saves = listOf(MappingSave("Sample store", null, true, 1L))
+        c.signIn("a@example.test", "fake").join()
+        var reads = 0
+        b.onDecisionRefresh = { b.saves = listOf(b.saves.single().copy(accepted = true)); true }
+        b.onSavesRead = { if (++reads == 2) b.epoch++ }
+        c.refreshMappingSaves().join()
+        settleBackgroundReads()
+        assertEquals(2, reads)
+        assertEquals(null, c.mappingSaves.single().accepted)
     }
 
     @Test fun mappingHomeReadsTheSavesOnThisPhoneAndSignOutClearsThem() = run { c, b ->
@@ -165,6 +259,7 @@ class AppModeControllerTest {
         b.saves = listOf(MappingSave("Aling Nena Store", "San Isidro", sent = false, savedAt = 1L))
         c.signIn("a@example.test", "fake").join()
         c.refreshMappingSaves().join()
+        settleBackgroundReads()
         assertEquals(b.saves, c.mappingSaves)
         c.signOut().join()
         assertEquals(emptyList<MappingSave>(), c.mappingSaves)
