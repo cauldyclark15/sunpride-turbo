@@ -82,7 +82,10 @@ async function disable(h, f, control) {
 }
 for (const control of ["suspend", "revoke", "person"])
   test(`SP-0419 ${control}: pre-switch-off work applies once with no renewed access`, async () => {
-    const h = await startHarness({ installers: [org, truckweek] });
+    const h = await startHarness({
+      installers: [org, truckweek],
+      env: { SP419_RECOVERY_PROOF_ONLY: "1" },
+    });
     try {
       const f = await stockRequestFixture(h);
       // Use a known fixture credential rather than recording real sign-in responses.
@@ -210,6 +213,13 @@ for (const control of ["suspend", "revoke", "person"])
             ? "suspended"
             : "revoked",
       );
+      delete h.env.SP419_RECOVERY_PROOF_ONLY;
+      expect((await send(h, fixture, [old])).res.status).toBe(401);
+      expect(
+        (
+          await h.db`select count(*)::int as n from op_receipts where client_op_id=${old.clientOpId}`
+        )[0].n,
+      ).toBe(1);
     } finally {
       await h.close();
     }

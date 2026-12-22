@@ -24,6 +24,11 @@ const output = resolve(process.argv[2] ?? "");
 if (!output || output === root || output.startsWith(root + "/"))
   throw Error("Choose private evidence outside the repository");
 await mkdir(output, { recursive: true, mode: 0o700 });
+await writeFile(
+  join(output, "run.json"),
+  JSON.stringify({ phone, runId, startedAt: new Date().toISOString() }),
+);
+console.log("SP-0419 USB phone:", phone);
 const adb = "/work/android-sdk/platform-tools/adb";
 /** @param {string[]} args @param {string|undefined} [input] */
 async function command(args, input) {
@@ -66,11 +71,7 @@ async function phoneWrite(name, text) {
   await command(
     [
       "exec-in",
-      "run-as",
-      "com.sunpride.field.dev",
-      "sh",
-      "-c",
-      `cat > files/${filename}`,
+      `run-as com.sunpride.field.dev sh -c 'cat > files/${filename}'`,
     ],
     text,
   );
@@ -80,6 +81,12 @@ async function waitFile(name) {
   const filename = name.replace("sp419-", "sp419-" + runId + "-");
   const deadline = Date.now() + 120000;
   while (Date.now() < deadline) {
+    if (instrumentation && instrumentation.exitCode !== null)
+      throw Error(
+        "Phone proof ended before " +
+          name +
+          "; inspect its instrumentation.log",
+      );
     try {
       const text = await command([
         "exec-out",
@@ -98,6 +105,7 @@ const h = await startHarness({
   listen: true,
   port: 5020,
   installers: domainInstallers,
+  env: { SP419_RECOVERY_PROOF_ONLY: "1" },
 });
 let instrumentation;
 try {
@@ -210,6 +218,12 @@ try {
         deviceId: saved.deviceId,
         reason: "other",
       });
+    const cutoffs =
+      await h.db`select device_id,cutoff_at,reason from phone_upload_cutoffs where device_id=${saved.deviceId} order by cutoff_at`;
+    await writeFile(
+      join(output, control + "-cutoff.json"),
+      JSON.stringify({ saved, cutoffs, officeNow: Date.now() }, null, 2),
+    );
     await Bun.sleep(100);
     await phoneWrite(`sp419-${control}-disable-go`, "go");
     await waitFile(`sp419-${control}-complete-ready.json`);
@@ -270,6 +284,24 @@ try {
     "com.sunpride.field.beta",
   ]);
   await writeFile(join(output, "beta-after.txt"), betaAfter);
+  if (process.env.SP419_WEB_PROOF === "1") {
+    await writeFile(
+      "/home/jc/.hermes/cache/scratch/sp419-web-fixture.json",
+      JSON.stringify({
+        runId,
+        cookie: f.people.owner.cookie,
+        devices: cases.map((c) => c.acknowledged.deviceId),
+      }),
+      { mode: 0o600 },
+    );
+    await writeFile(join(output, "office-view-ready"), "ready");
+    const until = Date.now() + 180000;
+    while (!(await Bun.file(join(output, "office-view-done")).exists())) {
+      if (Date.now() > until)
+        throw Error("Office browser proof was not completed");
+      await Bun.sleep(200);
+    }
+  }
   console.log(
     JSON.stringify({
       passed: true,
@@ -283,6 +315,18 @@ try {
     instrumentation.kill();
     await instrumentation.exited;
   }
+  await command([
+    "exec-out",
+    "run-as",
+    "com.sunpride.field.dev",
+    "cat",
+    `files/sp419-${runId}-observed.json`,
+  ])
+    .then((text) => writeFile(join(output, "phone-observed.json"), text))
+    .catch(() => {});
   await command(["reverse", "--remove", "tcp:5020"]).catch(() => {});
+  await command(["shell", "dumpsys", "package", "com.sunpride.field.beta"])
+    .then((text) => writeFile(join(output, "beta-final.txt"), text))
+    .catch(() => {});
   await h.close();
 }
