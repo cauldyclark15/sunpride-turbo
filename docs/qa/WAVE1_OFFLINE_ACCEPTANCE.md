@@ -1,5 +1,17 @@
 # Wave 1 offline acceptance (SP-0377)
 
+## 22 December checkpoint follow-through
+
+Report the complete journey in the two agreed groups: Sprint 1 covers requesting/loading, selling and collections; Sprint 2 covers stock out, independent signed counts, cash-remittance recording and audit/settlement. Reconnection verifies both groups. This changes the delivery order, not the full-week acceptance requirement.
+
+After JC confirms the updates are available, Sunpride restarts from step 1. Each completed test needs the exact steps followed and a screenshot or screen recording. Developer sample checks, a saved screenshot from an earlier build and a source-code inspection are not client acceptance. `result.json` therefore keeps client retest and the added screen-review checks separate and `not_run` until their own evidence exists.
+
+The repeatable packet now includes the three files that stopped the last landing (`van-handover-close`, `van-load-difference`, `van-manifest-audit`), plus the office-selection/live-test marking regressions. It records actual pass/fail/skip counts, refuses missing summaries and nonzero exits even after passing assertions, and labels skipped suites incomplete. No timeout, product assertion or office control is weakened.
+
+The rebased audit sweep found four newer authorities outside the previous capture list: `product_categories`, `form_choice_values`, `record_data_labels` and `record_data_label_events`. `0877_sp377_metadata_audit.sql` indexes their changes with stable keys and allowlisted facts; independently authored marking history also refuses UPDATE/DELETE/TRUNCATE. The marking writer supplies its transaction-local current author, including repeated changes by the same person. Existing data is not backfilled or relabelled, and this document does not claim that the new migration is live.
+
+The full same-request signed phone week and pre-disable retained-work acceptance remain separate, unfinished requirements. The current result must say so even when all regression suites pass.
+
 ## Current lane rules — 21 December 2026
 
 The current lane uses API 5000 and web 5001, within 5000..5009 only. Earlier port reservations and results below are historical. Do not start an emulator on Ubuntu; use the locked USB DEV workflow and leave the installed beta app untouched.
@@ -87,11 +99,13 @@ From the worktree:
 
     bun scripts/wave1-acceptance.js --server-proof --output <private-evidence-directory>
 
-The script first runs the three-case recovery probe above, then thirteen exact files in separate processes, serially:
+The script first runs the three-case recovery probe above, then eighteen exact files in separate processes, serially:
 
 - `apps/api/test/w0w1-audit.test.js`: missing-audit regression, safe before/after, attribution,
   all five override kinds, replay, rollback and UPDATE/DELETE/TRUNCATE refusal.
 - `apps/api/test/org-invitation-audit.test.js`: withdrawing a person's invitation records the changed invitation rather than the operator, disables access and replays without another audit.
+- `apps/api/test/selection-lists.test.js` and `record-data.test.js`: new office choices, hidden-choice compatibility, unchanged business facts and current live/test marking through the real authorized writers.
+- `apps/api/test/van-handover-close.test.js`, `van-load-difference.test.js` and `van-manifest-audit.test.js`: the exact files that timed out during the previous landing; preserve handover authorization, load differences and full manifest/idempotency assertions.
 - `apps/api/test/fiscal.test.js`: real sample Postgres fiscal/override writers and signed collections.
 - `apps/api/test/vanops.test.js`: existing signed route replay, canonical `postMovement`, exact lots,
   unload, cash/stock count, settlement, office approval and retry. Each accepted route operation now

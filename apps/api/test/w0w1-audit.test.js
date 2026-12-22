@@ -91,9 +91,13 @@ test("every W0/W1 master and settlement authority has all-event capture, with no
     "truck_week_locks",
     "truck_week_amendments",
     "truck_week_remittances",
+    "product_categories",
+    "form_choice_values",
+    "record_data_labels",
+    "record_data_label_events",
   ]) {
     const rows =
-      await h.db`select t.tgtype::int as flags,t.tgenabled from pg_trigger t where t.tgrelid=to_regclass(${table}) and not t.tgisinternal and t.tgfoid in ('audit_capture_master_change()'::regprocedure,'fiscal_capture_change()'::regprocedure,'audit_capture_weekly_change()'::regprocedure)`;
+      await h.db`select t.tgtype::int as flags,t.tgenabled from pg_trigger t where t.tgrelid=to_regclass(${table}) and not t.tgisinternal and t.tgfoid in ('audit_capture_master_change()'::regprocedure,'fiscal_capture_change()'::regprocedure,'audit_capture_weekly_change()'::regprocedure,'audit_capture_metadata_change()'::regprocedure)`;
     expect(rows.length, table).toBeGreaterThan(0);
     expect(
       rows.some(
@@ -305,6 +309,124 @@ test("weekly numbering setup changes are indexed with the current command author
     await entries("stock_request_settings", "sunpride")
   ).filter((/** @type {any} */ r) => r.subject === "system:unattributed");
   expect(unattributed).toHaveLength(1);
+});
+
+test("new office choices and automatically introduced product categories enter the shared audit index", async () => {
+  for (const [list, table] of [
+    ["product_category", "product_categories"],
+    ["receipt_reprint", "form_choice_values"],
+  ]) {
+    const create = { list, code: "SP377-CHOICE", name: "SAMPLE choice" };
+    const key = crypto.randomUUID();
+    const added = await command(
+      "masters/reference/selection-save",
+      create,
+      key,
+    );
+    const first = await entries(table, added.id);
+    expect(first, table).toHaveLength(1);
+    expect(first[0].action).toBe("data.insert");
+    expect(first[0].subject).toBe(subject);
+    await command("masters/reference/selection-save", create, key);
+    expect(await entries(table, added.id)).toHaveLength(1);
+    const data = await (
+      await h.fetch(`/api/v1/masters/selection-lists?list=${list}`, {
+        headers: { cookie },
+      })
+    ).json();
+    const row = data.rows.find((/** @type {any} */ r) => r.id === added.id);
+    const update = {
+      list,
+      id: added.id,
+      name: "SAMPLE hidden choice",
+      active: false,
+      baseUpdatedAt: row.updatedAt,
+    };
+    const updateKey = crypto.randomUUID();
+    await command("masters/reference/selection-save", update, updateKey);
+    const changed = await entries(table, added.id);
+    expect(changed).toHaveLength(2);
+    const edit = changed.find(
+      (/** @type {any} */ r) => r.action === "data.update",
+    );
+    expect(edit.subject).toBe(subject);
+    expect(JSON.parse(edit.details)).toMatchObject({
+      before: { name: "SAMPLE choice", active: true },
+      after: { name: "SAMPLE hidden choice", active: false },
+    });
+    await command("masters/reference/selection-save", update, updateKey);
+    expect(await entries(table, added.id)).toHaveLength(2);
+  }
+  await tx(h.db, async (db) => {
+    await db`select set_config('sunpride.actor',${subject},true)`;
+    await db`insert into products(code,name,category,uom,unit_price,active) values('SP377-CATEGORY','SAMPLE category capture','SP377-AUTO-CATEGORY','PC',0,true)`;
+  });
+  const [category] =
+    await h.db`select id from product_categories where code='SP377-AUTO-CATEGORY'`;
+  const automatic = await entries("product_categories", category.id);
+  expect(automatic).toHaveLength(1);
+  expect(automatic[0].subject).toBe(subject);
+  expect(JSON.parse(automatic[0].details).after.code).toBe(
+    "SP377-AUTO-CATEGORY",
+  );
+});
+
+test("live/test marking retains safe before/after and independent author in audit_logs, including repeated marks by the same person", async () => {
+  const [p] =
+    await h.db`insert into products(code,name,category,uom,unit_price,active) values('SP377-LABEL','SAMPLE label audit','Sample','PC',0,true) returning id`;
+  const key = `products:${p.id}`;
+  const before = await entries("record_data_labels", key);
+  expect(before).toHaveLength(1);
+  const mark = async (/** @type {string} */ kind) =>
+    command("masters/record-data", {
+      type: "products",
+      ids: [p.id],
+      dataKind: kind,
+    });
+  await mark("test");
+  const changed = await entries("record_data_labels", key);
+  expect(changed).toHaveLength(2);
+  const edit = changed.find(
+    (/** @type {any} */ r) => r.action === "data.update",
+  );
+  expect(edit.subject).toBe(subject);
+  expect(JSON.parse(edit.details)).toMatchObject({
+    before: { data_kind: "live" },
+    after: { data_kind: "test", record_type: "products", record_id: p.id },
+  });
+  const [event] =
+    await h.db`select id from record_data_label_events where record_type='products' and record_id=${p.id}`;
+  const history = await entries("record_data_label_events", event.id);
+  expect(history).toHaveLength(1);
+  expect(history[0].subject).toBe(subject);
+  expect(JSON.parse(history[0].details).after).toMatchObject({
+    before_kind: "live",
+    after_kind: "test",
+  });
+  expect(JSON.parse(history[0].details).after).not.toHaveProperty(
+    "actor_profile_id",
+  );
+  await mark("test");
+  expect(await entries("record_data_labels", key)).toHaveLength(2);
+  expect(await entries("record_data_label_events", event.id)).toHaveLength(1);
+  await mark("live");
+  const restored = await entries("record_data_labels", key);
+  expect(restored).toHaveLength(3);
+  expect(
+    restored
+      .filter((/** @type {any} */ r) => r.action === "data.update")
+      .every((/** @type {any} */ r) => r.subject === subject),
+  ).toBe(true);
+  for (const sql of [
+    "update record_data_label_events set after_kind='test' where id=$1",
+    "delete from record_data_label_events where id=$1",
+    "truncate record_data_label_events",
+  ])
+    await expect(
+      tx(h.db, async (db) => {
+        await db.unsafe(sql, sql.includes("$1") ? [event.id] : []);
+      }),
+    ).rejects.toThrow("append-only");
 });
 
 test("audit_logs and both specialized histories refuse UPDATE, DELETE and TRUNCATE", async () => {

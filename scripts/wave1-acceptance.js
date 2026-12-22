@@ -9,8 +9,13 @@ const ROOT = resolve(import.meta.dir, "..");
 export const SERVER_SUITES = [
   "w0w1-audit.test.js",
   "org-invitation-audit.test.js",
+  "selection-lists.test.js",
+  "record-data.test.js",
   "fiscal.test.js",
   "vanops.test.js",
+  "van-handover-close.test.js",
+  "van-load-difference.test.js",
+  "van-manifest-audit.test.js",
   "stock-requests.test.js",
   "phone-stock-requests.test.js",
   "truckweek-journey.test.js",
@@ -37,6 +42,67 @@ export const TRIP_STEPS = [
   "remit",
   "reconnect_and_sync",
 ];
+
+// The 21 December sprint split changes reporting order, not the full-week scope.
+export const SPRINT_TWO_STEPS = new Set(["unload", "count", "settle", "remit"]);
+export const SCREEN_REVIEW_CHECKS = [
+  {
+    step: "two_part_request",
+    steps:
+      "More > Truck stock: request extra stock and remaining stock to pull out on the same form; reopen both parts.",
+    issue: "SP-0373",
+  },
+  {
+    step: "return_details",
+    steps:
+      "Route Sales > Returns: keep the batch, draw the store signature, try without a photo, and check both thrown-away and warehouse choices.",
+    issue: "SP-0380",
+  },
+  {
+    step: "receipt_reprint_and_cancel",
+    steps:
+      "Route Sales > Receipts: reprint the saved sale and cancel a separate sale; compare saved facts, stock, cash and change history.",
+    issue: "SP-0380",
+  },
+  {
+    step: "nonblocking_location",
+    steps:
+      "Route Sales > Sell: record whether the salesman is at the store, then complete a sale when away from the pin or without a fix.",
+    issue: "SP-0380",
+  },
+  {
+    step: "sale_without_printer",
+    steps:
+      "Route Sales > Sell: disconnect the printer, complete a sale, reopen it and confirm its payment is saved.",
+    issue: "SP-0380",
+  },
+];
+
+/** Parse the actual Bun summary; a skipped case is never a completed acceptance.
+ * Preserve the process failure even if passing cases precede a failed cleanup hook.
+ * @param {string} suite @param {string} log @param {number} exit */
+export function suiteResult(suite, log, exit) {
+  const count = (/** @type {string} */ kind) =>
+    Number(log.match(new RegExp(`^\\s*(\\d+) ${kind}\\s*$`, "m"))?.[1] ?? 0);
+  const pass = count("pass"),
+    fail = count("fail"),
+    skip = count("skip");
+  const hasSummary =
+    /^\s*\d+ pass\s*$/m.test(log) && /^\s*\d+ fail\s*$/m.test(log);
+  return {
+    suite,
+    status:
+      exit !== 0 || fail > 0 || !hasSummary
+        ? "failed"
+        : pass === 0 || skip > 0
+          ? "incomplete"
+          : "passed",
+    exit,
+    pass,
+    fail,
+    skip,
+  };
+}
 
 /** A historical phone clock must not predate the configuration downloaded now.
  * This validates SAMPLE setup, not an offline work deadline. Never backdate or
@@ -272,15 +338,7 @@ export async function run(args = process.argv.slice(2)) {
     ]);
     const log = stdout + stderr;
     await Bun.write(join(output, suite + ".log"), log);
-    const pass = Number(log.match(/^\s*(\d+) pass\s*$/m)?.[1] ?? 0);
-    const fail = Number(log.match(/^\s*(\d+) fail\s*$/m)?.[1] ?? 0);
-    suites.push({
-      suite,
-      status: exit === 0 && pass > 0 && fail === 0 ? "passed" : "failed",
-      exit,
-      pass,
-      fail,
-    });
+    suites.push(suiteResult(suite, log, exit));
   }
   const failed =
     suites.some((s) => s.status === "failed") ||
@@ -298,11 +356,32 @@ export async function run(args = process.argv.slice(2)) {
     suites,
     trip: TRIP_STEPS.map((step) => ({
       step,
+      sprint: SPRINT_TWO_STEPS.has(step)
+        ? 2
+        : step === "reconnect_and_sync"
+          ? "both"
+          : 1,
       status: "not_run",
+      evidence: [],
       reason:
         missing.find((m) => m.step === step)?.reason ??
         "Requires the complete Field device journey; server sample tests do not prove this step offline.",
     })),
+    screenReview: SCREEN_REVIEW_CHECKS.map((check) => ({
+      ...check,
+      sprint: 1,
+      status: "not_run",
+      evidence: [],
+      reason:
+        "Needs the actual phone steps and screenshot or screen recording; not inferred from source or server suites.",
+    })),
+    clientRetest: {
+      status: "not_run",
+      steps:
+        "After JC confirms the updates are available, Sunpride restarts from step 1; save the steps followed and a screenshot or screen recording for each completed test.",
+      evidence: [],
+      reason: "Developer checks are not Sunpride acceptance.",
+    },
     remaining: [
       "Authorized DEV device with networking disabled for the whole loaded trip",
       "Three or more stores visited without a coverage plan",

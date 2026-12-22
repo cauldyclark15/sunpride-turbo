@@ -41,6 +41,7 @@ function recordType(value) {
 /** Metadata only; the caller must authorize and lock the actual record first.
  * @param {any} c @param {string} type @param {string[]} ids @param {'live'|'test'} kind */
 export async function markRecordData(c, type, ids, kind) {
+  await c.db`select set_config('sunpride.actor',${c.actor.subject},true)`;
   for (const id of [...ids].sort()) {
     const [prior] =
       await c.db`select data_kind from record_data_labels where record_type=${type} and record_id=${id} for update`;

@@ -5,6 +5,9 @@ import {
   prerequisites,
   SERVER_SUITES,
   TRIP_STEPS,
+  SCREEN_REVIEW_CHECKS,
+  SPRINT_TWO_STEPS,
+  suiteResult,
 } from "./wave1-acceptance.js";
 import spec from "../packages/db/seed/spec-features.json";
 import { validateSpecData } from "../packages/db/seed/programme.js";
@@ -124,6 +127,56 @@ test("preflight recognizes the actual phone request protocol and the integrated 
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test("server summaries retain skips, missing execution and failing hooks without inventing a green result", () => {
+  const summary = "\n 7 pass\n 0 fail\nRan 7 tests across 1 file.\n";
+  expect(suiteResult("sample.test.js", summary, 0)).toEqual({
+    suite: "sample.test.js",
+    status: "passed",
+    exit: 0,
+    pass: 7,
+    fail: 0,
+    skip: 0,
+  });
+  expect(suiteResult("sample.test.js", summary + " 2 skip\n", 0)).toMatchObject(
+    { status: "incomplete", pass: 7, skip: 2 },
+  );
+  expect(
+    suiteResult("sample.test.js", "0 pass\n0 fail\n2 skip\n", 0).status,
+  ).toBe("incomplete");
+  expect(suiteResult("sample.test.js", summary, 1).status).toBe("failed");
+  expect(suiteResult("sample.test.js", "7 pass\n1 fail\n", 0).status).toBe(
+    "failed",
+  );
+  expect(suiteResult("sample.test.js", "", 0).status).toBe("failed");
+  expect(suiteResult("sample.test.js", "7 pass\n", 0).status).toBe("failed");
+});
+test("acceptance retains the failed landing suites and every added meeting-screen check, with the agreed sprint split", () => {
+  expect(SERVER_SUITES).toEqual(
+    expect.arrayContaining([
+      "van-handover-close.test.js",
+      "van-load-difference.test.js",
+      "van-manifest-audit.test.js",
+    ]),
+  );
+  expect(new Set(SERVER_SUITES).size).toBe(SERVER_SUITES.length);
+  expect([...SPRINT_TWO_STEPS]).toEqual(["unload", "count", "settle", "remit"]);
+  expect([...SPRINT_TWO_STEPS].every((step) => TRIP_STEPS.includes(step))).toBe(
+    true,
+  );
+  expect(SCREEN_REVIEW_CHECKS.map((check) => check.step)).toEqual([
+    "two_part_request",
+    "return_details",
+    "receipt_reprint_and_cancel",
+    "nonblocking_location",
+    "sale_without_printer",
+  ]);
+  expect(
+    SCREEN_REVIEW_CHECKS.every(
+      (check) => check.steps.includes(" > ") && /^SP-0\d{3}$/.test(check.issue),
+    ),
+  ).toBe(true);
 });
 
 test("the eleven stale entries describe implemented code without marking unfinished rollout accepted", async () => {

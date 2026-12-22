@@ -93,14 +93,20 @@ afterAll(async () => {
 test("SP-0400 migration keeps pre-existing identities unmarked and preserves business rows", async () => {
   // A real pre-migration schema in a disposable database, not a mocked default.
   const base = new URL(h.dbUrl);
-  const name = `sunpride_lane_sp400_t${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`;
+  const prefix = /^\/(sunpride_lane_[a-z0-9_]+)_t[a-f0-9]{12}$/.exec(
+    base.pathname,
+  )?.[1];
+  if (!prefix)
+    throw new Error("Use only the current lane's disposable database prefix");
+  const name = `${prefix}_t${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`;
   await h.db.unsafe(`create database ${name}`);
   base.pathname = `/${name}`;
   const db = createDb(base.toString(), { max: 1 });
   try {
     for (const file of (await readdir(MIGRATIONS_DIR))
       .filter(
-        (f) => f.endsWith(".sql") && f !== "0875_sp0400_record_data_labels.sql",
+        // Reconstruct the schema before this migration, not a future schema with its dependency missing.
+        (f) => f.endsWith(".sql") && f < "0875_sp0400_record_data_labels.sql",
       )
       .sort()) {
       await db.begin(async (t) => {
