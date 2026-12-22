@@ -217,7 +217,13 @@ async function resolveRows(db, rows, lookups) {
       !listFields.some(
         (f) =>
           saved[f.key] &&
-          !lookups.index.all(f.list ?? "").some((r) => r.code === saved[f.key]),
+          !lookups.index
+            .options(f.list ?? "", {
+              salesOrgCode: saved.salesOrgCode,
+              channelCode: saved.distributionChannelCode,
+              group1Code: saved.customerGroup1Code,
+            })
+            .some((r) => r.code === saved[f.key]),
       )
     )
       continue;

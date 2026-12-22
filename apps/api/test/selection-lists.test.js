@@ -54,7 +54,7 @@ const edit = (list, row, changes) =>
     ...changes,
   });
 beforeAll(async () => {
-  h = await startHarness({ installers: [org, masters, imports], port: 5042 });
+  h = await startHarness({ installers: [org, masters, imports] });
   await h.db`insert into users(email,password_hash) values('boss@example.com',${await Bun.password.hash("test-only-password")})`;
   const r = await h.fetch("/api/auth/sign-in", {
     method: "POST",
@@ -487,6 +487,110 @@ test("office hides and restores extra customer choices without invalidating save
     choices: ["Small", "Larger"],
     hiddenChoices: ["Large"],
   });
+});
+
+test("all choices can be hidden together without discarding saved customer answers", async () => {
+  const prior = (await call("customers/enrollment-form")).body;
+  const result = await call(
+    "customers/enrollment-form",
+    {
+      revision: prior.revision,
+      fields: prior.fields.map((/** @type {any} */ f) => ({
+        ...f,
+        choices: [],
+        hiddenChoices: [],
+      })),
+    },
+    undefined,
+    "PUT",
+  );
+  expect(result.status, JSON.stringify(result.body)).toBe(200);
+  expect(result.body.fields[0].choices).toEqual([]);
+  expect(result.body.fields[0].hiddenChoices).toContain("Small");
+  expect(
+    (await call("customers/reference")).body.enrollmentForm.fields[0].choices,
+  ).toEqual([]);
+  const saved = (await call(`customers/${store}`)).body;
+  expect(saved.customFields[prior.fields[0].key]).toBe("Small");
+  expect(
+    (
+      await call(
+        `customers/${store}`,
+        { customer: { telNo: "SAMPLE all choices hidden" } },
+        undefined,
+        "PUT",
+      )
+    ).status,
+  ).toBe(200);
+  const restored = await call(
+    "customers/enrollment-form",
+    { revision: result.body.revision, fields: prior.fields },
+    undefined,
+    "PUT",
+  );
+  expect(restored.status).toBe(200);
+  expect(restored.body.fields[0].choices).toEqual(prior.fields[0].choices);
+});
+
+test("uploads keep hidden parent-specific choices even when another parent has the same code", async () => {
+  expect(
+    (
+      await save({
+        list: "distribution_channel",
+        salesOrgCode: "2000",
+        code: "41",
+        name: "SAMPLE same code under another organization",
+      })
+    ).status,
+  ).toBe(200);
+  const created = await call("customers", {
+    custodianOrgUnitId: root,
+    customer: {
+      registeredName: "SAMPLE parent-specific retained shop",
+      customerName: "SAMPLE parent-specific retained shop",
+      salesOrgCode: "1000",
+      distributionChannelCode: "41",
+    },
+  });
+  expect(created.status, JSON.stringify(created.body)).toBe(200);
+  const customer = (await call(`customers/${created.body.id}`)).body;
+  const channel = (await setup("distribution_channel")).rows.find(
+    (/** @type {any} */ r) => r.salesOrgCode === "1000" && r.code === "41",
+  );
+  expect(
+    (await edit("distribution_channel", channel, { active: false })).status,
+  ).toBe(200);
+  const form = (await call("customers/enrollment-form")).body;
+  const header = [...CUSTOMER_HEADERS, ...form.fields.map(enrollmentHeader)];
+  const values = {
+    code: customer.code,
+    registeredName: customer.registeredName,
+    customerName: customer.customerName,
+    salesOrgCode: "1000",
+    distributionChannelCode: "41",
+  };
+  const preview = await call("imports/customer-upload/preview", {
+    header,
+    rows: [{ rowNumber: 2, values }],
+  });
+  expect(preview.status).toBe(200);
+  expect(preview.body.errors, JSON.stringify(preview.body)).toEqual([]);
+  const upload = await call("imports/customer-upload/runs", {
+    header,
+    rows: [{ rowNumber: 2, values: { ...values, telNo: "7654321" } }],
+  });
+  expect(upload.status).toBe(200);
+  await runtime.workers.get(upload.body.id);
+  const [run] =
+    await h.db`select succeeded_count,failed_count from customer_upload_runs where id=${upload.body.id}`;
+  expect(run).toEqual({ succeeded_count: 1, failed_count: 0 });
+  expect((await call(`customers/${customer.id}`)).body.telNo).toBe("7654321");
+  const hidden = (await setup("distribution_channel")).rows.find(
+    (/** @type {any} */ r) => r.id === channel.id,
+  );
+  expect(
+    (await edit("distribution_channel", hidden, { active: true })).status,
+  ).toBe(200);
 });
 
 test("stock/cash reason wording and visibility can change without changing evidence or money rules", async () => {

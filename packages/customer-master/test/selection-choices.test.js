@@ -24,4 +24,13 @@ test("SP-0403 preserves hidden choice names without offering or accepting them o
       { ...fields[0], choices: [], hiddenChoices: ["Small", "Large"] },
     ])[0].choices,
   ).toEqual([]);
+  const hidden = enrollmentFields(
+    [{ ...fields[0], choices: [], hiddenChoices: [] }],
+    fields,
+  );
+  expect(hidden[0].choices).toEqual([]);
+  expect(hidden[0].hiddenChoices).toEqual(["Large", "Small"]);
+  expect(() =>
+    enrollmentFields([{ ...fields[0], choices: [], hiddenChoices: [] }]),
+  ).toThrow();
 });

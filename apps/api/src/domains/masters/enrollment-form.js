@@ -73,7 +73,7 @@ export function installEnrollmentForm(router, platform) {
           );
         let fields;
         try {
-          fields = enrollmentFields(ctx.body?.fields);
+          fields = enrollmentFields(ctx.body?.fields, prior.fields);
         } catch (e) {
           throw new ApiError(
             "invalid_request",
@@ -89,14 +89,6 @@ export function installEnrollmentForm(router, platform) {
               400,
               "Keep existing fields and their types so saved answers remain readable.",
             );
-          const hidden = [
-            ...new Set([
-              ...(next.hiddenChoices ?? []),
-              ...old.choices,
-              ...(old.hiddenChoices ?? []),
-            ]),
-          ].filter((v) => !next.choices.includes(v));
-          if (hidden.length) next.hiddenChoices = hidden;
         }
         const refs =
           await db`select list,code from customer_reference_values where list in ('distribution_channel','type_of_business')`;

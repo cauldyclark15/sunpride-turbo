@@ -8,7 +8,7 @@ Use Edit to correct a name. Use Hide to stop offering the choice on new records;
 
 Units default to whole-item counts. Unit dimensions and decimal precision are chosen only when adding a unit, not reinterpreted by renaming or hiding it. Job titles do not change account permissions or remove an employee from planning.
 
-For additional customer questions, open Setup > Admin > Enrollment form. Remove a line from the shown choices to hide it; saved answers remain. Hidden choices are listed with a Show button. Additional answers remain optional.
+For additional customer questions, open Setup > Admin > Enrollment form. Remove a line from the shown choices to hide it; saved answers remain. Remove every shown choice to hide all its options without discarding old answers. Hidden choices are listed with a Show button. Additional answers remain optional.
 
 ## Forms reviewed and treatment
 
@@ -39,8 +39,8 @@ Lists that determine program behavior remain fixed: issue/approval/sync statuses
 
 ## Client evidence and precedence
 
-- `2026-12-22_meeting_Gemini-meeting-notes_spmeet-Notes-Sprint-Planning-Dec-22-2026.txt`: line 38 and the discussion around 00:30 (transcript lines 588–599) request office add/update/hide, not developer-owned literals; its `.review.md`, lines 14 and 52, confirms that interpretation.
-- `2026-12-21_viber_Loren-Claire_SFA_-Checkpoint-Meeting-with-C-C-Transcript.txt` and its review: predefined choices replace repeated free text; the next day's meeting explicitly adds office maintenance.
+- `2026-12-22_meeting_Gemini-meeting-notes_spmeet-Notes-Sprint-Planning-Dec-22-2026.txt`: line 38 and the discussion at 00:39:06 (transcript lines 588–599) request office add/update/hide, not developer-owned literals; its `.review.md`, lines 14 and 52, confirms that interpretation.
+- `2026-12-21_viber_Loren-Claire_SFA_-Checkpoint-Meeting-with-C-C-Transcript.txt`, 34:23, explains replacing free text with predefined options as an example of a software change, not a hosting-move requirement; the next day's meeting explicitly requests office maintenance.
 - `2026-12-18_email_Loren_flowcharts.md`, the Phase 1 delivery-approach PDF and the 18 December meeting/review keep customer/master data and unplanned route sales in focus. This work does not add coverage-plan, SAP, fiscal or device gates.
 
-The document-memory answer did not yet contain the 22 December meeting; the local meeting file and its review take precedence over that search result. Earlier walkthrough wording about required additional answers does not override SP-0384/name-only enrollment or this issue's explicit no-new-required-fields requirement.
+The current document-memory answer and the local 22 December meeting file agree on office add/update/hide; the transcript and its review clarify that “hardcoded” means maintained predefined choices, not developer-owned literals. Earlier walkthrough wording about required additional answers does not override SP-0384/name-only enrollment or this issue's explicit no-new-required-fields requirement.

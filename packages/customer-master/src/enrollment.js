@@ -16,8 +16,8 @@ export function enrollmentRequired(f, customer) {
   void customer;
   return false;
 }
-/** @param {unknown} raw @returns {EnrollmentField[]} */
-export function enrollmentFields(raw) {
+/** @param {unknown} raw @param {EnrollmentField[]} [previous] @returns {EnrollmentField[]} */
+export function enrollmentFields(raw, previous = []) {
   if (!Array.isArray(raw) || raw.length > 30)
     throw new Error("Use at most 30 extra fields.");
   if (raw.filter((f) => f?.kind === "photo").length > 4)
@@ -45,11 +45,17 @@ export function enrollmentFields(raw) {
       return v.map((x) => x.trim());
     };
     const choices = list(f.choices, 100);
-    const hiddenChoices = list(f.hiddenChoices ?? [], Infinity).filter(
+    const suppliedHidden = list(f.hiddenChoices ?? [], Infinity);
+    if (f.kind !== "choice" && suppliedHidden.length)
+      throw new Error("Only choice fields can have hidden choices.");
+    const old = previous.find((field) => field.key === f.key);
+    const archived =
+      f.kind === "choice" && old?.kind === "choice"
+        ? [...old.choices, ...(old.hiddenChoices ?? [])]
+        : [];
+    const hiddenChoices = [...new Set([...suppliedHidden, ...archived])].filter(
       (v) => !choices.includes(v),
     );
-    if (f.kind !== "choice" && hiddenChoices.length)
-      throw new Error("Only choice fields can have hidden choices.");
     if (
       f.kind === "choice"
         ? !choices.length && !hiddenChoices.length
