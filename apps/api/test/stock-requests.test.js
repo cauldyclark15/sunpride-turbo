@@ -125,10 +125,11 @@ test("SP-0374 early encoder flow, carry-over, A4 and gap-free concurrent approva
     });
     expect(denied.status).toBe(403);
     const approvals = await Promise.all(
-      requests.slice(0, 8).map((w) =>
+      requests.slice(0, 8).map((w, i) =>
         call("manager", "stock-requests/approve", {
           id: w.id,
           baseUpdatedAt: w.updatedAt,
+          lines: [{ productId: product.id, approvedBase: i === 0 ? 64 : 100 }],
         }),
       ),
     );
@@ -199,6 +200,13 @@ test("SP-0374 early encoder flow, carry-over, A4 and gap-free concurrent approva
       `truck-weeks?id=${first.id}&format=print&report=request`,
     );
     expect(printed.status).toBe(200);
+    expect(read.lines[0]).toMatchObject({
+      requestedBase: 100,
+      approvedBase: 64,
+    });
+    expect(printed.body).toContain("<th>Approved</th>");
+    expect(printed.body).toContain("<td>PC</td><td>64</td><td>30</td>");
+    expect(printed.body).not.toContain("<td>100</td>");
     for (const text of [
       read.stockTransferNumber,
       "A4 portrait",

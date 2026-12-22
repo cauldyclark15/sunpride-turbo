@@ -70,6 +70,7 @@ const week: TruckWeek = {
       code: "A",
       uom: "PC",
       requestedBase: 80,
+      approvedBase: 64,
       quantityScale: "1",
       servedBase: 0,
       shortfallBase: 80,
@@ -137,6 +138,63 @@ describe("SP-0374 stock request", () => {
     expect(html).not.toContain("Approve request");
     expect(html).not.toContain("Submit request");
     expect(html).toContain("format=print&amp;report=request");
+  });
+  it.each(["draft", "submitted", "rejected"] as const)(
+    "shows requested quantities before approval (%s)",
+    (requestStatus) => {
+      const html = renderToStaticMarkup(
+        <RequestEditor
+          week={{ ...week, requestStatus }}
+          permissions={{
+            canEncode: false,
+            canApprove: false,
+            canManage: false,
+          }}
+        />,
+      );
+      const additional = html
+        .split("Additional stock")[1]!
+        .split("</section>")[0]!;
+      expect(additional).toContain(">Requested</span>");
+      expect(additional).toContain('class="tabular-nums">80</span>');
+      expect(additional).not.toContain('class="tabular-nums">64</span>');
+    },
+  );
+  it.each([64, 0, null])(
+    "shows the approved quantity %s without falling back to the request",
+    (approvedBase) => {
+      const html = renderToStaticMarkup(
+        <RequestEditor
+          week={{ ...week, lines: [{ ...week.lines[0]!, approvedBase }] }}
+          permissions={{ canEncode: true, canApprove: false, canManage: false }}
+        />,
+      );
+      const additional = html
+        .split("Additional stock")[1]!
+        .split("</section>")[0]!;
+      expect(additional).toContain(">Approved</span>");
+      expect(additional).toContain(
+        `class="tabular-nums">${approvedBase ?? "—"}</span>`,
+      );
+      expect(additional).not.toContain('class="tabular-nums">80</span>');
+      expect(html).toContain("Customer returns");
+    },
+  );
+  it("keeps a line approved above zero even when nothing was originally requested", () => {
+    const html = renderToStaticMarkup(
+      <RequestEditor
+        week={{
+          ...week,
+          lines: [{ ...week.lines[0]!, requestedBase: 0, approvedBase: 12 }],
+        }}
+        permissions={{ canEncode: true, canApprove: false, canManage: false }}
+      />,
+    );
+    const additional = html
+      .split("Additional stock")[1]!
+      .split("</section>")[0]!;
+    expect(additional).toContain("SAMPLE beef");
+    expect(additional).toContain('class="tabular-nums">12</span>');
   });
   it("keeps SAP preparation separate from approval and submission", () => {
     const html = renderToStaticMarkup(

@@ -189,6 +189,7 @@ export function RequestEditor({
       w.requestFacts?.sapOrderReference ??
       "",
   );
+  const approved = w.requestStatus === "approved";
   const [reason] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -233,10 +234,19 @@ export function RequestEditor({
           </p>
         </div>
         <section>
-          <h3 className="mb-2 text-sm font-semibold">Additional stock</h3>
+          <div className="mb-2 flex justify-between gap-4">
+            <h3 className="text-sm font-semibold">Additional stock</h3>
+            <span className="text-xs text-muted">
+              {approved ? "Approved" : "Requested"}
+            </span>
+          </div>
           <div className="divide-y divide-border">
             {w.lines
-              .filter((l) => l.requestedBase > 0)
+              .filter(
+                (l) =>
+                  l.requestedBase > 0 ||
+                  (approved && (l.approvedBase ?? 0) > 0),
+              )
               .map((l) => (
                 <div
                   key={l.productId}
@@ -248,7 +258,9 @@ export function RequestEditor({
                       {l.code} · {l.uom} · scale {l.quantityScale ?? "1"}
                     </span>
                   </span>
-                  <span className="tabular-nums">{l.requestedBase}</span>
+                  <span className="tabular-nums">
+                    {approved ? (l.approvedBase ?? "—") : l.requestedBase}
+                  </span>
                 </div>
               ))}
           </div>
