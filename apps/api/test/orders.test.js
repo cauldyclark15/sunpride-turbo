@@ -1359,9 +1359,19 @@ test("SP-0412 unplanned phone order explains missing monthly approval to office 
   const seller = await person("sales", "No approved plan", unit);
   await h.db`update coverage_plans set status='draft' where assignee_profile_id=${seller.id}`;
   await h.db`insert into sales_assignments(salesperson_subject,customer_code,territory,active) values(${seller.userId},'ACCT','NORTH',true)`;
+  // Keep this regression runnable alone: no catalog left by another test is required.
+  const [store] =
+    await h.db`insert into outlets(organization_id,code,name,status,custodian_org_unit_id,channel,created_by)
+    values('sunpride','SP412','Coverage review store','active',${unit},'gt',${admin.userId}) returning id`;
+  await h.db`insert into outlet_customer_links(outlet_id,customer_id,source,effective_from,actor_subject,reason)
+    select ${store.id},id,'test','2020-01-01',${admin.userId},'fixture' from customers where code='ACCT'`;
+  const [account] =
+    await h.db`insert into call_sheet_accounts(organization_id,outlet_id,revision,header_account_name,updated_by,updated_at)
+    values('sunpride',${store.id},1,'Coverage review store',${admin.userId},now()-interval '1 day') returning id`;
+  await h.db`insert into call_sheet_account_lines(call_sheet_account_id,ordinal,product_id) values(${account.id},0,${product})`;
   const [visit] =
     await h.db`insert into visit_executions(organization_id,client_visit_id,assignee_profile_id,outlet_id,org_unit_id,service_date,source,state,productivity,last_server_time,checked_in_at,checked_out_at)
-    values('sunpride',${crypto.randomUUID()},${seller.id},${outlet},${unit},${today()},'unplanned','completed','pending',now(),now()-interval '1 hour',now()) returning id`;
+    values('sunpride',${crypto.randomUUID()},${seller.id},${store.id},${unit},${today()},'unplanned','completed','pending',now(),now()-interval '1 hour',now()) returning id`;
   const original = {
     kind: "order_intent",
     clientOrderId: crypto.randomUUID(),
@@ -1369,7 +1379,7 @@ test("SP-0412 unplanned phone order explains missing monthly approval to office 
   };
   const [activity] =
     await h.db`insert into visit_activities(organization_id,org_unit_id,visit_id,assignee_profile_id,outlet_id,activity_kind,activity,device_time,server_time)
-    values('sunpride',${unit},${visit.id},${seller.id},${outlet},'order_intent',${original},now()-interval '30 minutes',now()) returning id`;
+    values('sunpride',${unit},${visit.id},${seller.id},${store.id},'order_intent',${original},now()-interval '30 minutes',now()) returning id`;
   const before = (await h.db`select count(*)::int n from orders`)[0].n;
   const reason =
     "Salesman has no approved coverage plan for the order's month. Approve the plan for that month before retrying.";
@@ -1391,11 +1401,16 @@ test("SP-0412 unplanned phone order explains missing monthly approval to office 
   });
   const { orderDecisions } =
     await import("../src/domains/fieldreports/mobile.js");
-  const phone = (/** @type {string} */ profileId) =>
-    orderDecisions({ db: h.db }, { profileId, serviceDate: today() });
-  expect(await phone(seller.id)).toEqual([
+  const phone = (/** @type {string} */ profileId, serviceDate = today()) =>
+    orderDecisions({ db: h.db }, { profileId, serviceDate });
+  const held = [
     { clientOrderId: original.clientOrderId, status: "office_review", reason },
-  ]);
+  ];
+  expect(await phone(seller.id)).toEqual(held);
+  const fourDaysLater = new Date(Date.now() + 4 * 86400_000 + 8 * 3600_000)
+    .toISOString()
+    .slice(0, 10);
+  expect(await phone(seller.id, fourDaysLater)).toEqual(held);
   expect(
     (await phone(sales.id)).some(
       (/** @type {any} */ r) => r.clientOrderId === original.clientOrderId,

@@ -550,6 +550,7 @@ describe("FIELDSYNC projections through real core proof/cursor harness", () => {
     ).toBe(10000);
   });
   test("SP-0412 own signed sales download includes an uncaptured order's office hold", async () => {
+    await h.db`update coverage_plans set status='draft' where assignee_profile_id=${who.profile.id}`;
     const clientOrderId = crypto.randomUUID();
     const [activity] =
       await h.db`insert into visit_activities(organization_id,org_unit_id,visit_id,assignee_profile_id,outlet_id,activity_kind,activity,device_time,server_time)

@@ -4,7 +4,8 @@ import { exceptions, teamDay } from "./team.js";
 import { reviewReason } from "../orders/field-review-reasons.js";
 
 /**
- * E2E-018: office decisions on this person's phone orders (field_order_captures → orders), newest reason first.
+ * E2E-018: recent decisions and unresolved office holds on this person's phone orders.
+ * An unresolved hold does not expire just because the visit is more than three days old.
  * @param {any} c @param {{profileId:string, serviceDate:string}} p
  */
 export async function orderDecisions(c, p) {
@@ -23,7 +24,7 @@ export async function orderDecisions(c, p) {
       from order_intent_queue q join visit_activities a on a.id=q.activity_id join visit_executions v on v.id=a.visit_id
       where q.status='review' and a.deleted_at is null and v.deleted_at is null
         and a.assignee_profile_id=${p.profileId} and v.assignee_profile_id=${p.profileId}
-        and v.service_date>${p.serviceDate}::date-3 and v.service_date<=${p.serviceDate}::date
+        and v.service_date<=${p.serviceDate}::date
         and jsonb_typeof(a.activity->'clientOrderId')='string'
         and not exists (select 1 from field_order_captures f where f.visit_id=v.id and f.client_order_id::text=a.activity->>'clientOrderId')
     ) decisions order by created_at, client_order_id limit 200`;
