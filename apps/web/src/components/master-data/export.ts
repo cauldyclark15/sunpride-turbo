@@ -27,13 +27,17 @@ export async function collectExport<T>(
         ...query,
         paginationOpts: { numItems: 100, cursor },
       }),
+      signal,
     }),
+  signal?: AbortSignal,
 ) {
   const rows: T[] = [];
   let cursor: string | null = null;
   const seen = new Set<string>();
   for (let i = 0; i < 500; i++) {
+    signal?.throwIfAborted();
     const result = await read(cursor);
+    signal?.throwIfAborted();
     rows.push(...result.page);
     if (result.isDone) return rows;
     if (!result.continueCursor || seen.has(result.continueCursor))

@@ -16,6 +16,8 @@ const LIST_KEYS = [
   "q",
   "status",
   "page",
+  "sortBy",
+  "sortDirection",
   ...LIST_FILTER_KEYS,
   ...PERIOD_KEYS,
 ] as const;

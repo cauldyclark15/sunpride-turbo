@@ -3,6 +3,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { readSheet } from "read-excel-file/node";
 import { CustomerExport } from "./customer-export";
+import { ListPage } from "../list-page/list-page";
+import { reportCsv } from "../../lib/report-csv";
 import { CustomerListView } from "./customer-list";
 import {
   collectCustomers,
@@ -342,11 +344,14 @@ describe("SP-0289 complete customer exports", () => {
       onFilter: vi.fn(),
       customerHref: (r) => `/customers/${r.id}`,
     });
-    expect(render(element)).toContain("Export Excel");
-    const exportNode = state.nodes.find((n) => n.type === CustomerExport)!;
-    expect(exportNode.props.query).toEqual(
-      customerListQuery("Sample", "active", {}, true),
-    );
+    render(element);
+    const exportNode = state.nodes.find((n) => n.type === ListPage)!;
+    const config = exportNode.props.download as {
+      filtered: boolean;
+      load: (scope: string, signal: AbortSignal) => Promise<CustomerRow[]>;
+    };
+    expect(config.filtered).toBe(true);
+    expect(exportNode.props.paginate).toBe(true);
     const row = customer(1, {
       customerName: "\t=SUM(1,2)",
       customFields: {
@@ -367,17 +372,27 @@ describe("SP-0289 complete customer exports", () => {
     expect(asRecord["Shop photo"]).toBe("Photo attached");
     expect(asRecord.Consent).toBe("Yes");
     state.api.mockResolvedValueOnce({ rows: [row], nextCursor: null });
-    await click("Export CSV");
-    const text = await state.blobs[0]!.text();
+    const loaded = await config.load("filtered", new AbortController().signal);
+    expect(state.api.mock.calls[0]?.[1].query).toMatchObject(
+      customerListQuery("Sample", "active", {}, true),
+    );
+    const text = reportCsv(
+      (exportNode.props.columns as typeof columns).filter((c) => c.text) as {
+        label: string;
+        text: (r: CustomerRow) => string;
+      }[],
+      loaded,
+    );
     expect(text).toContain("'\t=SUM(1,2)");
     expect(text).toContain('"12, Cebu\r\nPhilippines"');
     expect(text).not.toContain("data:image");
     state.values = [];
     state.refs = [];
+    render(
+      createElement(CustomerListView, { ...element.props, canExport: false }),
+    );
     expect(
-      render(
-        createElement(CustomerListView, { ...element.props, canExport: false }),
-      ),
-    ).not.toContain("Export Excel");
+      state.nodes.find((n) => n.type === ListPage)?.props.download,
+    ).toBeUndefined();
   });
 });

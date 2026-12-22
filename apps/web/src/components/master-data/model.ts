@@ -34,6 +34,8 @@ export type Person = Base & {
   phone?: string;
   positionId?: string;
   supervisorSubject?: string;
+  supervisorName?: string | null;
+  positionLabel?: string | null;
   /** Sells from the truck in the Field app (Sales only); true when Truck selling is enabled. */
   selling?: boolean;
   /** SP-0194: the Field app mode the office picked (Customer mapping is the default). */
@@ -185,6 +187,8 @@ export type Invitation = Base & {
   positionId?: string;
   status: "pending" | "accepted" | "revoked";
   emailState?: InvitationEmailState;
+  employeeCode?: string;
+  invitedAt?: number;
   emailAttemptedAt?: number;
 };
 export type Device = {

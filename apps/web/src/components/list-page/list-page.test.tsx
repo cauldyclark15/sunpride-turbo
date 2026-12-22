@@ -197,7 +197,7 @@ describe("ListPage", () => {
     );
     expect(out).toContain("No things match these filters");
     expect(out).toContain("Try the next page");
-    expect(out).toContain("Clear filters");
+    expect(out).toContain("Clear all");
     expect(out).not.toContain("No things yet");
   });
   it("renders search, Add, filter chips, rows with checkboxes and pages", () => {
@@ -214,7 +214,8 @@ describe("ListPage", () => {
     );
     expect(out).toContain("Search things");
     expect(out).toContain("Add thing");
-    expect(out).toMatch(/aria-pressed="true"[^>]*>Open/);
+    expect(out).toContain('value="open" selected=""');
+    expect(out).toContain('aria-label="Remove Open"');
     expect(out).toContain('href="/t/a"');
     expect(out).toContain('type="checkbox"');
     expect(out).toContain("Showing 1–50 of 120 things");
@@ -273,7 +274,7 @@ describe("ListPage", () => {
     );
     // Its cell does not truncate (which would hide the last buttons).
     const cell = out.match(
-      /<span class="([^"]*)"><span><button>Reset password Alpha/,
+      /<span class="([^"]*)"><span[^>]*><\/span><span><button>Reset password Alpha/,
     );
     expect(cell?.[1]).toBeDefined();
     expect(cell?.[1]).not.toContain("truncate");

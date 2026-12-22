@@ -1,18 +1,26 @@
 "use client";
-import { formatStatus } from "../lib/format";
 
 import { Button, Input } from "@heroui/react";
 import Link from "next/link";
 import { api } from "./master-data/api";
 import type { Doc, Id, Invitation } from "./master-data/model";
-import { FormField, Pager, StatusPill } from "@sunpride/ui";
+import { FormField, Pager } from "@sunpride/ui";
 import { useMutation, useQuery } from "./master-data/api";
 import type { FunctionArgs } from "./master-data/api";
 import { useCallback, useState, type FormEvent } from "react";
 import { AdminSelectField } from "./org-admin";
 import { formatManilaDate } from "../lib/manila-date";
 import { useSetupParam } from "./master-data/location";
-import { ListPage, cursorRange, type ListColumn } from "./list-page/list-page";
+import {
+  ListPage,
+  ListPageFailure,
+  PAGE_SIZE,
+  type ListColumn,
+} from "./list-page/list-page";
+import { PanelErrorBoundary } from "./panel-error-boundary";
+import { useApiStore } from "../lib/api";
+import { filterTableRows, type TableFilter } from "./list-page/table-model";
+import { formatDate, manilaDay } from "../lib/format";
 import { Drawer } from "./cockpit/kit/drawer";
 import { ResetPasswordAction, canResetPassword } from "./people/reset-password";
 import { AppModeChoice, BulkAppMode, appModePill } from "./people/app-mode";
@@ -25,7 +33,6 @@ import {
 import { AddPosition } from "./people/add-position";
 import { LatestFieldApp } from "./latest-field-app";
 import { useFormTelemetry } from "../lib/telemetry";
-import { ShortRow } from "./page-visuals";
 import { downloadReportCsv, type ReportColumn } from "../lib/report-csv";
 import { collectExport } from "./master-data/export";
 
@@ -129,7 +136,7 @@ const readableError = (error: unknown) =>
 
 /** Who may edit a person: unchanged from the old Assign button. */
 /** WEB-177: one page size for the list, its cursor and its "Showing x–y" line. */
-const PEOPLE_PAGE_SIZE = 25;
+const PEOPLE_PAGE_SIZE = PAGE_SIZE;
 
 export function canEditPerson(
   row: Pick<Person, "role">,
@@ -144,10 +151,39 @@ export function canEditPerson(
 }
 
 export function PeopleAdmin() {
+  const store = useApiStore();
+  return (
+    <PanelErrorBoundary
+      label="People"
+      failure={(retry) => (
+        <ListPageFailure
+          noun="people"
+          onRetry={() => {
+            store.invalidate([["setup"]], { immediate: true });
+            retry();
+          }}
+        />
+      )}
+    >
+      <PeopleTable />
+    </PanelErrorBoundary>
+  );
+}
+
+function PeopleTable() {
   const q = useSetupParam("q");
   const filterParam = useSetupParam("filter");
   const legacyUnassigned = useSetupParam("unassigned") === "true";
   const unassigned = filterParam === "unassigned" || legacyUnassigned;
+  const tableValues = {
+    status: useSetupParam("personStatus"),
+    branch: useSetupParam("personBranch"),
+    role: useSetupParam("personRole"),
+    supervisor: useSetupParam("personSupervisor"),
+    position: useSetupParam("personPosition"),
+    mode: useSetupParam("personMode"),
+    date: useSetupParam("personDate"),
+  };
   const permissions = useQuery(api.lib.capabilities.currentPermissions, {});
   const canManage = permissions?.capabilities.includes("admin.manage") ?? false;
   const current = useQuery(api.domains.profiles.current, {});
@@ -156,8 +192,9 @@ export function PeopleAdmin() {
     (current?.role === "super_admin" || current?.role === "admin") &&
     permissions?.national !== false;
   const invited = filterParam === "invited" && canAdd;
-  const [cursors, setCursors] = useState<(string | null)[]>([null]);
-  const cursor = cursors[cursors.length - 1] ?? null;
+  const pageParam = useSetupParam("page");
+  const tablePage = Math.max(1, Number(pageParam) || 1);
+  const cursor = null;
   const result = useQuery(
     api.people.queries.list,
     invited
@@ -165,6 +202,7 @@ export function PeopleAdmin() {
       : {
           ...(unassigned ? { unassigned: "true" } : {}),
           ...(q ? { q } : {}),
+          allPages: true,
           paginationOpts: { numItems: PEOPLE_PAGE_SIZE, cursor },
         },
   );
@@ -173,6 +211,7 @@ export function PeopleAdmin() {
     invited
       ? {
           ...(q ? { q } : {}),
+          allPages: true,
           paginationOpts: { numItems: PEOPLE_PAGE_SIZE, cursor },
         }
       : "skip",
@@ -183,6 +222,9 @@ export function PeopleAdmin() {
     api.sfa.positions.list,
     canManage || canAdd ? { includeHidden: true } : "skip",
   );
+  const [openedInvitation, setOpenedInvitation] = useState<
+    Invitation | undefined
+  >(undefined);
   const [selectedId, setSelectedId] = useState<Id<"profiles"> | null>(null);
   const [supervisorUnitId, setSupervisorUnitId] =
     useState<Id<"orgUnits"> | null>(null);
@@ -242,7 +284,7 @@ export function PeopleAdmin() {
     )?.name ?? (subject ? "Supervisor unavailable" : "—");
 
   const onSearch = useCallback((text: string) => {
-    setCursors([null]);
+    setParams({ page: null });
     setParams({ q: text || null });
   }, []);
   const editTelemetry = useFormTelemetry("person_edit", {
@@ -384,29 +426,75 @@ export function PeopleAdmin() {
   ];
   const filter = invited ? "invited" : unassigned ? "unassigned" : null;
   const onFilter = (id: string | null) => {
-    setCursors([null]);
-    setParams({ filter: id, unassigned: null });
+    setParams({ page: null, filter: id, unassigned: null });
   };
-  const pager = (
-    page: { isDone: boolean; continueCursor: string } | undefined,
-  ) => (
-    <Pager
-      label="People pages"
-      page={cursors.length}
-      canPrevious={cursors.length > 1}
-      canNext={!!page && !page.isDone}
-      onPrevious={() => setCursors((old) => old.slice(0, -1))}
-      onNext={() => {
-        if (page && !page.isDone)
-          setCursors((old) => [...old, page.continueCursor]);
-      }}
-    />
-  );
+  const peopleTableFilters: TableFilter<Person>[] = (
+    [
+      [
+        "status",
+        "Status",
+        (r: Person) => r.status,
+        (r: Person) => (r.status === "active" ? "Active" : "Inactive"),
+      ],
+      [
+        "branch",
+        "Branch",
+        (r: Person) => r.orgUnitId ?? "",
+        (r: Person) => unitOf(r.orgUnitId),
+      ],
+      ["role", "Role", (r: Person) => r.role, (r: Person) => roleLabel(r.role)],
+      [
+        "supervisor",
+        "Supervisor",
+        (r: Person) => r.supervisorSubject ?? "",
+        (r: Person) => r.supervisorName ?? supervisorOf(r.supervisorSubject),
+      ],
+      [
+        "position",
+        "Position",
+        (r: Person) => r.positionId ?? "",
+        (r: Person) => r.positionLabel ?? positionOf(r.positionId),
+      ],
+      [
+        "mode",
+        "Field app",
+        (r: Person) => appModePill(r),
+        (r: Person) => appModePill(r),
+      ],
+    ] as const
+  ).map(([key, label, value, display]) => ({
+    key,
+    label,
+    value: tableValues[key],
+    options: [
+      ...new Map(
+        people
+          .filter((r) => value(r))
+          .map((r) => [value(r), { value: value(r), label: display(r) }]),
+      ).values(),
+    ].sort((a, b) => a.label.localeCompare(b.label)),
+    onChange: (v) =>
+      setParams({
+        [`person${key[0]!.toUpperCase()}${key.slice(1)}`]: v || null,
+        page: null,
+      }),
+    match: (r, v) => value(r) === v,
+  }));
+  peopleTableFilters.push({
+    key: "date",
+    label: "Assigned on",
+    type: "date",
+    value: tableValues.date,
+    onChange: (v) => setParams({ personDate: v || null, page: null }),
+    match: (r, v) => manilaDay(r.effectiveFrom) === v,
+  });
   const shared = {
     noun: { one: "person", many: "people" },
     total: null,
-    page: cursors.length,
-    onPage: () => {},
+    paginate: true,
+    pageSize: PEOPLE_PAGE_SIZE,
+    page: tablePage,
+    onPage: (n: number) => setParams({ page: n > 1 ? String(n) : null }),
     q,
     onSearch,
     searchPlaceholder: invited
@@ -414,12 +502,28 @@ export function PeopleAdmin() {
       : "Search by name, email or code",
     onAdd: canAdd ? (name: string) => setAdding(name) : undefined,
     filters,
+    filterLabel: "Show",
     filter,
     onFilter,
+    onClearAll: () =>
+      setParams({
+        q: null,
+        filter: null,
+        unassigned: null,
+        page: null,
+        personStatus: null,
+        personBranch: null,
+        personRole: null,
+        personSupervisor: null,
+        personPosition: null,
+        personMode: null,
+        personDate: null,
+      }),
     exportName: "people",
     selectionScope: JSON.stringify([
       q,
       filter,
+      tableValues,
       current?.authSubject,
       permissions,
     ]),
@@ -465,19 +569,51 @@ export function PeopleAdmin() {
     { label: "Employee ID", text: (row) => row.employeeCode },
     { label: "Phone number", text: (row) => row.phone },
     { label: "Role", text: (row) => roleLabel(row.role) },
-    { label: "Position", text: (row) => positionOf(row.positionId) },
+    {
+      label: "Position",
+      text: (row) => row.positionLabel ?? positionOf(row.positionId),
+    },
     { label: "Branch", text: (row) => unitOf(row.orgUnitId) },
-    { label: "Supervisor", text: (row) => supervisorOf(row.supervisorSubject) },
-    { label: "Status", text: (row) => formatStatus(row.status) },
+    {
+      label: "Supervisor",
+      text: (row) => row.supervisorName ?? supervisorOf(row.supervisorSubject),
+    },
+    {
+      label: "Status",
+      text: (row) => (row.status === "active" ? "Active" : "Inactive"),
+    },
     { label: "Field app", text: (row) => appModePill(row) },
+    { label: "Assigned on", text: (row) => formatDate(row.effectiveFrom) },
+    {
+      label: "Next step",
+      text: (row) =>
+        row.status !== "active"
+          ? "Review access"
+          : !row.orgUnitId
+            ? "Assign branch"
+            : !row.positionId
+              ? "Assign position"
+              : "View person",
+    },
   ];
   const invitationExportColumns: ReportColumn<Invitation>[] = [
-    { label: "Name", text: (row) => row.name },
+    { label: "Name", text: (row) => row.name?.trim() || "Name not set" },
     { label: "Email", text: (row) => row.email },
+    { label: "Employee ID", text: (row) => row.employeeCode || "Not set" },
     { label: "Role", text: (row) => roleLabel(row.role) },
     { label: "Position", text: (row) => positionOf(row.positionId) },
     { label: "Branch", text: (row) => unitOf(row.orgUnitId) },
-    { label: "Invitation status", text: (row) => formatStatus(row.status) },
+    { label: "Invitation status", text: (row) => `Invitation ${row.status}` },
+    { label: "Invited on", text: (row) => formatDate(row.invitedAt) },
+    {
+      label: "Next step",
+      text: (row) =>
+        row.status === "pending"
+          ? "Complete account setup"
+          : row.status === "revoked"
+            ? "Review access"
+            : "View person",
+    },
     {
       label: "Invitation email",
       text: (row) => invitationEmailLabel(row.emailState),
@@ -485,53 +621,16 @@ export function PeopleAdmin() {
   ];
 
   const columns: ListColumn<Person>[] = [
-    {
-      key: "name",
-      label: "Person",
-      primary: true,
-      text: (row) => row.name?.trim() || row.email,
-      render: (row) => (
-        <span className="block min-w-0">
-          <span className="block truncate">
-            {row.name?.trim() || row.email}
-          </span>
-          {row.name?.trim() || row.employeeCode ? (
-            <span className="block truncate text-[13px] font-normal text-muted">
-              {row.name?.trim() ? row.email : null}
-              {row.name?.trim() && row.employeeCode ? " · " : null}
-              {row.employeeCode ?? null}
-            </span>
-          ) : null}
-        </span>
-      ),
-    },
-    {
-      key: "role",
-      label: "Role",
-      text: (row) => roleLabel(row.role),
-      render: (row) =>
-        `${roleLabel(row.role)}${row.positionId ? ` · ${positionOf(row.positionId)}` : ""}`,
-    },
-    {
-      key: "unit",
-      label: "Branch",
-      text: (row) => unitOf(row.orgUnitId),
-      render: (row) =>
-        `${unitOf(row.orgUnitId)}${row.supervisorSubject ? ` · ${supervisorOf(row.supervisorSubject)}` : ""}`,
-    },
-    {
-      key: "status",
-      label: "Status",
-      text: (row) => row.status,
-      render: (row) => (
-        <span className="inline-flex flex-wrap gap-1">
-          <StatusPill tone={row.status === "active" ? "success" : "neutral"}>
-            {formatStatus(row.status)}
-          </StatusPill>
-          <StatusPill tone="neutral">{appModePill(row)}</StatusPill>
-        </span>
-      ),
-    },
+    ...exportColumns.map((c) => ({
+      key: c.label,
+      label: c.label,
+      primary: c.label === "Name",
+      render: (row: Person) => c.text(row),
+      text: (row: Person) => String(c.text(row) ?? ""),
+      ...(c.label === "Assigned on"
+        ? { sortValue: (row: Person) => row.effectiveFrom ?? null }
+        : {}),
+    })),
     {
       key: "edit",
       label: "",
@@ -557,6 +656,7 @@ export function PeopleAdmin() {
               name={row.name || row.email}
             />
           ) : null}
+          {editOrHistory(row)}
         </span>
       ),
     },
@@ -583,54 +683,16 @@ export function PeopleAdmin() {
     );
   }
   const invitationColumns: ListColumn<Invitation>[] = [
-    {
-      key: "name",
-      label: "Person",
-      primary: true,
-      text: (row) => row.name?.trim() || row.email,
-      render: (row) => (
-        <span className="block min-w-0">
-          <span className="block truncate">
-            {row.name?.trim() || row.email}
-          </span>
-          {row.name?.trim() ? (
-            <span className="block truncate text-[13px] font-normal text-muted">
-              {row.email}
-            </span>
-          ) : null}
-        </span>
-      ),
-    },
-    {
-      key: "role",
-      label: "Role",
-      text: (row) => roleLabel(row.role),
-      render: (row) => roleLabel(row.role),
-    },
-    {
-      key: "status",
-      label: "Invitation status",
-      text: (row) => `Invitation ${row.status}`,
-      render: (row) => (
-        <StatusPill
-          tone={
-            row.status === "accepted"
-              ? "success"
-              : row.status === "revoked"
-                ? "danger"
-                : "warning"
-          }
-        >
-          {`Invitation ${row.status}`}
-        </StatusPill>
-      ),
-    },
-    {
-      key: "email",
-      label: "Invitation email",
-      text: (row) => invitationEmailLabel(row.emailState),
-      render: (row) => invitationEmailLabel(row.emailState),
-    },
+    ...invitationExportColumns.map((c) => ({
+      key: c.label,
+      label: c.label,
+      primary: c.label === "Name",
+      text: (row: Invitation) => String(c.text(row) ?? ""),
+      render: (row: Invitation) => c.text(row),
+      ...(c.label === "Invited on"
+        ? { sortValue: (row: Invitation) => row.invitedAt ?? null }
+        : {}),
+    })),
     {
       key: "remove",
       label: "",
@@ -764,63 +826,66 @@ export function PeopleAdmin() {
           {...shared}
           rows={(invitationPage?.page as Invitation[] | undefined) ?? null}
           loading={invitationPage === undefined}
-          range={cursorRange(cursors.length, PEOPLE_PAGE_SIZE, invitationPage)}
           columns={invitationColumns}
           exportColumns={invitationExportColumns}
           onExportAll={exportAllInvitations}
           rowKey={(row) => row._id}
+          onRow={setOpenedInvitation}
+          download={{
+            scope: JSON.stringify([
+              q,
+              "invitations",
+              current?.authSubject,
+              permissions,
+            ]),
+            filtered: !!q,
+            load: (scope, signal) =>
+              collectExport<Invitation>(
+                api.domains.profiles.listInvitations,
+                scope === "filtered" && q ? { q } : {},
+                undefined,
+                signal,
+              ),
+          }}
         />
       ) : (
         <ListPage<Person>
           {...shared}
           rows={result ? people : null}
           loading={result === undefined}
-          range={cursorRange(cursors.length, PEOPLE_PAGE_SIZE, result)}
           columns={columns}
           exportColumns={exportColumns}
           onExportAll={exportAllPeople}
           rowKey={(row) => row._id}
-          rowEnd={editOrHistory}
-          compactRow={(row) => (
-            <ShortRow
-              name={row.name?.trim() || row.email}
-              meta={roleLabel(row.role)}
-              amount=""
-              status={formatStatus(row.status)}
-            >
-              <dl className="grid gap-2 sm:grid-cols-2">
-                {row.name?.trim() ? (
-                  <div>
-                    <dt className="text-muted">Email</dt>
-                    <dd className="break-all">{row.email}</dd>
-                  </div>
-                ) : null}
-                <div>
-                  <dt className="text-muted">Employee ID</dt>
-                  <dd>{row.employeeCode || "—"}</dd>
-                </div>
-                <div>
-                  <dt className="text-muted">Supervisor</dt>
-                  <dd>{supervisorOf(row.supervisorSubject)}</dd>
-                </div>
-                <div>
-                  <dt className="text-muted">Branch</dt>
-                  <dd>{unitOf(row.orgUnitId)}</dd>
-                </div>
-                <div>
-                  <dt className="text-muted">Position</dt>
-                  <dd>{positionOf(row.positionId)}</dd>
-                </div>
-                <div>
-                  <dt className="text-muted">Field app</dt>
-                  <dd>
-                    <span>{appModePill(row)}</span>
-                  </dd>
-                </div>
-              </dl>
-              {columns.find((column) => column.key === "edit")?.render(row)}
-            </ShortRow>
-          )}
+          onRow={(row) => setHistoryId(row._id)}
+          tableFilters={peopleTableFilters}
+          download={{
+            scope: JSON.stringify([
+              q,
+              filter,
+              peopleTableFilters.map((f) => f.value),
+              current?.authSubject,
+              permissions,
+            ]),
+            filtered:
+              !!q || unassigned || peopleTableFilters.some((f) => !!f.value),
+            load: async (scope, signal) => {
+              const rows = await collectExport<Person>(
+                api.people.queries.list,
+                scope === "all"
+                  ? {}
+                  : {
+                      ...(unassigned ? { unassigned: "true" } : {}),
+                      ...(q ? { q } : {}),
+                    },
+                undefined,
+                signal,
+              );
+              return scope === "filtered"
+                ? filterTableRows(rows, peopleTableFilters)
+                : rows;
+            },
+          }}
           bulkActions={
             canManage
               ? [{ label: "Set app mode", run: (rows) => setBulkPeople(rows) }]
@@ -828,8 +893,23 @@ export function PeopleAdmin() {
           }
         />
       )}
-      {pager(invited ? invitationPage : result)}
 
+      <Drawer
+        open={!!openedInvitation}
+        title="Person invitation"
+        onClose={() => setOpenedInvitation(undefined)}
+      >
+        {openedInvitation ? (
+          <dl className="grid gap-3 sm:grid-cols-2">
+            {invitationExportColumns.map((c) => (
+              <div key={c.label}>
+                <dt className="text-sm text-muted">{c.label}</dt>
+                <dd className="break-words">{c.text(openedInvitation)}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : null}
+      </Drawer>
       <Drawer open={!!bulkPeople} title="Set app mode" onClose={closeBulk}>
         {bulkPeople ? (
           <BulkAppMode
@@ -1065,6 +1145,18 @@ export function PeopleAdmin() {
         title={`History · ${nameOf(historyId ?? undefined)}`}
         onClose={closeHistory}
       >
+        {historyId && people.find((p) => p._id === historyId) ? (
+          <dl className="mb-5 grid gap-3 sm:grid-cols-2">
+            {exportColumns.map((c) => (
+              <div key={c.label}>
+                <dt className="text-sm text-muted">{c.label}</dt>
+                <dd className="break-words">
+                  {c.text(people.find((p) => p._id === historyId)!)}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        ) : null}
         {historyList}
       </Drawer>
 

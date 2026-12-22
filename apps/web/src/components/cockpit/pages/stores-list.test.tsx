@@ -174,15 +174,18 @@ describe("store status chips", () => {
     ]);
     expect(storeFilters(undefined).every((c) => c.count === null)).toBe(true);
   });
-  it("renders chips with counts, the chosen one pressed, and Edit per row", () => {
+  it("renders counted status options, the chosen one selected, and Edit per row", () => {
     const out = view({
       status: "dormant",
       matches: { all: 301, active: 200, dormant: 101 },
       onStatus: () => {},
       onEdit: () => {},
     });
-    expect(out).toMatch(/aria-pressed="true"[^>]*>Dormant<span[^>]*>101</);
-    expect(out).toMatch(/aria-pressed="false"[^>]*>Buying<span[^>]*>200</);
+    expect(out).toContain(
+      '<option value="dormant" selected="">Dormant (101)</option>',
+    );
+    expect(out).toContain('<option value="active">Buying (200)</option>');
+    expect(out).toContain('aria-label="Remove Dormant"');
     expect(out).toMatch(/aria-label="Edit Mercado 1"[^>]*>Edit<\/button>/);
     // Edit sits outside the row link
     expect(out).not.toMatch(/<a [^>]*>(?:(?!<\/a>).)*>Edit<\/button>/);

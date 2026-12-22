@@ -409,7 +409,13 @@ function CustomersListTab({
   section?: CustomerFilters["section"];
 }) {
   const page = readPage(params);
-  const status = null;
+  const statusParam = params.get("status");
+  const status =
+    statusParam === "active" ||
+    statusParam === "inactive" ||
+    statusParam === "prospect"
+      ? statusParam
+      : null;
   const q = params.get("q") ?? "";
   const filters: CustomerFilters = {
     section: awaitingApproval ? "prospects" : section,
@@ -429,7 +435,9 @@ function CustomersListTab({
     <CustomerListView
       index={index}
       enrollmentFields={enrollmentFields}
-      rows={result.data?.rows ?? (result.error ? [] : null)}
+      rows={result.error ? null : (result.data?.rows ?? null)}
+      error={result.error ? "Could not load customers" : undefined}
+      onRetry={() => void result.refetch()}
       statusCounts={result.data?.statusCounts ?? null}
       canManageFrequency={can("outlet.frequency.manage")}
       canExport={can("masterdata.manage")}
@@ -438,7 +446,9 @@ function CustomersListTab({
       approvalTotal={approvalTotal}
       adders={result.data?.adders ?? []}
       total={
-        result.data ? (result.data.total ?? result.data.rows.length) : null
+        !result.error && result.data
+          ? (result.data.total ?? result.data.rows.length)
+          : null
       }
       page={page}
       q={q}
@@ -463,6 +473,14 @@ function CustomersListTab({
       }
       onClearFilters={() =>
         set({
+          page: null,
+          ...Object.fromEntries(LIST_FILTER_KEYS.map((key) => [key, null])),
+        })
+      }
+      onClearAll={() =>
+        set({
+          q: null,
+          status: null,
           page: null,
           ...Object.fromEntries(LIST_FILTER_KEYS.map((key) => [key, null])),
         })

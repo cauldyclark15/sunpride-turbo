@@ -9,7 +9,6 @@ import { useState } from "react";
 import Link from "next/link";
 import {
   NumberOverview,
-  ShortRow,
   categoryCounts,
   rowActionClass,
 } from "../page-visuals";
@@ -18,7 +17,6 @@ import {
   visitFrequencySummary,
 } from "@sunpride/customer-master";
 import { CustomerFrequencyEditor } from "./visit-frequency";
-import { CustomerExport } from "./customer-export";
 import {
   DataKindBadge,
   DataKindCheckbox,
@@ -26,24 +24,24 @@ import {
   dataKindLabel,
   useDataKindActions,
 } from "../record-data-label";
-import { customerListQuery } from "./export";
+import { collectCustomers, customerListQuery } from "./export";
 import { apiFetch, useApi } from "../../lib/api";
 import {
   ListPage,
-  PAGE_SIZE,
   type ListColumn,
   type ListFilter,
 } from "../list-page/list-page";
 import { inputClass } from "./customer-form";
 import { fieldMissingLabels } from "./field-incomplete";
 import { formatDate } from "../../lib/format";
+import {
+  collectTablePages,
+  filterTableRows,
+  type TableFilter,
+} from "../list-page/table-model";
 
-/** Manila calendar day of an epoch ms. */
-const manilaDay = (at: number) =>
-  new Date(at + 8 * 3_600_000).toISOString().slice(0, 10);
 import {
   statusLabel,
-  statusTone,
   awaitsApproval,
   optionLabel,
   type CustomerRow,
@@ -52,6 +50,29 @@ import {
   type RefOption,
 } from "./model";
 
+export const CUSTOMER_FILTER_LABELS: Record<string, string> = {
+  dataKind: "Data label",
+  salesOrgCode: "Sales Organization",
+  salesOfficeCode: "Sales Office",
+  distributionChannelCode: "Distribution Channel",
+  customerGroup1Code: "Customer Grp 1",
+  customerGroup2Code: "Customer Grp 2",
+  customerGroupCode: "Customer Group",
+  completeness: "Completeness",
+  addedBy: "Added by",
+  addedOn: "Added on",
+};
+export const customerNextStep = (r: CustomerRow) =>
+  awaitsApproval(r)
+    ? "Review approval"
+    : r.completeness === "draft"
+      ? "Complete details"
+      : r.customerState === "not_approved"
+        ? "Review reason"
+        : r.status === "inactive"
+          ? "Review activity"
+          : "View customer";
+
 export const CUSTOMER_STATUS_FILTERS: ListFilter[] = [
   { id: "prospect", label: "Prospect" },
   { id: "active", label: "Active" },
@@ -59,6 +80,9 @@ export const CUSTOMER_STATUS_FILTERS: ListFilter[] = [
 ];
 
 export type CustomerFilters = {
+  /** Shared client-side responsibility filters; not authorization keys. */
+  branch?: string;
+  responsible?: string;
   dataKind?: string;
   section?: "approved" | "prospects" | "drafts" | "not_approved";
   salesOrgCode?: string;
@@ -139,6 +163,18 @@ export function customerColumns(
       text: (r) => coded(r.distributionChannelName, r.distributionChannelCode),
     },
     {
+      key: "group1",
+      label: "Customer Grp 1",
+      render: (r) => coded(r.customerGroup1Name, r.customerGroup1Code),
+      text: (r) => coded(r.customerGroup1Name, r.customerGroup1Code),
+    },
+    {
+      key: "group2",
+      label: "Customer Grp 2",
+      render: (r) => coded(r.customerGroup2Name, r.customerGroup2Code),
+      text: (r) => coded(r.customerGroup2Name, r.customerGroup2Code),
+    },
+    {
       key: "group",
       label: "Customer Group",
       render: (r) => coded(r.customerGroupName, r.customerGroupCode),
@@ -149,6 +185,18 @@ export function customerColumns(
       label: "Sales Office",
       render: (r) => nameOf(index, "sales_office", r.salesOfficeCode),
       text: (r) => nameOf(index, "sales_office", r.salesOfficeCode),
+    },
+    {
+      key: "branch",
+      label: "Branch",
+      render: (r) => r.branchName || "Not assigned",
+      text: (r) => r.branchName || "Not assigned",
+    },
+    {
+      key: "responsible",
+      label: "Salesperson",
+      render: (r) => r.responsibleNames || "Not assigned",
+      text: (r) => r.responsibleNames || "Not assigned",
     },
     {
       key: "visitFrequency",
@@ -171,23 +219,46 @@ export function customerColumns(
     {
       key: "added",
       label: "Added by",
+      render: (r) => r.addedByName || "Not recorded",
+      text: (r) => r.addedByName || "Not recorded",
+    },
+    {
+      key: "addedDate",
+      label: "Added on",
+      render: (r) => formatDate(r.addedAt),
+      text: (r) => formatDate(r.addedAt),
+      sortValue: (r) => r.addedAt,
+    },
+    {
+      key: "address",
+      label: "Customer Address",
+      render: (r) => r.customerAddress || "Not set",
+      text: (r) => r.customerAddress || "Not set",
+    },
+    {
+      key: "territory",
+      label: "Territory",
+      render: (r) => r.territoryName || "Not assigned",
+      text: (r) => r.territoryName || "Not assigned",
+    },
+    {
+      key: "barangay",
+      label: "Barangay",
+      render: (r) => r.barangayName || "Not set",
+      text: (r) => r.barangayName || "Not set",
+    },
+    {
+      key: "completeness",
+      label: "Completeness",
       render: (r) =>
-        r.addedByName || r.addedAt ? (
-          <span className="inline-flex flex-col">
-            <span>{r.addedByName ?? ""}</span>
-            {r.addedAt ? (
-              <span className="text-[12px] text-muted tabular-nums">
-                {formatDate(manilaDay(r.addedAt))}
-              </span>
-            ) : null}
-          </span>
-        ) : (
-          ""
-        ),
-      text: (r) =>
-        [r.addedByName, r.addedAt ? manilaDay(r.addedAt) : null]
-          .filter(Boolean)
-          .join(" "),
+        r.completeness === "complete" ? "Complete" : "Incomplete",
+      text: (r) => (r.completeness === "complete" ? "Complete" : "Incomplete"),
+    },
+    {
+      key: "next",
+      label: "Next step",
+      render: customerNextStep,
+      text: customerNextStep,
     },
     {
       key: "municipality",
@@ -198,28 +269,16 @@ export function customerColumns(
     {
       key: "status",
       label: "Status",
-      render: (r) => (
-        <span className="inline-flex flex-col">
-          <span className="inline-flex items-center gap-1.5">
-            <span
-              aria-hidden="true"
-              className={`size-2 rounded-full ${statusTone(r) === "good" ? "bg-[#1f7a43]" : statusTone(r) === "wait" ? "bg-[#c27a0a]" : "bg-[#9aa0a6]"}`}
-            />
-            {statusLabel(r)}
-          </span>
-          {r.fieldMissing?.length ? (
-            <span
-              className="text-[12px] font-medium text-[#a15c07]"
-              title={fieldMissingLabels(r.fieldMissing).join(", ")}
-            >
-              Incomplete — from field app
-            </span>
-          ) : r.completeness === "draft" ? (
-            <span className="text-[12px] text-muted">Incomplete</span>
-          ) : null}
-        </span>
-      ),
+      render: (r) => statusLabel(r),
       text: (r) => statusLabel(r),
+    },
+    {
+      key: "missing",
+      label: "Missing details",
+      render: (r) =>
+        fieldMissingLabels(r.fieldMissing ?? []).join(", ") || "None recorded",
+      text: (r) =>
+        fieldMissingLabels(r.fieldMissing ?? []).join(", ") || "None recorded",
     },
   ];
 }
@@ -397,15 +456,33 @@ export function useCustomerList(
 ) {
   const query = {
     ...customerListQuery(q, status, filters, awaitingApproval),
-    limit: PAGE_SIZE,
-    offset: (page - 1) * PAGE_SIZE,
+    limit: 200,
+    offset: 0,
   };
-  return useApi<ListResponse>(["customers", "list", query], (ctx) =>
-    apiFetch<ListResponse>("/api/v1/customers", {
+  return useApi<ListResponse>(["customers", "list", query], async (ctx) => {
+    const first = await apiFetch<ListResponse>("/api/v1/customers", {
       query,
       signal: ctx.signal,
-    }),
-  );
+    });
+    // The old file-size safeguard must not become a new directory-size limit.
+    const rows = await collectTablePages(
+      async (cursor) => {
+        const result =
+          cursor === null
+            ? first
+            : await apiFetch<ListResponse>("/api/v1/customers", {
+                query: { ...query, offset: undefined, cursor },
+                signal: ctx.signal,
+              });
+        return { rows: result.rows, next: result.nextCursor };
+      },
+      (row) => row.id,
+      ctx.signal,
+    );
+    if (first.total !== undefined && first.total !== rows.length)
+      throw new Error("The customer list changed. Try again.");
+    return { ...first, rows, total: rows.length, nextCursor: null };
+  });
 }
 
 export function CustomerListView({
@@ -419,13 +496,15 @@ export function CustomerListView({
   loading = false,
   canAdd,
   onSearch,
+  onStatus,
   onPage,
   onAdd,
   onFilter,
   onClearFilters,
+  onClearAll,
   onEdit,
   customerHref,
-  adders = [],
+  adders: providedAdders = [],
   canManageFrequency = false,
   canExport = false,
   canMarkData = false,
@@ -433,6 +512,8 @@ export function CustomerListView({
   enrollmentFields = [],
   statusCounts,
   approvalTotal,
+  error,
+  onRetry,
 }: {
   canManageFrequency?: boolean;
   canExport?: boolean;
@@ -450,6 +531,8 @@ export function CustomerListView({
   statusCounts?: StatusCounts | null;
   approvalTotal?: number;
   loading?: boolean;
+  error?: string;
+  onRetry?: () => void;
   canAdd: boolean;
   onSearch: (q: string) => void;
   onPage: (page: number) => void;
@@ -457,10 +540,48 @@ export function CustomerListView({
   onStatus: (status: CustomerStatus | null) => void;
   onFilter: (key: keyof CustomerFilters, value: string | null) => void;
   onClearFilters?: () => void;
+  onClearAll?: () => void;
   /** Omit when the person may not edit customers. */
   onEdit?: (row: CustomerRow) => void;
   customerHref: (row: CustomerRow) => string;
 }) {
+  const adders = [
+    ...new Map([
+      ...providedAdders.map((person) => [person.id, person] as const),
+      ...(rows ?? []).flatMap((row) =>
+        row.addedById && row.addedByName
+          ? [
+              [
+                row.addedById,
+                { id: row.addedById, name: row.addedByName },
+              ] as const,
+            ]
+          : [],
+      ),
+    ]).values(),
+  ].sort((a, b) => a.name.localeCompare(b.name));
+  const tableFilters: TableFilter<CustomerRow>[] = (
+    [
+      ["branch", "Branch", (r: CustomerRow) => r.branchName || "Not assigned"],
+      [
+        "responsible",
+        "Salesperson",
+        (r: CustomerRow) => r.responsibleNames || "Not assigned",
+      ],
+    ] as const
+  ).map(([key, label, value]) => ({
+    key,
+    label,
+    value: filters[key] ?? "",
+    options: [...new Set((rows ?? []).map(value))]
+      .sort()
+      .map((v) => ({ value: v, label: v })),
+    onChange: (v) => onFilter(key, v || null),
+    match: (r, v) => value(r) === v,
+  }));
+  const localFilteredRows = rows ? filterTableRows(rows, tableFilters) : null;
+  const visibleTotal = localFilteredRows?.length ?? total;
+  const hasLocalFilters = tableFilters.some((f) => !!f.value);
   const pageKey = (rows ?? []).map((r) => r.id).join("|");
   const dataActions = useDataKindActions("outlets");
   const [frequencySelection, setFrequencySelection] = useState<{
@@ -504,12 +625,20 @@ export function CustomerListView({
           tiles={[
             {
               label: awaitingApproval ? "Prospects" : "Customers",
-              value: total?.toLocaleString("en-PH") ?? "—",
+              value: visibleTotal?.toLocaleString("en-PH") ?? "—",
               detail: "Current filters",
             },
             {
               label: "Active",
-              value: statusCounts?.active.toLocaleString("en-PH") ?? "—",
+              value: hasLocalFilters
+                ? (localFilteredRows ?? [])
+                    .filter(
+                      (r) =>
+                        r.customerState === "active" ||
+                        (!r.customerState && r.status === "active"),
+                    )
+                    .length.toLocaleString("en-PH")
+                : (statusCounts?.active.toLocaleString("en-PH") ?? "—"),
             },
             {
               label: "Awaiting approval",
@@ -518,34 +647,26 @@ export function CustomerListView({
             },
             {
               label: "Inactive",
-              value: statusCounts?.inactive.toLocaleString("en-PH") ?? "—",
+              value: hasLocalFilters
+                ? (localFilteredRows ?? [])
+                    .filter(
+                      (r) =>
+                        r.customerState === "inactive" ||
+                        (!r.customerState && r.status === "inactive"),
+                    )
+                    .length.toLocaleString("en-PH")
+                : (statusCounts?.inactive.toLocaleString("en-PH") ?? "—"),
             },
           ]}
           chart={{
-            label: `Channels · this page (${rows?.length ?? 0} of ${total ?? "—"})`,
+            label: `Channels · matching customers (${visibleTotal ?? "—"})`,
             data: categoryCounts(
-              rows ?? [],
+              localFilteredRows ?? [],
               (r) => r.distributionChannelName || "Not set",
             ),
           }}
         />
       </details>
-      {canExport ? (
-        <CustomerExport
-          query={customerListQuery(q, status, filters, awaitingApproval)}
-          columns={[
-            ...columns,
-            { label: "Customer Address", text: (r) => r.customerAddress ?? "" },
-            { label: "Territory", text: (r) => r.territoryName ?? "" },
-            { label: "Barangay", text: (r) => r.barangayName ?? "" },
-            {
-              label: "Completeness",
-              text: (r) =>
-                r.completeness === "complete" ? "Complete" : "Incomplete",
-            },
-          ]}
-        />
-      ) : null}
       {canManageFrequency && frequencyCustomers.length ? (
         <CustomerFrequencyEditor
           key={frequencyCustomers.join("|")}
@@ -576,6 +697,7 @@ export function CustomerListView({
           ).length,
         }}
         onClearFilters={onClearFilters}
+        onClearAll={onClearAll}
         rows={rows}
         empty={
           awaitingApproval
@@ -601,56 +723,50 @@ export function CustomerListView({
         columns={columns}
         rowKey={(r) => r.id}
         rowHref={customerHref}
-        compactRow={(r) => (
-          <ShortRow
-            name={r.registeredName || r.customerName || "Unnamed customer"}
-            meta={[
-              dataKindLabel(r.dataKind),
-              r.distributionChannelName,
-              r.municipalityName,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-            amount={r.addedAt ? formatDate(manilaDay(r.addedAt)) : "—"}
-            status={
-              awaitsApproval(r)
-                ? "Waiting"
-                : r.status === "active"
-                  ? "Active"
-                  : r.status === "inactive"
-                    ? "Inactive"
-                    : "Prospect"
-            }
-          >
-            <dl className="grid gap-3 sm:grid-cols-3">
-              {columns.map((c) => (
-                <div key={c.key}>
-                  <dt className="text-muted">{c.label}</dt>
-                  <dd className="break-words">{c.render(r)}</dd>
-                </div>
-              ))}
-            </dl>
-            <div className="flex flex-wrap gap-2">
-              <Link href={customerHref(r)} className={rowActionClass}>
-                Open customer
-              </Link>
-              {onEdit && (
-                <button
-                  type="button"
-                  className={rowActionClass}
-                  aria-label={`${awaitsApproval(r) ? (awaitingApproval ? "Review" : "Complete") : "Edit"} ${r.customerName || r.code}`}
-                  onClick={() => onEdit(r)}
-                >
-                  {awaitsApproval(r)
-                    ? awaitingApproval
-                      ? "Review"
-                      : "Complete"
-                    : "Edit"}
-                </button>
-              )}
-            </div>
-          </ShortRow>
-        )}
+        paginate
+        tableFilters={tableFilters}
+        selectionScope={JSON.stringify([q, status, filters])}
+        filters={awaitingApproval ? undefined : statusFilters(statusCounts)}
+        filter={status}
+        onFilter={(value) => onStatus(value as CustomerStatus | null)}
+        activeFilters={Object.entries(filters)
+          .filter(
+            ([key, value]) =>
+              !["section", "branch", "responsible"].includes(key) && value,
+          )
+          .map(([key, value]) => ({
+            key,
+            label: `${CUSTOMER_FILTER_LABELS[key] ?? key}: ${key === "addedBy" ? (adders.find((a) => a.id === value)?.name ?? "Selected person") : key === "addedOn" ? formatDate(value) : String(value)}`,
+            clear: () => onFilter(key as keyof CustomerFilters, null),
+          }))}
+        download={
+          canExport
+            ? {
+                scope: JSON.stringify([q, status, filters, awaitingApproval]),
+                filtered:
+                  !!q ||
+                  !!status ||
+                  Object.entries(filters).some(
+                    ([key, value]) => key !== "section" && !!value,
+                  ),
+                note: "Includes every page in this customer tab that you are allowed to see.",
+                load: async (scope, signal) => {
+                  const loaded = await collectCustomers(
+                    customerListQuery(
+                      scope === "all" ? "" : q,
+                      scope === "all" ? null : status,
+                      scope === "all" ? { section: filters.section } : filters,
+                      awaitingApproval,
+                    ),
+                    signal,
+                  );
+                  return scope === "filtered"
+                    ? filterTableRows(loaded, tableFilters)
+                    : loaded;
+                },
+              }
+            : undefined
+        }
         // Main tabs select the lifecycle; no second All/Prospect/Active/Inactive strip.
         exportName="customers"
         bulkActions={[
@@ -718,6 +834,8 @@ export function CustomerListView({
             : undefined
         }
         loading={loading}
+        error={error}
+        onRetry={onRetry}
       />
     </div>
   );

@@ -1224,6 +1224,19 @@ export async function listCustomers(c) {
       left join lateral(select pr.id,pr.name from profiles pr where o.created_by in (pr.user_id::text,pr.auth_subject) order by pr.id limit 1) cr on true
       where o.id in ${c.db(pageIds)}`
     : [];
+  const responsibilityRows = pageIds.length
+    ? await c.db`select s.id,u.name as branch,
+    (select string_agg(distinct pr.name, ', ' order by pr.name) from outlet_assignments a
+      join profiles pr on pr.id in (
+        select sp.profile_id from territory_salespeople sp where sp.territory_id=a.territory_id and sp.deleted_at is null and sp.effective_from<=now() and (sp.effective_to is null or sp.effective_to>now())
+        union select rp.profile_id from route_salespeople rp where rp.route_id=a.route_id and rp.deleted_at is null and rp.effective_from<=now() and (rp.effective_to is null or rp.effective_to>now())
+      ) and pr.deleted_at is null
+      where a.outlet_id=s.id and a.deleted_at is null and a.effective_from<=now() and (a.effective_to is null or a.effective_to>now())) as responsible
+    from analytics_store_scope s left join org_units u on u.id=s.owner_unit_id where s.id in ${c.db(pageIds)}`
+    : [];
+  const responsibility = new Map(
+    responsibilityRows.map((/** @type {any} */ r) => [r.id, r]),
+  );
   const addedById = new Map(addedRows.map((/** @type {any} */ r) => [r.id, r]));
   // The agents (and office people) who added stores in this scope, for the "Added by" filter.
   const adders =
@@ -1262,6 +1275,8 @@ export async function listCustomers(c) {
       ),
       addedById: addedById.get(r.id)?.pid ?? null,
       addedByName: addedById.get(r.id)?.name ?? null,
+      branchName: responsibility.get(r.id)?.branch ?? null,
+      responsibleNames: responsibility.get(r.id)?.responsible ?? null,
       addedAt: addedById.get(r.id)?.at
         ? new Date(addedById.get(r.id).at).getTime()
         : null,

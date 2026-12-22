@@ -1,21 +1,16 @@
 "use client";
 import { formatDateTime } from "../../lib/format";
 
+import { ListPage } from "../list-page/list-page";
+import {
+  useTableLocation,
+  setTableLocation,
+} from "../list-page/table-location";
+import { orderColumns, readOrderTable } from "./table";
 import { Button } from "@heroui/react";
 import Link from "next/link";
-import {
-  Card,
-  CompactQueueRow,
-  FormField,
-  Pager,
-  WorkspaceIcon,
-} from "@sunpride/ui";
-import {
-  NumberOverview,
-  ShortRow,
-  categoryCounts,
-  rowActionClass,
-} from "../page-visuals";
+import { FormField } from "@sunpride/ui";
+import { NumberOverview, ShortRow, categoryCounts } from "../page-visuals";
 import {
   useCallback,
   useEffect,
@@ -66,6 +61,16 @@ type Filters = {
   q: string;
   view: string;
 };
+const ORDER_FILTER_LABELS: Record<string, string> = {
+  from: "From",
+  to: "To",
+  status: "Status",
+  salesperson: "Salesperson",
+  customer: "Customer",
+  channel: "Channel",
+  territory: "Territory",
+  view: "View",
+};
 const initial = (): Filters => ({
   from: `${manilaToday().slice(0, 7)}-01`,
   to: manilaToday(),
@@ -87,10 +92,6 @@ export function filtersFromSearch(search: string): Filters {
   }
   return base;
 }
-const initialFromUrl = (): Filters =>
-  filtersFromSearch(
-    typeof window === "undefined" ? "" : window.location.search,
-  );
 /** WEB-106: "1 captured phone order …" / "2 captured phone orders …". */
 export const fieldReviewHeading = (n: number) =>
   `${n} captured phone order${n === 1 ? "" : "s"} waiting for commercial review`;
@@ -130,14 +131,18 @@ export function OrdersWorkspace({
   initialOrderId = null,
 }: { initialOrderId?: string | null } = {}) {
   const { can } = usePermissions();
-  const [filters, setFilters] = useState(initialFromUrl);
-  const [cursors, setCursors] = useState<string[]>([]);
+  const location = useTableLocation();
+  const filters = filtersFromSearch(
+    location.toString() ||
+      (typeof window === "undefined" ? "" : window.location.search),
+  );
+  const pageNumber = Math.max(1, Number(location.get("page")) || 1);
   const [selected, setSelected] = useState<string | null>(initialOrderId);
   const closeDrawer = useCallback(() => setSelected(null), []);
-  const params = queryFor(filters, cursors.at(-1));
+  const params = queryFor(filters);
   const list = useApi<OrderPage>(
     can("report.read") ? ["orders", "list", params] : null,
-    ({ signal }) => apiFetch("/api/v1/orders/list", { query: params, signal }),
+    ({ signal }) => readOrderTable(params, signal),
   );
   const wholeSalesView =
     !filters.status &&
@@ -205,14 +210,13 @@ export function OrdersWorkspace({
       null)
     : null;
   function apply(next: Filters) {
-    setFilters(next);
-    setCursors([]);
+    setTableLocation({
+      ...Object.fromEntries(
+        Object.entries(next).map(([key, value]) => [key, value || null]),
+      ),
+      page: null,
+    });
     setSelected(null);
-    window.history.replaceState(
-      null,
-      "",
-      `${window.location.pathname}?${new URLSearchParams(queryFor(next))}`,
-    );
   }
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -267,7 +271,7 @@ export function OrdersWorkspace({
             },
           ]}
           chart={{
-            label: `Status · this page (${data?.rows.length ?? 0} of ${summary?.count ?? "—"})`,
+            label: `Status · matching orders (${summary?.count ?? "—"})`,
             data: categoryCounts(data?.rows ?? [], (r) => stage(r.status)),
           }}
         />
@@ -334,235 +338,218 @@ export function OrdersWorkspace({
           </Button>
         ))}
       </div>
-      {list.error ? (
-        <p role="alert">
-          {list.error.userMessage}{" "}
-          <Button variant="outline" onPress={() => void list.refetch()}>
-            Try again
-          </Button>
-        </p>
-      ) : null}
-      <Card label="Orders" icon={<WorkspaceIcon name="commercial" />}>
-        <form
-          data-telemetry-id="orders_1"
-          onSubmit={submit}
-          className="grid gap-3 p-4 sm:grid-cols-3 lg:grid-cols-5"
-          aria-label="Order filters"
-          key={JSON.stringify(filters)}
-        >
-          <FormField label="From">
-            <input
-              type="date"
-              name="from"
-              defaultValue={filters.from}
-              required
-            />
-          </FormField>
-          <FormField label="To">
-            <input type="date" name="to" defaultValue={filters.to} required />
-          </FormField>
-          <FormField label="Stage">
-            <select name="status" defaultValue={filters.status}>
-              <option value="">All stages</option>
-              {[
-                "draft",
-                "submitted",
-                "pending_approval",
-                "approved",
-                "posted",
-                "fulfilled",
-                "rejected",
-                "voided",
-              ].map((s) => (
-                <option key={s} value={s}>
-                  {stage(s)}
-                </option>
-              ))}
-            </select>
-          </FormField>
-          <FormField label="Search">
-            <input
-              name="q"
-              defaultValue={filters.q}
-              placeholder="Name or order"
-            />
-          </FormField>
-          {(
-            [
-              ["channel", "Channel", "channels"],
-              ["salesperson", "Salesperson", "people"],
-              ["customer", "Customer", "customers"],
-              ["territory", "Territory", "territories"],
-            ] as const
-          ).map(([key, label, source]) => (
-            <FormField key={key} label={label}>
-              <select name={key} defaultValue={filters[key]}>
-                <option value="">All</option>
-                {options.data?.[source].map((x) => (
-                  <option key={x.value} value={x.value}>
-                    {x.label}
-                  </option>
-                ))}
-              </select>
-            </FormField>
-          ))}
-          <div className="flex flex-wrap items-end gap-2 sm:col-span-2">
-            <Button type="submit">Apply filters</Button>
-            <a
-              className="text-sm underline"
-              href={`/api/v1/orders/list?${new URLSearchParams({ ...queryFor(filters), format: "csv" })}`}
+      <ListPage
+        noun={{ one: "order", many: "orders" }}
+        rows={data?.rows ?? null}
+        total={data?.summary.count ?? null}
+        paginate
+        page={pageNumber}
+        onPage={(n) => setTableLocation({ page: n > 1 ? String(n) : null })}
+        q={filters.q}
+        onSearch={(q) => apply({ ...filters, q })}
+        searchPlaceholder="Name or order"
+        columns={orderColumns}
+        rowKey={(r) => r.id}
+        onRow={(r) => setSelected(r.id)}
+        loading={!data && !list.error}
+        error={
+          list.error ? list.error.userMessage || list.error.message : undefined
+        }
+        onRetry={() => void list.refetch()}
+        selectionScope={JSON.stringify(filters)}
+        activeFilters={Object.entries(filters)
+          .filter(
+            ([key, value]) =>
+              key !== "q" &&
+              !!value &&
+              ((key !== "from" && key !== "to") || value !== initial()[key]),
+          )
+          .map(([key, value]) => ({
+            key,
+            label: `${ORDER_FILTER_LABELS[key] ?? key}: ${key === "from" || key === "to" ? formatDate(value) : key === "status" ? stage(value) : (options.data?.[({ salesperson: "people", customer: "customers", channel: "channels", territory: "territories" } as const)[key as "salesperson"]]?.find((o) => o.value === value)?.label ?? value)}`,
+            clear: () =>
+              apply({
+                ...filters,
+                [key]: key === "from" || key === "to" ? initial()[key] : "",
+              }),
+          }))}
+        onClearFilters={() => apply(initial())}
+        onClearAll={() => apply(initial())}
+        download={{
+          scope: JSON.stringify(filters),
+          filtered: Object.entries(filters).some(
+            ([key, value]) => !["from", "to"].includes(key) && !!value,
+          ),
+          note: "All records includes every permitted order in the chosen period.",
+          load: async (scope, signal) =>
+            (
+              await readOrderTable(
+                scope === "all"
+                  ? { from: filters.from, to: filters.to }
+                  : queryFor(filters),
+                signal,
+              )
+            ).rows,
+        }}
+        exportName="orders"
+        filterPanel={{
+          active: Object.values(filters).filter(Boolean).length,
+          node: (
+            <form
+              data-telemetry-id="orders_1"
+              onSubmit={submit}
+              className="grid gap-3 sm:grid-cols-3 lg:grid-cols-4"
+              aria-label="Order filters"
+              key={JSON.stringify(filters)}
             >
-              Export CSV
-            </a>
-          </div>
-        </form>
-        <ul
-          className="divide-y divide-separator border-t border-separator"
-          aria-label="Order rows"
-        >
-          {!list.error &&
-            data?.rows.map((r) => (
-              <li key={r.id}>
-                <CompactQueueRow
-                  name={r.customerName}
-                  meta={`${r.salespersonName} · ${formatDate(r.serviceDate)}`}
-                  amount={money(r.totalCentavos)}
-                  age={
-                    r.status === "pending_approval"
-                      ? "Waiting"
-                      : r.status === "sent_to_sap"
-                        ? "Sent"
-                        : stage(r.status) === "Needs review"
-                          ? "Review"
-                          : stage(r.status)
-                  }
-                  action={
-                    <button
-                      type="button"
-                      className={rowActionClass}
-                      aria-label={`Open ${r.customerName} order`}
-                      onClick={() => setSelected(r.id)}
-                    >
-                      Open
-                    </button>
-                  }
-                />
-              </li>
-            ))}
-        </ul>
-        {!data && !list.error && (
-          <p className="p-4 text-sm text-muted">Loading orders…</p>
-        )}
-        {data?.rows.length === 0 && !list.error && (
-          <p className="p-4 text-sm text-muted">
-            No orders match. Clear filters or add one.
-          </p>
-        )}
-        <div className="p-4">
-          <Pager
-            page={cursors.length + 1}
-            canPrevious={cursors.length > 0}
-            canNext={!!data?.next && !list.error}
-            onPrevious={() => setCursors((x) => x.slice(0, -1))}
-            onNext={() => data?.next && setCursors((x) => [...x, data.next!])}
-            label="Order pages"
-          />
-        </div>
-      </Card>
-      {/* L1: a list page leads with the list; the summary follows it. */}
-      {!list.error ? (
-        <details
-          aria-label="Order summary"
-          className="rounded-xl border border-border p-4"
-        >
-          <summary className="cursor-pointer text-[13px] font-medium">
-            Targets & booked trend
-          </summary>
-          <p className="my-3 text-[13px] text-muted">
-            Captured orders are not invoiced revenue.
-          </p>
-          <div
-            className="grid gap-3 sm:grid-cols-4"
-            aria-label="Order control summary"
+              <FormField label="From">
+                <input type="date" name="from" defaultValue={filters.from} />
+              </FormField>
+              <FormField label="To">
+                <input type="date" name="to" defaultValue={filters.to} />
+              </FormField>
+              <FormField label="Status">
+                <select name="status" defaultValue={filters.status}>
+                  <option value="">All</option>
+                  {[
+                    "draft",
+                    "submitted",
+                    "pending_approval",
+                    "approved",
+                    "posted",
+                    "fulfilled",
+                    "rejected",
+                    "voided",
+                    "sent_to_sap",
+                    "review_required",
+                  ].map((s) => (
+                    <option key={s} value={s}>
+                      {stage(s)}
+                    </option>
+                  ))}
+                </select>
+              </FormField>
+              {(
+                [
+                  ["channel", "Channel", "channels"],
+                  ["salesperson", "Salesperson", "people"],
+                  ["customer", "Customer", "customers"],
+                  ["territory", "Territory", "territories"],
+                ] as const
+              ).map(([key, label, source]) => (
+                <FormField key={key} label={label}>
+                  <select name={key} defaultValue={filters[key]}>
+                    <option value="">All</option>
+                    {options.data?.[source].map((x) => (
+                      <option key={x.value} value={x.value}>
+                        {x.label}
+                      </option>
+                    ))}
+                  </select>
+                </FormField>
+              ))}
+              <Button type="submit">Apply filters</Button>
+            </form>
+          ),
+        }}
+      >
+        {/* Period comparisons and trend stay above the shared table. */}
+        {!list.error ? (
+          <details
+            aria-label="Order summary"
+            className="rounded-xl border border-border p-4"
           >
-            <div className="rounded-xl border border-border p-4">
-              <p className="text-sm text-muted">Booked value</p>
-              <strong>
-                {summary ? money(summary.totalCentavos) : "Loading…"}
-              </strong>
-              <p className="text-xs text-muted">
-                Prior period:{" "}
-                {summary ? money(summary.priorCentavos) : "Loading…"}
-              </p>
-              <p className="text-xs text-muted">
-                {!wholeSalesView
-                  ? "Targets apply to the unfiltered sales view."
-                  : `Target: ${money(target)}`}
-              </p>
-              {wholeSalesView &&
-                target !== null &&
-                target > 0 &&
-                summary?.totalCentavos != null && (
-                  <p className="text-xs text-muted">
-                    {((summary.totalCentavos / target) * 100).toFixed(1)}% of
-                    period target
+            <summary className="cursor-pointer text-[13px] font-medium">
+              Targets & booked trend
+            </summary>
+            <p className="my-3 text-[13px] text-muted">
+              Captured orders are not invoiced revenue.
+            </p>
+            <div
+              className="grid gap-3 sm:grid-cols-4"
+              aria-label="Order control summary"
+            >
+              <div className="rounded-xl border border-border p-4">
+                <p className="text-sm text-muted">Booked value</p>
+                <strong>
+                  {summary ? money(summary.totalCentavos) : "Loading…"}
+                </strong>
+                <p className="text-xs text-muted">
+                  Prior period:{" "}
+                  {summary ? money(summary.priorCentavos) : "Loading…"}
+                </p>
+                <p className="text-xs text-muted">
+                  {!wholeSalesView
+                    ? "Targets apply to the unfiltered sales view."
+                    : `Target: ${money(target)}`}
+                </p>
+                {wholeSalesView &&
+                  target !== null &&
+                  target > 0 &&
+                  summary?.totalCentavos != null && (
+                    <p className="text-xs text-muted">
+                      {((summary.totalCentavos / target) * 100).toFixed(1)}% of
+                      period target
+                    </p>
+                  )}
+                <Link href="/sales-targets" className="text-xs underline">
+                  {target === null ? "Set target" : "Review target"}
+                </Link>
+              </div>
+              <div className="rounded-xl border border-border p-4">
+                <p className="text-sm text-muted">Waiting for approval</p>
+                <strong>{summary?.waiting ?? "—"}</strong>
+                <p className="text-xs text-muted">Open an order to decide</p>
+              </div>
+              <div className="rounded-xl border border-border p-4">
+                <p className="text-sm text-muted">Over credit</p>
+                <strong>{summary?.overCredit ?? "—"}</strong>
+                <p className="text-xs text-muted">
+                  Review exposure and explain the decision
+                </p>
+              </div>
+              <div className="rounded-xl border border-border p-4">
+                <p className="text-sm text-muted">Missing prices</p>
+                <strong>{summary?.unpriced ?? "—"}</strong>
+                <Link href="/pricing" className="ml-2 text-xs underline">
+                  Fix channel prices
+                </Link>
+              </div>
+            </div>
+            {data && (
+              <div className="rounded-xl border border-border p-4">
+                <h3 className="text-sm font-medium">
+                  Booked trend ·{" "}
+                  {formatDateRange(data.period.from, data.period.to)}
+                </h3>
+                {data.trend.length ? (
+                  <ol
+                    aria-label="Daily booked value"
+                    className="mt-3 flex items-end gap-2 overflow-x-auto"
+                  >
+                    {data.trend.map((d) => (
+                      <li key={d.date} className="min-w-20 flex-1 text-xs">
+                        <div
+                          className="bg-foreground/15"
+                          style={{
+                            height: `${d.totalCentavos == null ? 2 : Math.max(2, (d.totalCentavos / Math.max(1, ...data.trend.map((x) => x.totalCentavos ?? 0))) * 70)}px`,
+                          }}
+                        />
+                        <p>{formatDate(d.date)}</p>
+                        <p>{money(d.totalCentavos)}</p>
+                      </li>
+                    ))}
+                  </ol>
+                ) : (
+                  <p className="text-sm text-muted">
+                    No orders in this period.
                   </p>
                 )}
-              <Link href="/sales-targets" className="text-xs underline">
-                {target === null ? "Set target" : "Review target"}
-              </Link>
-            </div>
-            <div className="rounded-xl border border-border p-4">
-              <p className="text-sm text-muted">Waiting for approval</p>
-              <strong>{summary?.waiting ?? "—"}</strong>
-              <p className="text-xs text-muted">Open an order to decide</p>
-            </div>
-            <div className="rounded-xl border border-border p-4">
-              <p className="text-sm text-muted">Over credit</p>
-              <strong>{summary?.overCredit ?? "—"}</strong>
-              <p className="text-xs text-muted">
-                Review exposure and explain the decision
-              </p>
-            </div>
-            <div className="rounded-xl border border-border p-4">
-              <p className="text-sm text-muted">Missing prices</p>
-              <strong>{summary?.unpriced ?? "—"}</strong>
-              <Link href="/pricing" className="ml-2 text-xs underline">
-                Fix channel prices
-              </Link>
-            </div>
-          </div>
-          {data && (
-            <div className="rounded-xl border border-border p-4">
-              <h3 className="text-sm font-medium">
-                Booked trend ·{" "}
-                {formatDateRange(data.period.from, data.period.to)}
-              </h3>
-              {data.trend.length ? (
-                <ol
-                  aria-label="Daily booked value"
-                  className="mt-3 flex items-end gap-2 overflow-x-auto"
-                >
-                  {data.trend.map((d) => (
-                    <li key={d.date} className="min-w-20 flex-1 text-xs">
-                      <div
-                        className="bg-foreground/15"
-                        style={{
-                          height: `${d.totalCentavos == null ? 2 : Math.max(2, (d.totalCentavos / Math.max(1, ...data.trend.map((x) => x.totalCentavos ?? 0))) * 70)}px`,
-                        }}
-                      />
-                      <p>{formatDate(d.date)}</p>
-                      <p>{money(d.totalCentavos)}</p>
-                    </li>
-                  ))}
-                </ol>
-              ) : (
-                <p className="text-sm text-muted">No orders in this period.</p>
-              )}
-            </div>
-          )}
-        </details>
-      ) : null}
+              </div>
+            )}
+          </details>
+        ) : null}
+      </ListPage>
       {selected && <OrderDrawer id={selected} onClose={closeDrawer} />}
     </div>
   );

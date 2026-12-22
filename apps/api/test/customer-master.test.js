@@ -963,6 +963,48 @@ describe("SP-0170 customer writer", () => {
       }),
     ).toEqual([]);
   });
+  test("SP-0421 list details resolve current responsibility and searched supervisors without exposing extra people", async () => {
+    const [assigned] =
+      await h.db`select o.code,p.name as salesperson,u.name as branch from outlet_assignments a
+      join outlets o on o.id=a.outlet_id join territory_ownerships own on own.territory_id=a.territory_id
+      join org_units u on u.id=own.org_unit_id join route_salespeople rp on rp.route_id=a.route_id join profiles p on p.id=rp.profile_id
+      where a.deleted_at is null and a.effective_from<=now() and (a.effective_to is null or a.effective_to>now())
+      and rp.deleted_at is null and rp.effective_from<=now() and (rp.effective_to is null or rp.effective_to>now())
+      and own.deleted_at is null and own.effective_from<=now() and (own.effective_to is null or own.effective_to>now()) limit 1`;
+    expect(assigned).toBeDefined();
+    const customers = await call(
+      "admin",
+      "GET",
+      `/api/v1/customers?q=${encodeURIComponent(assigned.code)}&limit=5`,
+    );
+    expect(customers.status).toBe(200);
+    const row = customers.body.rows.find(
+      (/** @type {any} */ r) => r.code === assigned.code,
+    );
+    expect(row.branchName).toBe(assigned.branch);
+    expect(row.responsibleNames).toContain(assigned.salesperson);
+    const [person] =
+      await h.db`select p.email,s.name as supervisor,pos.label as position from profiles p
+      join employee_assignments a on a.profile_id=p.id and a.deleted_at is null and a.effective_from<=now() and (a.effective_to is null or a.effective_to>now())
+      join profiles s on s.id=a.supervisor_id join positions pos on pos.id=a.position_id where p.email='agent@sunpride.test'`;
+    const people = await call(
+      "viewer",
+      "GET",
+      `/api/v1/people/list?q=${encodeURIComponent(person.email)}&paginationOpts=${encodeURIComponent(JSON.stringify({ numItems: 1, cursor: null }))}`,
+    );
+    expect(people.status).toBe(200);
+    expect(people.body.page).toHaveLength(1);
+    expect(people.body.page[0]).toMatchObject({
+      email: person.email,
+      supervisorName: person.supervisor,
+      positionLabel: person.position,
+    });
+    expect(
+      people.body.page.some(
+        (/** @type {any} */ p) => p.name === person.supervisor,
+      ),
+    ).toBe(false);
+  });
   test("list, filters and permissions", async () => {
     const list = await call(
       "viewer",

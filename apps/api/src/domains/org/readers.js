@@ -360,6 +360,31 @@ export async function list(c, kind, p) {
     } else enriched.push(row);
   }
   const result = page(enriched, size);
+  if (kind === "people" && result.page.length) {
+    // Resolve referenced labels after scope/paging. A searched page need not contain
+    // its supervisors, and read-only people viewers may not maintain job titles.
+    const subjects = result.page
+      .map((r) => r.supervisorSubject)
+      .filter(Boolean);
+    const positionIds = result.page.map((r) => r.positionId).filter(Boolean);
+    const supervisors = subjects.length
+      ? await c.db`select auth_subject,name from profiles where auth_subject=any(${c.db.array(subjects, "TEXT")}) and deleted_at is null`
+      : [];
+    const positions = positionIds.length
+      ? await c.db`select id,label from positions where id::text=any(${c.db.array(positionIds, "TEXT")})`
+      : [];
+    const names = new Map(
+      supervisors.map((/** @type {any} */ r) => [r.auth_subject, r.name]),
+    );
+    const labels = new Map(
+      positions.map((/** @type {any} */ r) => [r.id, r.label]),
+    );
+    result.page = result.page.map((r) => ({
+      ...r,
+      supervisorName: names.get(r.supervisorSubject) ?? null,
+      positionLabel: labels.get(r.positionId) ?? null,
+    }));
+  }
   if (kind === "devices")
     result.page = result.page.map((r) => ({
       ...r,

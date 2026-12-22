@@ -22,11 +22,20 @@
  * Phone width: rows become cards and Add floats above the phone tab bar.
  */
 
+import { formatDate } from "../../lib/format";
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { reportCsv, type ReportColumn } from "../../lib/report-csv";
 import { downloadCsv } from "../../lib/import-csv-export";
 import { usePageSelection } from "./selection";
+import { TableDownloadButton, type TableDownload } from "./table-download";
+import {
+  filterTableRows,
+  sortTableRows,
+  type TableFilter,
+  type ActiveFilter,
+} from "./table-model";
+import { useTableLocation, setTableLocation } from "./table-location";
 
 export type ListColumn<T> = {
   key: string;
@@ -34,6 +43,8 @@ export type ListColumn<T> = {
   render: (row: T) => ReactNode;
   /** Plain text for Export selected; columns without it are left out of the file. */
   text?: (row: T) => string;
+  /** Raw numeric/date/text value, before formatting, for whole-result sorting. */
+  sortValue?: (row: T) => string | number | null | undefined;
   /** The row title (bold, first on a phone card). */
   primary?: boolean;
   align?: "left" | "right";
@@ -86,7 +97,7 @@ export function countLine(
       ? `Showing ${range.from}–${range.to} ${word} · more on the next page`
       : `Showing ${range.from}–${range.to} of ${range.to.toLocaleString("en-PH")} ${word}`;
   }
-  if (!total) return null;
+  if (!total) return total === 0 ? `0 ${noun.many}` : null;
   const from = (page - 1) * pageSize + 1;
   const to = Math.min(total, page * pageSize);
   return `Showing ${from}–${to} of ${total.toLocaleString("en-PH")} ${total === 1 ? noun.one : noun.many}`;
@@ -193,7 +204,7 @@ export function SearchBox({
     <form
       data-telemetry="off"
       role="search"
-      className="relative min-w-0 flex-1"
+      className="relative col-span-2 min-w-0 flex-1"
       onSubmit={(event) => {
         event.preventDefault();
         last.current = text.trim();
@@ -215,6 +226,31 @@ export function SearchBox({
   );
 }
 
+export function ListPageFailure({
+  noun,
+  onRetry,
+}: {
+  noun: string;
+  onRetry?: () => void;
+}) {
+  return (
+    <div role="alert" className="rounded-xl border border-border p-4">
+      <p>Could not load {noun}. Try again.</p>
+      {onRetry ? (
+        <button
+          type="button"
+          className="mt-2 h-11 rounded-lg border border-border px-4"
+          onClick={onRetry}
+        >
+          Try again
+        </button>
+      ) : (
+        <p>Refresh this page to try again.</p>
+      )}
+    </div>
+  );
+}
+
 export function ListPage<T>({
   noun,
   rows,
@@ -228,10 +264,12 @@ export function ListPage<T>({
   onAdd,
   addLabel,
   filters,
+  filterLabel = "Status",
   allCount,
   filter = null,
   onFilter,
   onClearFilters,
+  onClearAll,
   columns,
   exportColumns,
   rowKey,
@@ -246,6 +284,15 @@ export function ListPage<T>({
   filterPanel,
   compactRow,
   empty,
+  paginate = false,
+  tableFilters = [],
+  activeFilters = [],
+  download,
+  onRow,
+  error,
+  onRetry,
+  totals,
+  children,
 }: {
   noun: { one: string; many: string };
   rows: T[] | null;
@@ -260,12 +307,15 @@ export function ListPage<T>({
   onAdd?: (name: string) => void;
   addLabel?: string;
   filters?: ListFilter[];
+  filterLabel?: string;
   /** Count shown on the "All" chip (WEB-040). */
   allCount?: number | null;
   filter?: string | null;
   onFilter?: (id: string | null) => void;
   /** Clears caller-owned dropdown filters as well as the status chip. */
   onClearFilters?: () => void;
+  /** Atomic URL update for search plus every filter. */
+  onClearAll?: () => void;
   columns: ListColumn<T>[];
   /** Separate report fields when a display cell groups several values. */
   exportColumns?: ReportColumn<T>[];
@@ -291,7 +341,63 @@ export function ListPage<T>({
   compactRow?: (row: T) => ReactNode;
   /** Default empty queue guidance; never replaces a filtered or paged result. */
   empty?: { title: string; detail: string; action?: ReactNode };
+  /** Complete authorized result. Shared sorting/filtering runs BEFORE paging. */
+  paginate?: boolean;
+  tableFilters?: TableFilter<T>[];
+  activeFilters?: ActiveFilter[];
+  download?: TableDownload<T>;
+  onRow?: (row: T) => void;
+  error?: string;
+  onRetry?: () => void;
+  /** Full-result report totals, supplied by the report authority, not a page sum. */
+  totals?: ReactNode;
+  /** Summary tiles/charts stay above the toolbar and table. */
+  children?: ReactNode;
 }) {
+  const location = useTableLocation();
+  const sort = {
+    key: location.get("sortBy") ?? "",
+    direction:
+      location.get("sortDirection") === "desc"
+        ? ("desc" as const)
+        : ("asc" as const),
+  };
+  const filteredRows = rows ? filterTableRows(rows, tableFilters) : null;
+  if (paginate) {
+    total = filteredRows?.length ?? null;
+    const sorted = filteredRows
+      ? sortTableRows(filteredRows, columns, sort)
+      : null;
+    rows = sorted?.slice((page - 1) * pageSize, page * pageSize) ?? null;
+  }
+  if (error) {
+    rows = null;
+    total = null;
+  }
+  const tags = [
+    ...activeFilters,
+    ...tableFilters
+      .filter((f) => f.value)
+      .map((f) => ({
+        key: f.key,
+        label: `${f.label}: ${f.type === "date" ? formatDate(f.value) : (f.options?.find((o) => o.value === f.value)?.label ?? f.value)}`,
+        clear: () => f.onChange(""),
+      })),
+    ...(q
+      ? [{ key: "search", label: `Search: ${q}`, clear: () => onSearch("") }]
+      : []),
+    ...(filter
+      ? [
+          {
+            key: "status",
+            label: filters?.find((f) => f.id === filter)?.label ?? filter,
+            clear: () => onFilter?.(null),
+          },
+        ]
+      : []),
+  ];
+  const hasFilterControls =
+    !!filterPanel || !!filters?.length || !!tableFilters.length;
   const [filtersOpen, setFiltersOpen] = useState(false);
   // Existing lists stay page-local unless they explicitly opt in.
   const { picked, chosen, setPicked, allPicked, togglePage, toggle } =
@@ -328,7 +434,7 @@ export function ListPage<T>({
       : undefined;
   const pages = total ? Math.max(1, Math.ceil(total / pageSize)) : 1;
   const actions: BulkAction<T>[] = [
-    ...((exportColumns?.length ?? columns.some((c) => c.text))
+    ...(!download && (exportColumns?.length ?? columns.some((c) => c.text))
       ? [
           {
             label: "Export selected",
@@ -358,9 +464,44 @@ export function ListPage<T>({
 
   return (
     <div className="grid gap-4 pb-20 text-foreground sm:pb-0">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+      {children}
+      <div className="grid grid-cols-2 items-center gap-3 sm:flex">
         <SearchBox q={q} placeholder={searchPlaceholder} onSearch={onSearch} />
-        {onExportAll ? (
+        {hasFilterControls ? (
+          <button
+            type="button"
+            aria-expanded={filtersOpen}
+            onClick={() => setFiltersOpen((o) => !o)}
+            className="h-12 shrink-0 rounded-xl border border-border px-5 font-medium"
+          >
+            Filters{tags.length ? ` (${tags.length})` : ""}
+          </button>
+        ) : null}
+        {download ? (
+          <TableDownloadButton
+            config={{
+              ...download,
+              scope: `${download.scope}|${sort.key}|${sort.direction}`,
+              load: async (scope, signal) =>
+                sortTableRows(
+                  await download.load(scope, signal),
+                  columns,
+                  sort,
+                ),
+            }}
+            columns={
+              exportColumns ??
+              [primary, ...rest]
+                .filter((c) => c.text)
+                .map((c) => ({ label: c.label, text: c.text! }))
+            }
+            chosen={chosen}
+            rowKey={rowKey}
+            name={exportName ?? noun.many}
+            disabled={loading || !!error}
+          />
+        ) : null}
+        {onExportAll && !download ? (
           <button
             type="button"
             disabled={loading || exportState.busy}
@@ -375,7 +516,7 @@ export function ListPage<T>({
             type="button"
             data-testid="list-add"
             onClick={() => onAdd("")}
-            className="fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-full bg-foreground px-5 text-[15px] font-semibold text-background shadow-[0_4px_14px_rgba(0,0,0,0.18)] hover:opacity-90 sm:static sm:rounded-xl sm:shadow-none"
+            className={`${paginate ? "col-span-2" : "fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30"} inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-foreground px-5 text-[15px] font-semibold text-background hover:opacity-90 sm:static`}
           >
             <PlusIcon />
             {add}
@@ -383,7 +524,7 @@ export function ListPage<T>({
         ) : null}
       </div>
 
-      {onExportAll ? (
+      {onExportAll && !download ? (
         <p className="text-[13px] text-muted">
           Export all includes every page in this list. Selections stay as you
           change pages.
@@ -395,59 +536,105 @@ export function ListPage<T>({
         </p>
       ) : null}
 
-      {filterPanel ? (
+      {hasFilterControls ? (
         <div className="grid gap-2" data-testid="list-filter-panel">
-          <button
-            type="button"
-            aria-expanded={filtersOpen}
-            onClick={() => setFiltersOpen((o) => !o)}
-            className="inline-flex h-11 w-fit items-center gap-2 rounded-xl border border-border px-4 text-[14px] font-medium text-foreground hover:bg-default-soft"
+          <div
+            className={
+              filtersOpen
+                ? "grid gap-3 sm:grid-cols-3 lg:grid-cols-4 [&>div]:contents [&>form]:col-span-full [&_label]:min-w-0 [&_select]:!min-w-0 [&_select]:!w-full [&_input]:!min-w-0 [&_input]:!w-full [&_label]:!text-[13px] [&_label]:!font-medium [&_label]:!text-foreground [&_select]:!h-12 [&_select]:!rounded-xl [&_select]:!border-border [&_select]:!px-3 [&_select]:!text-[15px] [&_input]:!h-12 [&_input]:!rounded-xl [&_input]:!border-border [&_input]:!px-3 [&_input]:!text-[15px]"
+                : "hidden"
+            }
           >
-            Filters
-            {filterPanel.active ? (
-              <span className="rounded-full bg-foreground px-2 text-[12px] text-background tabular-nums">
-                {filterPanel.active}
-              </span>
-            ) : null}
-          </button>
-          <div className={filtersOpen ? "block" : "hidden"}>
-            {filterPanel.node}
+            {filterPanel?.node}
+            {!!tableFilters.length && (
+              <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                {tableFilters.map((f) => (
+                  <label key={f.key} className="grid gap-1 text-sm">
+                    {f.label}
+                    {f.type === "date" ? (
+                      <input
+                        type="date"
+                        value={f.value}
+                        onChange={(e) => f.onChange(e.target.value)}
+                      />
+                    ) : (
+                      <select
+                        value={f.value}
+                        onChange={(e) => f.onChange(e.target.value)}
+                      >
+                        <option value="">All</option>
+                        {f.options?.map((o) => (
+                          <option key={o.value} value={o.value}>
+                            {o.label}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </label>
+                ))}
+              </div>
+            )}
+            {!!filters?.length && (
+              <label className="grid gap-1 text-sm">
+                {filterLabel}
+                <select
+                  value={filter ?? ""}
+                  onChange={(e) => onFilter?.(e.target.value || null)}
+                >
+                  <option value="">
+                    All{allCount != null ? ` (${allCount})` : ""}
+                  </option>
+                  {filters.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.label}
+                      {f.count != null ? ` (${f.count})` : ""}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
           </div>
         </div>
       ) : null}
-
-      {filters?.length ? (
-        <div
-          className="-mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0"
-          role="group"
-          aria-label="Filter"
-        >
-          {[
-            { id: "", label: "All", count: allCount } as ListFilter,
-            ...filters,
-          ].map((f) => {
-            const on = (filter ?? "") === f.id;
-            return (
-              <button
-                key={f.id || "all"}
-                type="button"
-                aria-pressed={on}
-                onClick={() => onFilter?.(f.id || null)}
-                className={`h-9 shrink-0 whitespace-nowrap rounded-full px-3.5 text-[13px] font-medium ${on ? "bg-foreground text-background" : "border border-border text-foreground hover:bg-default-soft"}`}
-              >
-                {f.label}
-                {f.count != null ? (
-                  <span className="ml-1.5 tabular-nums opacity-70">
-                    {f.count.toLocaleString("en-PH")}
-                  </span>
-                ) : null}
-              </button>
-            );
-          })}
+      {tags.length ? (
+        <div aria-label="Active filters" className="flex flex-wrap gap-2">
+          {tags.map((tag) => (
+            <button
+              type="button"
+              key={tag.key}
+              onClick={tag.clear}
+              className="min-h-9 rounded-full border border-border px-3 text-sm"
+              aria-label={`Remove ${tag.label}`}
+            >
+              {tag.label} ×
+            </button>
+          ))}
+          <button
+            type="button"
+            className="min-h-9 px-3 text-sm underline"
+            onClick={() => {
+              if (onClearAll) {
+                onClearAll();
+                return;
+              }
+              onSearch("");
+              onFilter?.(null);
+              onClearFilters?.();
+              for (const f of tableFilters) f.onChange("");
+            }}
+          >
+            Clear all
+          </button>
         </div>
       ) : null}
+      {error ? <ListPageFailure noun={noun.many} onRetry={onRetry} /> : null}
 
       <div className="flex min-h-6 items-center gap-3 text-[13px] text-muted tabular-nums">
+        <p data-testid="list-count" aria-live="polite">
+          {loading && rows === null
+            ? `Loading ${noun.many}… Please wait.`
+            : countLine(noun, total, page, pageSize, range)}
+        </p>
         {chosen.length ? (
           <div
             className="flex flex-wrap items-center gap-2"
@@ -475,15 +662,36 @@ export function ListPage<T>({
               Clear
             </button>
           </div>
-        ) : (
-          <p data-testid="list-count" aria-live="polite">
-            {loading && rows === null
-              ? `Loading ${noun.many}…`
-              : countLine(noun, total, page, pageSize, range)}
-          </p>
-        )}
+        ) : null}
       </div>
 
+      {paginate && (
+        <label className="grid gap-1 text-sm sm:hidden">
+          Sort by
+          <select
+            value={sort.key ? `${sort.key}:${sort.direction}` : ""}
+            onChange={(e) => {
+              const [key, direction] = e.target.value.split(":");
+              setTableLocation({
+                sortBy: key ?? null,
+                sortDirection: direction ?? null,
+                page: null,
+              });
+            }}
+          >
+            <option value="">Default order</option>
+            {columns
+              .filter((c) => !isActionColumn(c) && (c.text || c.sortValue))
+              .flatMap((c) =>
+                ["asc", "desc"].map((d) => (
+                  <option key={`${c.key}:${d}`} value={`${c.key}:${d}`}>
+                    {c.label} · {d === "asc" ? "ascending" : "descending"}
+                  </option>
+                )),
+              )}
+          </select>
+        </label>
+      )}
       {rows && rows.length === 0 && !loading ? (
         <div
           className="grid justify-items-start gap-3 rounded-xl border border-border px-5 py-8"
@@ -493,7 +701,7 @@ export function ListPage<T>({
             {emptyQueue?.title ??
               (query
                 ? `No ${noun.one} named “${query}”`
-                : filter || filterPanel?.active
+                : tags.length
                   ? `No ${noun.many} match these filters`
                   : range?.more
                     ? `No ${noun.many} on this page`
@@ -529,16 +737,21 @@ export function ListPage<T>({
                 Clear search
               </button>
             ) : null}
-            {(filter && onFilter) || (filterPanel?.active && onClearFilters) ? (
+            {tags.length ? (
               <button
                 type="button"
                 className="inline-flex h-12 items-center rounded-xl border border-border px-5 text-[15px] font-medium"
                 onClick={() => {
+                  if (onClearAll) {
+                    onClearAll();
+                    return;
+                  }
                   onFilter?.(null);
                   onClearFilters?.();
+                  for (const f of tableFilters) f.onChange("");
                 }}
               >
-                Clear filters
+                Clear all
               </button>
             ) : null}
           </div>
@@ -615,9 +828,40 @@ export function ListPage<T>({
                 <span
                   key={c.key}
                   role="columnheader"
-                  className={c.align === "right" ? "text-right" : ""}
+                  className={`${c.align === "right" ? "text-right" : ""} ${c === primary ? "sm:sticky sm:left-0 sm:z-20 sm:bg-surface" : ""}`}
+                  aria-sort={
+                    sort.key === c.key
+                      ? sort.direction === "asc"
+                        ? "ascending"
+                        : "descending"
+                      : undefined
+                  }
                 >
-                  {c.label}
+                  {paginate && !isActionColumn(c) && (c.sortValue || c.text) ? (
+                    <button
+                      type="button"
+                      className="min-h-10 text-left font-medium"
+                      onClick={() => {
+                        setTableLocation({
+                          sortBy: c.key,
+                          sortDirection:
+                            sort.key === c.key && sort.direction === "asc"
+                              ? "desc"
+                              : "asc",
+                          page: null,
+                        });
+                      }}
+                    >
+                      {c.label}{" "}
+                      {sort.key === c.key
+                        ? sort.direction === "asc"
+                          ? "↑"
+                          : "↓"
+                        : "↕"}
+                    </button>
+                  ) : (
+                    c.label
+                  )}
                 </span>
               ))}
               {rowEnd ? <span role="columnheader" /> : null}
@@ -627,25 +871,58 @@ export function ListPage<T>({
                 const key = rowKey(r);
                 const body = (
                   <>
-                    <span className="min-w-0 truncate text-[15px] font-medium text-foreground">
-                      {primary.render(r)}
+                    <span className="col-span-2 min-w-0 break-words text-[15px] font-medium text-foreground sm:col-span-1 sm:sticky sm:left-0 sm:z-10 sm:bg-surface">
+                      <span className="block text-xs font-normal text-muted sm:hidden">
+                        {primary.label}
+                      </span>
+                      {rowHref ? (
+                        <Link href={rowHref(r)} className="hover:underline">
+                          {primary.render(r)}
+                        </Link>
+                      ) : onRow ? (
+                        <button
+                          type="button"
+                          className="text-left hover:underline"
+                          onClick={() => onRow(r)}
+                        >
+                          {primary.render(r)}
+                        </button>
+                      ) : (
+                        primary.render(r)
+                      )}
                     </span>
                     {rest.map((c) => (
                       <span
                         key={c.key}
-                        className={`min-w-0 text-[13px] text-muted ${isActionColumn(c) ? "" : "truncate"} ${c.align === "right" ? "sm:text-right" : ""}`}
+                        className={`min-w-0 break-words text-[13px] text-foreground ${c.align === "right" ? "sm:text-right" : ""}`}
                       >
+                        <span className="block text-xs text-muted sm:hidden">
+                          {c.label}
+                        </span>
                         {c.render(r)}
                       </span>
                     ))}
                   </>
                 );
-                const cls = "grid min-w-0 grid-cols-1 gap-y-0.5 sm:contents";
+                const cls = "grid min-w-0 grid-cols-2 gap-3 sm:contents";
                 return (
                   <li
                     key={key}
                     role="row"
-                    className={`grid ${rowEnd ? "grid-cols-[1.25rem_minmax(0,1fr)_auto]" : "grid-cols-[1.25rem_minmax(0,1fr)]"} items-center gap-x-3 sm:gap-x-4 px-4 py-3 hover:bg-default-soft ${subgrid}`}
+                    className={`grid grid-cols-[1.25rem_minmax(0,1fr)] min-h-14 items-start sm:items-center gap-x-3 sm:gap-x-4 px-4 py-3 hover:bg-default-soft ${rowHref || onRow ? "cursor-pointer" : ""} ${subgrid}`}
+                    onClick={(event) => {
+                      if (
+                        (event.target as HTMLElement).closest(
+                          "a,button,input,select,textarea,label",
+                        )
+                      )
+                        return;
+                      if (onRow) onRow(r);
+                      else if (rowHref)
+                        event.currentTarget
+                          .querySelector<HTMLAnchorElement>("a")
+                          ?.click();
+                    }}
                   >
                     <input
                       type="checkbox"
@@ -654,15 +931,11 @@ export function ListPage<T>({
                       onChange={() => toggle(key)}
                       className="size-4"
                     />
-                    {rowHref ? (
-                      <Link href={rowHref(r)} className={cls}>
-                        {body}
-                      </Link>
-                    ) : (
-                      <span className={cls}>{body}</span>
-                    )}
+                    <span className={cls}>{body}</span>
                     {rowEnd ? (
-                      <span className="justify-self-end">{rowEnd(r)}</span>
+                      <span className="col-start-2 mt-3 justify-self-start sm:col-start-auto sm:mt-0 sm:justify-self-end">
+                        {rowEnd(r)}
+                      </span>
                     ) : null}
                   </li>
                 );
@@ -672,6 +945,14 @@ export function ListPage<T>({
         </div>
       ) : null}
 
+      {totals ? (
+        <div
+          aria-label="Table totals"
+          className="rounded-xl border border-border p-4"
+        >
+          {totals}
+        </div>
+      ) : null}
       {total && rows?.length ? (
         <nav
           aria-label="Pages"

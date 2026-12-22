@@ -234,14 +234,13 @@ describe("Customers label (customer = store)", () => {
     expect(html).toContain("Waiting for approval");
     expect(html).toContain('href="/customers/customer?storeId=o1"');
     expect(html).toContain(">Complete<");
-    expect(html).toContain("Channels · this page (1 of 1)");
+    expect(html).toContain("Channels · matching customers (1)");
     expect(html).toMatch(/Awaiting approval<\/dt><dd[^>]*>7<\/dd>/);
-    const summary = [
-      ...html.matchAll(/<summary[^>]*>([\s\S]*?)<\/summary>/g),
-    ].find((match) => match[1]!.includes("Rosa Dela Cruz"))![1]!;
-    expect(summary).toContain("Rosa Dela Cruz");
-    expect(summary).not.toContain("Customer Code");
-    expect(summary).not.toContain(">Complete<");
+    const snapshot = html.match(/<li[^>]*role="row"[\s\S]*?<\/li>/)?.[0] ?? "";
+    expect(snapshot).toContain("Rosa Dela Cruz");
+    expect(snapshot).toContain("Customer Code");
+    expect(snapshot).toContain(">Complete<");
+    expect(snapshot).not.toContain("<summary");
     expect(html).not.toMatch(/>Stores?</);
     // Filters: Sales Office narrowed to the chosen Sales Organization.
     expect(html).toContain("SFI Cebu (100)");

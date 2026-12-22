@@ -116,16 +116,17 @@ describe("commercial control workspace", () => {
       "Daily booked value",
       "Market Store",
       "Ana Reyes",
-      "Export CSV",
+      "Download",
     ])
       expect(html).toContain(text);
-    expect(html).not.toContain("North Cebu");
+    expect(html).toContain("North Cebu");
     expect(
       renderToStaticMarkup(
         createElement(OrderDrawer, { id: "raw-order-id", onClose: vi.fn() }),
       ),
     ).toContain("North Cebu");
-    expect(html).toContain("data-compact-queue-row");
+    expect(html).toContain('data-testid="list-table"');
+    expect(html).not.toContain("data-compact-queue-row");
     expect(html).not.toContain("raw-order-id");
     expect(html).not.toContain("raw-person");
     expect(html).not.toContain("pending_approval</td>");
@@ -245,6 +246,8 @@ describe("commercial control workspace", () => {
     const html = renderToStaticMarkup(createElement(OrdersWorkspace));
     expect(html).toContain("Outside your area");
     expect(html).not.toContain("Market Store");
+    expect(html).toContain("Could not load orders. Try again.");
+    expect(html.match(/>Try again<\/button>/g)).toHaveLength(1);
   });
   it("r6: a /orders?status=…&view=… link applies its filters on load", () => {
     const f = filtersFromSearch(

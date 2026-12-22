@@ -163,7 +163,7 @@ describe("Transfers list", () => {
   it("empty list offers Add transfer instead of only another filter", () => {
     const html = view({ transfers: [], filter: "closed" });
     expect(html).toContain("No transfers match these filters");
-    expect(html).toContain("Clear filters");
+    expect(html).toContain("Clear all");
     expect(html).toContain('data-testid="list-add-named"');
     expect(html).not.toContain("Try another filter");
     const unfiltered = view({ transfers: [], filter: null });
@@ -179,7 +179,7 @@ describe("Transfers list", () => {
     const html = wrap(createElement(TransfersList, {}), store);
     expect(html).toContain("TRF-CEB-261106-0012");
     expect(html).not.toContain("TRF-X");
-    expect(html).toMatch(/aria-pressed="true"[^>]*>Open/);
+    expect(html).toContain('aria-label="Remove Open"');
     nav.params = new URLSearchParams();
   });
 });

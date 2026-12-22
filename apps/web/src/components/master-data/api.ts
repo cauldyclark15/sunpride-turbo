@@ -1,5 +1,6 @@
 "use client";
 
+import { collectTablePages } from "../list-page/table-model";
 import { useRef } from "react";
 import { apiFetch, mutate, useApi, useLive, useApiStore } from "../../lib/api";
 import type { QueryValue } from "../../lib/api/fetch";
@@ -158,11 +159,40 @@ export function useOrgQuery<P extends keyof ReadMap>(
 ): ReadMap[P] | undefined {
   const result = useApi<ReadMap[P]>(
     args === "skip" ? null : ["setup", path, args],
-    ({ signal }) =>
-      apiFetch(`/api/v1/${path}`, {
-        query: orgQueryParams(args === "skip" ? {} : args),
+    async ({ signal }) => {
+      const { allPages, ...query } = args === "skip" ? {} : args;
+      if (
+        allPages &&
+        (path === "people/list" || path === "people/invitations/list")
+      ) {
+        const rows = await collectTablePages<{ _id: string }>(
+          async (cursor) => {
+            const result = await apiFetch<{
+              page: { _id: string }[];
+              isDone: boolean;
+              continueCursor: string;
+            }>(`/api/v1/${path}`, {
+              query: orgQueryParams({
+                ...query,
+                paginationOpts: { numItems: 100, cursor },
+              }),
+              signal,
+            });
+            return {
+              rows: result.page,
+              next: result.isDone ? null : result.continueCursor,
+            };
+          },
+          (row) => row._id,
+          signal,
+        );
+        return { page: rows, isDone: true, continueCursor: "" } as ReadMap[P];
+      }
+      return apiFetch(`/api/v1/${path}`, {
+        query: orgQueryParams(query),
         signal,
-      }),
+      });
+    },
   );
   const topic =
     path === "people/current"

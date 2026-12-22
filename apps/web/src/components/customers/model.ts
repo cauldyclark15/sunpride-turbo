@@ -139,6 +139,8 @@ export type CustomerRow = {
   municipalityName: string | null;
   barangayName: string | null;
   territoryName: string | null;
+  branchName?: string | null;
+  responsibleNames?: string | null;
   /** SP-0188: fields a field app save left for the office (older servers omit it). */
   fieldMissing?: FieldMissing[] | null;
   /** SP-0175 "who added what" (older servers omit these). */
@@ -661,6 +663,8 @@ export function statusTone(c: {
 }
 
 export const LIST_FILTER_KEYS = [
+  "branch",
+  "responsible",
   "salesOrgCode",
   "salesOfficeCode",
   "distributionChannelCode",

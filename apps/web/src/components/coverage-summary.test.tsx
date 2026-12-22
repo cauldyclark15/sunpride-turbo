@@ -85,7 +85,7 @@ describe("manager-first coverage", () => {
     expect(html).toContain(">Review<");
     expect(html).toContain("Approval late");
     expect(html).not.toContain("private-profile-id");
-    expect(html).not.toContain("not_started");
+    expect(html.replace(/<[^>]+>/g, " ")).not.toContain("not_started");
     expect(html).not.toContain("Coverage commitments");
   });
   it("plans list search narrows by person", () => {

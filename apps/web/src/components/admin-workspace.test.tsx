@@ -541,7 +541,7 @@ describe("People list", () => {
     const view = html(createElement(PeopleAdmin));
     const card = view.indexOf('data-testid="share-field-app"');
     expect(card).toBeGreaterThan(-1);
-    expect(card).toBeLessThan(view.indexOf('data-testid="list-compact"'));
+    expect(card).toBeLessThan(view.indexOf('data-testid="list-table"'));
     expect(view).toContain(
       'href="https://play.google.com/apps/internaltest/4701513704454726563"',
     );
@@ -554,20 +554,20 @@ describe("People list", () => {
   it("WEB-177 shows the 'Showing x–y' count line like every other list", () => {
     admin();
     const view = html(createElement(PeopleAdmin));
-    expect(view).toContain("Showing 1–2 people · more on the next page");
+    expect(view).toContain("Showing 1–2 of 2 people");
   });
   it("puts search, Add person and the list in the first view, with Edit on each row", () => {
     admin();
     const view = html(createElement(PeopleAdmin));
     const add = view.indexOf('data-testid="list-add"');
-    const table = view.indexOf('data-testid="list-compact"');
+    const table = view.indexOf('data-testid="list-table"');
     expect(view.indexOf('data-testid="list-search"')).toBeGreaterThan(-1);
     expect(add).toBeGreaterThan(-1);
     expect(add).toBeLessThan(table);
     expect(view).toContain("Add person");
     expect(view.match(/>Edit<\/button>/g)).toHaveLength(2);
     expect(view).not.toContain(">Assign<");
-    expect(view).toContain('aria-label="People pages"');
+    expect(view).toContain('aria-label="Pages"');
   });
   it("SP-0247 offers Reset password on every row, including self, super admins, chat accounts, disabled and unlinked people", () => {
     admin();
@@ -613,6 +613,8 @@ describe("People list", () => {
       "Supervisor",
       "Status",
       "Field app",
+      "Assigned on",
+      "Next step",
     ]);
     expect(state.exportGrid[1]).toEqual([
       'Peña, "Ana"',
@@ -625,6 +627,8 @@ describe("People list", () => {
       manager.name,
       "Active",
       "Customer mapping",
+      "—",
+      "View person",
     ]);
     expect(state.exportGrid).toHaveLength(3);
   });
@@ -736,15 +740,19 @@ describe("People list", () => {
     expect(state.exportGrid[0]).toEqual([
       "Name",
       "Email",
+      "Employee ID",
       "Role",
       "Position",
       "Branch",
       "Invitation status",
+      "Invited on",
+      "Next step",
       "Invitation email",
     ]);
-    expect(state.exportGrid[2]?.slice(0, 3)).toEqual([
+    expect(state.exportGrid[2]?.slice(0, 4)).toEqual([
       "Jo Santos",
       "jo@example.com",
+      "Not set",
       "Sales manager",
     ]);
   });
@@ -754,7 +762,11 @@ describe("People list", () => {
     expect(view).toContain('value="ana"');
     expect(state.queryCalls).toContainEqual({
       name: "people/queries:list",
-      args: { q: "ana", paginationOpts: { numItems: 25, cursor: null } },
+      args: {
+        q: "ana",
+        allPages: true,
+        paginationOpts: { numItems: 50, cursor: null },
+      },
     });
   });
   it("keeps Add person for national administrators only, as before", () => {
@@ -794,7 +806,8 @@ describe("People list", () => {
       isDone: true,
     };
     const view = html(createElement(PeopleAdmin));
-    expect(view).toMatch(/aria-pressed="true"[^>]*>Invited/);
+    expect(view).toContain('value="invited" selected=""');
+    expect(view).toContain('aria-label="Remove Invited"');
     expect(view.match(/(?<!Select )first@example\.com/g)).toHaveLength(1);
     expect(view).toContain("Jo Santos");
     expect(view).toContain("Sales manager");
@@ -830,7 +843,11 @@ describe("People list", () => {
     expect(view).not.toContain("first@example.com");
     expect(state.queryCalls).toContainEqual({
       name: "domains/profiles:listInvitations",
-      args: { q: "Jo Santos", paginationOpts: { numItems: 25, cursor: null } },
+      args: {
+        q: "Jo Santos",
+        allPages: true,
+        paginationOpts: { numItems: 50, cursor: null },
+      },
     });
   });
   it("SP-0235 omits the search after clearing it and keeps code search on All", () => {
@@ -839,7 +856,7 @@ describe("People list", () => {
     html(createElement(PeopleAdmin));
     expect(state.queryCalls).toContainEqual({
       name: "domains/profiles:listInvitations",
-      args: { paginationOpts: { numItems: 25, cursor: null } },
+      args: { allPages: true, paginationOpts: { numItems: 50, cursor: null } },
     });
     state.params = { section: "people" };
     expect(html(createElement(PeopleAdmin))).toContain(
@@ -1147,12 +1164,12 @@ describe("People admin", () => {
     expect(view).toContain("Maria Santos");
     expect(view).toContain("EMP-002");
     expect(view).toContain("Sales manager");
-    expect(view).toContain('data-testid="list-compact"');
+    expect(view).toContain('data-testid="list-table"');
     expect(view).toContain("Employee ID");
     expect(view).toContain("Supervisor");
     expect(view).not.toContain(">Employee code</span>");
-    expect(view).not.toContain(">Supervisor</span>");
-    expect(view).toContain("Page 1");
+    expect(view).toContain(">Supervisor</span>");
+    expect(view).toContain('aria-current="page"');
   });
   it("SP-0194 the person's page has the App mode choice, and the list shows each person's mode", () => {
     state.values["people/queries:list"] = {

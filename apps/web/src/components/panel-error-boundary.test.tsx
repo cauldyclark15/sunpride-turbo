@@ -2,8 +2,36 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { PanelErrorBoundary } from "./panel-error-boundary";
+import { ListPageFailure } from "./list-page/list-page";
 
 describe("isolated Sales Force panel failures", () => {
+  it("uses the shared table failure and retries without keeping the refused table", () => {
+    let retry: (() => void) | undefined;
+    const panel = new PanelErrorBoundary({
+      label: "People",
+      children: createElement("p", null, "People rows"),
+      failure: (next) => {
+        retry = next;
+        return createElement(ListPageFailure, {
+          noun: "people",
+          onRetry: next,
+        });
+      },
+    });
+    panel.state = { failed: true, retry: 0 };
+    const markup = renderToStaticMarkup(panel.render());
+    expect(markup).toContain("Could not load people. Try again.");
+    expect(markup).not.toContain("People rows");
+    panel.setState = (update) => {
+      panel.state =
+        typeof update === "function"
+          ? { ...panel.state, ...update(panel.state, panel.props) }
+          : { ...panel.state, ...update };
+    };
+    retry!();
+    expect(panel.state).toEqual({ failed: false, retry: 1 });
+    expect(renderToStaticMarkup(panel.render())).toContain("People rows");
+  });
   it("replaces only the failing panel with an inline alert and Retry remount", () => {
     const left = new PanelErrorBoundary({
       label: "Coverage plan",

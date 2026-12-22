@@ -3,7 +3,11 @@
 import { Component, type ReactNode } from "react";
 import { reportError } from "../lib/telemetry/client";
 
-type Props = { label: string; children: ReactNode };
+type Props = {
+  label: string;
+  children: ReactNode;
+  failure?: (retry: () => void) => ReactNode;
+};
 type State = { failed: boolean; retry: number };
 
 /** Each panel owns its own subscription failure and retry lifecycle. */
@@ -19,6 +23,10 @@ export class PanelErrorBoundary extends Component<Props, State> {
   }
 
   render() {
+    if (this.state.failed && this.props.failure)
+      return this.props.failure(() =>
+        this.setState((state) => ({ failed: false, retry: state.retry + 1 })),
+      );
     if (this.state.failed)
       return (
         <div
