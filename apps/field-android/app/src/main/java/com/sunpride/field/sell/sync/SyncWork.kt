@@ -22,6 +22,7 @@ object SyncWork {
 class VanSyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context,params) {
     override suspend fun doWork(): Result {
         val backend = com.sunpride.field.ui.LiveFieldBackend.forWorker(applicationContext)
+        if (!backend.sendSavedWork()) return Result.retry()
         // Selling switched off (or signed out) since this was queued: nothing is sent; the saved work stays on this phone.
         if (!backend.isSignedIn || !backend.sellingEnabled()) return Result.success()
         val repository = VanRepository.forWorker(applicationContext,backend.sellAccess(),inputData.getBoolean("stub",false))

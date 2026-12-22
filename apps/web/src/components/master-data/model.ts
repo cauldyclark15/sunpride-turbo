@@ -211,7 +211,15 @@ export type Device = {
 export type DeviceReport = {
   device: Device;
   lastAcknowledgedAt: number | null;
-  acknowledged: { kind: string; clientRequestId: string; serverAt: number }[];
+  acknowledged: {
+    kind: string;
+    clientRequestId: string;
+    serverAt: number;
+    savedBeforeSwitchOff?: boolean;
+    savedAt?: number | null;
+    switchOffReason?:
+      "phone_paused" | "phone_removed" | "person_inactive" | null;
+  }[];
   acknowledgedMore: boolean;
   assignments?: {
     id: string;

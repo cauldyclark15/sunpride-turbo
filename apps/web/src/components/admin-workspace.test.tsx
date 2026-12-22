@@ -1572,6 +1572,8 @@ describe("Phones admin", () => {
           kind: "visit.checkIn",
           clientRequestId: "op-1",
           serverAt: Date.parse("2026-10-03T01:29:00Z"),
+          savedBeforeSwitchOff: true,
+          switchOffReason: "phone_paused",
         },
       ],
       acknowledgedMore: false,
@@ -1612,10 +1614,14 @@ describe("Phones admin", () => {
     });
     expect(view).toContain("Android · Galaxy A55");
     expect(view).toContain("app 1.0");
-    expect(view).toContain("The server now refuses this phone");
-    expect(view).toContain("Work may remain only on the phone");
-    expect(view).toContain("may already have reached the office");
-    expect(view).toContain("Reconcile the received operations");
+    expect(view).toContain("This phone has no access");
+    expect(view).toContain(
+      "Work saved before it was switched off can still be received",
+    );
+    expect(view).toContain(
+      "Check the received work below before entering it again",
+    );
+    expect(view).toContain("Saved before phone paused");
     expect(view).toContain("Check-in");
     expect(view).toContain("Maria Santos");
     expect(view).toContain("Who used this phone");

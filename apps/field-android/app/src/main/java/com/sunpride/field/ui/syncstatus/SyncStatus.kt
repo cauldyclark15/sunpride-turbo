@@ -93,6 +93,7 @@ data class SyncStatus(
             "mock_location_refused" -> "Location unclear. Open Location settings, then retry."
             "place_mismatch" -> "Wrong location. Return to the store, then retry."
             "work_with_incomplete" -> "Work-With incomplete. Open it and finish the fields."
+            "work_after_cutoff" -> "Saved after access ended. Ask the office for help."
             "device_revoked" -> "Phone removed. Ask the office for help."
             "unauthorized" -> "Access ended. Tap Sign in."
             else -> "Not accepted. Ask the office for help."
@@ -195,6 +196,7 @@ data class SyncStatus(
             "place_mismatch" to "You were not at this store's location",
             "places_unavailable" to "The store's location could not be checked. Ask your supervisor",
             "work_with_incomplete" to "The joint call is missing a required part. Open it, fill in what it lists and Save and finish again",
+            "work_after_cutoff" to "This work was saved after access ended",
             // v1 result statuses used when no code came back.
             "conflict" to "Server reported a conflict",
             "rejected" to "Server rejected this visit",

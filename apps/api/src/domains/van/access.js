@@ -4,6 +4,7 @@ import {
   capabilitiesFor,
 } from "../../core/capabilities.js";
 import { reauthorizeDevice } from "../../core/devices.js";
+import { savedPhoneAuthority } from "../../core/saved-phone-work.js";
 import { forbidden, unauthenticated, ApiError } from "../../core/errors.js";
 import { outletOwnerUnit } from "../org/scope.js";
 import { uuid } from "./model.js";
@@ -14,6 +15,7 @@ import { FIELD_APP, VAN_APP, isSellingDevice } from "./selling.js";
 /** Lock persisted person independently of the proof snapshot and profile hook. @param {any} db @param {any} actor */
 export async function currentActor(db, actor) {
   if (!actor) throw unauthenticated();
+  if (savedPhoneAuthority(db, actor)) return actor;
   const [p] =
     await db`select p.*, u.disabled_at from profiles p join users u on u.id=p.user_id where p.id=${actor.profileId} for share of p,u`;
   if (
@@ -49,7 +51,14 @@ export async function currentActor(db, actor) {
 export async function currentDeviceActor(db, actor, deviceId) {
   const fresh = await currentActor(db, actor);
   const checked = await reauthorizeDevice(db, fresh, deviceId);
-  if (!(await isSellingDevice(db, checked.device))) {
+  const retained = savedPhoneAuthority(db, fresh, deviceId);
+  const selling = retained
+    ? checked.device.app === VAN_APP ||
+      (checked.device.app === FIELD_APP &&
+        (fresh.role === "super_admin" ||
+          (fresh.role === "sales" && retained.cutoff.actor.selling)))
+    : await isSellingDevice(db, checked.device);
+  if (!selling) {
     // SP-0191: a Field app phone whose Selling was switched off is refused per operation (never the whole
     // sync): its field work keeps flowing, and the refused van op is final (not retryable).
     if (checked.device.app === FIELD_APP)

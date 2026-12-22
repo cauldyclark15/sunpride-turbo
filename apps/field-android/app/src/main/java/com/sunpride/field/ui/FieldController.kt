@@ -327,6 +327,7 @@ class LiveFieldBackend(
     private val environmentOrigin = environment.apiOrigin.trimEnd('/')
     private val auth = AuthClient(environment, vault, signer = signerLoader,
         phoneReceipt = com.sunpride.field.auth.KeystoreSessionVault(context,"field_phone_receipt","sunpride-field-phone-receipt-aes-v1"))
+    private val savedWork = com.sunpride.field.sell.sync.SavedWorkSender(context,environment,signerLoader)
     private val functions = ServerFunctions(environment, auth).also { it.signer = signerLoader }
     private val syncTransport = LiveBootstrapTransport(environment, auth, functions)
     private val visitTransport = com.sunpride.field.sync.LiveVisitTransport(environment, auth, functions)
@@ -351,6 +352,7 @@ class LiveFieldBackend(
         }
         // FLD-014: one sink for every AuthClient in the process (chat has its own client). A removal is never
         // downgraded to a plain ended session by a later refusal of the already-wiped session.
+        AuthClient.beforeSessionEndsSink = savedWork::remember
         AuthClient.sessionEndedSink = { removed ->
             if (removed || !sessionEnd.getBoolean("removed", false))
                 sessionEnd.edit().putBoolean("removed", removed).commit()
@@ -393,7 +395,8 @@ class LiveFieldBackend(
             check(transport.edit().putInt("epoch", 2).commit())
         }
     }
-    fun phoneSupportNeeded(): Boolean = auth.isSignedIn || auth.hasPhoneReceipts
+    fun phoneSupportNeeded(): Boolean = auth.isSignedIn || auth.hasPhoneReceipts || savedWork.hasPending()
+    suspend fun sendSavedWork(): Boolean = savedWork.sendAll()
     /** SP-0277: the normal bearer for the telemetry batch; null (sent anonymously) when signed out or unavailable now. */
     fun telemetryToken(): String? = if (!auth.isSignedIn) null else runCatching { auth.accessToken() }.getOrNull()
     private val phoneCheck = com.sunpride.field.sync.BackgroundCheck()
@@ -403,6 +406,7 @@ class LiveFieldBackend(
     override fun phoneControls(): Boolean {
         val key = sessionKey() ?: "receipts"
         return phoneCheck.run(key) {
+            runBlocking { savedWork.sendAll() }
             try {
                 auth.phoneCommands(::unsentOnPhone) { kind ->
                 when(kind) {

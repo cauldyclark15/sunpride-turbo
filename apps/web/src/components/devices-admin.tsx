@@ -140,6 +140,8 @@ const statusTone = (status: DeviceStatus) =>
       : ("danger" as const);
 
 const historyLabel: Record<string, string> = {
+  "phone.saved_work_received":
+    "Earlier saved work received from a switched-off phone",
   "people.devices.suspend": "Suspended",
   "people.devices.revoke": "Revoked",
   "people.devices.reinstate": "Reinstated",
@@ -187,6 +189,15 @@ export function deviceHistoryReason(reason: unknown): string | null {
 }
 
 const operationLabel: Record<string, string> = {
+  "truckweek.request": "Stock request",
+  "truckweek.load": "Stock received",
+  "truckweek.check": "Stock count",
+  "sale.record": "Sale",
+  "payment.record": "Payment",
+  "cash.reconcile": "Cash count",
+  "stock.reconcile": "Stock count",
+  "trip.start": "Start day",
+  "trip.close": "End day",
   "visit.checkIn": "Check-in",
   "visit.activity": "Visit activity",
   "visit.checkOut": "Check-out",
@@ -696,10 +707,10 @@ export function DevicesAdmin() {
                 </dl>
                 {device.status !== "active" ? (
                   <p className="rounded-xl bg-warning-soft p-3 text-[13px] text-warning-soft-foreground">
-                    The server now refuses this phone. Work may remain only on
-                    the phone, or may already have reached the office. Reconcile
-                    the received operations before supervised recovery or
-                    recapture.
+                    This phone has no access. Work saved before it was switched
+                    off can still be received. Work saved afterwards is not
+                    accepted. Check the received work below before entering it
+                    again.
                   </p>
                 ) : null}
                 {device.profileId && !phonePerson ? (
@@ -746,7 +757,11 @@ export function DevicesAdmin() {
                         key={`${ack.kind}:${ack.clientRequestId}`}
                         icon={<WorkspaceIcon name="sync" />}
                         title={operationLabel[ack.kind] ?? ack.kind}
-                        meta={formatManilaDateTime(ack.serverAt)}
+                        meta={
+                          ack.savedBeforeSwitchOff
+                            ? `${formatManilaDateTime(ack.serverAt)} · Saved before ${ack.switchOffReason === "person_inactive" ? "person switched off" : ack.switchOffReason === "phone_paused" ? "phone paused" : "phone removed"}`
+                            : formatManilaDateTime(ack.serverAt)
+                        }
                       />
                     ))}
                     {report.acknowledgedMore ? (

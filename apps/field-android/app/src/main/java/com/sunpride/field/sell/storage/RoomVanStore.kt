@@ -568,6 +568,9 @@ class RoomVanStore(val db: VanDatabase, override val scope: StoreScope, private 
 
     override suspend fun pending(excluding: Set<String>): List<OutboxRow> = if (!canSync()) emptyList() else
         com.sunpride.field.sell.sync.VanUploadBatch.select(dao.outboxRows(s,d).filter { it.status == "pending" && it.clientRequestId !in excluding }.sortedWith(compareBy<OutboxRow> { it.createdAt }.thenBy { it.clientRequestId }))
+    /** Upload-only reader: does not clear a hold or authorize recording/reference reads. */
+    suspend fun savedWorkPending(excluding: Set<String> = emptySet()): List<OutboxRow> =
+        com.sunpride.field.sell.sync.VanUploadBatch.select(dao.outboxRows(s,d).filter { it.status == "pending" && it.clientRequestId !in excluding }.sortedWith(compareBy<OutboxRow> { it.createdAt }.thenBy { it.clientRequestId }))
     override suspend fun canSync(): Boolean = !isDenied(scope) && dao.meta(s,d)?.authorizes(clock()) == true
     /** SP-0137 live-location pings of this scope. */
     val locations = LocationPingStore(db,scope,clock)

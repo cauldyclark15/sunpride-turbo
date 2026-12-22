@@ -149,6 +149,11 @@ beforeAll(async () => {
   await h.db`insert into inventory_balances(product_code,warehouse_code,on_hand,reserved,available,as_of,organization_id,product_id,location_id,physical_base,weighted_average_cost_minor) values('SAMPLE','TRUCK',0,0,0,now(),'sunpride',${product},${truck},0,10000)`;
   await h.db`insert into inventory_balances(product_code,warehouse_code,on_hand,reserved,available,as_of,organization_id,product_id,location_id,physical_base,available_stock_base,available_base,weighted_average_cost_minor,inventory_value_minor) values('SAMPLE','DEPOT',1000,0,1000,now(),'sunpride',${product},${depot},1000,1000,1000,10000,10000000)`;
   await h.db`insert into outlets(id,organization_id,code,name,status,custodian_org_unit_id,channel,created_by) values(${outlet},'sunpride','STORE','Sample store','active',${unit},'GT','fixture')`;
+  // Field route sales now reads the governed office hierarchy, not the legacy pricing mock.
+  await h.db`insert into customer_profiles(outlet_id,sales_org_code,distribution_channel_code,pricing_procedure_code,updated_by)
+    values(${outlet},'SAMPLE','SAMPLE','2',${manager.userId})`;
+  await h.db`insert into price_conditions(organization_id,vat_basis,sales_org_code,distribution_channel_code,combination,product_id,uom,unit_price_minor,source,effective_from,created_by,updated_by)
+    values('sunpride','inclusive','SAMPLE','SAMPLE','general',${product},'PC',12525,'sample',now()-interval '1 day',${manager.userId},${manager.userId})`;
   await h.db`insert into sample_data_rows(batch,table_name,row_id,key) values('fiscal-test','org_units',${unit},'branch')`;
   for (const method of PAYMENT_METHODS)
     await h.db`insert into fiscal_tender_rules(org_unit_id,method,label,reference_label,enabled,effective_from,sample,entered_by) values(${unit},${method.code},${method.label},${method.referenceLabel},true,now()-interval '1 day',true,${manager.profile.id})`;
