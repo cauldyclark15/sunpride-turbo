@@ -104,7 +104,8 @@ class CensusStoreTest {
         target.swap(target.stage(snapshot), "location-cursor", Long.MAX_VALUE, Long.MAX_VALUE)
         val first = target.retailTransaction { StoreLocationAttempts.begin(target, "first-capture", null, null, 1000) }
         val before = target.localCache(StoreLocationTag.ENTITY, "session")!!.json
-        val capture = CensusRules.intent(scope, payload().also { it.remove("location") }, 1001)
+        val capture = CensusRules.intent(scope, CustomerCapture.payload(UUID.randomUUID().toString(),
+            CustomerCapture.Form(registeredName = "Sample store", firstName = "Sample", lastName = "Owner"), null, 1001, null, null), 1001)
         assertThrows(org.json.JSONException::class.java) { runBlocking {
             target.enqueueCustomerCapture(capture, "", 1001)
         } }
@@ -128,6 +129,35 @@ class CensusStoreTest {
         assertTrue(reopened.retailTransaction {
             StoreLocationAttempts.advance(reopened, scope, null, 1002 + StoreLocationTag.WINDOW)
         }.reports.isEmpty())
+        Unit
+    }
+
+    @Test fun pausedGpsSurvivesEncryptedReopenAndRetriesSameCustomerWithoutChangingQueuedBytes() = runBlocking {
+        val target = store()
+        target.swap(target.stage(ScopedSnapshot("{}", null, emptyList(), emptyList(), emptyList(), emptyList())),
+            "paused-cursor", Long.MAX_VALUE, Long.MAX_VALUE)
+        val capture = CensusRules.intent(scope, CustomerCapture.payload(UUID.randomUUID().toString(),
+            CustomerCapture.Form(registeredName = "SP0407 sample store", firstName = "Sample", lastName = "Owner"), null, 1000, null, null), 1000)
+        val first = target.enqueueCustomerCapture(capture, null, 1000).last().ref
+        val before = target.history()
+        val paused = target.retailTransaction { StoreLocationAttempts.pause(target, 1001, StoreLocationStart.START_BLOCKED, first) }
+        assertEquals("start_blocked", paused.reports.single().errorCode)
+        db.close(); db = EncryptedFieldDatabase.open(context)
+        val reopened = store()
+        val session = JSONObject(reopened.localCache(StoreLocationTag.ENTITY, "session")!!.json!!)
+        assertEquals(StoreLocationTag.Status.START_BLOCKED, StoreLocationTag.status(session, capture.requestId, null, 1002))
+        assertFalse(reopened.retailTransaction { StoreLocationAttempts.advance(reopened, scope, null, 1002) }.active)
+        assertEquals(before, reopened.history())
+        val retry = reopened.retailTransaction { StoreLocationAttempts.begin(reopened, capture.requestId, null, null, 1003) }
+        assertTrue(retry.active); assertEquals(first, retry.ref); assertTrue(retry.reports.isEmpty())
+        assertEquals(1000L, JSONObject(reopened.localCache(StoreLocationTag.ENTITY, "session")!!.json!!).getLong("startedAt"))
+        val fix = payload().getJSONObject("location").put("fixTime", 1004)
+        val kept = reopened.retailTransaction { StoreLocationAttempts.advance(reopened, scope, fix, 1004, first) }
+        assertTrue(kept.queued); assertEquals("completed", kept.reports.single().status)
+        assertEquals(capture.serializedOperation, reopened.intent(capture.requestId)!!.serializedOperation)
+        val tag = reopened.history().single { it.first.kind == StoreLocationTag.KIND }.first
+        assertEquals(capture.requestId, JSONObject(tag.serializedOperation).getJSONArray("dependsOn").getString(0))
+        assertFalse(reopened.retailTransaction { StoreLocationAttempts.advance(reopened, scope, fix, 1005, first) }.queued)
         Unit
     }
 

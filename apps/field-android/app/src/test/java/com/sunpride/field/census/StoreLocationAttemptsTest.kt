@@ -148,6 +148,69 @@ class StoreLocationAttemptsTest {
         assertEquals(bytes, session(store).toString()); assertTrue(store.pending().isEmpty())
         Unit
     }
+    @Test fun refusedStartPausesWithoutDroppingBestReadingOrRestartingDeadlineAndExplicitRetryResumes() = runBlocking {
+        for (reason in StoreLocationStart.entries.filter { it != StoreLocationStart.STARTED }) {
+            val store = store()
+            val first = StoreLocationAttempts.begin(store, "capture", null, null, at)
+            StoreLocationAttempts.advance(store, partition, fix(), at)
+            val operation = store.pending().single().first
+            val pause = StoreLocationAttempts.pause(store, at + 1, reason, first.ref!!)
+            assertFalse(pause.active)
+            assertEquals(listOf(StoreLocationAttempts.Report(first.ref, "start", "failed", reason.code)), pause.reports)
+            val saved = session(store)
+            assertEquals(reason.code, saved.getString("pauseReason"))
+            assertEquals(at, saved.getLong("startedAt"))
+            assertEquals(70.0, saved.getJSONObject("best").getDouble("accuracyMeters"), 0.0)
+            assertTrue(StoreLocationAttempts.pause(store, at + 2, reason, first.ref).reports.isEmpty())
+            val passive = StoreLocationAttempts.advance(store, partition, fix(at + 3, 10.0), at + 3, first.ref)
+            assertFalse(passive.active); assertFalse(passive.queued); assertTrue(passive.reports.isEmpty())
+            assertEquals(operation, store.pending().single().first)
+            val retry = StoreLocationAttempts.begin(store, "capture", null, null, at + 4)
+            assertEquals(first.ref, retry.ref); assertTrue(retry.active); assertTrue(retry.reports.isEmpty())
+            assertEquals(at, session(store).getLong("startedAt")); assertFalse(session(store).has("pauseReason"))
+            val good = StoreLocationAttempts.advance(store, partition, fix(at + 5, 10.0), at + 5, retry.ref)
+            assertTrue(good.queued); assertEquals(listOf(completed(first.ref)), good.reports)
+            assertEquals(operation, store.history().first().first)
+        }
+    }
+    @Test fun pausedNoReadingExpiresAsFailedWithItsCauseAndNextVisitGetsANewAttempt() = runBlocking {
+        val store = store()
+        val first = StoreLocationAttempts.begin(store, "capture", null, null, at)
+        StoreLocationAttempts.pause(store, at + 1, StoreLocationStart.LOCATION_OFF, first.ref!!)
+        val expired = at + StoreLocationTag.WINDOW
+        val end = StoreLocationAttempts.advance(store, partition, null, expired)
+        assertEquals(listOf(failed(first.ref, "location_off")), end.reports)
+        assertTrue(StoreLocationAttempts.advance(store, partition, null, expired + 1).reports.isEmpty())
+        val retry = StoreLocationAttempts.begin(store, "capture", null, null, expired + 2)
+        assertNotEquals(first.ref, retry.ref); assertFalse(session(store).has("best"))
+        assertTrue(store.pending().isEmpty())
+    }
+    @Test fun lateServiceFailureOrFixCannotTouchAnotherAttemptAndHeldWorkStaysUnchanged() = runBlocking {
+        val store = store()
+        val first = StoreLocationAttempts.begin(store, "capture", null, null, at)
+        StoreLocationAttempts.begin(store, null, "other-store", null, at + 1)
+        val bytes = session(store).toString()
+        assertEquals(StoreLocationAttempts.Update(), StoreLocationAttempts.pause(store, at + 2, StoreLocationStart.START_BLOCKED, first.ref!!))
+        assertEquals(StoreLocationAttempts.Update(), StoreLocationAttempts.advance(store, partition, fix(at + 2, 10.0), at + 2, first.ref))
+        assertEquals(bytes, session(store).toString()); assertTrue(store.pending().isEmpty())
+        val ref = session(store).getString("attemptId")
+        store.holdForReview()
+        assertEquals(StoreLocationAttempts.Update(), StoreLocationAttempts.pause(store, at + 3, StoreLocationStart.PERMISSION_OFF, ref))
+        assertEquals(bytes, session(store).toString())
+    }
+    @Test fun failedPausePersistenceDoesNotPublishAFailureOrLoseTheAttempt() = runBlocking {
+        val store = store()
+        val first = StoreLocationAttempts.begin(store, "capture", null, null, at)
+        val bytes = session(store).toString()
+        val failure = object : FieldStore by store {
+            override suspend fun putLocalCache(entity: String, key: String, json: String, at: Long, keepPrefix: String) { error("Injected write failure") }
+        }
+        assertThrows(IllegalStateException::class.java) { runBlocking {
+            StoreLocationAttempts.pause(failure, at + 1, StoreLocationStart.PROVIDER_ERROR, first.ref!!)
+        } }
+        assertEquals(bytes, session(store).toString())
+        Unit
+    }
     @Test fun failedPersistenceOrEnqueueCannotReturnAStartOrCompletionToPublish() = runBlocking {
         val store = store()
         val writeFailure = object : FieldStore by store {

@@ -844,25 +844,19 @@ class LiveFieldBackend(
     private fun startStoreLocationService(update: StoreLocationAttempts.Update, epoch: Long, partition: StoreScope) {
         if (!update.active) return
         check(epoch == authorizationEpoch && storedScope() == partition && isSignedIn)
-        if (!com.sunpride.field.census.StoreLocationService.start(context)) {
-            val stopped = withStore { store -> store.retailTransaction {
-                if (epoch != authorizationEpoch || storedScope() != partition || !isSignedIn)
-                    return@retailTransaction StoreLocationAttempts.Update()
-                val result = StoreLocationAttempts.stop(store, System.currentTimeMillis(), "gps_unavailable", update.ref)
-                check(epoch == authorizationEpoch && storedScope() == partition && isSignedIn)
-                result
-            } }
-            stopped.reports.forEach { it.record() }
-            error("Could not start GPS")
+        val result = com.sunpride.field.census.StoreLocationService.start(context, requireNotNull(update.ref))
+        if (result != com.sunpride.field.census.StoreLocationStart.STARTED) {
+            pauseStoreLocations(result, requireNotNull(update.ref), epoch, locationAccount())
+            throw com.sunpride.field.census.StoreLocationStart.Failure(result)
         }
     }
-    private fun advanceStoreLocations(fix: JSONObject?, epoch: Long, account: String?): StoreLocationAttempts.Update {
+    private fun advanceStoreLocations(fix: JSONObject?, epoch: Long, account: String?, expectedRef: String? = null): StoreLocationAttempts.Update {
         if (!isSignedIn || epoch != authorizationEpoch || account != locationAccount()) return StoreLocationAttempts.Update()
         val partition = storedScope() ?: return StoreLocationAttempts.Update()
         val update = withStore { store -> store.retailTransaction {
             if (!isSignedIn || epoch != authorizationEpoch || account != locationAccount() || storedScope() != partition)
                 return@retailTransaction StoreLocationAttempts.Update()
-            val result = StoreLocationAttempts.advance(store, partition, fix, System.currentTimeMillis())
+            val result = StoreLocationAttempts.advance(store, partition, fix, System.currentTimeMillis(), expectedRef)
             check(epoch == authorizationEpoch && storedScope() == partition && isSignedIn)
             result
         } }
@@ -871,8 +865,20 @@ class LiveFieldBackend(
         if (update.queued) runCatching { com.sunpride.field.sync.work.SyncWork.enqueue(context) }
         return update
     }
-    fun improveStoreLocations(fix: JSONObject?, epoch: Long, account: String?): Boolean =
-        advanceStoreLocations(fix, epoch, account).active
+    fun improveStoreLocations(fix: JSONObject?, epoch: Long, account: String?, expectedRef: String): Boolean =
+        advanceStoreLocations(fix, epoch, account, expectedRef).active
+    fun pauseStoreLocations(reason: com.sunpride.field.census.StoreLocationStart, expectedRef: String, epoch: Long, account: String?) {
+        if (!isSignedIn || epoch != authorizationEpoch || account != locationAccount()) return
+        val partition = storedScope() ?: return
+        val update = withStore { store -> store.retailTransaction {
+            if (!isSignedIn || epoch != authorizationEpoch || account != locationAccount() || storedScope() != partition)
+                return@retailTransaction StoreLocationAttempts.Update()
+            val result = StoreLocationAttempts.pause(store, System.currentTimeMillis(), reason, expectedRef)
+            check(isSignedIn && epoch == authorizationEpoch && storedScope() == partition)
+            result
+        } }
+        update.reports.forEach { it.record() }
+    }
     private fun resumeStoreLocations() {
         val epoch = authorizationEpoch; val partition = storedScope() ?: return
         val update = advanceStoreLocations(null, epoch, locationAccount())

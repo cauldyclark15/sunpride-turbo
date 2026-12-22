@@ -45,12 +45,18 @@ object StoreLocationAttempts {
         val previous = read(store)
         val session = StoreLocationTag.retry(previous, captureId, outletId, initial, now)
         // Check GPS again resumes this attempt, not a new Start and not a new 15-minute window.
-        return if (session === previous) Update(reference(session), active = true)
-        else replace(store, session, now)
+        return if (session === previous) {
+            if (session.has("pauseReason")) {
+                session.remove("pauseReason")
+                save(store, session, now)
+            }
+            Update(reference(session), active = true)
+        } else replace(store, session, now)
     }
-    suspend fun advance(store: FieldStore, partition: StoreScope, fix: JSONObject?, now: Long): Update {
+    suspend fun advance(store: FieldStore, partition: StoreScope, fix: JSONObject?, now: Long, expectedRef: String? = null): Update {
         if (store.isHeld()) return Update()
         val session = read(store) ?: return Update()
+        if (expectedRef != null && reference(session) != expectedRef) return Update()
         if (StoreLocationTag.active(session, now) && !store.isLeaseValid(now))
             return stop(store, now, "access_expired", reference(session))
         val before = session.toString()
@@ -58,6 +64,19 @@ object StoreLocationAttempts {
         if (tick.improved) store.enqueue(StoreLocationTag.intent(partition, session, requireNotNull(fix), now), now)
         if (session.toString() != before) save(store, session, now)
         return Update(reference(session), tick.active, tick.improved, report(session, tick.report))
+    }
+    /** Persist an actionable start refusal without destroying this attempt's deadline or best reading.
+     * Passive startup checks must not repeatedly relaunch it; only an explicit at-store retry clears it. */
+    suspend fun pause(store: FieldStore, now: Long, reason: StoreLocationStart, expectedRef: String): Update {
+        require(reason != StoreLocationStart.STARTED)
+        if (store.isHeld()) return Update()
+        val session = read(store) ?: return Update()
+        if (reference(session) != expectedRef || !StoreLocationTag.active(session, now)) return Update()
+        if (!store.isLeaseValid(now)) return stop(store, now, "access_expired", expectedRef)
+        if (session.optString("pauseReason") == reason.code) return Update(reference(session))
+        session.put("pauseReason", reason.code)
+        save(store, session, now)
+        return Update(reference(session), reports = listOf(Report(reference(session), "start", "failed", reason.code)))
     }
     /** A refused service start must end only the attempt that requested it, not a later replacement. */
     suspend fun stop(store: FieldStore, now: Long, reason: String, expectedRef: String?): Update {

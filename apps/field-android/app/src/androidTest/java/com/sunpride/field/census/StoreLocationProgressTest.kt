@@ -19,6 +19,14 @@ import org.junit.Test
 /** SP-0336: presentation fixtures only, not satellite or background-service proof. */
 class StoreLocationProgressTest {
     @get:Rule val rule = createAndroidComposeRule<androidx.activity.ComponentActivity>()
+    private fun shot(name: String) {
+        rule.waitForIdle()
+        val bitmap = checkNotNull(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
+        java.io.File(rule.activity.getExternalFilesDir(null), "sp407-$name.png").outputStream().use {
+            check(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+        }
+        bitmap.recycle()
+    }
 
     @Test fun timeoutExplainsThatCustomerIsKeptAndOffersANextVisitRetry() {
         val status = mutableStateOf(StoreLocationTag.Status.WAITING)
@@ -35,6 +43,28 @@ class StoreLocationProgressTest {
         rule.onNodeWithText("Tag location now").performScrollTo().assertIsEnabled().performClick()
         rule.runOnIdle { assertEquals(1, taps); status.value = StoreLocationTag.Status.KEPT }
         rule.onNodeWithText(StoreLocationTag.Status.KEPT.message).performScrollTo().assertExists()
+    }
+
+    @Test fun persistedPermissionRefusalOffersAppSettingsAndRestoresAfterScreenReopen() {
+        val generation = androidx.compose.runtime.mutableIntStateOf(0)
+        val backend = object : com.sunpride.field.ui.FieldBackend {
+            override val isSignedIn = true
+            override fun loadSigner(): com.sunpride.field.device.DeviceSigner = error("unused")
+            override fun signIn(email: String, password: String) = Unit
+            override fun signOut() = Unit
+            override fun refreshEnrollment(signer: com.sunpride.field.device.DeviceSigner) = com.sunpride.field.auth.EnrollmentState.SignedOut
+            override fun storeLocationStatus(captureId: String?, outletId: String?) = StoreLocationTag.Status.PERMISSION_OFF
+        }
+        rule.setContent { androidx.compose.runtime.key(generation.intValue) { MaterialTheme {
+            Column(Modifier.verticalScroll(rememberScrollState())) { TagStoreLocation(backend, captureId = "sample-capture") }
+        } } }
+        rule.waitUntil(10_000) { rule.onAllNodes(androidx.compose.ui.test.hasText("Open app settings")).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText(StoreLocationTag.Status.PERMISSION_OFF.message).performScrollTo().assertExists()
+        rule.onNodeWithText("Open app settings").performScrollTo().assertIsEnabled()
+        rule.runOnIdle { generation.intValue++ }
+        rule.waitUntil(10_000) { rule.onAllNodes(androidx.compose.ui.test.hasText("Open app settings")).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Tag location now").performScrollTo().assertIsEnabled()
+        shot("permission-retry")
     }
 
     @Test fun startupFailureIsVisibleBesideRetryAndStartingCannotBeDoubleTapped() {

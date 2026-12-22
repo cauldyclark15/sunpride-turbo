@@ -33,7 +33,15 @@ fun TagStoreLocation(backend: FieldBackend?, outletId: String? = null, captureId
     fun gpsEnabled() = runCatching {
         (context.getSystemService(Context.LOCATION_SERVICE) as LocationManager).isProviderEnabled(LocationManager.GPS_PROVIDER)
     }.getOrDefault(false)
-    // Read the encrypted attempt on reopen; only an active attempt needs periodic disk reads.
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle, outletId, captureId, epoch) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) { message = null; refresh++ }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    // Read the encrypted attempt on reopen and return from settings; paused attempts need no polling.
     LaunchedEffect(backend, outletId, captureId, epoch, refresh) {
         do {
             gpsOff = !gpsEnabled()
@@ -56,18 +64,31 @@ fun TagStoreLocation(backend: FieldBackend?, outletId: String? = null, captureId
         try {
             withContext(Dispatchers.IO) { requireNotNull(backend).tagStoreLocation(captureId, outletId) }
         } catch (e: CancellationException) { throw e }
+        catch (e: StoreLocationStart.Failure) { status = when (e.reason) {
+            StoreLocationStart.PERMISSION_OFF -> StoreLocationTag.Status.PERMISSION_OFF
+            StoreLocationStart.LOCATION_OFF -> StoreLocationTag.Status.LOCATION_OFF
+            StoreLocationStart.START_BLOCKED -> StoreLocationTag.Status.START_BLOCKED
+            else -> StoreLocationTag.Status.PROVIDER_ERROR
+        } }
         catch (_: Exception) { message = "Could not start tagging. Check precise location permission and today's access, then try again. Your customer is still saved." }
         finally { busy = false; refresh++ }
     } }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
-        if (granted[Manifest.permission.ACCESS_FINE_LOCATION] == true) start() else message = "Allow precise location to tag this store. You can still save without it."
+        if (granted[Manifest.permission.ACCESS_FINE_LOCATION] == true) start()
+        else { status = StoreLocationTag.Status.PERMISSION_OFF; message = null }
     }
     StoreLocationProgress(status, message, busy, {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) start()
         else permission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
     })
-    if (gpsOff) {
-        Text("Phone Location is off. GPS needs Location on, but does not need mobile signal.")
+    if (status == StoreLocationTag.Status.PERMISSION_OFF) {
+        SecondaryButton("Open app settings", {
+            runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                android.net.Uri.parse("package:${context.packageName}"))) }
+                .onFailure { message = "Open your phone settings, choose Sunpride, then allow precise location." }
+        })
+    }
+    if (gpsOff || status == StoreLocationTag.Status.LOCATION_OFF) {
         SecondaryButton("Open location settings", {
             runCatching { context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }
                 .onFailure { message = "Open your phone settings and turn on Location, then try tagging again." }

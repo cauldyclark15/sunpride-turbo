@@ -25,17 +25,13 @@ import org.json.JSONObject
 /** Started while the app is visible; keeps direct satellite GPS working when the screen closes. */
 class StoreLocationService : Service() {
     companion object {
-        fun start(context: Context): Boolean {
-            if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return false
-            return runCatching {
-                val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
-                if (!manager.isProviderEnabled(LocationManager.GPS_PROVIDER)) false
-                else {
-                    ContextCompat.startForegroundService(context, Intent(context, StoreLocationService::class.java))
-                    true
-                }
-            }.getOrDefault(false)
-        }
+        private const val ATTEMPT = "attempt"
+        private fun permission(context: Context) = ContextCompat.checkSelfPermission(context,
+            Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        fun start(context: Context, ref: String): StoreLocationStart = StoreLocationStart.attempt(
+            { permission(context) },
+            { (context.getSystemService(Context.LOCATION_SERVICE) as LocationManager).isProviderEnabled(LocationManager.GPS_PROVIDER) },
+            { ContextCompat.startForegroundService(context, Intent(context, StoreLocationService::class.java).putExtra(ATTEMPT, ref)) })
     }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val fixes = Channel<JSONObject>(Channel.CONFLATED)
@@ -52,8 +48,13 @@ class StoreLocationService : Service() {
             .put("fixTime", l.time).put("provider", "gps").put("mockSignal", com.sunpride.integrity.DeviceIntegrity.mock(l, com.sunpride.field.BuildConfig.E2E_MOCK_LOCATION))
             .put("speedMetersPerSecond", if (l.hasSpeed()) l.speed.toDouble() else 0.0)
     }
+    @android.annotation.SuppressLint("MissingPermission") // StoreLocationStart checks immediately before registration.
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        try {
+        val ref = intent?.getStringExtra(ATTEMPT) ?: run { stopSelf(); return START_NOT_STICKY }
+        val epoch = backend.authorizationEpoch
+        val account = backend.locationAccount()
+        val result = StoreLocationStart.attempt({ permission(this) },
+            { manager.isProviderEnabled(LocationManager.GPS_PROVIDER) }) {
             val nm = getSystemService(NotificationManager::class.java)
             nm.createNotificationChannel(NotificationChannel("store_gps", "Store location", NotificationManager.IMPORTANCE_LOW))
             val notification = NotificationCompat.Builder(this, "store_gps").setSmallIcon(android.R.drawable.ic_menu_mylocation)
@@ -61,23 +62,25 @@ class StoreLocationService : Service() {
                 .setStyle(NotificationCompat.BigTextStyle().bigText(StoreLocationTag.TIP)).setOngoing(true).setSilent(true).build()
             ServiceCompat.startForeground(this, 4251, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
             if (!listening) {
-                if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) { stopSelf(); return START_NOT_STICKY }
                 manager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 5_000L, 0f, listener, Looper.getMainLooper())
                 listening = true
             }
-            running?.cancel()
-            running = scope.launch {
-                val epoch = backend.authorizationEpoch
-                val account = backend.locationAccount()
-                while (isActive && backend.isSignedIn && epoch == backend.authorizationEpoch && account == backend.locationAccount()) {
+        }
+        running?.cancel()
+        while (fixes.tryReceive().isSuccess) { /* A previous target's buffered fix is never reused. */ }
+        running = scope.launch {
+            try {
+                if (result != StoreLocationStart.STARTED) {
+                    backend.pauseStoreLocations(result, ref, epoch, account)
+                } else while (isActive && backend.isSignedIn && epoch == backend.authorizationEpoch && account == backend.locationAccount()) {
                     val fix = withTimeoutOrNull(5_000) { fixes.receive() }
-                    val active = runCatching { backend.improveStoreLocations(fix, epoch, account) }.getOrDefault(false)
-                    if (!active) break
+                    if (!backend.improveStoreLocations(fix, epoch, account, ref)) break
                 }
-                handler.post { stopSelfResult(startId) }
-            }
-        } catch (_: Exception) { stopSelf() }
-        return START_NOT_STICKY // a foreground launch resumes any unexpired encrypted sessions
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { /* Storage/access failures must not crash the app or invent a GPS result. */ }
+            finally { handler.post { stopSelfResult(startId) } }
+        }
+        return START_NOT_STICKY // only an explicit at-store retry resumes a refused start
     }
     override fun onDestroy() {
         if (listening) manager.removeUpdates(listener)
