@@ -522,3 +522,161 @@ test("SP-0221 the replacement list offers only people who can sign in", async ()
   expect(signIn).toContain(withAccount.profileId);
   expect(signIn).not.toContain(noAccount.id);
 });
+
+test("SP-0411 verified Field sync refreshes contact and build details without growing either audit history", async () => {
+  const owner = await person("SAMPLE contact history owner");
+  const who = await phone(owner);
+  const counts = async () =>
+    h.db`select
+      (select count(*)::int from fiscal_audit_events where table_name='registered_devices' and row_id=${who.deviceId}) as fiscal,
+      (select count(*)::int from audit_logs where entity_type='registered_devices' and entity_id=${who.deviceId}) as shared`;
+  const before = await counts();
+  await h.db`update registered_devices set last_seen_at=now()-interval '1 day' where id=${who.deviceId}`;
+  for (const version of [411, 412, 412]) {
+    const sync = await signedPost(
+      h,
+      who,
+      "/api/sync/pull",
+      {
+        version: 2,
+        app: who.app,
+        deviceId: who.deviceId,
+        since: null,
+        pageCursor: null,
+        scopes: [
+          {
+            scopeId: region,
+            projection: "field.bundle",
+            params: { dayFrom: manilaDate(Date.now()) },
+          },
+        ],
+        limit: 100,
+      },
+      {
+        headers: {
+          "x-app-version-code": String(version),
+          "x-app-version-name": `sample.${version}`,
+          "x-device-manufacturer": "SAMPLE",
+          "x-device-model": "History handset",
+        },
+      },
+    );
+    expect(sync.res.status, JSON.stringify(sync.body)).toBe(200);
+  }
+  const [device] =
+    await h.db`select last_seen_at,app_version_code,app_version_name from registered_devices where id=${who.deviceId}`;
+  expect(+new Date(device.last_seen_at)).toBeGreaterThan(Date.now() - 60_000);
+  expect(device.app_version_code).toBe(412);
+  expect(device.app_version_name).toBe("sample.412");
+  expect(await counts()).toEqual(before);
+});
+
+test("SP-0411 phone history retains named registration, pause, handover and loss ahead of over 100 old no-change rows", async () => {
+  const owner = await person("SAMPLE history first owner");
+  const replacement = await person("SAMPLE history next owner");
+  const key = await deviceKey();
+  const registration = await call("register", office, {
+    profileId: owner.profileId,
+    app: "field-android",
+    publicKeySpki: key.publicKeySpki,
+    inventoryTag: "SAMPLE history phone",
+  });
+  expect(registration.status).toBe(200);
+  const deviceId = registration.body.deviceId;
+  /** @type {Array<[string, Record<string, string>]>} */
+  const actions = [
+    ["suspend", { reason: "other" }],
+    ["reinstate", { reason: "found" }],
+    ["reassign", { profileId: replacement.profileId }],
+    ["lost", {}],
+  ];
+  for (const [action, extra] of actions) {
+    expect((await call(action, office, { deviceId, ...extra })).status).toBe(
+      200,
+    );
+  }
+  // Fixture of the old capture's identical snapshots. The shared index is still
+  // written by the real fiscal-audit trigger, and both histories stay append-only.
+  await h.db`insert into fiscal_audit_events(table_name,row_id,action,actor_subject,before_facts,after_facts,created_at)
+    select 'registered_devices',d.id::text,'UPDATE','system:unattributed',
+      fiscal_audit_facts(to_jsonb(d)),fiscal_audit_facts(to_jsonb(d)),
+      now()+interval '1 minute'+n*interval '1 millisecond'
+    from registered_devices d cross join generate_series(1,105) n where d.id=${deviceId}`;
+  const raw =
+    await h.db`select subject from audit_logs where entity_id=${deviceId} order by created_at desc limit 100`;
+  expect(raw).toHaveLength(100);
+  expect(
+    raw.every((/** @type {any} */ r) => r.subject === "system:unattributed"),
+  ).toBe(true);
+  const report = await call(`report?deviceId=${deviceId}`, office);
+  expect(report.status).toBe(200);
+  for (const action of [
+    "device.registered",
+    "people.devices.suspend",
+    "people.devices.reinstate",
+    "people.devices.reassign",
+    "people.devices.lost",
+  ]) {
+    expect(report.body.history).toContainEqual(
+      expect.objectContaining({
+        action,
+        actorName: "SAMPLE office",
+      }),
+    );
+  }
+  const statusChanges = report.body.history.filter(
+    (/** @type {any} */ r) => r.action === "data.update",
+  );
+  expect(statusChanges).toHaveLength(3);
+  expect(
+    statusChanges.every(
+      (/** @type {any} */ r) => r.actorName === "SAMPLE office",
+    ),
+  ).toBe(true);
+  expect(report.body.assignments).toHaveLength(2);
+  expect(
+    report.body.assignments.map((/** @type {any} */ r) => r.personName).sort(),
+  ).toEqual(["SAMPLE history first owner", "SAMPLE history next owner"]);
+  const [kept] = await h.db`select count(*)::int as n from audit_logs
+    where entity_type='registered_devices' and entity_id=${deviceId} and subject='system:unattributed'`;
+  expect(kept.n).toBe(105);
+});
+
+test("SP-0411 only known no-change phone snapshots are hidden, not other or incomplete history", async () => {
+  const owner = await person("SAMPLE older history owner");
+  const who = await phone(owner);
+  for (const [entity, details] of [
+    ["registered_devices", "older_details"],
+    ["registered_devices", JSON.stringify({ reason: "incomplete_details" })],
+    [
+      "registered_devices",
+      JSON.stringify({
+        before: null,
+        after: { status: "active" },
+        reason: "changed_details",
+      }),
+    ],
+    [
+      "device",
+      JSON.stringify({ before: {}, after: {}, reason: "other_history" }),
+    ],
+    [
+      "registered_devices",
+      JSON.stringify({ before: {}, after: {}, reason: "empty_update" }),
+    ],
+  ]) {
+    await h.db`insert into audit_logs(subject,action,entity_type,entity_id,details)
+      values(${office.userId},'data.update',${entity},${who.deviceId},${details})`;
+  }
+  const report = await call(`report?deviceId=${who.deviceId}`, office);
+  expect(report.status).toBe(200);
+  const reasons = report.body.history.map((/** @type {any} */ r) => r.reason);
+  for (const kept of [
+    "older_details",
+    "incomplete_details",
+    "changed_details",
+    "other_history",
+  ])
+    expect(reasons).toContain(kept);
+  expect(reasons).not.toContain("empty_update");
+});

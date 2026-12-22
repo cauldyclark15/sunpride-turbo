@@ -204,8 +204,19 @@ export async function deviceReport(c, p) {
     order by effective_from desc,id desc limit 101`;
   /** @type {Row[]} */ const operations =
     await c.db`select client_op_id,op_type,status,ack,server_time from op_receipts where device_id=${device.id} order by server_time desc limit 100`;
+  // Filter the old contact-only capture before LIMIT, so it cannot crowd out
+  // custody events. Keep every stored audit row, meaningful change and legacy
+  // entry whose snapshots are absent or unreadable.
   /** @type {Row[]} */ const audits =
-    await c.db`select a.action,a.created_at,a.details,p.name as actor_name from audit_logs a left join profiles p on p.auth_subject=a.subject where a.entity_id=${device.id} order by a.created_at desc limit 100`;
+    await c.db`select a.action,a.created_at,a.details,p.name as actor_name
+      from audit_logs a left join profiles p on p.auth_subject=a.subject
+      where a.entity_id=${device.id} and case
+        when a.entity_type='registered_devices' and a.action='data.update' and a.details is json object then
+          not (a.details::jsonb ?& array['before','after']
+            and (a.details::jsonb->'before') is not distinct from (a.details::jsonb->'after'))
+        else true
+      end
+      order by a.created_at desc,a.id desc limit 100`;
   return {
     device: {
       deviceId: device.id,
