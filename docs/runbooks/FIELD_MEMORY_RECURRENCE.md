@@ -55,8 +55,10 @@ aggregate counts cannot isolate which retained objects caused an exit. Keep all
 those records; do not suppress background exits or claim that fewer allocations
 proves every reported kill is fixed.
 
-SP-0387 is an ancestor of the recorded beta.120 source. The other reported builds
-predate that fix. A production follow-up must distinguish occurrence time from
+SP-0387 is an ancestor of the recorded beta.120 source. The operations log also
+records its critical phone update as beta.118, before beta.119 was published;
+beta.119 must not be dismissed as a pre-fix build. Builds .110, .111, .112 and .114
+were published before that correction. A production follow-up must distinguish occurrence time from
 receipt time, old builds from builds carrying the changes, and foreground from
 background process importance. This issue does not change the nightly detector or
 rewrite existing telemetry to improve its reported numbers.
