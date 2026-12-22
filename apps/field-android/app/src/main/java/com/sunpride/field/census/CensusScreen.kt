@@ -218,7 +218,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
     // A holder restored after opening is newer than these inputs. Hydrate it before
     // automatic retention can replace it; ordinary local edits acknowledge their own writes below.
     LaunchedEffect(held) {
-        if (!edit && held != draftSource && keep.session == draftSession && backend?.customerDraftOwner == draftOwner) {
+        if (!edit && keep.shouldRestore(held, draftSource) && keep.session == draftSession && backend?.customerDraftOwner == draftOwner) {
             held?.let { restored ->
                 form = restored.form; fix = restored.fix; jpeg = restored.photo
                 mode = if (restored.fix == null) "" else "gps"

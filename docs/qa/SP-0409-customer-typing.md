@@ -14,7 +14,7 @@ Rebase `sp/409` onto `origin/main` first, preserving the existing preparation co
     export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
     export ANDROID_HOME=/work/android-sdk
     flock /tmp/sp-gradle.lock ./gradlew assembleDevRelease \
-      -PSUNPRIDE_DEV_API_ORIGIN=http://127.0.0.1:5030 \
+      -PSUNPRIDE_DEV_API_ORIGIN=http://127.0.0.1:5032 \
       -I ../../docs/qa/SP-0409-local-transport.gradle \
       -Pkotlin.compiler.execution.strategy=in-process --console=plain
 
@@ -30,7 +30,7 @@ Wrap the whole install, typing, inspection and restoration session in:
 
     /home/jc/.hermes/scripts/sunpride-ops/phone.sh bash -c '...'
 
-Inside that wrapper use only /work/android-sdk/platform-tools/adb -s "$PHONE". Reach the lane with reverse tcp:5030 tcp:5030. Never start an emulator, clear app data, replace com.sunpride.field.beta, or interrupt another phone holder. Preserve any existing DEV work; use the sample account in the lane.
+Inside that wrapper use only /work/android-sdk/platform-tools/adb -s "$PHONE". The host API stays on port 5030; the APK above uses device port 5032, reached with reverse tcp:5032 tcp:5030. Never start an emulator, clear app data, replace com.sunpride.field.beta, or interrupt another phone holder. Preserve any existing DEV work; use the sample account in the lane.
 
 1. Record device model, keyboard, screen size and the exact DEV artifact. Record the installed beta identity without changing it.
 2. Sign into the sample account, open Customers > Add customer and focus Registered Name.
@@ -39,6 +39,8 @@ Inside that wrapper use only /work/android-sdk/platform-tools/adb -s "$PHONE". R
 5. If reproduced, fix the input path and repeat the identical release-build trials. Also check cursor insertion, deletion, paste, moving between fields, immediate Save as draft and reopening the saved draft. Confirm that saved values match the visible values, allowing only existing blur normalization.
 6. Save screenshots or a recording and the actual observed values. Keep synthetic-storage instrumentation results separate from the real app and keyboard proof.
 7. Remove the lane reverse and verify the beta identity is unchanged before releasing the phone.
+
+For numeric-keypad repeats, select the existing number by touch and clear it with the keypad's backspace. Keep hardware Ctrl+A/Delete experiments separate: those returned empty numeric entries on both comparison artifacts and are not the phone-only typing acceptance. Always verify the field is empty and focused before starting a timed trial; a failed clear or missing focus invalidates preparation, not the subsequent typing result.
 
 A successful build, JVM test, whole-string text injection or fake-storage screen test does not establish that real keyboard input is correct on a slower phone. If release trials do not reproduce the problem, record that result and lower the priority rather than claiming an unverified fix.
 

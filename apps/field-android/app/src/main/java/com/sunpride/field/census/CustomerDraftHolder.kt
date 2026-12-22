@@ -41,6 +41,11 @@ class CustomerDraftHolder {
 
     fun keep(d: CustomerCapture.Draft) { customers = customers.keep(d); loaded = true }
 
+    /** A delayed screen effect may have captured the holder before a newer local
+     * keystroke was retained. Only the holder's current snapshot can hydrate inputs. */
+    fun shouldRestore(captured: CustomerCapture.Draft?, source: CustomerCapture.Draft?): Boolean =
+        draft === captured && captured != source
+
     /** A slow initial disk read must not replace a form already retained by another
      * screen in the same session. Call on the UI thread after the read finishes. */
     fun restoreIfUnloaded(json: String?): Boolean {

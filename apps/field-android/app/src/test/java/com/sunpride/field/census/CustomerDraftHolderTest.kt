@@ -58,6 +58,43 @@ class CustomerDraftHolderTest {
         assertArrayEquals(full.photo, holder.draft!!.photo)
     }
 
+    @Test fun aDelayedLocalEchoCannotRestoreEarlierLettersOrDigits() {
+        val holder = CustomerDraftHolder()
+        val first = full.copy(form = full.form.copy(registeredName = "q", mobileNo = "09"))
+        holder.keep(first)
+        val captured = holder.draft
+        val newest = full.copy(form = full.form.copy(registeredName = "qw", mobileNo = "091"))
+        holder.keep(newest)
+        val source = holder.draft
+        // The old held != source check accepted this stale effect after the newer SideEffect.
+        assertNotEquals(captured, source)
+        assertFalse(holder.shouldRestore(captured, source))
+        assertEquals("qw", holder.draft!!.form.registeredName)
+        assertEquals("091", holder.draft!!.form.mobileNo)
+    }
+
+    @Test fun theCurrentExternalRestoreStillHydratesTheScreenOnce() {
+        val holder = CustomerDraftHolder().apply { keep(full) }
+        val source = holder.draft
+        val external = full.copy(form = full.form.copy(registeredName = "Reopened customer"))
+        holder.replace(CustomerDrafts(active = external))
+        val captured = holder.draft
+        assertTrue(holder.shouldRestore(captured, source))
+        assertFalse(holder.shouldRestore(captured, captured))
+    }
+
+    @Test fun aSupersededExternalRestoreCannotReplaceANewerOne() {
+        val holder = CustomerDraftHolder().apply { keep(full) }
+        val source = holder.draft
+        val older = full.copy(form = full.form.copy(registeredName = "Older"))
+        holder.replace(CustomerDrafts(active = older))
+        val captured = holder.draft
+        val newer = full.copy(form = full.form.copy(registeredName = "Newer"))
+        holder.replace(CustomerDrafts(active = newer))
+        assertFalse(holder.shouldRestore(captured, source))
+        assertTrue(holder.shouldRestore(holder.draft, source))
+    }
+
     @Test fun savedWordingSaysCustomer() {
         assertEquals("Sent · awaiting approval", SAVED_ONLINE)
         assertEquals("Saved on phone · will send when connected", SAVED_OFFLINE)
