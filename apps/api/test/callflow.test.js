@@ -275,12 +275,13 @@ test("F-120 no-order closes require a snapshotted controlled reason for every ou
   expect((await push(f, await end(f, id)))[0].status).toBe("applied");
 });
 // SP-0410: office review is the order's outcome, not a barrier to ending the store visit.
-test("SP-0410 a received review order ends the planned call and leaves the next store usable", async () => {
+test("SP-0410 a received review order ends the call and leaves the next store usable", async () => {
   const { drainFieldOrders } =
     await import("../src/domains/orders/field-queue.js");
   const { digest } = await import("../src/domains/coverage/workflow.js");
-  for (const reviewCode of ["unknown_store", "store_not_set_up"]) {
+  for (const cause of ["unknown_store", "store_not_set_up", "mcp_required"]) {
     const f = await fixture();
+    const reviewCode = cause === "mcp_required" ? "needs_review" : cause;
     // The callflow fixture has an intentionally opaque approval. Commercial capture needs signed content.
     const [plan] = await h.db`select * from coverage_plans where id=${f.plan}`;
     const signed = {
@@ -303,9 +304,20 @@ test("SP-0410 a received review order ends the planned call and leaves the next 
       await h.db`insert into call_sheet_accounts(organization_id,outlet_id,revision,header_account_name,updated_by,updated_at)
       values('sunpride',${f.outlet},1,'Sample store',${f.d.userId},${new Date(f.now - 86400000)}) returning id`;
     await h.db`insert into call_sheet_account_lines(call_sheet_account_id,ordinal,product_id) values(${account.id},0,${f.sku})`;
-    if (reviewCode === "unknown_store")
+    if (cause === "unknown_store")
       await h.db`update outlet_customer_links set deleted_at=now() where outlet_id=${f.outlet}`;
-    const s = await start(f);
+    if (cause === "mcp_required") {
+      await h.db`update coverage_plans set status='draft' where id=${f.plan}`;
+      const { requireApprovedMcp } =
+        await import("../src/domains/coverage/plotting.js");
+      await expect(
+        requireApprovedMcp(h.db, f.d.profile.id, f.day),
+      ).rejects.toMatchObject({ code: "mcp_required" });
+    }
+    const s = await start(
+      f,
+      cause === "mcp_required" ? { plannedVisitId: null } : {},
+    );
     expect(s.result.status).toBe("applied");
     const id = s.result.ack.entityId;
     const order = operation("visit.activity", {
@@ -378,6 +390,54 @@ test("SP-0410 a received review order ends the planned call and leaves the next 
       (await start(next, { plannedVisitId: null, location: null })).result,
     ).toMatchObject({ status: "applied" });
   }
+});
+
+test("SP-0410 order and End uploaded together remain accepted once before office review", async () => {
+  const { drainFieldOrders } =
+    await import("../src/domains/orders/field-queue.js");
+  const f = await fixture();
+  await h.db`update coverage_plans set status='draft' where id=${f.plan}`;
+  const [account] =
+    await h.db`insert into call_sheet_accounts(organization_id,outlet_id,revision,header_account_name,updated_by,updated_at)
+    values('sunpride',${f.outlet},1,'Sample store',${f.d.userId},${new Date(f.now - 86400000)}) returning id`;
+  await h.db`insert into call_sheet_account_lines(call_sheet_account_id,ordinal,product_id) values(${account.id},0,${f.sku})`;
+  const s = await start(f, { plannedVisitId: null });
+  expect(s.result.status).toBe("applied");
+  const id = s.result.ack.entityId;
+  const order = operation("visit.activity", {
+    visitId: id,
+    deviceTime: f.now + 1,
+    activity: {
+      kind: "order_intent",
+      clientOrderId: crypto.randomUUID(),
+      lines: [{ productId: f.sku, uom: "PC", quantity: 1 }],
+    },
+  });
+  order.dependsOn = [s.op.clientOpId];
+  const e = await end(f, id, {
+    outcome: "completed",
+    reasonCode: null,
+    zeroSaleReason: null,
+  });
+  e.dependsOn = [order.clientOpId];
+  expect(
+    (await push(f, order, e)).map((/** @type {any} */ r) => r.status),
+  ).toEqual(["applied", "applied"]);
+  expect(
+    (await push(f, order, e)).map((/** @type {any} */ r) => r.status),
+  ).toEqual(["duplicate", "duplicate"]);
+  expect(
+    await drainFieldOrders({ db: h.db, env: h.env, publish: async () => {} }),
+  ).toEqual({ captured: 0, review: 1 });
+  expect(
+    await h.db`select id from visit_activities where visit_id=${id} and activity_kind='order_intent'`,
+  ).toHaveLength(1);
+  expect(
+    await h.db`select id from execution_events where entity_id=${id} and kind='visit.checked_out'`,
+  ).toHaveLength(1);
+  const [call] =
+    await h.db`select state from call_executions where visit_id=${id}`;
+  expect(call.state).toBe("closed");
 });
 
 // FLD-176 (call f07fa710, agent1 SMP-C0292): the office rejected the call's order, then End call (Completed, no
