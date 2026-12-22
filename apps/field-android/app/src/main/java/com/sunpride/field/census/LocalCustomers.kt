@@ -37,8 +37,10 @@ object LocalCustomers {
                 .put("addressParts", JSONObject().apply { CensusRules.ADDRESS_PART_KEYS.forEach { key -> put(key, c.opt(key) ?: JSONObject.NULL) } })
                 .apply {
                     checked?.optString("completeness")?.takeIf { it in setOf("draft","complete") }?.let { put("completeness",it) }
-                    if(state.state=="done" && canonical!=null) for(key in listOf("name","address","ownerName","ownerPhone","completeness","customerState","addressParts","latitude","longitude","code"))
-                        if(canonical.has(key))put(key,canonical.get(key))
+                    // Keep the complete downloaded projection (including call flow and future fields),
+                    // not a display-field allowlist. Only the phone's durable alias belongs to us.
+                    if(state.state=="done" && canonical!=null) canonical.keys().forEach { key -> put(key,canonical.get(key)) }
+                    put("id",id).put("localCaptureId",root).put("serverOutletId",server ?: JSONObject.NULL)
                 }
                 .toString())
         }
