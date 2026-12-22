@@ -63,8 +63,11 @@ export async function stockRequestFixture(h) {
   );
   if (login.res.status !== 200) throw Error("SAMPLE sign-in failed");
   const access = login.body.accessToken;
-  if ((await bind(h, access, deviceId, key)).body.bindingStatus !== "bound")
-    throw Error("SAMPLE binding failed");
+  const binding = await bind(h, access, deviceId, key);
+  if (binding.body.bindingStatus !== "bound")
+    throw Error(
+      `SAMPLE binding failed (${binding.res.status}; ${binding.body.error?.code ?? binding.body.bindingStatus})`,
+    );
   const me = await (
     await h.fetch("/api/me", {
       headers: {

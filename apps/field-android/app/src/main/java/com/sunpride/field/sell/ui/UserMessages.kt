@@ -33,6 +33,7 @@ object UserMessages {
         "load_pending_approval" to LOAD_DIFFERENCE_SENT,
         "awaiting_approval" to LOAD_DIFFERENCE_SENT,
         "device_not_set_up_for_you" to NOT_SET_UP,
+        "work_after_cutoff" to "Saved after access ended. Ask the office for help.",
         "device_revoked" to NOT_SET_UP,
         "password_change_required" to com.sunpride.field.sell.auth.AuthFailure.Kind.PASSWORD_CHANGE_REQUIRED.message,
         "temporary_password_expired" to com.sunpride.field.sell.auth.AuthFailure.Kind.TEMPORARY_PASSWORD_EXPIRED.message,

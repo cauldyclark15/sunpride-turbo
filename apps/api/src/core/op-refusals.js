@@ -94,6 +94,8 @@ const WHY = /** @type {Record<string,string>} */ ({
   mock_location_refused: "The phone's location looked faked",
   place_mismatch: "The salesman was not at the store's location",
   places_unavailable: "The store's location could not be checked",
+  work_after_cutoff:
+    "This work was saved after the phone or person was switched off",
   work_with_incomplete: "The joint call was missing a required part",
 });
 

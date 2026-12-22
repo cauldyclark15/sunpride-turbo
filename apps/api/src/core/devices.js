@@ -1,4 +1,5 @@
 import { tx } from "@sunpride/db/client";
+import { savedPhoneIdentity, savedPhoneAuthority } from "./saved-phone-work.js";
 import { phoneHardware } from "./phone-hardware.js";
 import { requirePhoneCustody } from "./phone-custody.js";
 import {
@@ -136,6 +137,8 @@ export async function devicePerson(db, actor, deviceId, opts = {}) {
  * @param {any} t transaction handle @param {import('./context.js').Actor} actor @param {string} deviceId
  */
 export async function reauthorizeDevice(t, actor, deviceId) {
+  const retained = savedPhoneAuthority(t, actor, deviceId);
+  if (retained) return { actor: retained.actor, device: retained.device };
   const current = await actorFor(t, actor.userId);
   if (
     !current ||
@@ -178,13 +181,23 @@ const proofError = () =>
  */
 export async function verifyDeviceProof(ctx) {
   ctx.v2 = true;
-  if (!ctx.actor || ctx.via !== "access" || !ctx.session) {
+  const retained =
+    ctx.url.pathname === "/api/sync/push" && ctx.body?.savedWork === true
+      ? await savedPhoneIdentity(ctx)
+      : null;
+  if (retained) {
+    ctx.actor = retained.actor;
+    ctx.savedWork = retained;
+  }
+  if (!retained && (!ctx.actor || ctx.via !== "access" || !ctx.session)) {
     if (!ctx.user) throw unauthenticated();
     throw forbidden(
       "No active profile for this account",
       "profile_unavailable",
     );
   }
+  if (!ctx.actor) throw unauthenticated();
+  const sessionApp = retained?.device.app ?? ctx.session?.app;
   const h = ctx.req.headers;
   const deviceId = h.get(PROOF_HEADERS.deviceId);
   const nonce = h.get(PROOF_HEADERS.nonce);
@@ -201,17 +214,18 @@ export async function verifyDeviceProof(ctx) {
   if (
     isPlainObject(ctx.body) &&
     ctx.body.app !== undefined &&
-    ctx.body.app !== ctx.session.app
+    ctx.body.app !== sessionApp
   )
     throw invalid("Body app does not match the session");
   const method = ctx.req.method;
   const path = ctx.url.pathname;
   if (method !== "POST" || !SIGNED_PATHS.includes(path))
     throw invalid("Path is not signable");
-  const device = await devicePerson(ctx.db, ctx.actor, deviceId);
+  const device =
+    retained?.device ?? (await devicePerson(ctx.db, ctx.actor, deviceId));
   if (device.bound_subject !== ctx.actor.subject || !device.credential_id)
     throw forbidden("Device not bound", "device_unbound");
-  if (device.app !== ctx.session.app)
+  if (device.app !== sessionApp)
     throw forbidden("Device belongs to another app", "device_unavailable");
   const subjectKey = failureKey(ctx.actor.subject);
   // Reserve one invalid-attempt unit before any expensive work; refunded when the proof is valid.
@@ -265,6 +279,26 @@ export function installDevices(router) {
   router.post(
     "/api/devices/challenge",
     async (ctx) => {
+      if (ctx.body?.savedWork === true) {
+        const retained = await savedPhoneIdentity(ctx);
+        if (ctx.body.version !== 2)
+          throw invalid("Protocol version 2 required");
+        await takeOrThrow(
+          ctx.db,
+          challengeKey(retained.device.id),
+          CHALLENGE_POLICY,
+        );
+        const nonce = crypto.randomUUID();
+        const [row] =
+          await ctx.db`insert into device_challenges(device_id,nonce,expires_at)
+          values(${retained.device.id},${nonce},now()+interval '60 seconds') returning issued_at,expires_at`;
+        return {
+          version: 2,
+          nonce,
+          serverTime: new Date(row.issued_at).getTime(),
+          expiresAt: new Date(row.expires_at).getTime(),
+        };
+      }
       if (!ctx.user) throw unauthenticated();
       const body = ctx.body;
       if (!isPlainObject(body) || body.version !== 2)

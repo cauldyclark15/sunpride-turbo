@@ -1,5 +1,6 @@
 import { observePush } from "../domains/integrity/detectors.js";
 import { actorFor } from "./context.js";
+import { withSavedPhoneOperation } from "./saved-phone-work.js";
 import { ambient, tx } from "@sunpride/db/client";
 import {
   enforcePartnerOp,
@@ -71,6 +72,7 @@ export const OP_CODES = Object.freeze([
   "places_unavailable",
   // FLD-159: Work-With "Save and finish" refused because a required part of the joint call is missing.
   "work_with_incomplete",
+  "work_after_cutoff",
 ]);
 /** Advisory lock making change_log seq order equal commit order. */
 const CHANGE_LOCK = 4310002;
@@ -294,7 +296,7 @@ async function findReceipt(t, actor, deviceId, clientOpId) {
 const asJson = (v) => (typeof v === "string" ? JSON.parse(v) : v);
 
 /**
- * @param {{db:any, actor:Actor|null}} ctx @param {Operation} op @param {string} deviceId
+ * @param {{db:any, actor:Actor|null, savedWork?:any}} ctx @param {Operation} op @param {string} deviceId
  */
 async function applyOne(ctx, op, deviceId) {
   const handler = ops.get(op.opType);
@@ -311,64 +313,81 @@ async function applyOne(ctx, op, deviceId) {
   const topics = [];
   const attempt = () =>
     tx(ctx.db, async (t) => {
-      // D2: reauthorize person, role, scope, device and binding before replay lookup.
-      const { actor, device } = await reauthorizeDevice(
-        t,
-        /** @type {Actor} */ (ctx.actor),
-        deviceId,
-      );
-      await t`select set_config('sunpride.actor',${actor.subject},true)`;
-      await enforcePartnerOp(t, actor, op);
-      await opGuards.get(op.opType)?.(t, actor, op, device);
-      const existing = await findReceipt(t, actor, deviceId, op.clientOpId);
-      if (existing) {
-        if (existing.payload_hash !== hash)
-          return result(op, "rejected", "idempotency_conflict", null);
-        return result(op, "duplicate", null, asJson(existing.ack));
-      }
-      for (const dep of op.dependsOn) {
-        const r = await t`
+      const apply = async (/** @type {any} */ authority = null) => {
+        // D2: reauthorize person, role, scope, device and binding before replay lookup.
+        const { actor, device } = await reauthorizeDevice(
+          t,
+          authority?.actor ?? /** @type {Actor} */ (ctx.actor),
+          deviceId,
+        );
+        await t`select set_config('sunpride.actor',${actor.subject},true)`;
+        await enforcePartnerOp(t, actor, op);
+        await opGuards.get(op.opType)?.(t, actor, op, device);
+        const existing = await findReceipt(t, actor, deviceId, op.clientOpId);
+        if (existing) {
+          if (existing.payload_hash !== hash)
+            return result(op, "rejected", "idempotency_conflict", null);
+          return result(op, "duplicate", null, asJson(existing.ack));
+        }
+        for (const dep of op.dependsOn) {
+          const r = await t`
           select 1 from op_receipts where subject = ${actor.subject} and device_id = ${deviceId}
             and client_op_id = ${dep} and status = 'applied'`;
-        if (!r.length) throw new OpRejected("dependency_missing");
-      }
-      const now = Date.now();
-      /** @type {OpCtx} */
-      const opCtx = {
-        db: t,
-        actor,
-        device,
-        app: device.app,
-        op,
-        payload: op.payload,
-        now,
-        change: (entity, entityId, scopeKey, kind = "upsert") =>
-          recordChange(t, { entity, entityId, scopeKey, op: kind }),
-        publish: (topic) => void topics.push(topic),
-        enqueue: (job) => enqueueJob(t, job),
-        reject: (code) => {
-          throw new OpRejected(code);
-        },
-      };
-      const part = (await handler(opCtx)) ?? {};
-      const [{ st }] =
-        await t`select (extract(epoch from now()) * 1000)::bigint as st`;
-      const ack = {
-        entityId: part.entityId ?? null,
-        eventIds: Array.isArray(part.eventIds) ? part.eventIds : [],
-        movementId: part.movementId ?? null,
-        serverTime: Number(st),
-      };
-      await t`
+          if (!r.length) throw new OpRejected("dependency_missing");
+        }
+        const now = Date.now();
+        /** @type {OpCtx} */
+        const opCtx = {
+          db: t,
+          actor,
+          device,
+          app: device.app,
+          op,
+          payload: op.payload,
+          now,
+          change: (entity, entityId, scopeKey, kind = "upsert") =>
+            recordChange(t, { entity, entityId, scopeKey, op: kind }),
+          publish: (topic) => void topics.push(topic),
+          enqueue: (job) => enqueueJob(t, job),
+          reject: (code) => {
+            throw new OpRejected(code);
+          },
+        };
+        const part = (await handler(opCtx)) ?? {};
+        const [{ st }] =
+          await t`select (extract(epoch from now()) * 1000)::bigint as st`;
+        const ack = {
+          entityId: part.entityId ?? null,
+          eventIds: Array.isArray(part.eventIds) ? part.eventIds : [],
+          movementId: part.movementId ?? null,
+          serverTime: Number(st),
+        };
+        await t`
         insert into op_receipts (subject, device_id, client_op_id, payload_hash, op_type, status, ack)
         values (${actor.subject}, ${deviceId}, ${op.clientOpId}, ${hash}, ${op.opType}, 'applied', ${ack})`;
-      return result(op, "applied", null, ack);
+        if (authority) {
+          await t`insert into saved_phone_uploads(device_id,client_op_id,cutoff_id,entity_id,captured_at)
+          values(${deviceId},${op.clientOpId},${authority.cutoff.id},${ack.entityId},${new Date(op.clientTime)})`;
+          await t`insert into audit_logs(subject,action,entity_type,entity_id,details)
+          values(${actor.subject},'phone.saved_work_received','device',${deviceId},${JSON.stringify({ reason: authority.cutoff.reason, clientOpId: op.clientOpId, opType: op.opType, entityId: ack.entityId, cutoffAt: new Date(authority.cutoff.cutoff_at).getTime() })})`;
+        }
+        return result(op, "applied", null, ack);
+      };
+      return ctx.savedWork
+        ? withSavedPhoneOperation(t, ctx.savedWork, op, apply)
+        : apply();
     });
   try {
     const r = await attempt();
     for (const topic of topics) await publishTopic(ctx.db, topic);
     return r;
   } catch (e) {
+    if (
+      ctx.savedWork &&
+      e instanceof ApiError &&
+      e.code === "work_after_cutoff"
+    )
+      return result(op, "rejected", "work_after_cutoff", null);
     if (e instanceof OpRejected) {
       const r = result(op, "rejected", e.code, null, e.retryable);
       const hooks = e.retryable
@@ -380,12 +399,17 @@ async function applyOne(ctx, op, deviceId) {
       for (const hook of hooks)
         try {
           const out = await tx(ctx.db, async (/** @type {any} */ t) => {
-            const { actor, device } = await reauthorizeDevice(
-              t,
-              /** @type {Actor} */ (ctx.actor),
-              deviceId,
-            );
-            return hook.run(t, actor, device, op, e.code);
+            const run = async (/** @type {any} */ authority = null) => {
+              const { actor, device } = await reauthorizeDevice(
+                t,
+                authority?.actor ?? /** @type {Actor} */ (ctx.actor),
+                deviceId,
+              );
+              return hook.run(t, actor, device, op, e.code);
+            };
+            return ctx.savedWork
+              ? withSavedPhoneOperation(t, ctx.savedWork, op, run)
+              : run();
           });
           if (isPlainObject(out)) Object.assign(extra, out);
         } catch (err) {
@@ -505,8 +529,13 @@ async function push(ctx) {
     throw invalid(`At most ${max} operations per batch`);
   const device = await verifyDeviceProof(ctx);
   const actor = /** @type {Actor} */ (ctx.actor);
-  const scope = await scopeOf(ctx.db, actor);
-  if (body.scopeId !== scope.id)
+  const scope = ctx.savedWork
+    ? { id: actor.orgUnitId ?? "unscoped" }
+    : await scopeOf(ctx.db, actor);
+  if (
+    (!ctx.savedWork || body.scopeId !== undefined) &&
+    body.scopeId !== scope.id
+  )
     throw conflict("Your scope changed", "scope_changed");
   /** @type {Array<ReturnType<typeof result> & {kept?: boolean}>} */
   const results = [];

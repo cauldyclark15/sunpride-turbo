@@ -171,13 +171,17 @@ class AuthClient(private val environment: AppEnvironment, private val vault: Ses
                         com.sunpride.field.BuildConfig.VERSION_NAME,unsent(),acks,phoneHeaders())
                 } },
                 vault::readSession, phoneReceipt::readSession,
-                { value -> if(value == null) phoneReceipt.wipe() else phoneReceipt.saveSession(value) }, apply,
+                { value -> if(value == null) phoneReceipt.wipe() else phoneReceipt.saveSession(value) }, { kind ->
+                    if(kind == "remove") vault.readSession()?.let { runCatching { beforeSessionEndsSink?.invoke(it) } }
+                    apply(kind)
+                },
                 { session -> rejectPhoneSession(session, apply) })
         }
     }
     /** SP-0344: stop polling an ended sign-in, but never retire a newer one after a delayed reply. */
     @Synchronized private fun rejectPhoneSession(session: String, apply: (String) -> Unit): Boolean {
         if (vault.readSession() != session) return false
+        runCatching { beforeSessionEndsSink?.invoke(session) }
         invalidateAccessToken()
         try {
             // Keep the old scope readable until the ordinary effect has stopped sharing
@@ -241,6 +245,7 @@ class AuthClient(private val environment: AppEnvironment, private val vault: Ses
                             throw AuthFailure(AuthFailure.Kind.PASSWORD_CHANGE_REQUIRED)
                         }
                         val removed = code in AuthFailure.REMOVED_CODES
+                        runCatching { beforeSessionEndsSink?.invoke(stamp.token) }
                         withSession(stamp) { invalidateAccessToken(); vault.wipe() }
                         notifyEnded(removed)
                         throw AuthFailure(AuthFailure.Kind.SESSION_EXPIRED, removed = removed)
@@ -282,6 +287,7 @@ class AuthClient(private val environment: AppEnvironment, private val vault: Ses
          * its refresh was the one the server refused with `device_revoked`, the reason was lost and the app said only
          * "Your session has ended". The app sets this once so whichever client sees the refusal records it.
          */
+        @Volatile var beforeSessionEndsSink: ((String) -> Unit)? = null
         @Volatile var sessionEndedSink: ((removed: Boolean) -> Unit)? = null
         /** Legacy fixture utility, not used for v2 identity or access expiry. */
         fun expiryMillis(token: String): Long? = try {

@@ -95,7 +95,12 @@ async function replacePhones(c, person, app, exceptId = null) {
     and app=${app} and status<>'revoked' and (${exceptId}::uuid is null or id<>${exceptId}) order by id for update`;
   for (const d of old) {
     await access(c, "devices", d.id, "phones.manage");
-    await queuePhoneCommand(c.db, d, "remove", c.actor?.subject ?? "system:phone");
+    await queuePhoneCommand(
+      c.db,
+      d,
+      "remove",
+      c.actor?.subject ?? "system:phone",
+    );
     await c.db`update sessions set revoked_at=now() where user_id=${person.user_id} and app=${app}
       and device_key_id=${d.key_id} and revoked_at is null`;
     await c.db`update device_challenges set consumed_at=now() where device_id=${d.id} and consumed_at is null`;
@@ -203,7 +208,9 @@ export async function deviceReport(c, p) {
     left join profiles p on p.id=a.profile_id where device_id=${device.id}
     order by effective_from desc,id desc limit 101`;
   /** @type {Row[]} */ const operations =
-    await c.db`select client_op_id,op_type,status,ack,server_time from op_receipts where device_id=${device.id} order by server_time desc limit 100`;
+    await c.db`select r.client_op_id,r.op_type,r.status,r.ack,r.server_time,s.captured_at,c.reason as saved_reason
+      from op_receipts r left join saved_phone_uploads s on s.device_id=r.device_id and s.client_op_id=r.client_op_id
+      left join phone_upload_cutoffs c on c.id=s.cutoff_id where r.device_id=${device.id} order by r.server_time desc limit 100`;
   // Filter the old contact-only capture before LIMIT, so it cannot crowd out
   // custody events. Keep every stored audit row, meaningful change and legacy
   // entry whose snapshots are absent or unreadable.
@@ -254,6 +261,9 @@ export async function deviceReport(c, p) {
       kind: r.op_type,
       serverAt: ms(r.server_time),
       clientRequestId: r.client_op_id,
+      savedBeforeSwitchOff: Boolean(r.saved_reason),
+      savedAt: ms(r.captured_at),
+      switchOffReason: r.saved_reason ?? null,
     })),
     acknowledgedMore: operations.length === 100,
     warning:

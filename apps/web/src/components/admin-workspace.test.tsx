@@ -1572,6 +1572,8 @@ describe("Phones admin", () => {
           kind: "visit.checkIn",
           clientRequestId: "op-1",
           serverAt: Date.parse("2026-10-03T01:29:00Z"),
+          savedBeforeSwitchOff: true,
+          switchOffReason: "phone_paused",
         },
       ],
       acknowledgedMore: false,
@@ -1615,6 +1617,8 @@ describe("Phones admin", () => {
     expect(view).toContain(
       "Phone blocked. Check received work before entering it again.",
     );
+    expect(view).toContain("Work saved before the block can still be received.");
+    expect(view).toContain("Saved before phone paused");
     expect(view).toContain("Check-in");
     expect(view).toContain("Maria Santos");
     expect(view).toContain("Who used this phone");
