@@ -9,74 +9,141 @@ import {
 import { CustomerPriceList } from "../customers/customer-price-list";
 import { creditExposureLines } from "../orders/model";
 import { ConditionUploadRows } from "./condition-file-upload";
+import { useApi } from "../../lib/api";
+import { ApiError, errorFromResponse } from "../../lib/api/errors";
 
-const state = vi.hoisted(() => ({ canEdit: true }));
+const state = vi.hoisted(() => ({
+  canEdit: true,
+  loading: false,
+  pageError: undefined as ApiError | undefined,
+}));
 vi.mock("../../lib/api", () => ({
   useLive: vi.fn(),
   apiFetch: vi.fn(),
   mutate: vi.fn(),
-  useApi: (key: unknown[] | null) => ({
-    data: !key
-      ? undefined
-      : key[1] === "conditions"
-        ? {
-            canEdit: state.canEdit,
-            rows: [
-              {
-                id: "sample-condition",
-                productId: "sample-material",
-                productName: "SAMPLE SP-0317 material",
-                productCode: "SAMPLE",
-                uom: "PC",
-                combination: "general",
-                salesOrgCode: "1000",
-                distributionChannelCode: "10",
-                vatBasis: "exclusive",
-                unitPriceCentavos: 1250,
-                source: "sample",
-                effectiveFrom: 1791475200000,
-                effectiveTo: null,
+  useApi: vi.fn((key: unknown[] | null) => ({
+    error: key?.[1] === "conditions" ? state.pageError : undefined,
+    refetch: vi.fn(),
+    data:
+      !key || (key[1] === "conditions" && state.loading)
+        ? undefined
+        : key[1] === "conditions"
+          ? {
+              canEdit: state.canEdit,
+              rows: [
+                {
+                  id: "sample-condition",
+                  productId: "sample-material",
+                  productName: "SAMPLE SP-0317 material",
+                  productCode: "SAMPLE",
+                  uom: "PC",
+                  combination: "general",
+                  salesOrgCode: "1000",
+                  distributionChannelCode: "10",
+                  vatBasis: "exclusive",
+                  unitPriceCentavos: 1250,
+                  source: "sample",
+                  effectiveFrom: 1791475200000,
+                  effectiveTo: null,
+                },
+              ],
+              next: null,
+              config: {
+                label: "Sunpride's pricing rules",
+                order: ["customer", "price_list", "general", "plant"],
+                vatProcedures: { "1": "exclusive", "2": "inclusive" },
+                procedureNames: {
+                  "1": "Standard Exclusive Tax",
+                  "2": "Standard Inclusive Tax",
+                },
+                vat: { rateBasisPoints: 1200, rule: "sample" },
               },
-            ],
-            next: null,
-            config: {
-              label: "Sunpride's pricing rules",
-              order: ["customer", "price_list", "general", "plant"],
-              vatProcedures: { "1": "exclusive", "2": "inclusive" },
-              procedureNames: {
-                "1": "Standard Exclusive Tax",
-                "2": "Standard Inclusive Tax",
+              combinations: {
+                customer: "Sales Org./Dist. Channel/Customer/Material",
+                price_list: "Sales Org./Dist. Channel/Pricelist/Material",
+                general: "Sales Org./Dist. Channel/Material",
+                plant: "Sales Org./Dist. Channel/Plant/Material",
               },
-              vat: { rateBasisPoints: 1200, rule: "sample" },
-            },
-            combinations: {
-              customer: "Sales Org./Dist. Channel/Customer/Material",
-              price_list: "Sales Org./Dist. Channel/Pricelist/Material",
-              general: "Sales Org./Dist. Channel/Material",
-              plant: "Sales Org./Dist. Channel/Plant/Material",
-            },
-          }
-        : key[1] === "reference"
-          ? { lists: {} }
-          : key[1] === "customer-list"
-            ? { priceListCode: "SAMPLE-LIST", canEdit: state.canEdit }
-            : key[1] === "vat-exempt"
-              ? {
-                  rows: [
-                    {
-                      id: "sample-exempt",
-                      code: "SAMPLE-EXEMPT",
-                      name: "SAMPLE SP-0317 exempt material",
-                    },
-                  ],
-                  next: null,
-                  canEdit: state.canEdit,
-                }
-              : { rows: [], next: null },
-  }),
+            }
+          : key[1] === "reference"
+            ? { lists: {} }
+            : key[1] === "customer-list"
+              ? { priceListCode: "SAMPLE-LIST", canEdit: state.canEdit }
+              : key[1] === "vat-exempt"
+                ? {
+                    rows: [
+                      {
+                        id: "sample-exempt",
+                        code: "SAMPLE-EXEMPT",
+                        name: "SAMPLE SP-0317 exempt material",
+                      },
+                    ],
+                    next: null,
+                    canEdit: state.canEdit,
+                  }
+                : { rows: [], next: null },
+  })),
 }));
 beforeEach(() => {
+  vi.clearAllMocks();
   state.canEdit = true;
+  state.loading = false;
+  state.pageError = undefined;
+});
+const activeQueries = () =>
+  vi.mocked(useApi).mock.calls.flatMap(([key]) => (key ? [key] : []));
+it("explains national-office-only access once and does not load price tools after a scope refusal (SP-0413)", () => {
+  state.pageError = errorFromResponse(403, {
+    error: {
+      code: "out_of_scope",
+      message: "Price conditions are maintained at national office scope",
+      retryable: false,
+    },
+  });
+  // The store can retain a prior successful page beside a new refusal.
+  const html = renderToStaticMarkup(createElement(PriceConditions));
+  expect(html).toContain("Price conditions are kept by the national office.");
+  expect(html).toContain("Ask the national office to check or change a price.");
+  expect(html).toContain('href="/pricing"');
+  expect(html).toContain("Back to Price lists");
+  expect(html.match(/role="alert"/g)).toHaveLength(1);
+  for (const hidden of [
+    "Could not finish",
+    "Check a price",
+    "Maintained prices",
+    "VAT-exempt materials",
+    "Find customer",
+    "Find material",
+    "Add price condition",
+    "Upload price conditions",
+    "SAMPLE SP-0317 material",
+    "Try again",
+    "out_of_scope",
+  ])
+    expect(html).not.toContain(hidden);
+  expect(activeQueries()).toEqual([["pricing", "conditions", {}]]);
+});
+it("waits for access before loading pickers, VAT exemptions or the checker (SP-0413)", () => {
+  state.loading = true;
+  const html = renderToStaticMarkup(createElement(PriceConditions));
+  expect(html).toContain("Loading price conditions…");
+  expect(html).not.toContain("Check a price");
+  expect(html).not.toContain("national office");
+  expect(activeQueries()).toEqual([["pricing", "conditions", {}]]);
+});
+it("keeps connection failures distinct from national-office access and offers a retry (SP-0413)", () => {
+  state.loading = true;
+  state.pageError = new ApiError({
+    code: "network_error",
+    message: "Could not reach the server",
+    retryable: true,
+  });
+  const html = renderToStaticMarkup(createElement(PriceConditions));
+  expect(html).toContain("No connection. Check your signal, then try again.");
+  expect(html).toContain("Try again");
+  expect(html).not.toContain("national office");
+  expect(html).not.toContain("Check a price");
+  expect(activeQueries()).toEqual([["pricing", "conditions", {}]]);
 });
 it("states Sunpride's confirmed rules without any provisional notice, with sample source, filters and price checker", () => {
   const html = renderToStaticMarkup(createElement(PriceConditions));

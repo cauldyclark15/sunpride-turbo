@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@heroui/react";
+import Link from "next/link";
 import { FormField, Pager } from "@sunpride/ui";
 import { useRef, useState, type FormEvent } from "react";
 import { apiFetch, mutate, useApi, useLive } from "../../lib/api";
@@ -243,12 +244,14 @@ export function PriceConditions() {
   const page = useApi<Page>(["pricing", "conditions", query], ({ signal }) =>
     apiFetch("/api/v1/pricing/conditions", { query, signal }),
   );
+  // Confirm access before loading the pickers or mounting the price tools.
+  const canRead = !!page.data && !page.error;
   const refs = useApi<{ lists: Record<string, Ref[]> }>(
-    ["customers", "reference"],
+    canRead ? ["customers", "reference"] : null,
     "/api/v1/customers/reference",
   );
   const lists = useApi<{ rows: { code: string; name: string }[] }>(
-    ["pricing", "lists"],
+    canRead ? ["pricing", "lists"] : null,
     "/api/v1/pricing/price-lists",
   );
   const [editing, setEditing] = useState<Condition | "new" | null>(null);
@@ -403,6 +406,30 @@ export function PriceConditions() {
       setBusy(false);
     }
   }
+  if (page.error) {
+    const nationalOfficeOnly =
+      page.error.status === 403 && page.error.code === "out_of_scope";
+    return (
+      <section
+        aria-label="Price conditions"
+        className="grid justify-items-start gap-3 rounded-xl border border-border p-4"
+      >
+        <h2 className="font-semibold">Price conditions</h2>
+        <p role="alert">
+          {nationalOfficeOnly
+            ? "Price conditions are kept by the national office. Ask the national office to check or change a price."
+            : page.error.userMessage}
+        </p>
+        {page.error.retryable ? (
+          <Button onPress={() => void page.refetch()}>Try again</Button>
+        ) : null}
+        <Link href="/pricing" className="text-sm underline">
+          Back to Price lists
+        </Link>
+      </section>
+    );
+  }
+  if (!page.data) return <p role="status">Loading price conditions…</p>;
   return (
     <div className="grid gap-5">
       <section
@@ -434,9 +461,7 @@ export function PriceConditions() {
       </section>
       {page.data?.canEdit ? <ConditionFileUpload /> : null}
       <VatExemptMaterials />
-      {error || page.error ? (
-        <p role="alert">{error || page.error?.message}</p>
-      ) : null}
+      {error ? <p role="alert">{error}</p> : null}
       {notice ? <p role="status">{notice}</p> : null}
       <section className="grid gap-3" aria-label="Price condition list">
         <div className="flex flex-wrap items-center justify-between gap-3">
