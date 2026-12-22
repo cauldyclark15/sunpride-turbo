@@ -92,37 +92,43 @@ beforeEach(() => {
 });
 const activeQueries = () =>
   vi.mocked(useApi).mock.calls.flatMap(([key]) => (key ? [key] : []));
-it("explains national-office-only access once and does not load price tools after a scope refusal (SP-0413)", () => {
-  state.pageError = errorFromResponse(403, {
-    error: {
-      code: "out_of_scope",
-      message: "Price conditions are maintained at national office scope",
-      retryable: false,
-    },
-  });
-  // The store can retain a prior successful page beside a new refusal.
-  const html = renderToStaticMarkup(createElement(PriceConditions));
-  expect(html).toContain("Price conditions are kept by the national office.");
-  expect(html).toContain("Ask the national office to check or change a price.");
-  expect(html).toContain('href="/pricing"');
-  expect(html).toContain("Back to Price lists");
-  expect(html.match(/role="alert"/g)).toHaveLength(1);
-  for (const hidden of [
-    "Could not finish",
-    "Check a price",
-    "Maintained prices",
-    "VAT-exempt materials",
-    "Find customer",
-    "Find material",
-    "Add price condition",
-    "Upload price conditions",
-    "SAMPLE SP-0317 material",
-    "Try again",
-    "out_of_scope",
-  ])
-    expect(html).not.toContain(hidden);
-  expect(activeQueries()).toEqual([["pricing", "conditions", {}]]);
-});
+it.each([false, true])(
+  "explains national-office-only access once and does not load price tools after a scope refusal, loading=%s (SP-0413)",
+  (loading) => {
+    state.loading = loading;
+    state.pageError = errorFromResponse(403, {
+      error: {
+        code: "out_of_scope",
+        message: "Price conditions are maintained at national office scope",
+        retryable: false,
+      },
+    });
+    // The store can retain a prior successful page beside a new refusal.
+    const html = renderToStaticMarkup(createElement(PriceConditions));
+    expect(html).toContain("Price conditions are kept by the national office.");
+    expect(html).toContain(
+      "Ask the national office to check or change a price.",
+    );
+    expect(html).toContain('href="/pricing"');
+    expect(html).toContain("Back to Price lists");
+    expect(html.match(/role="alert"/g)).toHaveLength(1);
+    for (const hidden of [
+      "Could not finish",
+      "Check a price",
+      "Maintained prices",
+      "VAT-exempt materials",
+      "Find customer",
+      "Find material",
+      "Add price condition",
+      "Upload price conditions",
+      "SAMPLE SP-0317 material",
+      "Try again",
+      "out_of_scope",
+    ])
+      expect(html).not.toContain(hidden);
+    expect(activeQueries()).toEqual([["pricing", "conditions", {}]]);
+  },
+);
 it("waits for access before loading pickers, VAT exemptions or the checker (SP-0413)", () => {
   state.loading = true;
   const html = renderToStaticMarkup(createElement(PriceConditions));
