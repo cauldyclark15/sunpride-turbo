@@ -8,19 +8,21 @@ Do not change validation, required fields, normalization or keyboard settings to
 
 ## Prepared baseline
 
-The baseline source is 87769c8e, without a customer-form change. Build from the assigned worktree, with native Linux JDK 17 and the existing Android SDK:
+Rebase `sp/409` onto `origin/main` first, preserving the existing preparation commit, and record the resulting source revision. Do not change the customer form before the baseline check. Build from the assigned worktree, with native Linux JDK 17 and the existing Android SDK:
 
     cd /home/jc/cnc/.worktrees/sp-409/apps/field-android
     export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
     export ANDROID_HOME=/work/android-sdk
     flock /tmp/sp-gradle.lock ./gradlew assembleDevRelease \
-      -PSUNPRIDE_DEV_API_ORIGIN=http://127.0.0.1:5010 --console=plain
+      -PSUNPRIDE_DEV_API_ORIGIN=http://127.0.0.1:5030 \
+      -I ../../docs/qa/SP-0409-local-transport.gradle \
+      -Pkotlin.compiler.execution.strategy=in-process --console=plain
 
 This uses the release build type: R8 minification, resource shrinking and ARM libraries. Sign the unsigned DEV artifact using the existing debug signing identity for local installation only. Its application ID must be com.sunpride.field.dev, not the installed beta application. Do not publish this artifact.
 
-The unmodified release manifest permits HTTPS only. For the isolated reverse-port check, use a scratch-only Gradle init script that overlays the existing src/debug/AndroidManifest.xml and src/debug/res on the DEV flavor; do not turn on debugging or change the R8 configuration. Record this local-transport-only difference explicitly. Keep the ordinary release artifact separately; the localhost artifact is a typing-test artifact, not a shippable build.
+The unmodified release manifest permits HTTPS only. For the isolated reverse-port check, the opt-in `SP-0409-local-transport.gradle` init script overlays the existing src/debug/AndroidManifest.xml and src/debug/res on the DEV flavor during `androidComponents.finalizeDsl`; do not turn on debugging or change the R8 configuration. Applying the overlay in `projectsEvaluated` is too late: verify the resulting release manifest has `android:networkSecurityConfig` and is not debuggable. Record this local-transport-only difference explicitly. Keep the ordinary release artifact separately; the localhost artifact is a typing-test artifact, not a shippable build.
 
-Use only the assigned lane database and port 5010. One generated, clearly named sample mapping account and the normal customer reference lists suffice; no real customer data or production account is needed. Keep generated passwords outside the repository and never print them.
+Use only the assigned lane database and port 5030. One generated, clearly named sample mapping account and the normal customer reference lists suffice; no real customer data or production account is needed. Keep generated passwords outside the repository and never print them.
 
 ## Physical check
 
@@ -28,7 +30,7 @@ Wrap the whole install, typing, inspection and restoration session in:
 
     /home/jc/.hermes/scripts/sunpride-ops/phone.sh bash -c '...'
 
-Inside that wrapper use only /work/android-sdk/platform-tools/adb -s "$PHONE". Reach the lane with reverse tcp:5010 tcp:5010. Never start an emulator, clear app data, replace com.sunpride.field.beta, or interrupt another phone holder. Preserve any existing DEV work; use the sample account in the lane.
+Inside that wrapper use only /work/android-sdk/platform-tools/adb -s "$PHONE". Reach the lane with reverse tcp:5030 tcp:5030. Never start an emulator, clear app data, replace com.sunpride.field.beta, or interrupt another phone holder. Preserve any existing DEV work; use the sample account in the lane.
 
 1. Record device model, keyboard, screen size and the exact DEV artifact. Record the installed beta identity without changing it.
 2. Sign into the sample account, open Customers > Add customer and focus Registered Name.

@@ -1,0 +1,11 @@
+// SP-0409 local typing proof only. Never use this init script for a published build.
+// Keep R8/resource shrinking and non-debuggable release behavior; only the DEV
+// flavor gets the existing localhost HTTP policy for the assigned adb reverse.
+gradle.beforeProject { app ->
+    if (app.path == ':app') app.plugins.withId('com.android.application') {
+        app.extensions.getByName('androidComponents').finalizeDsl { android ->
+            android.sourceSets.getByName('dev').manifest.srcFile(app.file('src/debug/AndroidManifest.xml'))
+            android.sourceSets.getByName('dev').res.srcDir(app.file('src/debug/res'))
+        }
+    }
+}
