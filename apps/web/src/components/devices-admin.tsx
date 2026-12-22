@@ -3,7 +3,9 @@
 import { Button } from "@heroui/react";
 import { formatStatus, platformLabel } from "../lib/format";
 import { api } from "./master-data/api";
-import type { Id } from "./master-data/model";
+import type { Device, Id } from "./master-data/model";
+import { collectExport } from "./master-data/export";
+import { downloadReportCsv, type ReportColumn } from "../lib/report-csv";
 import {
   Card,
   ListRow,
@@ -105,6 +107,30 @@ export function formatManilaDateTime(value: number | null): string {
   }).format(value);
 }
 
+export const phoneExportColumns: ReportColumn<Device>[] = [
+  { label: "Phone", text: (row) => row.inventoryTag },
+  { label: "Person", text: (row) => row.employeeName },
+  { label: "Platform", text: (row) => platformLabel(row.platform) },
+  { label: "Model", text: (row) => row.model },
+  { label: "Operating system", text: (row) => row.osVersion },
+  {
+    label: "App",
+    text: (row) =>
+      row.allowedApp?.startsWith("field-")
+        ? "Field app"
+        : row.allowedApp === "van-android"
+          ? "Van app"
+          : row.allowedApp,
+  },
+  { label: "App version", text: (row) => row.appVersion },
+  { label: "Status", text: (row) => formatStatus(row.status) },
+  { label: "Lost", text: (row) => (row.lost ? "Yes" : "No") },
+  {
+    label: "Last contact",
+    text: (row) => formatManilaDateTime(row.lastSeenAt),
+  },
+];
+
 const statusTone = (status: DeviceStatus) =>
   status === "active"
     ? ("success" as const)
@@ -205,6 +231,8 @@ export function DevicesAdmin() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [pending, setPending] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState("");
   const detailRef = useRef<HTMLElement>(null);
   const formTelemetry = useFormTelemetry(`phone_${action ?? "action"}`, {
     mode: "edit",
@@ -281,6 +309,24 @@ export function DevicesAdmin() {
       );
     } finally {
       setPending(false);
+    }
+  }
+
+  async function exportPhones() {
+    if (!canManage || exporting || devices === undefined) return;
+    setExporting(true);
+    setExportError("");
+    try {
+      const phones = await collectExport<Device>(api.mobile.devices.list, {
+        ...(search ? { q: search } : {}),
+        ...(personSearch.trim() ? { person: personSearch.trim() } : {}),
+        ...(statusFilter === "all" ? {} : { status: statusFilter }),
+      });
+      downloadReportCsv("phones.csv", phoneExportColumns, phones);
+    } catch {
+      setExportError("Could not download phones. Try again.");
+    } finally {
+      setExporting(false);
     }
   }
 
@@ -375,15 +421,30 @@ export function DevicesAdmin() {
           icon={<WorkspaceIcon name="mobile" />}
           count={devices?.page.length}
           actions={
-            <a
-              className="inline-flex min-h-11 items-center rounded-lg border border-border px-4 text-sm font-medium"
-              href="#waiting-phones"
-            >
-              Register a phone
-            </a>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="outline"
+                className="min-h-11"
+                isDisabled={exporting || devices === undefined}
+                onPress={() => void exportPhones()}
+              >
+                {exporting ? "Preparing CSV…" : "Export CSV"}
+              </Button>
+              <a
+                className="inline-flex min-h-11 items-center rounded-lg border border-border px-4 text-sm font-medium"
+                href="#waiting-phones"
+              >
+                Register a phone
+              </a>
+            </div>
           }
           flush
         >
+          {exportError ? (
+            <p role="alert" className="px-4 pt-3 text-sm text-danger">
+              {exportError}
+            </p>
+          ) : null}
           <p className="px-4 pt-3 text-sm text-muted">
             Search by the person’s name, then open their phone.
           </p>

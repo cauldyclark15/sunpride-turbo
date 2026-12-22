@@ -24,6 +24,8 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { reportCsv, type ReportColumn } from "../../lib/report-csv";
+import { downloadCsv } from "../../lib/import-csv-export";
 
 export type ListColumn<T> = {
   key: string;
@@ -115,22 +117,15 @@ export function pageNumbers(page: number, pages: number): Array<number | "…"> 
 
 /** CSV text of the chosen rows, using each column's `text`. */
 export function toCsv<T>(columns: ListColumn<T>[], rows: T[]): string {
-  const cols = columns.filter((c) => c.text);
-  const cell = (v: string) =>
-    /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
-  return [
-    cols.map((c) => cell(c.label)).join(","),
-    ...rows.map((r) => cols.map((c) => cell(c.text!(r))).join(",")),
-  ].join("\n");
-}
-
-function download(name: string, text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  URL.revokeObjectURL(url);
+  return reportCsv(
+    columns
+      .filter((column) => column.text)
+      .map((column) => ({
+        label: column.label,
+        text: column.text!,
+      })),
+    rows,
+  );
 }
 
 export function PlusIcon({ className = "size-4" }: { className?: string }) {
@@ -237,6 +232,7 @@ export function ListPage<T>({
   onFilter,
   onClearFilters,
   columns,
+  exportColumns,
   rowKey,
   rowHref,
   rowEnd,
@@ -268,6 +264,8 @@ export function ListPage<T>({
   /** Clears caller-owned dropdown filters as well as the status chip. */
   onClearFilters?: () => void;
   columns: ListColumn<T>[];
+  /** Separate report fields when a display cell groups several values. */
+  exportColumns?: ReportColumn<T>[];
   rowKey: (row: T) => string;
   rowHref?: (row: T) => string;
   /** Always-visible control at the row end (e.g. an Edit button); sits outside the row link. */
@@ -316,12 +314,17 @@ export function ListPage<T>({
   const pages = total ? Math.max(1, Math.ceil(total / pageSize)) : 1;
   const allPicked = keys.length > 0 && keys.every((k) => picked.has(k));
   const actions: BulkAction<T>[] = [
-    ...(columns.some((c) => c.text)
+    ...((exportColumns?.length ?? columns.some((c) => c.text))
       ? [
           {
             label: "Export selected",
             run: (list: T[]) =>
-              download(`${exportName ?? noun.many}.csv`, toCsv(columns, list)),
+              downloadCsv(
+                `${exportName ?? noun.many}.csv`,
+                exportColumns
+                  ? reportCsv(exportColumns, list)
+                  : toCsv(columns, list),
+              ),
           },
         ]
       : []),

@@ -26,6 +26,7 @@ import { AddPosition } from "./people/add-position";
 import { LatestFieldApp } from "./latest-field-app";
 import { useFormTelemetry } from "../lib/telemetry";
 import { ShortRow } from "./page-visuals";
+import type { ReportColumn } from "../lib/report-csv";
 
 type Person = Doc<"profiles">;
 export type AssignableRole =
@@ -417,6 +418,31 @@ export function PeopleAdmin() {
     exportName: "people",
   };
 
+  const exportColumns: ReportColumn<Person>[] = [
+    { label: "Name", text: (row) => row.name },
+    { label: "Email", text: (row) => row.email },
+    { label: "Employee ID", text: (row) => row.employeeCode },
+    { label: "Phone number", text: (row) => row.phone },
+    { label: "Role", text: (row) => roleLabel(row.role) },
+    { label: "Position", text: (row) => positionOf(row.positionId) },
+    { label: "Branch", text: (row) => unitOf(row.orgUnitId) },
+    { label: "Supervisor", text: (row) => supervisorOf(row.supervisorSubject) },
+    { label: "Status", text: (row) => formatStatus(row.status) },
+    { label: "Field app", text: (row) => appModePill(row) },
+  ];
+  const invitationExportColumns: ReportColumn<Invitation>[] = [
+    { label: "Name", text: (row) => row.name },
+    { label: "Email", text: (row) => row.email },
+    { label: "Role", text: (row) => roleLabel(row.role) },
+    { label: "Position", text: (row) => positionOf(row.positionId) },
+    { label: "Branch", text: (row) => unitOf(row.orgUnitId) },
+    { label: "Invitation status", text: (row) => formatStatus(row.status) },
+    {
+      label: "Invitation email",
+      text: (row) => invitationEmailLabel(row.emailState),
+    },
+  ];
+
   const columns: ListColumn<Person>[] = [
     {
       key: "name",
@@ -691,6 +717,7 @@ export function PeopleAdmin() {
           loading={invitationPage === undefined}
           range={cursorRange(cursors.length, PEOPLE_PAGE_SIZE, invitationPage)}
           columns={invitationColumns}
+          exportColumns={invitationExportColumns}
           rowKey={(row) => row._id}
         />
       ) : (
@@ -700,6 +727,7 @@ export function PeopleAdmin() {
           loading={result === undefined}
           range={cursorRange(cursors.length, PEOPLE_PAGE_SIZE, result)}
           columns={columns}
+          exportColumns={exportColumns}
           rowKey={(row) => row._id}
           rowEnd={editOrHistory}
           compactRow={(row) => (

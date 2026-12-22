@@ -1,6 +1,56 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import Link from "next/link";
 import { describe, expect, it, vi } from "vitest";
+import { splitCsv } from "../../lib/csv";
+
+const exportState = vi.hoisted(() => ({
+  selected: null as string[] | null,
+  run: undefined as undefined | (() => void),
+  download: vi.fn(),
+}));
+vi.mock("../../lib/import-csv-export", async (original) => ({
+  ...(await original<typeof import("../../lib/import-csv-export")>()),
+  downloadCsv: (...args: unknown[]) => exportState.download(...args),
+}));
+vi.mock("react", async (original) => {
+  const actual = await original<typeof import("react")>();
+  return {
+    ...actual,
+    useState: (initial: unknown) => {
+      if (
+        exportState.selected &&
+        initial &&
+        typeof initial === "object" &&
+        "keys" in initial
+      )
+        return [{ ...initial, keys: new Set(exportState.selected) }, vi.fn()];
+      return actual.useState(initial);
+    },
+  };
+});
+vi.mock("react/jsx-runtime", async (original) => {
+  const actual = await original<typeof import("react/jsx-runtime")>();
+  const wrap =
+    (fn: typeof actual.jsx) =>
+    (type: React.ElementType, props: Record<string, unknown>, key: string) => {
+      if (type === "button" && props.children === "Export selected")
+        exportState.run = props.onClick as () => void;
+      return fn(type, props, key);
+    };
+  return { ...actual, jsx: wrap(actual.jsx), jsxs: wrap(actual.jsxs) };
+});
+vi.mock("react/jsx-dev-runtime", async (original) => {
+  const actual = await original<typeof import("react/jsx-dev-runtime")>();
+  return {
+    ...actual,
+    jsxDEV: (...args: Parameters<typeof actual.jsxDEV>) => {
+      const props = args[1] as Record<string, unknown>;
+      if (args[0] === "button" && props.children === "Export selected")
+        exportState.run = props.onClick as () => void;
+      return actual.jsxDEV(...args);
+    },
+  };
+});
 
 vi.mock("next/link", () => ({
   default: ({
@@ -110,7 +160,9 @@ describe("ListPage", () => {
     expect(out).toContain("Showing 1–50 of 120 things");
     expect(out).toContain('data-testid="list-pages"');
     expect(out).not.toContain('data-testid="list-table"');
-    expect(toCsv(columns, rows)).toBe("Name,Note\nAlpha,Evidence");
+    expect(toCsv(columns, rows)).toBe(
+      '\uFEFFsep=,\r\n"Name","Note"\r\n"Alpha","Evidence"\r\n',
+    );
   });
   it("keeps the main row action outside folded compact details", () => {
     const out = html(
@@ -281,7 +333,42 @@ describe("ListPage", () => {
         { id: "a", name: "Alpha", note: 'says "hi", ok' },
         { id: "b", name: "Beta", note: "" },
       ]),
-    ).toBe('Name,Note\nAlpha,"says ""hi"", ok"\nBeta,');
+    ).toBe(
+      '\uFEFFsep=,\r\n"Name","Note"\r\n"Alpha","says ""hi"", ok"\r\n"Beta",""\r\n',
+    );
+  });
+  it("SP-0398 exports only picked rows with separate report fields, not grouped display cells", () => {
+    exportState.selected = ["a"];
+    exportState.download.mockClear();
+    try {
+      html(
+        <ListPage
+          {...base}
+          rows={[
+            { id: "a", name: "Ana", note: "0007" },
+            { id: "b", name: "Ben", note: "0008" },
+          ]}
+          total={2}
+          exportName="people"
+          exportColumns={[
+            { label: "Name", text: (row) => row.name },
+            { label: "Employee ID", text: (row) => row.note },
+          ]}
+        />,
+      );
+      expect(exportState.run).toBeTypeOf("function");
+      exportState.run!();
+      expect(exportState.download).toHaveBeenCalledOnce();
+      const [filename, csv] = exportState.download.mock.calls[0]!;
+      expect(filename).toBe("people.csv");
+      expect(splitCsv(csv.slice(csv.indexOf("\r\n") + 2))).toEqual([
+        ["Name", "Employee ID"],
+        ["Ana", "0007"],
+      ]);
+    } finally {
+      exportState.selected = null;
+      exportState.run = undefined;
+    }
   });
 });
 

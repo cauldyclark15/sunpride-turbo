@@ -37,7 +37,24 @@ const state = vi.hoisted(() => ({
   addingOverride: null as string | null,
   inviteRole: "viewer",
   falseIndex: 0,
+  exportGrid: [] as unknown[][],
 }));
+vi.mock("./list-page/list-page", async (original) => {
+  const actual = await original<typeof import("./list-page/list-page")>();
+  return {
+    ...actual,
+    ListPage: (props: Parameters<typeof actual.ListPage>[0]) => {
+      const columns = props.exportColumns ?? [];
+      state.exportGrid = [
+        columns.map((column) => column.label),
+        ...(props.rows ?? []).map((row) =>
+          columns.map((column) => column.text(row)),
+        ),
+      ];
+      return createElement(actual.ListPage, props);
+    },
+  };
+});
 vi.mock("./integrity/fleet", async (original) => ({
   ...(await original<typeof import("./integrity/fleet")>()),
   WaitingPhones: () => null,
@@ -562,6 +579,66 @@ describe("People list", () => {
     expect(html(createElement(PeopleAdmin))).not.toContain(
       ">Reset password</button>",
     );
+  });
+  it("SP-0398 gives every People field its own export column instead of the compact screen cells", () => {
+    state.values["people/queries:list"] = {
+      page: [{ ...person, name: 'Peña, "Ana"', phone: "09123456789" }, manager],
+      continueCursor: "next",
+      isDone: false,
+    };
+    html(createElement(PeopleAdmin));
+    expect(state.exportGrid[0]).toEqual([
+      "Name",
+      "Email",
+      "Employee ID",
+      "Phone number",
+      "Role",
+      "Position",
+      "Branch",
+      "Supervisor",
+      "Status",
+      "Field app",
+    ]);
+    expect(state.exportGrid[1]).toEqual([
+      'Peña, "Ana"',
+      "ana@example.com",
+      "EMP-001",
+      "09123456789",
+      "Sales",
+      "Field Rep",
+      region.name,
+      manager.name,
+      "Active",
+      "Customer mapping",
+    ]);
+    expect(state.exportGrid).toHaveLength(3);
+  });
+  it("SP-0398 keeps invited names and emails in separate export columns", () => {
+    state.params = { filter: "invited" };
+    state.values["domains/profiles:current"] = {
+      ...person,
+      role: "super_admin",
+    };
+    state.values["domains/profiles:listInvitations"] = {
+      page: invitationsFixture,
+      isDone: true,
+      continueCursor: "",
+    };
+    html(createElement(PeopleAdmin));
+    expect(state.exportGrid[0]).toEqual([
+      "Name",
+      "Email",
+      "Role",
+      "Position",
+      "Branch",
+      "Invitation status",
+      "Invitation email",
+    ]);
+    expect(state.exportGrid[2]?.slice(0, 3)).toEqual([
+      "Jo Santos",
+      "jo@example.com",
+      "Sales manager",
+    ]);
   });
   it("searches from ?q= as you type (the query gets the URL text) and pages with a cursor", () => {
     state.params = { section: "people", q: "ana" };
