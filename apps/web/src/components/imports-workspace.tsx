@@ -191,7 +191,20 @@ function Errors({ errors, kind }: { errors: ImportError[]; kind: Kind }) {
   );
 }
 
-function Loader({ kind }: { kind: Kind }) {
+function ImportSteps({ checkOnly = false }: { checkOnly?: boolean }) {
+  return (
+    <ol
+      aria-label="Import steps"
+      className="flex flex-wrap gap-4 rounded-xl border border-border px-4 py-3 text-sm"
+    >
+      <li>1. Fill the template</li>
+      <li>2. Check the file</li>
+      {!checkOnly && <li>3. Save the rows</li>}
+    </ol>
+  );
+}
+
+function Loader({ kind, unavailable }: { kind: Kind; unavailable: boolean }) {
   const [format, setFormat] = useState<McpFormat>("mcp_visits");
   const [planId, setPlanId] = useState("");
   const [fields, setFields] = useState({
@@ -226,6 +239,13 @@ function Loader({ kind }: { kind: Kind }) {
   useLive(["imports"], [["imports"]]);
   const headers = headersFor(kind, format);
   const task = TASKS.find((t) => t.kind === kind)!;
+  const checkOnly = unavailable || preview?.commitAvailable === false;
+  const inventoryTask =
+    kind === "cycle_count"
+      ? { label: "Stock counts", href: "/inventory?tab=counts" }
+      : kind === "stock_adjustment"
+        ? { label: "Adjustments", href: "/inventory?tab=controls" }
+        : { label: "Overview", href: "/inventory" };
   const reset = () => {
     epoch.current++;
     setFile(null);
@@ -317,7 +337,7 @@ function Loader({ kind }: { kind: Kind }) {
       !preview ||
       preview.errors.length ||
       !preview.accepted ||
-      preview.commitAvailable === false ||
+      checkOnly ||
       busy
     )
       return;
@@ -421,6 +441,28 @@ function Loader({ kind }: { kind: Kind }) {
   const errors = [...(file?.errors ?? []), ...(preview?.errors ?? [])];
   return (
     <div className="grid gap-5">
+      {checkOnly && (
+        <section
+          aria-label="File checking only"
+          className="grid gap-3 rounded-xl border border-border p-4"
+        >
+          <p className="font-medium">
+            {kind === "stock_adjustment" ? "Stock adjustment" : task.label}{" "}
+            files cannot be saved here.
+          </p>
+          <p className="text-sm">
+            You can check a file below without changing stock. To record
+            quantities and send them for approval, enter them in Inventory.
+          </p>
+          <a
+            className="min-h-11 w-fit rounded-lg border border-border px-4 py-3 text-sm underline"
+            href={inventoryTask.href}
+          >
+            Open Inventory &gt; {inventoryTask.label}
+          </a>
+        </section>
+      )}
+      <ImportSteps checkOnly={checkOnly} />
       <Card label={kind === "mcp" ? "Route sheets" : task.label}>
         <div className="grid gap-4">
           <p className="text-sm">Fill a template, then check your file.</p>
@@ -579,7 +621,9 @@ function Loader({ kind }: { kind: Kind }) {
               <p>
                 {preview.accepted} valid · {preview.errors.length} errors
               </p>
-              {preview.notice && <p role="status">{preview.notice}</p>}
+              {!checkOnly && preview.notice && (
+                <p role="status">{preview.notice}</p>
+              )}
               {kind === "cycle_count" &&
                 preview.lines?.map((line) => (
                   <p key={line.rowNumber}>
@@ -600,12 +644,16 @@ function Loader({ kind }: { kind: Kind }) {
             <p className="text-sm text-muted">
               {errors.length
                 ? "Fix the listed rows, then choose the file again."
-                : "The file is checked. Save the rows below."}
+                : checkOnly
+                  ? "File check complete. Nothing was changed. Open Inventory to record these quantities."
+                  : "The file is checked. Save the rows below."}
             </p>
           ) : (
             <p className="text-sm text-muted">
               {file
-                ? "Next: preview the file before saving."
+                ? checkOnly
+                  ? "Next: preview the file to check for errors. Nothing will be saved."
+                  : "Next: preview the file before saving."
                 : "Next: choose your completed file."}
             </p>
           )}
@@ -622,18 +670,15 @@ function Loader({ kind }: { kind: Kind }) {
             >
               Preview file
             </Button>
-            <Button
-              variant={preview ? "primary" : "outline"}
-              isDisabled={
-                !preview?.accepted ||
-                !!errors.length ||
-                preview.commitAvailable === false ||
-                busy
-              }
-              onPress={() => void commit()}
-            >
-              {kind === "mcp" ? "Merge rows" : "Load rows"}
-            </Button>
+            {!checkOnly && (
+              <Button
+                variant={preview ? "primary" : "outline"}
+                isDisabled={!preview?.accepted || !!errors.length || busy}
+                onPress={() => void commit()}
+              >
+                {kind === "mcp" ? "Merge rows" : "Load rows"}
+              </Button>
+            )}
             <Button variant="ghost" isDisabled={busy} onPress={reset}>
               {outcome ? "Add another file" : "Cancel"}
             </Button>
@@ -764,21 +809,13 @@ export function ImportsWorkspace(_props: { setupMessage: string }) {
           </button>
         ))}
       </div>
-      {active ? (
-        <ol
-          aria-label="Import steps"
-          className="flex flex-wrap gap-4 rounded-xl border border-border px-4 py-3 text-sm"
-        >
-          <li>1. Fill the template</li>
-          <li>2. Check the file</li>
-          <li>3. Save the rows</li>
-        </ol>
-      ) : null}
+      {active === "store_upload" && <ImportSteps />}
       {active === "store_upload" && <CustomerUpload />}
       {active && active !== "store_upload" && (
         <Loader
           key={`${profile?.id}:${me?.scope?.fingerprint}:${active}`}
           kind={active}
+          unavailable={options.data?.unavailable.includes(active) ?? false}
         />
       )}
       {active && isMigration(active) && <MigrationReview />}

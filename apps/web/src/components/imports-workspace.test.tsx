@@ -29,6 +29,7 @@ const state = vi.hoisted(() => ({
     "mcp",
   ],
   permissions: ["target.manage", "masterdata.manage"],
+  unavailable: ["stock_adjustment", "cycle_count"],
   calls: [] as unknown[],
   history: {
     rows: [] as {
@@ -89,7 +90,7 @@ vi.mock("../lib/api", () => ({
       return {
         data: {
           kinds: state.kinds,
-          unavailable: ["stock_adjustment", "cycle_count"],
+          unavailable: state.unavailable,
         },
       };
     if (fetcher === "/api/v1/imports/plans")
@@ -240,6 +241,7 @@ beforeEach(() => {
     "mcp",
   ];
   state.permissions = ["target.manage", "masterdata.manage"];
+  state.unavailable = ["stock_adjustment", "cycle_count"];
   state.history = { rows: [], next: null };
   state.query.mockReset();
   state.mutation.mockReset();
@@ -328,6 +330,88 @@ describe("task-based API import workspace", () => {
     const read = download();
     state.buttons.Template!();
     expect(await read()).toEqual({ name: filename, text: `${header}\r\n` });
+  });
+  it.each([
+    ["Stock count", "/inventory?tab=counts", "Stock counts"],
+    ["Adjustments", "/inventory?tab=controls", "Adjustments"],
+  ])(
+    "explains %s cannot save before file preparation and links to Inventory",
+    (label, href, tab) => {
+      const html = choose(label);
+      const warning = `${label === "Adjustments" ? "Stock adjustment" : label} files cannot be saved here.`;
+      expect(html).toContain(warning);
+      expect(html.indexOf(warning)).toBeLessThan(html.indexOf(">Template<"));
+      expect(html.indexOf(warning)).toBeLessThan(
+        html.indexOf('aria-label="CSV or Excel file"'),
+      );
+      expect(html).toContain(`href="${href}"`);
+      expect(html).toContain(`Open Inventory &gt; ${tab}`);
+      expect(html).not.toContain("3. Save the rows");
+      expect(html).not.toContain("Load rows");
+      expect(state.buttons.Template).toBeDefined();
+      expect(state.query).not.toHaveBeenCalled();
+      expect(state.mutation).not.toHaveBeenCalled();
+    },
+  );
+  it("keeps save instructions for supported imports", () => {
+    const html = choose("Products");
+    expect(html).toContain("3. Save the rows");
+    expect(html).toContain("Load rows");
+    expect(html).not.toContain("files cannot be saved here");
+  });
+  it.each([
+    [
+      "Adjustments",
+      OPERATIONAL_HEADERS.stock_adjustment,
+      ["R,1,CORRECTION,COUNT,AAA,WH,available,,1,,"],
+    ],
+    [
+      "Stock count",
+      OPERATIONAL_HEADERS.cycle_count,
+      [
+        "REF,WH,AAA,available,,3,,",
+        "REF,WH,BBB,available,,4,,",
+        "REF,WH,CCC,available,,5,,",
+        "REF,WH,DDD,available,,6,,",
+      ],
+    ],
+  ])(
+    "keeps valid %s files check-only even if preview does not repeat availability",
+    async (label, header, rows) => {
+      choose(label);
+      await upload(`${header}\n${rows.join("\n")}`);
+      expect(render()).toContain("Nothing will be saved.");
+      state.query.mockResolvedValue({ accepted: rows.length, errors: [] });
+      await preview();
+      const html = render();
+      expect(html).toContain(`${rows.length} valid · 0 errors`);
+      expect(html).toContain("File check complete. Nothing was changed.");
+      expect(html).not.toContain("Save the rows");
+      expect(html).not.toContain("Load rows");
+      expect(html).not.toContain("preview the file before saving");
+      expect(state.query).toHaveBeenCalledTimes(1);
+      expect(state.mutation).not.toHaveBeenCalled();
+    },
+  );
+  it("honors a preview refusal even when options did not mark it unavailable", async () => {
+    state.unavailable = [];
+    choose("Adjustments");
+    await upload(
+      `${OPERATIONAL_HEADERS.stock_adjustment}\nR,1,CORRECTION,COUNT,AAA,WH,available,,1,,`,
+    );
+    state.query.mockResolvedValue({
+      accepted: 1,
+      errors: [],
+      commitAvailable: false,
+      notice: "Submission awaits the inventory owner command seam.",
+    });
+    await preview();
+    const html = render();
+    expect(html).toContain("Stock adjustment files cannot be saved here.");
+    expect(html).not.toContain("Save the rows");
+    expect(html).not.toContain("Load rows");
+    expect(html).not.toContain("command seam");
+    expect(state.mutation).not.toHaveBeenCalled();
   });
   it("shows original error row and plain message, with downloadable error codes", async () => {
     choose("Adjustments");
