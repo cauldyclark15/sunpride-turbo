@@ -181,7 +181,7 @@ export function PeopleAdmin() {
   const units = useQuery(api.org.queries.tree, { asOf });
   const positions = useQuery(
     api.sfa.positions.list,
-    canManage || canAdd ? {} : "skip",
+    canManage || canAdd ? { includeHidden: true } : "skip",
   );
   const [selectedId, setSelectedId] = useState<Id<"profiles"> | null>(null);
   const [supervisorUnitId, setSupervisorUnitId] =
@@ -938,10 +938,16 @@ export function PeopleAdmin() {
                 defaultValue={selected.positionId ?? ""}
                 options={[
                   { id: "", label: "Keep current position" },
-                  ...(positions ?? []).map((position) => ({
-                    id: position._id,
-                    label: position.label,
-                  })),
+                  ...(positions ?? [])
+                    .filter(
+                      (position) =>
+                        position.active !== false ||
+                        position._id === selected.positionId,
+                    )
+                    .map((position) => ({
+                      id: position._id,
+                      label: position.label,
+                    })),
                 ]}
               />
               <FormField label="Search supervisors">
@@ -1123,10 +1129,12 @@ export function PeopleAdmin() {
               onChange={setPositionId}
               options={[
                 { id: "", label: "No position" },
-                ...(positions ?? []).map((position) => ({
-                  id: position._id,
-                  label: position.label,
-                })),
+                ...(positions ?? [])
+                  .filter((position) => position.active !== false)
+                  .map((position) => ({
+                    id: position._id,
+                    label: position.label,
+                  })),
               ]}
             />
             <AdminSelectField

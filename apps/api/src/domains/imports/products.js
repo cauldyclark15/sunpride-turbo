@@ -41,6 +41,9 @@ export async function validateProducts(db, rows) {
       fail("tracking_mode", "Choose none or lot for stock tracking.");
     if (!["fefo", "fifo", "explicit_only"].includes(allocation))
       fail("allocation_policy", "Choose fefo, fifo or explicit_only.");
+    const existingProduct = (
+      await db`select * from products where code=${code}`
+    )[0];
     const base = cell(row, "base_uom").toUpperCase();
     const selling = [
       ...new Set([
@@ -57,7 +60,7 @@ export async function validateProducts(db, rows) {
     const units = [];
     for (const unit of selling) {
       const [found] =
-        await db`select * from units_of_measure where organization_id=${ORGANIZATION} and code=${unit} and active and deleted_at is null`;
+        await db`select * from units_of_measure where organization_id=${ORGANIZATION} and code=${unit} and deleted_at is null and (active or id=${existingProduct?.base_uom_id ?? null} or id in (select uom_id from product_selling_uoms where product_id=${existingProduct?.id ?? null} and deleted_at is null))`;
       if (!found)
         fail(
           "base_uom",
@@ -66,7 +69,15 @@ export async function validateProducts(db, rows) {
         );
       else units.push(found);
     }
-    const [existing] = await db`select * from products where code=${code}`;
+    const existing = existingProduct;
+    const [categoryChoice] =
+      await db`select active from product_categories where code=${category}`;
+    if (categoryChoice?.active === false && existing?.category !== category)
+      fail(
+        "category",
+        "This category is hidden. Choose a shown category.",
+        "unknown_reference",
+      );
     // Reinterpreting retained stock with a different base unit would corrupt its meaning.
     if (
       existing &&

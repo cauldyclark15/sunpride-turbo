@@ -772,15 +772,22 @@ export function columnOfField(field) {
  * Validate rows at the `complete` level with the shared customer-master rules. Without `geo`
  * (the browser) the PSGC membership checks are left to the server.
  * @param {UploadRow[]} rows @param {ReferenceRow[]|ReferenceIndex} lists @param {GeoLookup|null} [geo]
+ * @param {((row:UploadRow)=>ReferenceIndex)|null} [retainedLists] Server-owned per-record choices, never the submitted row's own values.
  * @returns {{errors:UploadError[], items:Map<number, RowItem>}}
  */
-export function validateCustomerRows(rows, lists, geo = null) {
+export function validateCustomerRows(
+  rows,
+  lists,
+  geo = null,
+  retainedLists = null,
+) {
   const index = Array.isArray(lists) ? referenceIndex(lists) : lists;
   /** @type {UploadError[]} */ const errors = [];
   /** @type {Map<number, RowItem>} */ const items = new Map();
   /** @type {Map<string, number>} */ const seen = new Map();
   for (const row of rows) {
-    const item = rowToCustomer(row, index, geo);
+    const rowIndex = retainedLists?.(row) ?? index;
+    const item = rowToCustomer(row, rowIndex, geo);
     /** @type {UploadError[]} */ const mine = [...item.errors];
     /** @param {string} column @param {string} code @param {string} message */
     const fail = (column, code, message) =>
@@ -813,7 +820,7 @@ export function validateCustomerRows(rows, lists, geo = null) {
     const taken = new Set(mine.map((e) => e.column));
     const result = validateCustomer(item.customer, {
       level: "complete",
-      lists: index,
+      lists: rowIndex,
       geography: item.geography,
     });
     for (const e of result.errors) {

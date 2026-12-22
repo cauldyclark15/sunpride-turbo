@@ -135,11 +135,28 @@ const refDto = (r) => ({
  * SP-0252: Sales Partner is set by the server to the person who added the customer (any role),
  * so every person already used as a Sales Partner is on the list too: their name shows and
  * the value never blocks a save or an approval.
- * @param {any} db */
-export async function referenceRows(db) {
+ * Hidden values are included only for an already-stored customer with the exact parent path.
+ * `true` is reserved for name lookup, never a new-entry picker.
+ * @param {any} db @param {any} [retained] */
+export async function referenceRows(db, retained = null) {
   const rows = (
-    await db`select * from customer_reference_values where active order by list, sales_org_code, channel_code, group1_code, sort_order`
-  ).map(refDto);
+    await db`select * from customer_reference_values where (active or ${!!retained}) order by list, sales_org_code, channel_code, group1_code, sort_order`
+  )
+    .map(refDto)
+    .filter(
+      (/** @type {any} */ r) =>
+        r.active ||
+        retained === true ||
+        (retained &&
+          NAME_KEYS.some(
+            ([key, list]) => list === r.list && retained[key] === r.code,
+          ) &&
+          (!r.salesOrgCode || r.salesOrgCode === retained.salesOrgCode) &&
+          (!r.channelCode ||
+            r.channelCode === retained.distributionChannelCode) &&
+          (!r.group1Code || r.group1Code === retained.customerGroup1Code)),
+    )
+    .map((/** @type {any} */ r) => ({ ...r, active: true }));
   const partners = new Set(
     rows
       .filter((/** @type {any} */ r) => r.list === "sales_partner")
@@ -328,7 +345,7 @@ export async function readCustomers(db, ids) {
       (select a.territory_id from outlet_assignments a where a.outlet_id=o.id and a.deleted_at is null and a.effective_from<=now() and (a.effective_to is null or a.effective_to>now()) order by a.effective_from desc limit 1) as territory_id
       from outlets o left join customer_profiles p on p.outlet_id=o.id and p.deleted_at is null where o.id=any(${db.array(ids, "UUID")}) and o.deleted_at is null`;
   if (!records.length) return [];
-  const index = referenceIndex(await referenceRows(db));
+  const index = referenceIndex(await referenceRows(db, true));
   const pins =
     await db`select distinct on (outlet_id) * from outlet_pins where outlet_id=any(${db.array(ids, "UUID")}) and deleted_at is null and status in ('verified','pending') and effective_from<=statement_timestamp() and (effective_to is null or effective_to>statement_timestamp())
     order by outlet_id,(status='verified' and effective_from<=now() and (effective_to is null or effective_to>now())) desc, proposed_at desc`;
@@ -613,7 +630,7 @@ export async function saveCustomer(c, b, opts = {}) {
         contactPerson: input.contactPerson ?? b.contactPerson ?? null,
       },
     ];
-  const enrollment = await readEnrollmentForm(c.db);
+  const enrollment = await readEnrollmentForm(c.db, existing);
   const custom = validateEnrollment(
     enrollment.fields,
     merged.customFields,
@@ -630,7 +647,7 @@ export async function saveCustomer(c, b, opts = {}) {
     invalid({ errors: customErrors });
   const customFields = custom.value;
   const geo = await derive(c.db, merged, input, existing);
-  const lists = await referenceRows(c.db);
+  const lists = await referenceRows(c.db, existing);
   // Sales Partner (client sheet: "pre-determined based on who saved the customer profile").
   // SP-0252: the server sets it, nobody picks it: a new customer gets the person who added it
   // (the same person as "Added by"); later saves keep it. Whatever a phone or an older web
@@ -954,7 +971,7 @@ export async function requestCustomerApproval(c, outletId, opts = {}) {
   const result = validateCustomer(customer, {
     level: "complete",
     requireNameParts: false,
-    lists: await referenceRows(c.db),
+    lists: await referenceRows(c.db, customer),
     geography: await resolveGeography(c.db, customer),
   });
   // SP-0384: location is best effort; submission is independent of a pin.
@@ -983,7 +1000,7 @@ export async function approveCustomer(c, outletId, b, opts = {}) {
   )
     customer = await readCustomer(c.db, outletId);
   await checkEnrollment(c.db, customer);
-  const lists = await referenceRows(c.db);
+  const lists = await referenceRows(c.db, customer);
   const result = validateCustomer(customer, {
     level: "complete",
     requireNameParts: false,

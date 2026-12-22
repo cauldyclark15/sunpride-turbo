@@ -18,8 +18,15 @@
 //   each chunk stores a server-owned chunk hash (chunkHashOf). Re-uploading the identical file
 //   returns the existing run instead of writing again.
 import { tx } from "@sunpride/db/client";
-import { referenceIndex, validateEnrollment } from "@sunpride/customer-master";
-import { readEnrollmentForm } from "../masters/enrollment-form.js";
+import {
+  FIELDS,
+  referenceIndex,
+  validateEnrollment,
+} from "@sunpride/customer-master";
+import {
+  readEnrollmentForm,
+  enrollmentChoicesFor,
+} from "../masters/enrollment-form.js";
 import {
   CUSTOMER_CHUNK_SIZE,
   CUSTOMER_COLUMNS,
@@ -43,6 +50,7 @@ import { writeAudit } from "../org/audit.js";
 import { access } from "../org/readers.js";
 import {
   approveCustomer,
+  PROFILE_COLUMNS,
   readCustomer,
   referenceRows,
   saveCustomer,
@@ -183,15 +191,54 @@ async function geoFor(db, rows, lookups) {
  */
 async function resolveRows(db, rows, lookups) {
   const geo = await geoFor(db, rows, lookups);
-  const checked = validateCustomerRows(rows, lookups.index, geo);
-  /** @type {UploadError[]} */ const errors = [...checked.errors];
-  const codes = [...checked.items.values()].map((i) => i.code).filter(Boolean);
+  const codes = rows
+    .map((row) => normaliseCode(cellOf(row, "code")))
+    .filter(Boolean);
   const outlets = codes.length
-    ? await db`select o.id,o.code,o.status,o.enrolment_status,cp.custom_fields,coalesce(s.owner_unit_id,o.custodian_org_unit_id) as owner_unit_id from outlets o left join analytics_store_scope s on s.id=o.id left join customer_profiles cp on cp.outlet_id=o.id and cp.deleted_at is null where o.organization_id=${ORGANIZATION} and o.deleted_at is null and o.code=any(${db.array(codes, "TEXT")}::text[])`
+    ? await db`select o.id,o.code,o.status,o.enrolment_status,cp.custom_fields,to_jsonb(cp) as saved_customer,coalesce(s.owner_unit_id,o.custodian_org_unit_id) as owner_unit_id from outlets o left join analytics_store_scope s on s.id=o.id left join customer_profiles cp on cp.outlet_id=o.id and cp.deleted_at is null where o.organization_id=${ORGANIZATION} and o.deleted_at is null and o.code=any(${db.array(codes, "TEXT")}::text[])`
     : [];
   /** @type {Map<string, any>} */ const outletByCode = new Map(
     outlets.map((/** @type {any} */ o) => [o.code, o]),
   );
+  const listFields = FIELDS.filter((f) => f.list);
+  /** @type {Map<string,ReturnType<typeof referenceIndex>>} */ const retainedIndexes =
+    new Map();
+  /** @type {Map<string,ReturnType<typeof referenceIndex>>} */ const indexByCode =
+    new Map();
+  for (const existing of outlets) {
+    if (lookups.scope && !lookups.scope.has(existing.owner_unit_id)) continue;
+    const saved = Object.fromEntries(
+      PROFILE_COLUMNS.map(([key, column]) => [
+        key,
+        existing.saved_customer?.[column],
+      ]),
+    );
+    if (
+      !listFields.some(
+        (f) =>
+          saved[f.key] &&
+          !lookups.index.all(f.list ?? "").some((r) => r.code === saved[f.key]),
+      )
+    )
+      continue;
+    const signature = JSON.stringify(
+      listFields.map((f) => saved[f.key] ?? null),
+    );
+    let index = retainedIndexes.get(signature);
+    if (!index) {
+      index = referenceIndex(await referenceRows(db, saved));
+      retainedIndexes.set(signature, index);
+    }
+    indexByCode.set(existing.code, index);
+  }
+  const checked = validateCustomerRows(
+    rows,
+    lookups.index,
+    geo,
+    (row) =>
+      indexByCode.get(normaliseCode(cellOf(row, "code"))) ?? lookups.index,
+  );
+  /** @type {UploadError[]} */ const errors = [...checked.errors];
   /** @type {Map<number, {item:any, existing:any}>} */ const resolved =
     new Map();
   const bad = new Set(checked.errors.map((e) => e.rowNumber));
@@ -204,7 +251,9 @@ async function resolveRows(db, rows, lookups) {
         ? (existing.custom_fields ?? {})
         : {};
     const custom = validateEnrollment(
-      lookups.enrollmentForm.fields,
+      enrollmentChoicesFor(lookups.enrollmentForm.fields, {
+        customFields: prior,
+      }),
       {
         ...prior,
         ...Object.fromEntries(
@@ -418,7 +467,12 @@ async function writeRow(c, entry, row, lookups, run) {
     outletId = await saveCustomer(
       c,
       {
-        customer: writerInput(item, row, lookups.index, existing),
+        customer: writerInput(
+          item,
+          row,
+          referenceIndex(await referenceRows(c.db, existing)),
+          existing,
+        ),
         reason,
       },
       { outletId: current.id, fromUpload: true },

@@ -452,11 +452,12 @@ export function install(router, platform) {
     if (rows.length > 500) rule("Unit list exceeds supported size");
     return rows.map(dto);
   });
-  read("catalog/positions", async (c) => {
+  read("catalog/positions", async (c, p) => {
     await requireCapability(c, "org.read");
     /** @type {Row[]} */ const rows =
-      await c.db`select * from positions where organization_id='sunpride' and active order by code limit 101`;
-    if (rows.length > 100) rule("Position list exceeds supported size");
+      await c.db`select * from positions where organization_id='sunpride' and (active or ${p.includeHidden === true || p.includeHidden === "true"}) order by code`;
+    if (rows.length > 100 && !p.includeHidden)
+      rule("Position list exceeds supported size");
     return rows.map(dto);
   });
   read("catalog/position-standards", async (c, p) => {

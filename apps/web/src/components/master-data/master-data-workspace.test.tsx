@@ -321,6 +321,19 @@ describe("WEB-135: Edit product keeps the product's base unit", () => {
     { _id: "u-pc", name: "Piece", code: "PC" },
     { _id: "u-cs", name: "Case", code: "CS" },
   ];
+  it("SP-0403 hides a unit from new products but keeps it selected on its stored product", () => {
+    const rows = units.map((u) => ({ ...u, active: u._id !== "u-cs" }));
+    expect(
+      renderToStaticMarkup(
+        createElement(BaseUnitSelect, { units: rows, value: undefined }),
+      ),
+    ).not.toContain('value="u-cs"');
+    const kept = renderToStaticMarkup(
+      createElement(BaseUnitSelect, { units: rows, value: "u-cs" }),
+    );
+    expect(kept).toContain('value="u-cs" selected=""');
+    expect(kept).toContain("Case · CS (saved choice)");
+  });
   it("waits for the units, then preselects the product's base unit", () => {
     const loading = renderToStaticMarkup(
       createElement(BaseUnitSelect, { units: undefined, value: "u-cs" }),

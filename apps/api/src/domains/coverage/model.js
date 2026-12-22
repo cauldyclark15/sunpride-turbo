@@ -165,9 +165,9 @@ export async function visiblePeople(ctx) {
     : await hooks.scopeUnitIds(db, actor);
   if (units && !units.length) return [];
   const rows =
-    await db`select p.*, a.org_unit_id as current_unit_id, a.supervisor_id,(p.role='sales' or (pos.active and pos.category<>'support')) as needs_mcp from profiles p join employee_assignments a on a.profile_id=p.id left join positions pos on pos.id=a.position_id
+    await db`select p.*, a.org_unit_id as current_unit_id, a.supervisor_id,(p.role='sales' or (pos.category<>'support')) as needs_mcp from profiles p join employee_assignments a on a.profile_id=p.id left join positions pos on pos.id=a.position_id
   where p.status='active' and p.deleted_at is null and a.deleted_at is null and a.effective_from<=${new Date(ctx.now)} and (a.effective_to is null or a.effective_to>${new Date(ctx.now)})
-  and (p.role='sales' or (pos.active and pos.category<>'support') or p.id=${actor.profileId}) order by p.name,p.id`;
+  and (p.role='sales' or (pos.category<>'support') or p.id=${actor.profileId}) order by p.name,p.id`;
   const visible = [];
   for (const person of rows) {
     if (actor.role === "manager" && person.id !== actor.profileId) {

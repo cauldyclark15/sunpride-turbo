@@ -210,8 +210,25 @@ test("SP-0229 customer upload saves all typed answers; list/detail and canonical
   );
   expect(changed.status).toBe(200);
   expect(changed.body.customFields).toEqual(answers);
+  const optionalBlank = await call(
+    "office",
+    `customers/${customerId}`,
+    { customer: { customFields: { ...answers, [key(1)]: "" } } },
+    "PUT",
+  );
+  expect(optionalBlank.status).toBe(200);
+  expect(optionalBlank.body.customFields[key(1)]).toBeUndefined();
+  expect(
+    (
+      await call(
+        "office",
+        `customers/${customerId}`,
+        { customer: { customFields: answers } },
+        "PUT",
+      )
+    ).status,
+  ).toBe(200);
   for (const custom of [
-    { ...answers, [key(1)]: "" },
     { ...answers, [key(2)]: "-" },
     { ...answers, [key(3)]: "2026-02-30" },
     { ...answers, [key(4)]: "Unknown" },
@@ -240,7 +257,7 @@ test("SP-0229 customer upload saves all typed answers; list/detail and canonical
     preview.body.errors.some(
       (/** @type {any} */ e) => e.column === `customFields.${key(1)}`,
     ),
-  ).toBe(true);
+  ).toBe(false);
   const csv = customerTemplateCsv(fields);
   expect(parseCustomerCsv(csv + Object.keys({}).join()).header.at(-1)).toBe(
     enrollmentHeader(fields[5]),
@@ -290,7 +307,7 @@ test("SP-0263 missing additional required answers stay editable in an explicit d
   });
 });
 
-test("SP-0229 required customers match any chosen channel or type, otherwise blank is allowed", async () => {
+test("SP-0384 legacy channel/type conditions never make additional answers mandatory", async () => {
   const prior = await form();
   const optional = prior.fields.map((f) => ({
     ...f,
@@ -309,7 +326,7 @@ test("SP-0229 required customers match any chosen channel or type, otherwise bla
   expect((await saveForm(prior.fields, prior.revision + 1)).status).toBe(200);
   expect(
     (await call("office", `customers/${customerId}/approve`, {})).status,
-  ).toBe(422);
+  ).toBe(200);
   expect(
     (
       await call(

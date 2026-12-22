@@ -1,5 +1,5 @@
 // SP-0229: additive enrollment fields. Stable keys survive label/order changes.
-/** @typedef {{key:string,label:string,kind:string,choices:string[],requiredChannels:string[],requiredTypes:string[]}} EnrollmentField */
+/** @typedef {{key:string,label:string,kind:string,choices:string[],hiddenChoices?:string[],requiredChannels:string[],requiredTypes:string[]}} EnrollmentField */
 export const ENROLLMENT_KINDS = [
   "text",
   "number",
@@ -45,13 +45,23 @@ export function enrollmentFields(raw) {
       return v.map((x) => x.trim());
     };
     const choices = list(f.choices, 100);
-    if (f.kind === "choice" ? !choices.length : choices.length)
+    const hiddenChoices = list(f.hiddenChoices ?? [], Infinity).filter(
+      (v) => !choices.includes(v),
+    );
+    if (f.kind !== "choice" && hiddenChoices.length)
+      throw new Error("Only choice fields can have hidden choices.");
+    if (
+      f.kind === "choice"
+        ? !choices.length && !hiddenChoices.length
+        : choices.length
+    )
       throw new Error("Choice lists need choices; other field types do not.");
     return {
       key: f.key,
       label: f.label.trim(),
       kind: f.kind,
       choices,
+      ...(hiddenChoices.length ? { hiddenChoices } : {}),
       requiredChannels: list(f.requiredChannels, 100),
       requiredTypes: list(f.requiredTypes, 100),
     };

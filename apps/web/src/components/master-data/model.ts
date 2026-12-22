@@ -392,6 +392,7 @@ export type ReadMap = {
     name: string;
     dimension: string;
     decimalPlaces: number;
+    active?: boolean;
   })[];
   "catalog/positions": Position[];
   "catalog/standards": {

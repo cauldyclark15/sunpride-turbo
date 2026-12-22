@@ -179,11 +179,11 @@ export function applyCustomerEdits(existing, edits) {
 export async function customerView(c, id) {
   const canEdit = await customerEditAccess(c, id);
   const customer = await readCustomer(c.db, id);
-  const enrollment = await readEnrollmentForm(c.db);
+  const enrollment = await readEnrollmentForm(c.db, customer);
   const result = validateCustomer(customer, {
     level: "complete",
     requireNameParts: false,
-    lists: await referenceRows(c.db),
+    lists: await referenceRows(c.db, customer),
     geography: await resolveGeography(c.db, customer),
   });
   const custom = validateEnrollment(
@@ -238,9 +238,9 @@ export async function customerEditor(c, id, edits = {}) {
   const input = applyCustomerEdits(customer, edits);
   /** @type {Record<string,any>} */ const v = { ...customer, ...input };
   const geo = await derive(c.db, v, input, customer);
-  const refs = await referenceRows(c.db),
+  const refs = await referenceRows(c.db, customer),
     index = referenceIndex(refs);
-  const enrollment = await readEnrollmentForm(c.db);
+  const enrollment = await readEnrollmentForm(c.db, customer);
   const errors = [
     ...validateCustomer(v, {
       level: "complete",

@@ -101,6 +101,21 @@ describe("ReceiptList", () => {
 });
 
 describe("ReprintPanel", () => {
+  it("uses office-maintained reasons instead of the old fixed suggestions", () => {
+    const html = renderToStaticMarkup(
+      <ReprintPanel
+        model={fixtureReceipt}
+        journal={[]}
+        message=""
+        busy={false}
+        choices={["SAMPLE office reason"]}
+        onReprint={() => {}}
+      />,
+    );
+    expect(html).toContain("SAMPLE office reason");
+    expect(html).not.toContain("Printer jammed");
+    expect(html).toContain("Other");
+  });
   it("has one primary action, a plain reason list and the e-journal in words", () => {
     const out = renderToStaticMarkup(
       createElement(ReprintPanel, {

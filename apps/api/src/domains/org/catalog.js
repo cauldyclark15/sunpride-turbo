@@ -81,7 +81,12 @@ export async function catalogCommand(c, action, b) {
     if (existing?.sap_key)
       rule("SAP owns this material; correct the source record in SAP");
     const base = await get(c.db, "units_of_measure", uuid(b.baseUomId));
-    if (!base.active) rule("Inactive base unit");
+    if (!base.active && existing?.base_uom_id !== base.id)
+      rule("Choose a shown base unit");
+    const [category] =
+      await c.db`select active from product_categories where code=${String(b.category)}`;
+    if (category?.active === false && existing?.category !== b.category)
+      rule("Choose a shown product category");
     const scale = integer(
       b.quantityScale ?? Math.pow(10, base.decimal_places),
       1,
@@ -134,10 +139,18 @@ export async function catalogCommand(c, action, b) {
         new Set(b.sellingUomIds).size !== b.sellingUomIds.length
       )
         rule("Choose up to 20 distinct selling units");
+      const retainedUnits = new Set(
+        (
+          await c.db`select uom_id from product_selling_uoms where product_id=${product.id} and deleted_at is null`
+        ).map((/** @type {any} */ r) => r.uom_id),
+      );
       await c.db`delete from product_selling_uoms where product_id=${product.id}`;
       for (const [ordinal, id] of b.sellingUomIds.entries()) {
         const selling = await get(c.db, "units_of_measure", uuid(id));
-        if (!selling.active || selling.dimension !== base.dimension)
+        if (
+          (!selling.active && !retainedUnits.has(selling.id)) ||
+          selling.dimension !== base.dimension
+        )
           rule("Incompatible selling unit");
         await c.db`insert into product_selling_uoms(product_id,ordinal,uom_id) values(${product.id},${ordinal},${id})`;
       }

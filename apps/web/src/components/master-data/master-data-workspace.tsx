@@ -5,6 +5,8 @@ import { useCallback, useState, type FormEvent } from "react";
 import { FormField, Pager, UnderlineTabs } from "@sunpride/ui";
 import { Button } from "@heroui/react";
 import { useOrgMutation, useOrgQuery } from "./api";
+import { useApi } from "../../lib/api";
+import { BusinessChoiceSelect } from "../selection-lists";
 import type { Customer, Outlet, Product } from "./model";
 import { collectExport, csvText, downloadCsv } from "./export";
 import { useSetupParam } from "./location";
@@ -107,6 +109,12 @@ export function MasterDataWorkspace({
   const units = useOrgQuery(
     "catalog/uoms",
     canEdit && editing?.kind === "products" ? {} : "skip",
+  );
+  const categories = useApi<{ rows: { code: string; name: string }[] }>(
+    canEdit && editing?.kind === "products"
+      ? ["masters", "product-categories"]
+      : null,
+    "/api/v1/masters/product-categories",
   );
   const saveProduct = useOrgMutation("catalog/saveProduct");
   const saveCustomer = useOrgMutation("catalog/saveCustomer");
@@ -569,11 +577,18 @@ export function MasterDataWorkspace({
             {editing.kind === "products" ? (
               <>
                 <FormField label="Category">
-                  <input
+                  <BusinessChoiceSelect
                     name="category"
-                    defaultValue={selected?.product?.category}
+                    rows={categories.data?.rows}
+                    value={selected?.product?.category}
                     required
                   />
+                  {categories.error && (
+                    <p role="alert">{categories.error.userMessage}</p>
+                  )}
+                  <Link href="/admin?section=selection-lists">
+                    Add or change choices in Setup
+                  </Link>
                 </FormField>
                 <FormField label="Base unit">
                   <BaseUnitSelect
@@ -653,18 +668,22 @@ export function BaseUnitSelect({
   units,
   value,
 }: {
-  units: { _id: string; name: string; code: string }[] | undefined;
+  units:
+    { _id: string; name: string; code: string; active?: boolean }[] | undefined;
   value: string | undefined;
 }) {
   if (!units) return <p className="text-sm text-muted">Loading units…</p>;
   return (
     <select name="baseUomId" defaultValue={value ?? ""} required>
       <option value="">Pick a unit</option>
-      {units.map((u) => (
-        <option key={u._id} value={u._id}>
-          {u.name} · {u.code}
-        </option>
-      ))}
+      {units
+        .filter((u) => u.active !== false || u._id === value)
+        .map((u) => (
+          <option key={u._id} value={u._id}>
+            {u.name} · {u.code}
+            {u.active === false ? " (saved choice)" : ""}
+          </option>
+        ))}
     </select>
   );
 }

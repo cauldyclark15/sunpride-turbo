@@ -204,7 +204,11 @@ export async function assignPerson(c, b) {
       b.effectiveTo ?? Infinity,
     );
   }
-  if (b.positionId && !(await get(c.db, "positions", b.positionId)).active)
+  if (
+    b.positionId &&
+    b.positionId !== target.position_id &&
+    !(await get(c.db, "positions", b.positionId)).active
+  )
     rule("Unknown or inactive position");
   if (b.supervisorId) {
     let cursor = b.supervisorId;

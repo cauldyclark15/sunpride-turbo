@@ -142,10 +142,8 @@ export function FormEditor({
           <div className="grid gap-1 text-sm text-muted">
             <p>Add customer questions and choices.</p>
             <p>
-              Fields are optional unless the customer matches any selected
-              channel or type. Drag to reorder, or use Move up and Move down.
-              Existing types and choices stay available to protect saved
-              answers.
+              All additional answers are optional. Drag to reorder, or use Move
+              up and Move down. Hidden choices stay on old answers.
             </p>
           </div>
           {fields.length === 0 ? (
@@ -245,7 +243,10 @@ export function FormEditor({
                 </FormField>
               </div>
               {f.kind === "choice" ? (
-                <FormField label="Choices" hint="One choice per line.">
+                <FormField
+                  label="Choices shown for new answers"
+                  hint="One choice per line. Removing or renaming a saved choice hides the old wording; old answers keep it."
+                >
                   <textarea
                     value={f.choices.join("\n")}
                     onChange={(e) =>
@@ -254,6 +255,31 @@ export function FormEditor({
                   />
                 </FormField>
               ) : null}
+              {f.kind === "choice" && !!f.hiddenChoices?.length && (
+                <fieldset className="grid gap-2">
+                  <legend>Hidden choices</legend>
+                  {f.hiddenChoices.map((value) => (
+                    <div key={value} className="flex items-center gap-3">
+                      <span>{value}</span>
+                      <button
+                        type="button"
+                        className={buttonClass}
+                        onClick={() =>
+                          change(i, {
+                            ...f,
+                            choices: [...f.choices, value],
+                            hiddenChoices: f.hiddenChoices?.filter(
+                              (v) => v !== value,
+                            ),
+                          })
+                        }
+                      >
+                        Show {value}
+                      </button>
+                    </div>
+                  ))}
+                </fieldset>
+              )}
               {(
                 [
                   [

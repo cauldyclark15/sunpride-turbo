@@ -83,11 +83,18 @@ function useGeo(path: string, param: string, code: string) {
 }
 
 /** Reference lists for every dropdown (one call; filtered in the browser). */
-export function useCustomerReference() {
+export function useCustomerReference(customerId?: string) {
   const ref = useApi<{
     lists: Record<string, RefOption[]>;
     enrollmentForm?: { fields: EnrollmentField[] };
-  }>(["customers", "reference"], "/api/v1/customers/reference");
+  }>(
+    customerId
+      ? ["customers", "reference", customerId]
+      : ["customers", "reference"],
+    customerId
+      ? `/api/v1/customers/reference?customerId=${encodeURIComponent(customerId)}`
+      : "/api/v1/customers/reference",
+  );
   const index = useMemo(
     () => indexReference(Object.values(ref.data?.lists ?? {}).flat()),
     [ref.data],
@@ -118,7 +125,11 @@ export function CustomerEditor({
     customerId ? ["customers", "one", customerId] : null,
     customerId ? `/api/v1/customers/${encodeURIComponent(customerId)}` : "",
   );
-  const { index, enrollmentFields, loaded: refLoaded } = useCustomerReference();
+  const {
+    index,
+    enrollmentFields,
+    loaded: refLoaded,
+  } = useCustomerReference(customerId);
   const setup = useApi<Setup>(
     canCreate && !customerId ? ["masters", "store-setup"] : null,
     "/api/v1/masters/store-setup",

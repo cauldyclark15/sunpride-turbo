@@ -122,17 +122,22 @@ export function ReprintPanel({
   busy,
   message,
   onReprint,
+  choices = [...REPRINT_REASONS],
 }: {
   model: ReceiptModel;
   journal: JournalEntry[];
   busy: boolean;
   message: string;
   onReprint: (reason: string) => void;
+  choices?: string[];
 }) {
-  const [choice, setChoice] = useState<string>(REPRINT_REASONS[0]);
+  const [choice, setChoice] = useState<string>("");
+  const selectedChoice = choices.includes(choice)
+    ? choice
+    : (choices[0] ?? "Other");
   const [note, setNote] = useState("");
-  const other = choice === "Other";
-  const reason = other ? note.trim() : choice;
+  const other = selectedChoice === "Other";
+  const reason = other ? note.trim() : selectedChoice;
   const blocked = model.status === "voided";
   return (
     <section
@@ -151,11 +156,11 @@ export function ReprintPanel({
           Why are you printing it again?
         </span>
         <select
-          value={choice}
+          value={selectedChoice}
           onChange={(e) => setChoice(e.target.value)}
           className="min-h-12 rounded-[10px] border border-field-border bg-field-background px-3 text-base"
         >
-          {REPRINT_REASONS.map((r) => (
+          {[...new Set([...choices, "Other"])].map((r) => (
             <option key={r} value={r}>
               {r}
             </option>
@@ -230,6 +235,10 @@ export function ReceiptsScreen({
     ["fiscal", "receipts", { q: query }],
     `/api/v1/fiscal/receipts${query ? `?q=${encodeURIComponent(query)}` : ""}`,
   );
+  const reasonChoices = useApi<{ rows: { code: string; name: string }[] }>(
+    ["masters", "reprint-choices"],
+    "/api/v1/masters/reprint-choices",
+  );
   const detail = useApi<PrintResponse>(
     selected ? ["fiscal", "receipt", selected.id] : null,
     selected ? `/api/v1/fiscal/receipts/${selected.id}/print-model` : "",
@@ -294,6 +303,7 @@ export function ReceiptsScreen({
               busy={busy}
               message={message}
               onReprint={reprint}
+              choices={reasonChoices.data?.rows.map((r) => r.name) ?? []}
             />
           </>
         )}

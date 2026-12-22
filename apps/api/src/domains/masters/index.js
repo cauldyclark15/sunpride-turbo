@@ -6,6 +6,7 @@ import {
 } from "./location-tags.js";
 import { referenceLog } from "./reference-log.js";
 import { installRecordData } from "./record-data.js";
+import { selectionLists, saveSelection } from "./selection-lists.js";
 import { saveTerritoryReason } from "../org/territory-reasons.js";
 import {
   channelSetup,
@@ -137,6 +138,26 @@ export function install(router, platform) {
     },
   );
   router.get("/api/v1/masters/reference-log", referenceLog);
+  router.get("/api/v1/masters/selection-lists", selectionLists);
+  router.get(
+    "/api/v1/masters/reprint-choices",
+    async (/** @type {any} */ c) => {
+      await requireCapability(c, "van.read");
+      return {
+        rows: await c.db`select code,name from form_choice_values where list='receipt_reprint' and active order by name,code`,
+      };
+    },
+  );
+  router.get(
+    "/api/v1/masters/product-categories",
+    async (/** @type {any} */ c) => {
+      await requireCapability(c, "inventory.read");
+      return {
+        rows: await c.db`select code,name from product_categories where active order by name,code`,
+      };
+    },
+  );
+  command("reference/selection-save", "masterdata.manage", saveSelection);
   router.get("/api/v1/masters/channels", channelSetup);
   router.get("/api/v1/masters/places", placeSetup);
   router.get("/api/v1/masters/stock-reasons", stockReasonSetup);
@@ -239,6 +260,10 @@ export function install(router, platform) {
         });
         return value;
       });
+      if (name === "reference/selection-save") {
+        await ctx.publish("catalog");
+        await ctx.publish("inventory");
+      }
       await ctx.publish("masters");
       await ctx.publish("org");
       return result;

@@ -162,11 +162,17 @@ export function installCustomers(router, platform) {
   });
   router.get("/api/v1/customers/reference", async (/** @type {any} */ ctx) => {
     await requireCapability(ctx, "outlet.read");
-    const rows = await referenceRows(ctx.db);
+    const id = ctx.url.searchParams.get("customerId");
+    if (id) await customerEditAccess(ctx, uuid(id));
+    const retained = id ? await readCustomer(ctx.db, id) : null;
+    const rows = await referenceRows(ctx.db, retained);
     /** @type {Record<string, any[]>} */ const lists = {};
     for (const list of REFERENCE_LISTS_PUBLIC) lists[list] = [];
     for (const r of rows) (lists[r.list] ??= []).push(r);
-    return { lists, enrollmentForm: await readEnrollmentForm(ctx.db) };
+    return {
+      lists,
+      enrollmentForm: await readEnrollmentForm(ctx.db, retained),
+    };
   });
   router.get(
     "/api/v1/customers/reference/:list",

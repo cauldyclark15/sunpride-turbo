@@ -25,6 +25,7 @@ import { StoreWorkAdmin } from "./store-work";
 import { StockRequestSeries } from "./van/stock-request-series";
 import { NonVisitActivitiesAdmin } from "./non-visit-activities";
 import { RecordDataWorkspace } from "./record-data-workspace";
+import { SelectionLists } from "./selection-lists";
 
 const groups = [
   [
@@ -57,6 +58,7 @@ const groups = [
       ["callflow", "Call flows"],
       ["stock-request-series", "Stock request series"],
       ["field-masters", "Field masters"],
+      ["selection-lists", "Selection lists"],
       ["availability", "Trade Marketing"],
     ],
   ],
@@ -197,6 +199,8 @@ export function AdminWorkspace() {
           <NonVisitActivitiesAdmin />
         ) : activeTab === "callflow" ? (
           <CallFlowAdmin />
+        ) : activeTab === "selection-lists" ? (
+          <SelectionLists />
         ) : activeTab === "field-masters" ? (
           <MastersWorkspace />
         ) : activeTab === "fiscal" ? (
