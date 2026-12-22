@@ -30,48 +30,13 @@ export function LeftoverTable({ facts }: { facts?: LeftoverFacts | null }) {
           Last count · {formatDateTime(facts.countedAt)}
         </p>
       )}
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[560px] text-sm [&_td]:px-2 [&_td]:py-3 [&_th]:px-2 [&_th]:py-2">
-          <thead>
-            <tr className="text-right text-xs text-muted">
-              <th className="text-left">Product</th>
-              <th>Unsold</th>
-              <th>Damaged</th>
-              <th>Expired</th>
-              <th>Customer returns</th>
-              <th>Total</th>
-            </tr>
-          </thead>
-          <tbody>
-            {facts?.lines.map((l) => (
-              <tr
-                key={l.productId}
-                className="border-t border-border text-right"
-              >
-                <td className="text-left">
-                  {l.name}
-                  <span className="block text-xs text-muted">
-                    {l.code} · {l.uom} · scale {l.quantityScale}
-                  </span>
-                </td>
-                {(
-                  ["unsold", "damaged", "expired", "customerReturns"] as const
-                ).map((k) => (
-                  <td key={k}>{l.quantities?.[k] ?? "—"}</td>
-                ))}
-                <td>
-                  {l.totalBase}
-                  {!l.quantities && (
-                    <span className="block text-xs text-muted">
-                      Unclassified
-                    </span>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      {facts?.lines.map(l=><div key={l.productId} className="grid gap-3 border-t border-border py-3 text-sm">
+        <div>{l.name}<span className="block text-xs text-muted">{l.code} · {l.uom}</span></div>
+        <dl className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+          {([['unsold','Unsold'],['damaged','Damaged'],['expired','Expired'],['customerReturns','Customer returns']] as const).map(([key,label])=><div key={key}><dt className="text-xs text-muted">{label}</dt><dd className="tabular-nums">{l.quantities?.[key]??'—'}</dd></div>)}
+          <div><dt className="text-xs text-muted">Total</dt><dd className="tabular-nums">{l.totalBase}{!l.quantities&&<span className="block text-xs text-muted">Unclassified</span>}</dd></div>
+        </dl>
+      </div>)}
       {!facts?.lines.length && (
         <p className="text-sm text-muted">No earlier count</p>
       )}
@@ -255,7 +220,7 @@ export function RequestEditor({
                   <span>
                     {l.name}
                     <span className="block text-xs text-muted">
-                      {l.code} · {l.uom} · scale {l.quantityScale ?? "1"}
+                      {l.code} · {l.uom}
                     </span>
                   </span>
                   <span className="tabular-nums">

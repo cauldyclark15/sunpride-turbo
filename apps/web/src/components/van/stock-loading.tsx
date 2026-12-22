@@ -81,7 +81,7 @@ export function StockLoading({ list }: { list: TruckWeekList }) {
               <p className="text-xs text-muted">
                 {w.requestFacts?.vehicle ?? "No van"} ·{" "}
                 {w.loading?.status === "closed"
-                  ? "Request closed"
+                  ? "Loaded"
                   : w.loading?.status === "loading"
                     ? "Part loaded"
                     : w.loading
@@ -236,7 +236,7 @@ export function LoadingForm({
           <p className="text-sm">
             {loading.number} ·{" "}
             {loading.status === "closed"
-              ? "Request closed"
+              ? "Loaded"
               : loading.status === "loading"
                 ? "Part loaded"
                 : "Approved"}
@@ -253,22 +253,20 @@ export function LoadingForm({
           return (
             <div
               key={l.productId}
-              className="grid gap-3 rounded-xl border border-border p-3"
+              className="grid min-w-0 gap-3 rounded-xl border border-border p-3"
             >
               <div>
                 <h4 className="text-sm font-medium">{l.name}</h4>
                 <p className="text-xs text-muted">
                   {l.code} · {l.uom}
-                  {l.quantityScale && l.quantityScale !== "1"
-                    ? ` · Scale ${l.quantityScale}`
-                    : ""}
+
                 </p>
               </div>
               <div className="grid grid-cols-2 gap-3 text-sm tabular-nums sm:grid-cols-4">
                 <span><small className="block text-muted">Requested</small>{l.requestedBase}</span>
                 <span><small className="block text-muted">Approved</small>{actual?.approvedBase ?? l.approvedBase ?? l.requestedBase}</span>
-                <span><small className="block text-muted">Loaded</small>{actual?.loadedBase ?? "—"}</span>
-                <span className={actual?.confirmedBase != null && actual.confirmedBase !== actual.loadedBase ? "text-warning" : ""}><small className="block text-muted">Salesman</small>{actual?.confirmedBase ?? "Waiting"}</span>
+                <span className={actual?.loadedBase!=null && actual.loadedBase!==l.requestedBase?"rounded bg-warning/15 px-2 font-semibold":""}><small className="block text-muted">Loaded</small>{actual?.loadedBase ?? "—"}</span>
+                <span className={actual?.confirmedBase != null && actual.confirmedBase !== actual.loadedBase ? "rounded bg-warning/15 px-2 font-semibold" : ""}><small className="block text-muted">Salesman</small>{actual?.confirmedBase ?? "Waiting"}</span>
               </div>
               {actual && entered ? (
                 <>
@@ -306,11 +304,11 @@ export function LoadingForm({
                     />
                   </FormField>
                   <p className="text-xs text-muted">Blank = later · 0 = none</p>
-                  <label className="grid gap-1 text-sm">
+                  <label className="grid min-w-0 gap-1 text-sm">
                     Photo (optional)
                     <input
                       type="file"
-                      className="file:mr-3 file:min-h-10 file:rounded-lg file:border file:border-border file:bg-surface file:px-3 file:text-sm"
+                      className="w-full min-w-0 file:mr-3 file:min-h-10 file:rounded-lg file:border file:border-border file:bg-surface file:px-3 file:text-sm"
                       accept="image/*"
                       capture="environment"
                       disabled={busy}

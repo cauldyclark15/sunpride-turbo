@@ -73,7 +73,7 @@ export function OfficeAuditForm({audit:a}:{audit:OfficeAuditData}) {
       const difference=(a.locked||counts[l.productId]!=="")&&count!=null?count-expected:null;
       return <div key={l.productId} className="grid gap-3 border-t border-border pt-3">
         <div><h4 className="text-sm font-medium">{l.name}</h4><span className="text-xs text-muted">{l.code} · {l.uom}</span></div>
-        <div className="grid grid-cols-3 gap-3 text-sm"><div><span className="block text-xs text-muted">Expected</span>{expected}</div><div><span className="block text-xs text-muted">Phone count</span>{l.salesmanBase??"—"}</div><div className={difference?"text-warning":""}><span className="block text-xs text-muted">Difference</span>{difference==null?"—":difference===0?"Balanced":difference>0?`${difference} extra`:`${-difference} missing`}</div></div>
+        <div className="grid grid-cols-3 gap-3 text-sm"><div><span className="block text-xs text-muted">Expected</span>{expected}</div><div><span className="block text-xs text-muted">Phone count</span>{l.salesmanBase??"—"}</div><div className={difference?"rounded bg-warning/15 px-2 font-semibold":""}><span className="block text-xs text-muted">Difference</span>{difference==null?"—":difference===0?"Balanced":difference>0?`${difference} extra`:`${-difference} missing`}</div></div>
         {a.canCheck&&!a.locked?<FormField label="Counted"><input aria-label={`Counted ${l.name}`} inputMode="numeric" value={counts[l.productId]??""} onChange={e=>setCounts(v=>({...v,[l.productId]:e.target.value}))}/></FormField>:<p className="text-sm">Counted {l.checkerBase??"—"}</p>}
       </div>;
     })}</div>
@@ -88,7 +88,7 @@ export function OfficeAuditForm({audit:a}:{audit:OfficeAuditData}) {
   </section>;
 }
 export function OfficeWeek({week,canLoad,canApprove}:{week:TruckWeek;canLoad:boolean;canApprove:boolean}) {
-  const [day,setDay]=useState(manilaDay(Date.now())??week.weekStart);
+  const [day,setDay]=useState(()=>manilaDay(Date.now())??week.weekStart);
   const q=useApi<OfficeDay>(["truck-weeks","day",week.id,day],`/api/v1/truck-weeks/day?id=${week.id}&day=${day}`);
   return <div className="grid min-w-0 gap-5" aria-label="Van week">
     <h2 className="text-lg font-semibold">{week.seller} · {week.requestFacts?.vehicle}</h2>

@@ -71,7 +71,9 @@ import java.time.format.DateTimeFormatter
     var collecting by remember { mutableStateOf<SavedSale?>(null) }
     val time = remember { DateTimeFormatter.ofPattern("h:mm a") }
     LaunchedEffect(c.savedSales.size) { c.refreshRefunds() }
+    val context = androidx.compose.ui.platform.LocalContext.current
     ScreenFrame("Receipts",message = c.message ?: c.printMessage,trailing = { SyncPill(c) }) {
+        if(c.currentCall != null && c.callFlow?.let(com.sunpride.field.sell.callflow.RouteCallRules::isRoute)==true) SecondaryButton("Next store",{c.recordCallFlow("call.close",context,org.json.JSONObject())},Modifier.testTag("collection-next-store"),enabled=!c.busy)
         if (c.savedSales.isEmpty()) {
             EmptyState(GlyphKind.RECEIPT,"No receipts yet","",Modifier.testTag("no-receipts"),
                 actionLabel = if (VanRules.canSell(c.trip) && !c.tripClosed) "Start a sale" else null,onAction = { c.open(Page.CUSTOMERS) },actionTag = "receipts-start-sale")

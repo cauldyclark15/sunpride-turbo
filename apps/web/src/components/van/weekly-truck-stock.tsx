@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { Card, FormField, Notice } from "@sunpride/ui";
 import { useSetupParam } from "../master-data/location";
 import { mutate, useApi, useLive } from "../../lib/api";
@@ -19,7 +20,7 @@ export function WeeklyTruckStock() {
   useLive(["van","callflow"],[["truck-weeks"]]);
   return <div id="load-stock" className="grid min-w-0 gap-4">
     <Card label="Van week"><div className="grid min-w-0 gap-4" aria-label="Weekly truck stock">
-      <div className="flex flex-wrap items-center justify-between gap-3"><a href="/stock-requests" className={button}>Stock requests</a><a className={button} href={`/api/v1/truck-weeks?weekStart=${week}&format=csv`}>Download CSV</a></div>
+      <div className="flex flex-wrap items-center justify-between gap-3"><Link href="/stock-requests" className={button}>Stock requests</Link><a className={button} href={`/api/v1/truck-weeks?weekStart=${week}&format=csv`}>Download CSV</a></div>
       <div className="flex flex-wrap items-center gap-2"><button className={button} onClick={()=>{setWeek(shiftWeek(week,-1));setOpen(null);}}>Previous week</button><strong className="text-sm">{formatPeriod(week,addDays(week,6))}</strong><button className={button} onClick={()=>{setWeek(shiftWeek(week,1));setOpen(null);}}>Next week</button></div>
       {list.error?<Notice title={list.error.userMessage} tone="danger"/>:!list.data?<p>Loading vans…</p>:<>
         <div className="grid divide-y divide-border">{list.data.rows.map(r=><div key={r.id} className="grid gap-3 py-3 sm:grid-cols-[1fr_auto]">

@@ -90,7 +90,8 @@ it("a closed request is read-only including its zero line", () => {
   const html = renderToStaticMarkup(
     <LoadingForm week={closed} canManage canApprove />,
   );
-  expect(html).toContain("Request closed");
+  expect(html).toContain("Loaded");
+  expect(html).not.toContain("Request closed");
   expect(html).toContain('>Loaded</small>0</span>');
   expect(html).not.toContain("Save load");
   expect(html).not.toContain('type="file"');

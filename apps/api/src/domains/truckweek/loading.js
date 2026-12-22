@@ -260,7 +260,8 @@ export async function loadingDetail(db, id) {
   if (!load) return null;
   const lines =
     await db`select l.*,p.name as checker,coalesce(b.physical_base,0) as van_on_hand,
-      (select ll.actual_base from van_trip_load_lines ll join van_trip_loads vl on vl.id=ll.load_id where vl.trip_id=${load.trip_id} and ll.product_id=l.product_id and vl.confirmed_at is not null and vl.deleted_at is null order by vl.confirmed_at desc limit 1) as confirmed_base
+      coalesce((select si.confirmed_base from van_stock_in_lines si where si.trip_id=${load.trip_id} and si.product_id=l.product_id),
+        (select sum(ll.actual_base) from van_trip_load_lines ll join van_trip_loads vl on vl.id=ll.load_id where vl.trip_id=${load.trip_id} and ll.product_id=l.product_id and vl.confirmed_at is not null and vl.deleted_at is null)) as confirmed_base
       from truck_week_loaded_lines l left join profiles p on p.id=l.loaded_by left join inventory_balances b on b.product_id=l.product_id and b.location_id=${load.facts.truckLocationId} and b.deleted_at is null where week_id=${id} order by product_id`;
   return {
     number: load.number,

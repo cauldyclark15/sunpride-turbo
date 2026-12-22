@@ -206,8 +206,8 @@ class VanRepository private constructor(private val context: Context, private va
     }
     private fun store(): RoomVanStore { check(session.value.signedIn && (stubMode != null || access.isSignedIn)); return checkNotNull(current.value) { "Sign in and register this phone" } }
     private fun schedule() { if (scheduleWork) runCatching { SyncWork.enqueue(context,stubMode != null) }.onFailure { com.sunpride.field.sell.diagnostics.SafeLog.event(context,"sync_retry") } }
-    suspend fun startTrip(vehicleConfirmed: Boolean, routeConfirmed: Boolean, driverName: String? = null, helperName: String? = null, odometerKm: Double? = null, note: String? = null, openingFloatCentavos: Long = 0L): String {
-        val id = store().startTrip(vehicleConfirmed,routeConfirmed,driverName,helperName,odometerKm,note,openingFloatCentavos); schedule(); return id
+    suspend fun startTrip(vehicleConfirmed: Boolean, routeConfirmed: Boolean, driverName: String? = null, helperName: String? = null, odometerKm: Double? = null, note: String? = null, openingFloatCentavos: Long = 0L, stockIn: Map<String,Long>? = null): String {
+        val id = store().startTrip(vehicleConfirmed,routeConfirmed,driverName,helperName,odometerKm,note,openingFloatCentavos,stockIn); schedule(); return id
     }
     suspend fun openRouteDay() = withContext(Dispatchers.IO) {
         val st = store()

@@ -44,8 +44,7 @@ export async function officeDay(c, w) {
     coalesce((select sum(l.quantity_base) from van_return_lines l join van_returns r on r.id=l.return_id where r.trip_id=c.trip_id and (r.captured_request->>'clientCallId'=c.client_call_id::text or (r.captured_request->>'clientCallId' is null and exists(select 1 from call_step_events e where e.call_id=c.id and e.entity_id=r.id::text and e.adapter='return_pickup')))),0)::text as returned,
     coalesce((select jsonb_agg(e.facts->>'note' order by e.device_time,e.id) from call_step_events e where e.call_id=c.id and nullif(e.facts->>'note','') is not null),'[]'::jsonb) as notes
     from call_executions c join outlets o on o.id=c.outlet_id join truck_week_trips x on x.trip_id=c.trip_id
-    where x.week_id=${w.id} and c.service_date=${day}::date order by c.started_at,c.created_at,c.id limit 501`;
-  if (rows.length > 500) throw conflict("Too many visits. Choose another day.");
+    where x.week_id=${w.id} and c.service_date=${day}::date order by c.started_at,c.created_at,c.id`;
   const visits = rows.map((/** @type {any} */ r, /** @type {number} */ i) => ({ id:r.id, order:i+1, store:r.store, startedAt:+new Date(r.started_at), endedAt:r.ended_at ? +new Date(r.ended_at) : null, status:r.state, salesMinor:r.sales, collectionsMinor:r.collections, returnedBase:r.returned, noSaleReason:r.zero_sale_reason?.label ?? r.zero_sale_reason?.code ?? null, notes:r.notes }));
   const sum = (/** @type {string} */ k) => String(visits.reduce((/** @type {bigint} */ n, /** @type {any} */ v) => n+BigInt(v[k]),0n));
   return { day, visits, totals:{ visits:visits.length, salesMinor:sum("salesMinor"), collectionsMinor:sum("collectionsMinor"), returnedBase:sum("returnedBase") } };

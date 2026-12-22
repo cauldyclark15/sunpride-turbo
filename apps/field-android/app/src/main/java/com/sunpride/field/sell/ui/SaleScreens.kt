@@ -255,7 +255,7 @@ private fun claimIssue(c: VanController, draft: SaleDraft): String? {
         changeLabel = PosMoney.format(if (split || receipt.paymentKind == PaymentKind.CASH) receipt.changeMinor else 0L,receipt.currency),
         headline = "Sale saved", primaryLabel = if(routeVisit) "Next store" else "Add sale",
         onNewSale = { if(routeVisit) c.recordCallFlow("call.close",context,org.json.JSONObject().put("note",visitNote)) else if (customer != null) c.startSale(customer) else c.open(Page.HOME) },
-        secondaryLabel = if(routeVisit) "Return" else "Done", onSecondary = { if(routeVisit && customer != null) c.startReturn(customer) else c.open(Page.HOME) }, message = c.message) {
+        secondaryLabel = if(routeVisit && receipt.paymentKind == PaymentKind.CREDIT) "Collect" else if(routeVisit) "Return" else "Done", onSecondary = { if(routeVisit && receipt.paymentKind == PaymentKind.CREDIT) c.open(Page.RECEIPTS) else if(routeVisit && customer != null) c.startReturn(customer) else c.open(Page.HOME) }, message = c.message) {
         if(routeVisit) CompletedVisit(c,visitNote){visitNote=it}
         SectionCard("Receipt number") {
             // Break before the device tag so the number never wraps mid-code on the 360dp handheld.
