@@ -228,25 +228,29 @@ describe("office refusal screens (SP-0414)", () => {
   );
 
   it.each([
-    [
-      "Price conditions are maintained at national office scope",
-      "Price conditions are managed by the national office. Ask them to update the prices.",
-    ],
-    [
-      "Requested scope is outside your organizational scope",
-      "This is outside your area. Ask the office for access.",
-    ],
-  ])(
-    "Prices > Price conditions explains a refused read: %s",
-    (message, expected) => {
-      state.page = "prices";
-      state.queryError = errorFromResponse(403, {
-        error: { code: "out_of_scope", message, retryable: false },
-      });
-      const html = render();
-      expect(html).toContain(expected);
-      expect(html).not.toContain("Could not finish");
-      expect(state.fetch).not.toHaveBeenCalled();
-    },
-  );
+    "Price conditions are maintained at national office scope",
+    "Requested scope is outside your organizational scope",
+  ])("Prices > Price conditions explains a refused read: %s", (message) => {
+    state.page = "prices";
+    state.queryError = errorFromResponse(403, {
+      error: { code: "out_of_scope", message, retryable: false },
+    });
+    const html = render();
+    // SP-0413 gives both area refusals the page-specific national-office step.
+    expect(html).toContain(
+      '<p role="alert">Price conditions are kept by the national office. Ask the national office to check or change a price.</p>',
+    );
+    expect(html.match(/role="alert"/g)).toHaveLength(1);
+    expect(html).toContain('href="/pricing"');
+    expect(html).toContain("Back to Price lists");
+    for (const hidden of [
+      "Could not finish",
+      "Check a price",
+      "Add price condition",
+      "Upload price conditions",
+      "Try again",
+    ])
+      expect(html).not.toContain(hidden);
+    expect(state.fetch).not.toHaveBeenCalled();
+  });
 });
