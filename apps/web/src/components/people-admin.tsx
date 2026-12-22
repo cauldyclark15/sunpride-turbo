@@ -714,6 +714,14 @@ export function PeopleAdmin() {
   return (
     <div className="grid gap-4">
       <h2 className="text-[20px] font-semibold text-foreground">People</h2>
+      {canManage ? (
+        <Link
+          href="/admin?section=record-data&records=profiles"
+          className="w-fit text-sm underline"
+        >
+          Mark people as live or test data
+        </Link>
+      ) : null}
       <details className="rounded-xl border border-border">
         <summary className="cursor-pointer px-4 py-3 text-sm font-medium">
           Field app & job titles

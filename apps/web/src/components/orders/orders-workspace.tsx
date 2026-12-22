@@ -227,6 +227,14 @@ export function OrdersWorkspace({
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-xl font-semibold">Orders</h2>
+          {can("admin.manage") ? (
+            <Link
+              href="/admin?section=record-data&records=orders"
+              className="text-sm underline"
+            >
+              Mark orders as live or test data
+            </Link>
+          ) : null}
         </div>
         <Link className="text-sm underline" href="/outside-calls">
           Encode an outside-call PO

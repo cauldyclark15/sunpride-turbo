@@ -195,6 +195,24 @@ beforeEach(() => {
   state.mutate.mockReset().mockResolvedValue(customer(complete()));
 });
 
+it("SP-0400 suggests live for a new customer and saves the chosen test label", async () => {
+  let html = render();
+  expect(html).toContain('aria-label="Test data: New customer"');
+  expect(html).toContain("Live data");
+  expect(view().newDataKind).toBe("live");
+  view().onNewDataKind?.("test");
+  render();
+  expect(view().newDataKind).toBe("test");
+  view().onChange(
+    setField(emptyDraft(), "customerName", "Sample marked customer"),
+  );
+  render();
+  await view().onSaveDraft?.();
+  expect(state.mutate.mock.calls[0]?.[1]).toMatchObject({ dataKind: "test" });
+  html = render();
+  expect(html).not.toContain('aria-label="Test data: New customer"');
+});
+
 it("SP-0263 saves an incomplete new customer only through Save as draft, then reopens and completes the same customer", async () => {
   const draft = setField(emptyDraft(), "customerName", "Sample Draft Customer");
   const saved = {

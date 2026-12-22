@@ -475,6 +475,14 @@ export function PricingWorkspace() {
   return (
     <div className="grid gap-4">
       <PageTabs label="Prices" tabs={TABS} current={tab} href={tabHref} />
+      {can("admin.manage") ? (
+        <Link
+          href="/admin?section=record-data&records=price_conditions"
+          className="w-fit text-sm underline"
+        >
+          Mark prices as live or test data
+        </Link>
+      ) : null}
       {tab === "lists" && canAccessWebModule("imports", role) ? (
         <Link href="/imports" className={`${rowButton} justify-self-start`}>
           Open Imports

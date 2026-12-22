@@ -421,6 +421,14 @@ export function MasterDataWorkspace({
   const selected = editing?.row ?? null;
   return (
     <div className="grid gap-4">
+      {permissions?.capabilities.includes("admin.manage") ? (
+        <Link
+          href={`/admin?section=record-data&records=${kind}`}
+          className="w-fit text-sm underline"
+        >
+          Mark records as live or test data
+        </Link>
+      ) : null}
       <UnderlineTabs
         label="Master data sections"
         items={tabs}

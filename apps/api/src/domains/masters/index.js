@@ -5,6 +5,7 @@ import {
   locationTarget,
 } from "./location-tags.js";
 import { referenceLog } from "./reference-log.js";
+import { installRecordData } from "./record-data.js";
 import { saveTerritoryReason } from "../org/territory-reasons.js";
 import {
   channelSetup,
@@ -172,6 +173,7 @@ export function install(router, platform) {
   router.get("/api/v1/masters/store-setup", storeSetup);
   router.get("/api/v1/masters/store-locations", storeLocations);
   installCustomers(router, platform); // SP-0170 customer master
+  installRecordData(router);
   platform.registerTopic("masters", (/** @type {any} */ actor) =>
     roleHas(actor.role, "outlet.read"),
   );

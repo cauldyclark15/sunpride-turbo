@@ -24,6 +24,7 @@ import { AvailabilityEditor } from "./availability/editor";
 import { StoreWorkAdmin } from "./store-work";
 import { StockRequestSeries } from "./van/stock-request-series";
 import { NonVisitActivitiesAdmin } from "./non-visit-activities";
+import { RecordDataWorkspace } from "./record-data-workspace";
 
 const groups = [
   [
@@ -63,6 +64,7 @@ const groups = [
     "Checks",
     [
       ["health", "Setup health"],
+      ["record-data", "Live & test data"],
       ["fiscal", "Receipts & approvals"],
       ["fleet", "Phone checks"],
     ],
@@ -165,6 +167,8 @@ export function AdminWorkspace() {
       <div className="min-w-0">
         {activeTab === "health" ? (
           <SetupHealth />
+        ) : activeTab === "record-data" ? (
+          <RecordDataWorkspace />
         ) : activeTab === "organization" ? (
           <OrgAdmin />
         ) : activeTab === "people" ? (

@@ -1,4 +1,5 @@
 import { optionalReason } from "../../core/reason.js";
+import { dataKindFilter } from "./record-data.js";
 import { validatePriceListAssignment } from "../orders/condition-authority.js";
 // SP-0170 customer master: the one writer and reader of the client's customer record.
 // Customer = store: the `outlets` row is the customer (code = Customer Code, name = Customer
@@ -322,6 +323,7 @@ export async function readCustomers(db, ids) {
   const records =
     await db`select o.*,p.*,o.created_at as outlet_created_at,o.updated_at as outlet_updated_at,
       p.outlet_id is not null as has_profile,
+      (select data_kind from record_data_labels where record_type='outlets' and record_id=o.id) as data_kind,
       (select l.customer_id from outlet_customer_links l where l.outlet_id=o.id and l.deleted_at is null and l.effective_from<=now() and (l.effective_to is null or l.effective_to>now()) order by l.effective_from desc limit 1) as customer_id,
       (select a.territory_id from outlet_assignments a where a.outlet_id=o.id and a.deleted_at is null and a.effective_from<=now() and (a.effective_to is null or a.effective_to>now()) order by a.effective_from desc limit 1) as territory_id
       from outlets o left join customer_profiles p on p.outlet_id=o.id and p.deleted_at is null where o.id=any(${db.array(ids, "UUID")}) and o.deleted_at is null`;
@@ -344,6 +346,7 @@ export async function readCustomers(db, ids) {
       const o = byId.get(id);
       /** @type {Record<string, any>} */ const out = {
         id: o.id,
+        dataKind: o.data_kind ?? "unmarked",
         code: o.code,
         status: o.status,
         completeness: o.completeness ?? "draft",
@@ -1089,6 +1092,7 @@ export async function listCustomers(c) {
   // SP-0178: "Prospect" = waiting for approval, the same stores as the New customers queue (a phone
   // "Add customer" store is active under a provisional code until approved); "Active" excludes them.
   const status = param("status");
+  const dataKind = dataKindFilter(param("dataKind"));
   if (status && !["prospect", "active", "inactive"].includes(status))
     throw new ApiError("invalid_request", 400, "Unknown status.");
   const section = param("section");
@@ -1113,6 +1117,7 @@ export async function listCustomers(c) {
   const rows =
     await c.db`with lifecycle as materialized (select * from customer_lifecycle) select x.*,count(*) over() as total_count from (select o.id,o.code,o.name,o.address,o.status,o.enrolment_status,lifecycle.customer_state,o.visit_frequency_days,o.visit_frequency_per_month,o.visit_frequency_period,o.visit_frequency_count,p.approval_requested,p.completeness,p.registered_name,p.field_missing,p.custom_fields,
       lifecycle.customer_state as list_status,
+      coalesce((select data_kind from record_data_labels where record_type='outlets' and record_id=o.id),'unmarked') as data_kind,
       count(*) over() as n_all,count(*) filter (where lifecycle.customer_state='prospect') over() as n_prospect,
       count(*) filter (where lifecycle.customer_state='active') over() as n_active,count(*) filter (where lifecycle.customer_state='inactive') over() as n_inactive,count(*) filter (where coalesce(p.completeness,'draft')='draft') over() as n_draft,
       p.sales_org_code,p.distribution_channel_code,p.customer_group1_code,p.customer_group2_code,p.customer_group_code,
@@ -1127,6 +1132,7 @@ export async function listCustomers(c) {
         (${section}='drafts' and lifecycle.customer_state='draft') or
         (${section}='not_approved' and lifecycle.customer_state='not_approved'))
       and (${completeness}::text is null or coalesce(p.completeness,'draft')=${completeness})
+      and (${dataKind}::text is null or coalesce((select data_kind from record_data_labels where record_type='outlets' and record_id=o.id),'unmarked')=${dataKind})
       and (${addedBy}::uuid is null or exists(select 1 from outlet_enrolments e where e.outlet_id=o.id and e.deleted_at is null and e.proposed_by_profile_id=${addedBy}::uuid)
         or exists(select 1 from census_reviews r join census_captures cc on cc.id=r.capture_id where r.outlet_id=o.id and r.decision='accept' and cc.actor_profile_id=${addedBy}::uuid)
         or exists(select 1 from profiles pr where pr.id=${addedBy}::uuid and o.created_by in (pr.user_id::text,pr.auth_subject)))
@@ -1152,7 +1158,7 @@ export async function listCustomers(c) {
   if (offset !== null) {
     const any =
       rows[0] ??
-      (status || completeness || offset > 0
+      (status || completeness || dataKind || offset > 0
         ? (
             await c.db`with lifecycle as materialized (select * from customer_lifecycle) select count(*) as n_all,count(*) filter (where lifecycle.customer_state='prospect') as n_prospect,count(*) filter (where lifecycle.customer_state='active') as n_active,count(*) filter (where lifecycle.customer_state='inactive') as n_inactive,count(*) filter (where coalesce(p.completeness,'draft')='draft') as n_draft from analytics_store_scope s join outlets o on o.id=s.id join lifecycle on lifecycle.id=o.id left join customer_profiles p on p.outlet_id=o.id and p.deleted_at is null
               where (${nationwide} or s.owner_unit_id::text=any(${c.db.array(unitIds ?? [], "TEXT")}))
@@ -1163,6 +1169,7 @@ export async function listCustomers(c) {
         (${section}='drafts' and lifecycle.customer_state='draft') or
         (${section}='not_approved' and lifecycle.customer_state='not_approved'))
                 and (${completeness}::text is null or coalesce(p.completeness,'draft')=${completeness})
+      and (${dataKind}::text is null or coalesce((select data_kind from record_data_labels where record_type='outlets' and record_id=o.id),'unmarked')=${dataKind})
                 and (${addedBy}::uuid is null or exists(select 1 from outlet_enrolments e where e.outlet_id=o.id and e.deleted_at is null and e.proposed_by_profile_id=${addedBy}::uuid)
                   or exists(select 1 from census_reviews r join census_captures cc on cc.id=r.capture_id where r.outlet_id=o.id and r.decision='accept' and cc.actor_profile_id=${addedBy}::uuid)
                   or exists(select 1 from profiles pr where pr.id=${addedBy}::uuid and o.created_by in (pr.user_id::text,pr.auth_subject)))
@@ -1223,6 +1230,7 @@ export async function listCustomers(c) {
       : {}),
     rows: rows.slice(0, limit).map((/** @type {any} */ r) => ({
       id: r.id,
+      dataKind: r.data_kind,
       code: r.code,
       customerName: r.name,
       visitFrequencyDays: r.visit_frequency_days ?? null,

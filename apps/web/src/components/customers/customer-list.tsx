@@ -19,6 +19,13 @@ import {
 } from "@sunpride/customer-master";
 import { CustomerFrequencyEditor } from "./visit-frequency";
 import { CustomerExport } from "./customer-export";
+import {
+  DataKindBadge,
+  DataKindCheckbox,
+  DataKindSelect,
+  dataKindLabel,
+  useDataKindActions,
+} from "../record-data-label";
 import { customerListQuery } from "./export";
 import { apiFetch, useApi } from "../../lib/api";
 import {
@@ -52,6 +59,7 @@ export const CUSTOMER_STATUS_FILTERS: ListFilter[] = [
 ];
 
 export type CustomerFilters = {
+  dataKind?: string;
   section?: "approved" | "prospects" | "drafts" | "not_approved";
   salesOrgCode?: string;
   salesOfficeCode?: string;
@@ -95,6 +103,12 @@ export function customerColumns(
   const coded = (name: string | null, code: string | null) =>
     code ? (name ? `${name} (${code})` : code) : "";
   return [
+    {
+      key: "dataKind",
+      label: "Data label",
+      render: (r) => <DataKindBadge kind={r.dataKind} />,
+      text: (r) => dataKindLabel(r.dataKind),
+    },
     {
       key: "code",
       label: "Customer Code",
@@ -285,6 +299,10 @@ export function CustomerFilterBar({
       aria-label="Customer filters"
       role="group"
     >
+      <DataKindSelect
+        value={filters.dataKind ?? ""}
+        onChange={(value) => onFilter("dataKind", value || null)}
+      />
       {selects.map((s) => (
         <label key={s.key} className="grid gap-1 text-[12px] text-muted">
           {s.label}
@@ -410,6 +428,7 @@ export function CustomerListView({
   adders = [],
   canManageFrequency = false,
   canExport = false,
+  canMarkData = false,
   awaitingApproval = false,
   enrollmentFields = [],
   statusCounts,
@@ -417,6 +436,7 @@ export function CustomerListView({
 }: {
   canManageFrequency?: boolean;
   canExport?: boolean;
+  canMarkData?: boolean;
   awaitingApproval?: boolean;
   enrollmentFields?: EnrollmentField[];
   adders?: Adder[];
@@ -442,6 +462,7 @@ export function CustomerListView({
   customerHref: (row: CustomerRow) => string;
 }) {
   const pageKey = (rows ?? []).map((r) => r.id).join("|");
+  const dataActions = useDataKindActions("outlets");
   const [frequencySelection, setFrequencySelection] = useState<{
     page: string;
     ids: string[];
@@ -467,7 +488,13 @@ export function CustomerListView({
     }),
   ];
   return (
-    <div className="grid gap-4">
+    <div
+      className={
+        canMarkData
+          ? "grid gap-4 max-sm:[&_[data-testid=compact-row-action]]:col-span-2 max-sm:[&_[data-testid=compact-row-action]]:col-start-2 max-sm:[&_[data-testid=compact-row-action]]:pb-3 max-sm:[&_[data-testid=compact-row-action]]:pt-0"
+          : "grid gap-4"
+      }
+    >
       <details className="rounded-xl border border-border">
         <summary className="cursor-pointer px-4 py-3 text-sm font-medium">
           Customer totals
@@ -527,6 +554,11 @@ export function CustomerListView({
           onCancel={() => setFrequencySelection({ page: pageKey, ids: [] })}
         />
       ) : null}
+      {dataActions.message ? (
+        <p role="status" className="text-sm">
+          {dataActions.message}
+        </p>
+      ) : null}
       <ListPage
         noun={{ one: "customer", many: "customers" }}
         filterPanel={{
@@ -572,7 +604,11 @@ export function CustomerListView({
         compactRow={(r) => (
           <ShortRow
             name={r.registeredName || r.customerName || "Unnamed customer"}
-            meta={[r.distributionChannelName, r.municipalityName]
+            meta={[
+              dataKindLabel(r.dataKind),
+              r.distributionChannelName,
+              r.municipalityName,
+            ]
               .filter(Boolean)
               .join(" · ")}
             amount={r.addedAt ? formatDate(manilaDay(r.addedAt)) : "—"}
@@ -617,35 +653,67 @@ export function CustomerListView({
         )}
         // Main tabs select the lifecycle; no second All/Prospect/Active/Inactive strip.
         exportName="customers"
-        bulkActions={
-          canManageFrequency
+        bulkActions={[
+          ...(canMarkData && !dataActions.pending
+            ? [
+                {
+                  label: "Mark as live",
+                  run: (chosen: CustomerRow[]) =>
+                    dataActions.mark(
+                      chosen.map((r) => r.id),
+                      "live",
+                    ),
+                },
+                {
+                  label: "Mark as test",
+                  run: (chosen: CustomerRow[]) =>
+                    dataActions.mark(
+                      chosen.map((r) => r.id),
+                      "test",
+                    ),
+                },
+              ]
+            : []),
+          ...(canManageFrequency
             ? [
                 {
                   label: "Set visit frequency",
-                  run: (chosen) =>
+                  run: (chosen: CustomerRow[]) =>
                     setFrequencySelection({
                       page: pageKey,
                       ids: chosen.map((r) => r.id),
                     }),
                 },
               ]
-            : []
-        }
+            : []),
+        ]}
         rowEnd={
-          onEdit
+          onEdit || canMarkData
             ? (r) => (
-                <button
-                  type="button"
-                  className="inline-flex h-9 items-center rounded-lg border border-border px-3 text-[13px] font-medium text-foreground hover:bg-default-soft"
-                  aria-label={`${awaitsApproval(r) ? (awaitingApproval ? "Review" : "Complete") : "Edit"} ${r.customerName || r.code}`}
-                  onClick={() => onEdit(r)}
-                >
-                  {awaitsApproval(r)
-                    ? awaitingApproval
-                      ? "Review"
-                      : "Complete"
-                    : "Edit"}
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  {canMarkData ? (
+                    <DataKindCheckbox
+                      kind={r.dataKind}
+                      name={r.customerName || r.code}
+                      disabled={dataActions.pending}
+                      onChange={(kind) => void dataActions.mark([r.id], kind)}
+                    />
+                  ) : null}
+                  {onEdit ? (
+                    <button
+                      type="button"
+                      className="inline-flex h-9 items-center rounded-lg border border-border px-3 text-[13px] font-medium text-foreground hover:bg-default-soft"
+                      aria-label={`${awaitsApproval(r) ? (awaitingApproval ? "Review" : "Complete") : "Edit"} ${r.customerName || r.code}`}
+                      onClick={() => onEdit(r)}
+                    >
+                      {awaitsApproval(r)
+                        ? awaitingApproval
+                          ? "Review"
+                          : "Complete"
+                        : "Edit"}
+                    </button>
+                  ) : null}
+                </div>
               )
             : undefined
         }

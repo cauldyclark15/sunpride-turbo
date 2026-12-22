@@ -35,6 +35,7 @@ import {
   customerView,
 } from "./customer-edit.js";
 import { setCustomerFrequency } from "./customer-frequency.js";
+import { markRecordData } from "./record-data.js";
 import { REFERENCE_LISTS } from "@sunpride/db/customer-reference";
 import { geographyPackResponse, readGeographyPack } from "./geography-pack.js";
 
@@ -382,7 +383,13 @@ export function installCustomers(router, platform) {
       "outlet.manage",
       uuid(b.custodianOrgUnitId ?? c.actor.orgUnitId, "Area"),
     );
-    return saveCustomer(c, b, { saveAsDraft: b.saveAsDraft === true });
+    if (b.dataKind !== undefined && !["live", "test"].includes(b.dataKind))
+      rule("Choose live or test data.");
+    const id = await saveCustomer(c, b, {
+      saveAsDraft: b.saveAsDraft === true,
+    });
+    if (b.dataKind === "test") await markRecordData(c, "outlets", [id], "test");
+    return id;
   });
   command("put", "/api/v1/customers/:id", "customers/update", async (c, b) => {
     const id = uuid(c.params.id);

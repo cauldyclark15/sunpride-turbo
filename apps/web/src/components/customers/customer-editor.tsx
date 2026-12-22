@@ -11,6 +11,7 @@ import {
 } from "@sunpride/customer-master";
 import { CustomerFrequencyEditor } from "./visit-frequency";
 import { CustomerPriceList } from "./customer-price-list";
+import { DataKindBadge, DataKindCheckbox } from "../record-data-label";
 import { FieldIncompleteNote } from "./field-incomplete";
 import dynamic from "next/dynamic";
 import { formatDateTime } from "../../lib/format";
@@ -441,6 +442,7 @@ function EditorBody({
   // captures (same name / phone / nearby pin) with the field app's duplicate logic.
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [acknowledged, setAcknowledged] = useState(false);
+  const [newDataKind, setNewDataKind] = useState<"live" | "test">("live");
   const dupName = useDebounced((v.customerName ?? "").trim(), 400);
   const dupPhone = useDebounced((v.mobileNo ?? "").trim(), 400);
   const dupLat = validPin?.latitude ?? null;
@@ -524,6 +526,7 @@ function EditorBody({
             {
               custodianOrgUnitId: custodian,
               customer: customerBody,
+              dataKind: newDataKind,
               ...(asDraft ? { saveAsDraft: true } : {}),
             },
             {
@@ -716,6 +719,12 @@ function EditorBody({
         duplicates={matches}
         duplicatesAcknowledged={acknowledged}
         onAcknowledgeDuplicates={setAcknowledged}
+        newDataKind={newDataKind}
+        onNewDataKind={(kind) => {
+          setNewDataKind(kind);
+          saveKey.current = "";
+          setHasUnsavedChanges(true);
+        }}
         units={
           !customer && (setup?.units.length ?? 0) > 1
             ? (setup?.units ?? [])
@@ -757,6 +766,8 @@ export function CustomerEditorView({
   duplicates = [],
   duplicatesAcknowledged = false,
   onAcknowledgeDuplicates,
+  newDataKind = "live",
+  onNewDataKind,
   units = [],
   unitId = "",
   onUnit,
@@ -791,6 +802,8 @@ export function CustomerEditorView({
   duplicates?: Candidate[];
   duplicatesAcknowledged?: boolean;
   onAcknowledgeDuplicates?: (v: boolean) => void;
+  newDataKind?: "live" | "test";
+  onNewDataKind?: (kind: "live" | "test") => void;
   units?: { id: string; name: string }[];
   unitId?: string;
   onUnit?: (id: string) => void;
@@ -921,6 +934,16 @@ export function CustomerEditorView({
             ))}
           </select>
         </label>
+      ) : null}
+      {customer ? (
+        <DataKindBadge kind={customer.dataKind} />
+      ) : canEdit ? (
+        <DataKindCheckbox
+          kind={newDataKind}
+          name="New customer"
+          disabled={busy}
+          onChange={(kind) => onNewDataKind?.(kind)}
+        />
       ) : null}
       <CustomerForm
         draft={draft}

@@ -61,6 +61,7 @@ export type CustomerStatus = "prospect" | "active" | "inactive";
 
 /** Server customer (contract §4); only the keys the web reads are typed strictly. */
 export type Customer = Record<string, unknown> & {
+  dataKind?: "live" | "test" | "unmarked";
   id: string;
   code: string;
   status: CustomerStatus;
@@ -108,6 +109,7 @@ export type Customer = Record<string, unknown> & {
 export type FieldMissing = { field: string; label: string; message: string };
 
 export type CustomerRow = {
+  dataKind?: "live" | "test" | "unmarked";
   customerState?: string;
   approvalRequested?: boolean;
   customFields?: Record<string, string>;
@@ -668,4 +670,5 @@ export const LIST_FILTER_KEYS = [
   "completeness",
   "addedBy",
   "addedOn",
+  "dataKind",
 ] as const;

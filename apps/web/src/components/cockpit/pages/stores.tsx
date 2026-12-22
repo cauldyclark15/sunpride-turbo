@@ -433,6 +433,7 @@ function CustomersListTab({
       statusCounts={result.data?.statusCounts ?? null}
       canManageFrequency={can("outlet.frequency.manage")}
       canExport={can("masterdata.manage")}
+      canMarkData={can("admin.manage")}
       awaitingApproval={awaitingApproval}
       approvalTotal={approvalTotal}
       adders={result.data?.adders ?? []}
