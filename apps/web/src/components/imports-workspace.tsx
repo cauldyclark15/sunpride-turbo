@@ -228,6 +228,8 @@ function Loader({ kind, unavailable }: { kind: Kind; unavailable: boolean }) {
     truncated: boolean;
   }>(kind === "mcp" ? ["imports", "plans"] : null, "/api/v1/imports/plans");
   const business = kind === "prices" || kind === "targets";
+  const needsSource = kind === "opening_stock" || isMigration(kind);
+  const missingSource = needsSource && !sourceReference.trim();
   const history = useApi<{ rows: Run[]; next: string | null }>(
     business ? null : ["imports", "runs", kind, cursor],
     ({ signal }) =>
@@ -338,6 +340,7 @@ function Loader({ kind, unavailable }: { kind: Kind; unavailable: boolean }) {
       preview.errors.length ||
       !preview.accepted ||
       checkOnly ||
+      missingSource ||
       busy
     )
       return;
@@ -519,11 +522,14 @@ function Loader({ kind, unavailable }: { kind: Kind; unavailable: boolean }) {
               </label>
             </>
           )}
-          {kind === "opening_stock" && (
-            <label>
+          {needsSource && (
+            <label className="grid gap-2">
               Source reference
               <input
                 aria-label="Source reference"
+                aria-required="true"
+                aria-describedby="import-source-help"
+                maxLength={isMigration(kind) ? 200 : undefined}
                 value={sourceReference}
                 disabled={busy}
                 onChange={(e) => {
@@ -531,6 +537,11 @@ function Loader({ kind, unavailable }: { kind: Kind; unavailable: boolean }) {
                   invalidate();
                 }}
               />
+              <span id="import-source-help" className="text-sm text-muted">
+                {kind === "opening_stock"
+                  ? "Use the same source reference as in your file."
+                  : "Enter the name or reference of the list these rows came from."}
+              </span>
             </label>
           )}
           {kind === "targets" && (
@@ -646,14 +657,18 @@ function Loader({ kind, unavailable }: { kind: Kind; unavailable: boolean }) {
                 ? "Fix the listed rows, then choose the file again."
                 : checkOnly
                   ? "File check complete. Nothing was changed. Open Inventory to record these quantities."
-                  : "The file is checked. Save the rows below."}
+                  : missingSource
+                    ? "Enter a source reference above, then preview the file again."
+                    : "The file is checked. Save the rows below."}
             </p>
           ) : (
             <p className="text-sm text-muted">
               {file
                 ? checkOnly
                   ? "Next: preview the file to check for errors. Nothing will be saved."
-                  : "Next: preview the file before saving."
+                  : missingSource
+                    ? "Next: enter a source reference above, then preview the file."
+                    : "Next: preview the file before saving."
                 : "Next: choose your completed file."}
             </p>
           )}
@@ -673,7 +688,9 @@ function Loader({ kind, unavailable }: { kind: Kind; unavailable: boolean }) {
             {!checkOnly && (
               <Button
                 variant={preview ? "primary" : "outline"}
-                isDisabled={!preview?.accepted || !!errors.length || busy}
+                isDisabled={
+                  !preview?.accepted || !!errors.length || missingSource || busy
+                }
                 onPress={() => void commit()}
               >
                 {kind === "mcp" ? "Merge rows" : "Load rows"}

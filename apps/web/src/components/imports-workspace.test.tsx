@@ -12,6 +12,8 @@ import {
   countSessionChunks,
 } from "../lib/import-templates";
 import { parseImportFile } from "../lib/csv";
+import { MIGRATION_HEADERS } from "./spec-masters/migration-model";
+import { OPENING_STOCK_HEADERS } from "../lib/import-templates";
 
 const state = vi.hoisted(() => ({
   hooks: [] as unknown[],
@@ -107,6 +109,8 @@ vi.mock("../lib/api", () => ({
           truncated: false,
         },
       };
+    if (fetcher === "/api/v1/imports/migration/queue")
+      return { data: { rows: [], totals: [], truncated: false } };
     return { data: state.history };
   },
 }));
@@ -261,8 +265,108 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("task-based API import workspace", () => {
+  it.each([
+    [
+      "Old customers",
+      "customers",
+      "0001,0009001,SAMPLE,Sample customer,GT,ROOT",
+    ],
+    [
+      "Old stores",
+      "outlet_universe",
+      "0002,0009002,SAMPLE,Sample store,Sample address,Sample owner,09170000000,GT,SARI_SARI,ROOT,SAMPLE,10.35,123.94,12",
+    ],
+    [
+      "Old routes",
+      "route_master",
+      "0003,0009003,SAMPLE,Sample route,ROOT,T,1;3;5,7",
+    ],
+    [
+      "Unpaid invoices",
+      "open_ar",
+      "0004,0009004,SAMPLE,SAMPLE-INV,2026-12-01,2026-12-23,PHP,10000,7500,2026-12-23",
+    ],
+  ] as const)(
+    "loads %s with the entered source reference",
+    async (label, kind, row) => {
+      state.kinds = [...state.kinds, kind];
+      const html = choose(label);
+      expect(html).toContain('aria-label="Source reference"');
+      expect(html).toContain('maxLength="200"');
+      expect(html).toContain("the list these rows came from");
+      await upload(`${MIGRATION_HEADERS[kind]}\n${row}`);
+      expect(render()).toContain("Next: enter a source reference above");
+      await preview();
+      expect(state.buttons["Load rows"]).toBeUndefined();
+      expect(render()).toContain(
+        "Enter a source reference above, then preview the file again.",
+      );
+      expect(state.mutation).not.toHaveBeenCalled();
+
+      field("Source reference", "   ");
+      await preview();
+      expect(state.buttons["Load rows"]).toBeUndefined();
+      expect(state.mutation).not.toHaveBeenCalled();
+
+      field("Source reference", "Sample records December 2026");
+      expect(state.buttons["Load rows"]).toBeUndefined();
+      await preview();
+      expect(state.buttons["Load rows"]).toBeDefined();
+      field("Source reference", "Sample records checked December 2026");
+      expect(state.buttons["Load rows"]).toBeUndefined();
+      expect(render()).not.toContain("1 valid ·");
+      await preview();
+      expect(state.query).toHaveBeenLastCalledWith(
+        `/api/v1/imports/${kind}/preview`,
+        expect.objectContaining({
+          body: expect.objectContaining({
+            sourceReference: "Sample records checked December 2026",
+            header: MIGRATION_HEADERS[kind].split(","),
+            rows: [expect.objectContaining({ rowNumber: 2 })],
+          }),
+        }),
+      );
+      state.buttons["Load rows"]!();
+      await vi.waitFor(() => expect(render()).toContain("1 rows staged only."));
+      expect(state.mutation).toHaveBeenCalledExactlyOnceWith(
+        `/api/v1/imports/${kind}/commit`,
+        expect.objectContaining({
+          sourceReference: "Sample records checked December 2026",
+          header: MIGRATION_HEADERS[kind].split(","),
+          rows: [expect.objectContaining({ rowNumber: 2 })],
+          chunkIndex: 0,
+          rowCount: 1,
+        }),
+        expect.objectContaining({ invalidate: [["imports"]] }),
+      );
+      expect(render()).toContain(
+        "Next: review the rows below before applying them.",
+      );
+    },
+  );
+  it("keeps the opening stock source reference in preview and load requests", async () => {
+    choose("Opening stock");
+    field("Source reference", "Sample opening stock");
+    await upload(
+      `${OPENING_STOCK_HEADERS.join(",")}\nSAMPLE,WH,,,,1,100,Sample opening stock`,
+    );
+    await preview();
+    expect(state.query).toHaveBeenLastCalledWith(
+      "/api/v1/imports/opening_stock/preview",
+      expect.objectContaining({
+        body: expect.objectContaining({
+          sourceReference: "Sample opening stock",
+        }),
+      }),
+    );
+    state.buttons["Load rows"]!();
+    await vi.waitFor(() => expect(render()).toContain("1 row saved."));
+    expect(state.mutation.mock.calls[0]?.[1]).toMatchObject({
+      sourceReference: "Sample opening stock",
+    });
+  });
   it("ends a saved import with the next task instead of asking to preview it again", async () => {
-    choose("Products");
+    expect(choose("Products")).not.toContain('aria-label="Source reference"');
     await upload(
       `${PRODUCT_MASTER_HEADERS.join(",")}\nSAMPLE,Sample product,Food,PC,PC,,none,fifo,,false,false,,`,
     );
