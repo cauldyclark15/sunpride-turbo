@@ -31,7 +31,7 @@ class NewCustomerVisitLiveDeviceTest {
         check(BuildConfig.DEBUG && BuildConfig.APPLICATION_ID == "com.sunpride.field.dev")
         check(InstrumentationRegistry.getArguments().getString("sp408UsbProof") == "SP-0408")
         val f = JSONObject(input.readText()); input.delete()
-        check(f.getString("origin") == "http://127.0.0.1:5000")
+        check(f.getString("origin") == "http://127.0.0.1:5010")
         fun barrier(name: String, facts: JSONObject) {
             file("$name-ready.json").writeText(facts.toString())
             val until = android.os.SystemClock.elapsedRealtime() + 120_000
