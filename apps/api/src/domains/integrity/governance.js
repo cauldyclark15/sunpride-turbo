@@ -117,6 +117,7 @@ export async function command(ctx, fn) {
       ? await t`select s.id from sessions s where s.id=${ctx.session.id} and s.revoked_at is null and ${sessionTimeValid(t)}`
       : [];
     if (!session) throw unauthenticated();
+    await t`select set_config('sunpride.actor',${actor.subject},true)`;
     return fn({ ...ctx, db: t, actor });
   });
   await ctx.publish("integrity");

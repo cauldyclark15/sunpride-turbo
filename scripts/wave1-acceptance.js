@@ -8,6 +8,7 @@ import { recoveryProofStatus } from "./wave1-recovery-result.js";
 const ROOT = resolve(import.meta.dir, "..");
 export const SERVER_SUITES = [
   "w0w1-audit.test.js",
+  "w0w1-config-audit.test.js",
   "org-invitation-audit.test.js",
   "selection-lists.test.js",
   "record-data.test.js",

@@ -1,5 +1,13 @@
 # Wave 1 offline acceptance (SP-0377)
 
+## Configuration audit continuation (23 December 2026, Manila)
+
+The rebase onto `b09b29bf` kept all earlier SP-0377 commits. A fresh public-command counterexample found that `no_order_reasons` had no row capture into the shared audit index, while fleet replacement retired a prior version without reliably retaining the current command author. `integrity_policy_versions` also lacked all-event capture. The existing fiscal captures on the other route configuration tables are replaced, not duplicated, by `0878_sp377_route_configuration_audit.sql`.
+
+The new `w0w1-config-audit.test.js` checks route/fleet configuration coverage, both rows changed by a replacement, safe facts, current attribution, rollback and an unlabelled later edit. It failed before the correction and passed afterward against disposable PostgreSQL data. Integrity office commands and both call-flow publication paths now set their transaction-local author. Only allowlisted display, state, geometry-policy thresholds and version references enter the shared index; no raw settings, sign-in trust endpoints, peripheral lists, notes or credentials are copied. No existing history is backfilled or attributed to a guessed author.
+
+A fresh read-only production catalog check confirms the enabled `fiscal_audit_logs_immutable` UPDATE/DELETE guard and its function body. None of this branch's SP-0377 migrations is recorded there yet, so the new shared index and TRUNCATE protections must not be described as live. The repeatable server packet still returns FAILED: pausing/removing a phone or withdrawing a person's access leaves the pre-control 45-day-old request refused with HTTP 401, without an accepted receipt or saved request. This correction does not implement that recovery path or complete the linked signed phone week. Do not restart passed one-day device checks and call them a full-week result.
+
 ## 22 December checkpoint follow-through
 
 Report the complete journey in the two agreed groups: Sprint 1 covers requesting/loading, selling and collections; Sprint 2 covers stock out, independent signed counts, cash-remittance recording and audit/settlement. Reconnection verifies both groups. This changes the delivery order, not the full-week acceptance requirement.
@@ -99,10 +107,11 @@ From the worktree:
 
     bun scripts/wave1-acceptance.js --server-proof --output <private-evidence-directory>
 
-The script first runs the three-case recovery probe above, then eighteen exact files in separate processes, serially:
+The script first runs the three-case recovery probe above, then the following exact files in separate processes, serially:
 
 - `apps/api/test/w0w1-audit.test.js`: missing-audit regression, safe before/after, attribution,
   all five override kinds, replay, rollback and UPDATE/DELETE/TRUNCATE refusal.
+- `apps/api/test/w0w1-config-audit.test.js`: route configuration/fleet row capture, replacement-version retirement, current command author, safe facts and rollback. Its failed-before/passed-after public-command checks remain distinct from device acceptance.
 - `apps/api/test/org-invitation-audit.test.js`: withdrawing a person's invitation records the changed invitation rather than the operator, disables access and replays without another audit.
 - `apps/api/test/selection-lists.test.js` and `record-data.test.js`: new office choices, hidden-choice compatibility, unchanged business facts and current live/test marking through the real authorized writers.
 - `apps/api/test/van-handover-close.test.js`, `van-load-difference.test.js` and `van-manifest-audit.test.js`: the exact files that timed out during the previous landing; preserve handover authorization, load differences and full manifest/idempotency assertions.

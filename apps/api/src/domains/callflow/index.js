@@ -65,6 +65,7 @@ export async function publishVersion(ctx, kind) {
       if (!Number.isInteger(p[key]) || p[key] < min || p[key] > max)
         throw invalid(`Invalid ${key}`);
   const result = await tx(ctx.db, async (db) => {
+    await db`select set_config('sunpride.actor',${ctx.actor.subject},true)`;
     await db`select pg_advisory_xact_lock(hashtext(${`callflow-publish:${kind}:${code}:${p.outletClass ?? "*"}`}))`;
     const table =
       kind === "definition"
@@ -337,6 +338,7 @@ async function publishBinding(ctx, installCtx) {
   )
     throw invalid("Choose an app and a future effective date");
   const result = await tx(ctx.db, async (db) => {
+    await db`select set_config('sunpride.actor',${ctx.actor.subject},true)`;
     await db`select pg_advisory_xact_lock(hashtext(${`callflow-binding:${app}:${channel}:${outletClass}`}))`;
     if (!(await definitionAt(db, profile, from)))
       throw invalid("Publish the selected profile before assigning it");

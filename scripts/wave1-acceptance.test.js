@@ -158,6 +158,7 @@ test("acceptance retains the failed landing suites and every added meeting-scree
       "van-handover-close.test.js",
       "van-load-difference.test.js",
       "van-manifest-audit.test.js",
+      "w0w1-config-audit.test.js",
     ]),
   );
   expect(new Set(SERVER_SUITES).size).toBe(SERVER_SUITES.length);
