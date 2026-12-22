@@ -116,6 +116,34 @@ test("sprints have editable dates and goals and sensible defaults; waves can be 
   });
   expect(w.waveId).toBeTruthy();
 });
+test("sprint scope is separate, optional, editable and preserved by older callers", async () => {
+  const description =
+    "Selling and collections.\nRemittance, stock out and audit come later.";
+  const s = await sprint({ goal: "Route sales", description });
+  const detail = await ok(`sprint?id=${s.sprintId}`);
+  expect(detail.sprint).toMatchObject({ goal: "Route sales", description });
+  await ok("planning/saveSprint", {
+    sprintId: s.sprintId,
+    goal: "Updated goal",
+  });
+  const p = await ok("planning");
+  expect(
+    p.sprints.find((/** @type {any} */ row) => row.id === s.sprintId),
+  ).toMatchObject({ goal: "Updated goal", description });
+  await ok("planning/saveSprint", {
+    sprintId: s.sprintId,
+    description: "Updated scope",
+  });
+  expect((await ok(`sprint?id=${s.sprintId}`)).sprint.description).toBe(
+    "Updated scope",
+  );
+  await ok("planning/saveSprint", { sprintId: s.sprintId, description: "" });
+  expect((await ok(`sprint?id=${s.sprintId}`)).sprint.description).toBe("");
+  expect(
+    (await ok(`sprint?id=${(await sprint()).sprintId}`)).sprint.description,
+  ).toBe("");
+});
+
 test("assign, remove and re-add retain history without changing status or requiring metadata", async () => {
   const s = await sprint();
   const i = await issue({ status: "for_retest" });
@@ -216,6 +244,103 @@ test("review Pass/Fail keeps notes and proof and moves through the original stat
     ),
   ).toBe(true);
 });
+test("video proof and multiline steps are retained; only explicit review choices change status", async () => {
+  const s = await sprint();
+  const i = await issue({}, "sales");
+  await ok("move", { issueId: i.issueId, status: "for_retest" });
+  await ok("planning/assign", { issueId: i.issueId, sprintId: s.sprintId });
+  // Transport fixture only; browser proof uses an actual recorded WebM.
+  const bytes = new TextEncoder().encode("sample recording transport bytes");
+  const claim = await ok(
+    "uploads/claim",
+    {
+      mime: "video/webm",
+      size: bytes.length,
+      sha256: sha256Hex(bytes),
+      ownerId: i.issueId,
+    },
+    "sales",
+  );
+  expect(
+    (
+      await h.fetch(claim.uploadUrl, {
+        method: "PUT",
+        headers: {
+          authorization: `Bearer ${claim.uploadToken}`,
+          "content-type": "video/webm",
+        },
+        body: bytes,
+      })
+    ).status,
+  ).toBe(200);
+  // Merely reading the sprint or uploading proof must not approve the issue.
+  expect((await ok(`sprint?id=${s.sprintId}`)).issues[0].status).toBe(
+    "for_retest",
+  );
+  expect((await ok(`sprint?id=${s.sprintId}`)).issues[0].reviews).toHaveLength(
+    0,
+  );
+  const steps = "1. Open Orders\n2. Save an order\n3. The saved order appears.";
+  await ok(
+    "planning/review",
+    {
+      issueId: i.issueId,
+      sprintId: s.sprintId,
+      result: "pass",
+      comment: steps,
+      uploads: [
+        { storageId: claim.uploadId, fileName: "sample-recording.webm" },
+      ],
+    },
+    "sales",
+  );
+  const d = await ok(`sprint?id=${s.sprintId}`);
+  expect(d.issues[0].status).toBe("completed");
+  expect(d.issues[0].reviews[0].comment).toContain(steps);
+  const proof = d.issues[0].reviews[0].attachments[0];
+  expect(proof).toMatchObject({
+    kind: "video",
+    fileType: "video/webm",
+    fileName: "sample-recording.webm",
+  });
+  expect((await h.fetch(proof.url)).status).toBe(401);
+  const response = await h.fetch(proof.url, {
+    headers: { cookie: users.sales.cookie },
+  });
+  expect(response.status).toBe(200);
+  expect(new Uint8Array(await response.arrayBuffer())).toEqual(bytes);
+  await ok("planning/review", {
+    issueId: i.issueId,
+    sprintId: s.sprintId,
+    result: "fail",
+    comment: "1. Try again\n2. The issue persists.",
+  });
+  await ok("move", { issueId: i.issueId, status: "dev_work_ongoing" });
+  await ok("move", { issueId: i.issueId, status: "for_retest" });
+  const activity = (await ok(`detail?number=${i.number}`)).activity
+    .filter((/** @type {any} */ event) => event.kind === "status_changed")
+    .reverse();
+  expect(
+    activity.map((/** @type {any} */ event) => [
+      event.fromStatus,
+      event.toStatus,
+      event.actorName,
+    ]),
+  ).toEqual([
+    ["draft", "for_retest", "admin"],
+    ["for_retest", "completed", "sales"],
+    ["completed", "need_to_rectify", "admin"],
+    ["need_to_rectify", "dev_work_ongoing", "admin"],
+    ["dev_work_ongoing", "for_retest", "admin"],
+  ]);
+  expect(
+    activity.every(
+      (/** @type {any} */ event) =>
+        Number.isFinite(event.createdAt) && event.createdAt > 0,
+    ),
+  ).toBe(true);
+});
+
 test("a refused proof or non-member review rolls back the note and status", async () => {
   const s = await sprint();
   const i = await issue();

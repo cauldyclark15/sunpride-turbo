@@ -8,7 +8,7 @@ import { IssueCreatePage } from "./issue-create-page";
 import { IssueActivity, IssueDetailPage } from "./issue-detail-page";
 import { AttachmentRenderer } from "./attachment-renderer";
 import { selectedFileError, uploadIssueFiles } from "./attachment-picker";
-import { ISSUE_STATUSES } from "../../lib/issues";
+import { absoluteTimestamp, ISSUE_STATUSES } from "../../lib/issues";
 import type { IssueCard, IssueDetail } from "./issue-access";
 const state = vi.hoisted(() => ({
   values: {} as Record<string, unknown>,
@@ -811,6 +811,36 @@ describe("issue detail", () => {
     expect(html).toContain("moved the issue from Backlog to In QA");
     expect(html).toContain("changed priority from medium to high");
     expect(html).not.toContain("Confirmed in QA");
+  });
+  it("retains every back-and-forth status move with its person and full time", () => {
+    const events: IssueDetail["activity"] = [
+      {
+        ...detail.activity[0]!,
+        _id: "return",
+        actorName: "Loren",
+        fromStatus: "completed",
+        toStatus: "need_to_rectify",
+        createdAt: timestamp + 60000,
+      },
+      {
+        ...detail.activity[0]!,
+        _id: "pass",
+        actorName: "Cheska",
+        fromStatus: "for_retest",
+        toStatus: "completed",
+        createdAt: timestamp,
+      },
+    ];
+    const html = render(<IssueActivity activity={events} />);
+    expect(html).toContain("Loren");
+    expect(html).toContain("Cheska");
+    expect(html).toContain("moved the issue from Done to Needs fix");
+    expect(html).toContain("moved the issue from Ready for retest to Done");
+    for (const event of events) {
+      expect(html).toContain(new Date(event.createdAt).toISOString());
+      expect(html).toContain(absoluteTimestamp(event.createdAt));
+    }
+    expect((html.match(/<article/g) ?? []).length).toBe(events.length);
   });
   it("shows an empty activity feed", () =>
     expect(render(<IssueActivity activity={[]} />)).toContain(

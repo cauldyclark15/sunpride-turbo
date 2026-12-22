@@ -10,7 +10,7 @@ The Issues page keeps the same issue numbers, statuses, access rules and board c
 - Past sprints: finished and rolled-over work, with the status and destination recorded at closure. Later fixes do not rewrite that recorded outcome.
 - Waves: one optional wave per issue, issue completion percentage, related sprints, and a separate source-feature catalogue. Catalogue entries are scope references, not completion claims.
 - All issues: list or draggable board, filtered by sprint and wave. Filtering an older sprint includes its retained membership, even after rollover.
-- Sprint review: Pass or Fail with a comment and optional screenshot/photo. Pass marks Done; Fail marks Needs fix. Every check is retained; the latest check is shown first. Existing issue attachment access and upload validation apply.
+- Sprint review: write the steps followed and result, attach a screen recording, screenshot or photo, then choose Pass or Fail. Pass marks Done; Fail marks Needs fix. This is always a person's choice, never automatic. Every check is retained; the latest check is shown first, with earlier Pass/Fail results under Earlier checks. Existing issue attachment access and upload validation apply.
 
 “Finish sprint → To backlog” and “To next sprint” move unfinished work once without changing its status. Done work stays in the sprint history. If no later sprint exists, “To next sprint” creates a three-week sprint starting the following day. This is a manual action; no new automatic deadline or approval is added.
 
@@ -18,7 +18,7 @@ Desktop shortcuts: C opens New issue; / focuses search. They do not run while ty
 
 ## Sprint 1 and sources
 
-Sprint 1 is 21 December 2026 through 10 January 2027, inclusive (21 calendar days). Its goal is route-sales closing: collections, cash remittance, stock out and audit. New sprint defaults are also 21 days; dates and goal can be edited. Upcoming planning defaults to the day after the current sprint.
+The original seed set Sprint 1 to 21 December 2026 through 10 January 2027, inclusive (21 calendar days), with a short route-sales closing goal. The newer 21 December checkpoint splits selling/collections and remittance/stock out/audit between two sprints; the 22 December meeting extends the current sprint through 17 January. Scope is entered by the planner, not inferred from a wave or filled automatically. New sprint defaults remain 21 days; dates, goal and scope can be edited. Upcoming planning defaults to the day after the current sprint.
 
 Migrations 0873 and 0874 add the optional metadata, retained membership, reviews, Wave 0–2 and Loren's 73 feature references (25 / 24 / 24). Existing issue statuses and bodies are untouched. Exact F-0xx, F-1xx and F-2xx references receive their source wave. A reviewed explicit set of route-sales and supporting phone/office issues is grouped into Sprint 1; the current flowcharts 2–5 issues are included. Coverage-plan issues 223–226 and 358 remain Wave 2, outside Sprint 1.
 
@@ -29,6 +29,16 @@ Sources read before building:
 - JC's later 21 December checkpoint decision as recorded in SP-0388: three-to-four-week sprints, planning, review, proof and leftovers returned to backlog.
 
 The older multi-month wave plan is not a sprint calendar. Waves retain their scope; the newer checkpoint decision supplies the shorter sprint cadence. SAP, coverage and other source-plan features listed in the catalogue do not become new route-sales prerequisites.
+
+## Sprint scope and evidence (22 December)
+
+Issues → Current sprint / Upcoming sprint / Past sprints → Edit sprint has a multiline Sprint scope box, separate from the short goal. Describe what belongs in this sprint and what comes later. Scope appears on the sprint page, Sprint review and the printed summary, without truncation. It is optional; editing an existing sprint through older callers preserves it unless explicitly changed or cleared. Migration 0875 adds only this text column and does not alter sprint dates or issue assignments.
+
+In Sprint review, Steps followed and result uses the existing saved review comment, so older notes remain readable. A tester can select an existing MP4, M4V, WebM or MOV recording alongside pictures. Upload, authenticated playback/download and retries reuse the same issue attachments as discussion comments. No new evidence requirement blocks a Pass or Fail choice. Selecting or uploading files, viewing a review or ending a sprint does not approve an issue.
+
+The Activity tab already records every status move, its from/to labels, person, date and time, including returns from Done to Needs fix. That path is retained rather than duplicated; regression tests cover a full return-to-fixing/retest sequence. Earlier restored records without historical activity are not reconstructed or invented.
+
+The 22 December sprint-planning notes and transcript (00:11:42–00:26:09) replace the proposed automatic approval with explicit human decisions and request recordings plus written steps. The earlier 21 December checkpoint's screenshots and shorter sprint cadence remain compatible. The 18 December delivery approach describes wave acceptance, not an automatic sprint approval rule. The original seeded 10 January end date noted above is historical: the 22 December meeting decision extends the current sprint through 17 January 2027; this scope/evidence change does not reschedule it.
 
 ## Management summary
 

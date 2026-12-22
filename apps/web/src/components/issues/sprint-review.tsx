@@ -5,7 +5,12 @@ import type { IssueAccess } from "./model";
 import type { SprintDetail, SprintIssue } from "./planning-model";
 import { reviewCsv } from "./planning-model";
 import { useIssueCommand } from "./data";
-import { errorMessage, MAX_TEXT_LENGTH } from "../../lib/issues";
+import {
+  ALLOWED_IMAGE_TYPES,
+  ALLOWED_VIDEO_TYPES,
+  errorMessage,
+  MAX_TEXT_LENGTH,
+} from "../../lib/issues";
 import { uploadIssueFiles, selectedFileError } from "./attachment-picker";
 import { AttachmentRenderer } from "./attachment-renderer";
 import { IssueStatusPill } from "./issue-pills";
@@ -131,6 +136,9 @@ export function ReviewIssue({
               key={r.id}
               className="mt-3 grid gap-2 border-t border-border pt-2"
             >
+              <p className="text-sm font-medium">
+                {r.result === "pass" ? "Pass" : "Fail"}
+              </p>
               <p className="whitespace-pre-wrap text-sm">{r.comment}</p>
               <p className="text-xs text-muted">
                 {r.author} · <IssueTimestamp value={r.createdAt} />
@@ -147,12 +155,14 @@ export function ReviewIssue({
       {access.canWrite && !issue.archived ? (
         <div className="grid gap-3">
           <label className="grid gap-1 text-sm">
-            Comment
+            Steps followed and result
             <textarea
-              aria-label={`Comment for ${issue.key}`}
-              rows={2}
+              aria-label={`Steps followed and result for ${issue.key}`}
+              rows={4}
               maxLength={MAX_TEXT_LENGTH}
-              placeholder="What worked, or what needs fixing?"
+              placeholder={
+                "1. Open the page or app\n2. Follow the steps from the start\n3. Describe what happened"
+              }
               value={comment}
               disabled={busy}
               onChange={(e) => setComment(e.target.value)}
@@ -160,12 +170,14 @@ export function ReviewIssue({
           </label>
           <div className="flex flex-wrap items-center gap-3">
             <label className="text-sm">
-              Screenshot or photo
+              Screen recording, screenshot or photo
               <input
                 ref={fileInput}
                 className="mt-1 block max-w-full text-xs"
                 type="file"
-                accept="image/png,image/jpeg,image/webp,image/gif"
+                accept={[...ALLOWED_IMAGE_TYPES, ...ALLOWED_VIDEO_TYPES].join(
+                  ",",
+                )}
                 multiple
                 disabled={busy}
                 onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
@@ -190,7 +202,8 @@ export function ReviewIssue({
           </div>
           <p className="text-xs text-muted">
             Pass marks this issue Done. Fail sends it to Needs fix with your
-            note. Proof can be added with either choice.
+            steps and result. Add a recording or picture with either choice.
+            Nothing is approved automatically.
           </p>
         </div>
       ) : null}
@@ -240,9 +253,17 @@ export function SprintReviewPage({
           </Button>
         </div>
       </div>
+      {detail.sprint.description ? (
+        <div className="grid gap-1">
+          <h3 className="text-sm font-medium">Sprint scope</h3>
+          <p className="whitespace-pre-wrap break-words text-sm">
+            {detail.sprint.description}
+          </p>
+        </div>
+      ) : null}
       <p className="text-sm text-muted">
-        Check each issue. Add a screenshot or photo so everyone can see what
-        happened.
+        Follow the test from the start. Write the steps and what happened,
+        attach a screen recording or picture, then choose Pass or Fail.
       </p>
       {detail.issues.length ? (
         detail.issues.map((issue) => (
@@ -266,6 +287,12 @@ export function SprintReviewPage({
           {detail.sprint.startDate} to {detail.sprint.endDate}
         </p>
         <p>{detail.sprint.goal}</p>
+        {detail.sprint.description ? (
+          <>
+            <h2>Sprint scope</h2>
+            <p className="whitespace-pre-wrap">{detail.sprint.description}</p>
+          </>
+        ) : null}
         <h2>
           {pass.length} passed · {fail.length} failed · {unchecked} not checked
         </h2>

@@ -4,6 +4,7 @@ export type Sprint = {
   id: string;
   name: string;
   goal: string;
+  description?: string;
   startDate: string;
   endDate: string;
   closedAt: string | null;
@@ -79,7 +80,7 @@ export function reviewCsv(detail: SprintDetail) {
         "Issue",
         "Title",
         "Result",
-        "Note",
+        "Steps followed and result",
         "Checked by",
         "Proof",
         "Outcome",

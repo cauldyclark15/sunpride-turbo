@@ -4,6 +4,7 @@ import { Button } from "@heroui/react";
 import type { Sprint, SprintDetail, Wave } from "./planning-model";
 import { daysLeft, progress } from "./planning-model";
 import { formatDate, manilaDay } from "../../lib/format";
+import { MAX_TEXT_LENGTH } from "../../lib/issues";
 
 export function SprintSummary({
   detail,
@@ -55,6 +56,14 @@ export function SprintSummary({
         <p className="text-sm">
           {detail.sprint.goal || "Add a goal when you plan this sprint."}
         </p>
+        {detail.sprint.description ? (
+          <div className="grid gap-1">
+            <h3 className="text-sm font-medium">Sprint scope</h3>
+            <p className="whitespace-pre-wrap break-words text-sm">
+              {detail.sprint.description}
+            </p>
+          </div>
+        ) : null}
         <p className="text-sm">
           <strong className="text-2xl tabular-nums">
             {p.done}
@@ -173,6 +182,7 @@ export function SprintEditor({
       : "";
   const [end, setEnd] = useState(sprint?.endDate ?? endFor(start));
   const [goal, setGoal] = useState(sprint?.goal ?? "");
+  const [description, setDescription] = useState(sprint?.description ?? "");
   return (
     <form
       aria-label="Sprint details"
@@ -185,6 +195,7 @@ export function SprintEditor({
           startDate: start || undefined,
           endDate: end || undefined,
           goal,
+          description,
         }).then((saved) => {
           if (saved) onCancel();
         });
@@ -225,6 +236,16 @@ export function SprintEditor({
             type="date"
             value={end}
             onChange={(e) => setEnd(e.target.value)}
+          />
+        </label>
+        <label className="grid gap-1 text-sm sm:col-span-2">
+          Sprint scope
+          <textarea
+            rows={4}
+            maxLength={MAX_TEXT_LENGTH}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Describe what belongs in this sprint and what comes later."
           />
         </label>
       </fieldset>

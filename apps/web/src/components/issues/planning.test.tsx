@@ -103,6 +103,8 @@ const s = {
   id: "s1",
   name: "Sprint 1",
   goal: "Close route sales",
+  description:
+    "Selling and collections in Sprint 1.\nRemittance and audit in Sprint 2.",
   startDate: "2026-12-21",
   endDate: "2027-01-10",
   closedAt: null,
@@ -205,6 +207,8 @@ it("summary exposes all four progress groups, date range and real burn-up points
   expect(html).toContain("Testing");
   expect(html).toContain("Not started");
   expect(html).toContain("2026-12-21: 0 done of 1");
+  expect(html).toContain("Sprint scope");
+  expect(html).toContain(s.description);
   expect(html).not.toContain("NaN");
 });
 it("past summary uses frozen results even if an issue was finished later", () => {
@@ -290,7 +294,7 @@ it("wave page shows its source features, issue progress and sprint links", () =>
   expect(html).toContain("0 of 2 issues done");
   expect(html).toContain("Sprints that worked on this wave");
 });
-it("review renders Pass/Fail, optional photo and a full export plus management print summary", () => {
+it("review renders Pass/Fail, steps, video and pictures with a full export and print summary", () => {
   const d = {
     ...detail,
     issues: [
@@ -335,7 +339,12 @@ it("review renders Pass/Fail, optional photo and a full export plus management p
   for (const label of [
     "Pass",
     "Fail — needs fix",
-    "Screenshot or photo",
+    "Screen recording, screenshot or photo",
+    "Steps followed and result",
+    "video/mp4",
+    "video/webm",
+    "video/quicktime",
+    "Nothing is approved automatically",
     "Count differs",
     "proof.png",
     "Export full review",
@@ -344,6 +353,37 @@ it("review renders Pass/Fail, optional photo and a full export plus management p
     expect(html).toContain(label);
   expect(html).not.toContain("required=");
 });
+it("scope is editable independently of the goal and printed in full", () => {
+  const editor = renderToStaticMarkup(
+    <SprintEditor
+      sprint={s}
+      busy={false}
+      onSave={vi.fn()}
+      onCancel={vi.fn()}
+    />,
+  );
+  expect(editor).toContain("Sprint scope");
+  expect(editor).toContain(s.description);
+  expect(editor).not.toContain("required=");
+  const html = renderToStaticMarkup(
+    <SprintReviewPage
+      detail={detail}
+      access={{
+        canRead: true,
+        canWrite: true,
+        canTriage: true,
+        canManage: true,
+        maxVideoBytes: 75000000,
+      }}
+      onSaved={vi.fn()}
+      onOpen={vi.fn()}
+    />,
+  );
+  const printable = html.slice(html.indexOf('class="issue-review-print'));
+  expect(printable).toContain(s.description);
+  expect(printable).toContain(s.goal);
+});
+
 it("full review export includes every row, protects formulas and preserves multiline notes", () => {
   const d = {
     ...detail,

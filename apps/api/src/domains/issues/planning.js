@@ -43,8 +43,12 @@ export async function saveSprint(db, b, a) {
   const name = S.text(b.name, 200) ?? old?.name ?? `Sprint ${count.n + 1}`;
   const goal =
     b.goal === undefined ? (old?.goal ?? "") : (S.text(b.goal) ?? "");
+  const description =
+    b.description === undefined
+      ? (old?.description ?? "")
+      : (S.text(b.description) ?? "");
   const id = old?.id ?? crypto.randomUUID();
-  await db`insert into issue_sprints(id,name,start_date,end_date,goal) values(${id},${name},${start}::date,${end}::date,${goal}) on conflict(id) do update set name=excluded.name,start_date=excluded.start_date,end_date=excluded.end_date,goal=excluded.goal,updated_at=now()`;
+  await db`insert into issue_sprints(id,name,start_date,end_date,goal,description) values(${id},${name},${start}::date,${end}::date,${goal},${description}) on conflict(id) do update set name=excluded.name,start_date=excluded.start_date,end_date=excluded.end_date,goal=excluded.goal,description=excluded.description,updated_at=now()`;
   return { sprintId: id, name, actor: a.profileId };
 }
 /** @param {Db} db @param {any} b */
@@ -177,7 +181,7 @@ export async function planning(db, actor) {
   const rows =
     await db`select i.*,coalesce(i.reporter_label,r.name,'Agent') as reporter_name,a.name as assignee_name from issues i left join profiles r on r.id=i.reporter_id left join profiles a on a.id=i.assignee_id where not i.archived and (${actor.role !== "sales"} or i.reporter_id=${actor.profileId}) order by case i.priority when 'critical' then 0 when 'high' then 1 when 'medium' then 2 else 3 end,i.number`;
   const sprints =
-    await db`select id,name,goal,to_char(start_date,'YYYY-MM-DD') as "startDate",to_char(end_date,'YYYY-MM-DD') as "endDate",closed_at as "closedAt" from issue_sprints order by start_date,id`;
+    await db`select id,name,goal,description,to_char(start_date,'YYYY-MM-DD') as "startDate",to_char(end_date,'YYYY-MM-DD') as "endDate",closed_at as "closedAt" from issue_sprints order by start_date,id`;
   const waves =
     await db`select id,name,goal,source from issue_waves order by position,name,id`;
   const features =
@@ -255,6 +259,7 @@ export async function sprintDetail(db, id, actor) {
       id: s.id,
       name: s.name,
       goal: s.goal,
+      description: s.description,
       startDate: s.start,
       endDate: s.end,
       closedAt: s.closed_at,
