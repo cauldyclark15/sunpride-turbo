@@ -4,7 +4,7 @@
 
 ## A. Before you start
 
-1. Any active person can be added to any territory or route, from any branch.
+1. Territory salesperson choices come from its owning branch and the units under it, for the date you choose. Route salesperson choices are unchanged.
 2. Every dated change here accepts **today or later**. Yesterday is refused. Dates follow Philippine time.
 3. **Reason** is optional. A short note, for example “New north area”, helps others understand the change later.
 
@@ -31,7 +31,7 @@ The Add territory form asks for the name, coverage, owning branch and dates. It 
 15. Use **Search salespeople** or the page buttons to find the person, then choose them under **Salesperson**.
 16. Click **Save**. The reason is optional.
 
-Every active person is listed here, from any branch. If a name is missing, check the date and that the person is active in **Setup > People**.
+Only active people in the owning branch and the units under it are listed, using the **Effective date** you choose. People from other branches are not offered, even when you search for their names. If a name is missing, check the date and the person's branch in **Setup > People**.
 
 This screen adds the **main** salesperson. There can be only one main salesperson on this territory at a time. End the old assignment before adding a replacement; the two periods must not overlap. A future assignment will not appear under **Current salespeople** until it starts.
 

@@ -65,7 +65,7 @@ async function assigned(id, asOf) {
 }
 
 beforeAll(async () => {
-  h = await startHarness({ installers: [install], port: 5000 });
+  h = await startHarness({ installers: [install], port: 5022 });
   subject = await createUser(
     h,
     "boss@example.com",
@@ -214,26 +214,28 @@ test("concurrent identical retries produce one territory, one assignment and one
 });
 
 test("creation picker filters active people before paging and preserves permission checks", async () => {
-  const result = await call("people/list?territorySalesperson=true&q=SP-0319");
+  const result = await call(
+    `people/list?territorySalesperson=true&orgUnitId=${root}&q=SP-0319`,
+  );
   expect(result.status).toBe(200);
   expect(result.body.page.map((/** @type {any} */ p) => p._id)).toEqual([
     seller,
   ]);
   const page = await call(
-    `people/list?territorySalesperson=true&paginationOpts=${encodeURIComponent(JSON.stringify({ numItems: 1, cursor: null }))}`,
+    `people/list?territorySalesperson=true&orgUnitId=${root}&paginationOpts=${encodeURIComponent(JSON.stringify({ numItems: 1, cursor: null }))}`,
   );
   expect(page.status).toBe(200);
   expect(page.body.page).toHaveLength(1);
   expect(page.body.isDone).toBe(false);
   const next = await call(
-    `people/list?territorySalesperson=true&paginationOpts=${encodeURIComponent(JSON.stringify({ numItems: 1, cursor: page.body.continueCursor }))}`,
+    `people/list?territorySalesperson=true&orgUnitId=${root}&paginationOpts=${encodeURIComponent(JSON.stringify({ numItems: 1, cursor: page.body.continueCursor }))}`,
   );
   expect(next.status).toBe(200);
   expect(next.body.page[0]._id).not.toBe(page.body.page[0]._id);
   expect(
     (
       await call(
-        "people/list?territorySalesperson=true",
+        `people/list?territorySalesperson=true&orgUnitId=${root}`,
         undefined,
         undefined,
         readerCookie,

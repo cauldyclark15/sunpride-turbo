@@ -1904,7 +1904,7 @@ describe("catalog DTOs and national setup reconciliation", () => {
 });
 
 describe("loosened rules (jc)", () => {
-  test("rule 1: any active person with a sign-in can be added to a territory, whatever their branch", async () => {
+  test("SP-0205 filters territory choices without adding a new save restriction", async () => {
     // `other` belongs to REGION_B; the territory is owned by REGION_A.
     const options = await call(
       `people/list?territoryId=${territory.id}&limit=50&q=Other`,
@@ -1912,7 +1912,8 @@ describe("loosened rules (jc)", () => {
     );
     expect(options.status).toBe(200);
     const ids = options.body.page.map((/** @type {any} */ p) => p._id ?? p.id);
-    expect(ids).toContain(other.profileId);
+    expect(ids).not.toContain(other.profileId);
+    // Existing direct assignment behavior remains permissive; this issue filters choices.
     const r = await call("territories/assignSalesperson", admin, {
       territoryId: territory.id,
       profileId: other.profileId,

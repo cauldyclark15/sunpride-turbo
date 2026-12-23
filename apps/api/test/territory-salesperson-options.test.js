@@ -79,7 +79,7 @@ function options(id = territory, params = {}) {
 }
 
 beforeAll(async () => {
-  h = await startHarness({ installers: [install], port: 5000 });
+  h = await startHarness({ installers: [install], port: 5022 });
   await createUser(h, "boss@example.com", password);
   bossCookie = await signIn("boss@example.com");
   const me = await h.fetch("/api/me", { headers: { cookie: bossCookie } });
@@ -117,66 +117,136 @@ afterAll(async () => {
   await h?.close();
 });
 
-// Loosened (jc): SP-0205's owner-hierarchy filter is gone. Add salesperson lists every
-// active person, whatever their branch, and any of them can be saved.
-const activeIds = () => [
-  ids.outsider,
-  ids.child,
-  ids.owner,
-  ids.unassigned,
-  ids.moved,
-  ids.ended,
-  ids.movedIn,
-];
-
-test("loosened rule 1: the picker lists every active person, not only the owner's branch", async () => {
-  const result = await call(options(territory, { paginationOpts: JSON.stringify({ numItems: 50, cursor: null }) }));
-  expect(result.status).toBe(200);
-  const listed = result.body.page.map((/** @type {any} */ p) => p._id);
-  for (const id of activeIds()) expect(listed).toContain(id);
-  expect(listed).not.toContain(ids.disabled);
-  const search = await call(options(territory, { q: "Sibling" }));
-  expect(search.body.page.map((/** @type {any} */ p) => p._id)).toContain(
+test("filters the owning unit and descendants before paging and searching", async () => {
+  const first = await call(options(territory, { limit: 1 }));
+  expect(first.status).toBe(200);
+  expect(first.body.page.map((/** @type {any} */ p) => p._id)).toEqual([
+    ids.child,
+  ]);
+  expect(first.body.isDone).toBe(false);
+  const next = await call(
+    options(territory, { limit: 1, cursor: first.body.continueCursor }),
+  );
+  expect(next.body.page.map((/** @type {any} */ p) => p._id)).toEqual([
+    ids.owner,
+  ]);
+  const result = await call(
+    options(territory, { q: "salesperson", limit: 50 }),
+  );
+  expect(result.body.page.map((/** @type {any} */ p) => p._id)).toEqual([
+    ids.child,
+    ids.owner,
+    ids.movedIn,
+  ]);
+  expect((await call(options(territory, { q: "Sibling" }))).body.page).toEqual(
+    [],
+  );
+  const general = await call("people/list?q=Sibling");
+  expect(general.body.page.map((/** @type {any} */ p) => p._id)).toContain(
     ids.outsider,
   );
 });
 
-test("loosened rule 1: a territory without an owner still lists active people", async () => {
+test("a territory without an owner does not offer unrelated people", async () => {
   const [row] =
     await h.db`insert into territories(organization_id,code,name,status,effective_from,created_by)
     values('sunpride','NO_OWNER','No owner','active',now()-interval '1 day','system:test') returning id`;
   const result = await call(options(row.id));
   expect(result.status).toBe(200);
-  expect(
-    result.body.page.some((/** @type {any} */ p) => p._id === ids.outsider),
-  ).toBe(true);
+  expect(result.body.page).toEqual([]);
 });
 
-test("the picker keeps its permission checks", async () => {
+test("creation filters by the chosen owning unit and does not fall back to everyone", async () => {
+  const result = await call(
+    `people/list?territorySalesperson=true&orgUnitId=${owner}&q=salesperson`,
+  );
+  expect(result.status).toBe(200);
+  expect(result.body.page.map((/** @type {any} */ p) => p._id)).toEqual([
+    ids.child,
+    ids.owner,
+    ids.movedIn,
+  ]);
+  expect(
+    (await call("people/list?territorySalesperson=true")).body.page,
+  ).toEqual([]);
+});
+
+test("the chosen date resolves employee assignments, territory ownership and hierarchy", async () => {
+  const at = Date.now() + 86400000;
+  await h.db`update employee_assignments set effective_to=${new Date(at)} where profile_id=${ids.owner}`;
+  await h.db`insert into employee_assignments(profile_id,org_unit_id,role,effective_from,actor_subject,reason)
+    values(${ids.owner},${sibling},'sales',${new Date(at)},'system:test','fixture')`;
+  await h.db`update org_unit_parent_edges set effective_to=${new Date(at)} where unit_id=${child}`;
+  await h.db`insert into org_unit_parent_edges(unit_id,parent_id,effective_from,actor_subject,reason)
+    values(${child},${sibling},${new Date(at)},'system:test','fixture')`;
+  const before = await call(
+    options(territory, { asOf: at - 1, q: "salesperson" }),
+  );
+  expect(before.body.page.map((/** @type {any} */ p) => p._id)).toEqual([
+    ids.child,
+    ids.owner,
+    ids.movedIn,
+  ]);
+  const after = await call(options(territory, { asOf: at, q: "salesperson" }));
+  expect(after.body.page.map((/** @type {any} */ p) => p._id)).toEqual([
+    ids.movedIn,
+  ]);
+  const creation = await call(
+    `people/list?territorySalesperson=true&orgUnitId=${owner}&asOf=${at}&q=salesperson`,
+  );
+  expect(creation.body.page).toEqual(after.body.page);
+  await h.db`update territory_ownerships set effective_to=${new Date(at)} where territory_id=${territory}`;
+  await h.db`insert into territory_ownerships(territory_id,org_unit_id,effective_from,actor_subject,reason)
+    values(${territory},${sibling},${new Date(at)},'system:test','fixture')`;
+  const transferred = await call(
+    options(territory, { asOf: at, q: "salesperson" }),
+  );
+  expect(transferred.body.page.map((/** @type {any} */ p) => p._id)).toEqual([
+    ids.outsider,
+    ids.child,
+    ids.owner,
+    ids.moved,
+  ]);
+  expect(
+    transferred.body.page.find((/** @type {any} */ p) => p._id === ids.owner)
+      .orgUnitId,
+  ).toBe(sibling);
+});
+
+test("the picker keeps its permission and input checks", async () => {
   expect((await call(options(), siblingAdminCookie)).status).toBe(200);
   expect((await call(options(), readerCookie)).status).toBe(403);
   expect((await call(options(), "")).status).toBe(401);
   expect((await call(options("not-a-uuid"))).status).toBe(400);
+  expect((await call(options(territory, { asOf: "invalid" }))).status).toBe(
+    422,
+  );
 });
 
-test("loosened rule 1: a person from another branch is saved as the territory's salesperson", async () => {
+test("a person offered from the owning unit saves and appears as primary", async () => {
   const effectiveFrom = Date.now() + 60000;
-  const outside = await call("territories/assignSalesperson", bossCookie, {
+  const choices = await call(
+    options(territory, { asOf: effectiveFrom, q: "Moved in" }),
+  );
+  expect(choices.body.page.map((/** @type {any} */ p) => p._id)).toEqual([
+    ids.movedIn,
+  ]);
+  const saved = await call("territories/assignSalesperson", bossCookie, {
     territoryId: territory,
     kind: "primary",
     effectiveFrom,
     reason: "Realignment of Agents",
-    profileId: ids.outsider,
+    profileId: choices.body.page[0]._id,
   });
-  expect(outside.status, JSON.stringify(outside.body)).toBe(200);
+  expect(saved.status, JSON.stringify(saved.body)).toBe(200);
   const stored = await call(
     `territories/salespeople-at?territoryId=${territory}&asOf=${effectiveFrom}`,
   );
   expect(stored.status).toBe(200);
   expect(stored.body).toHaveLength(1);
   expect(stored.body[0]).toMatchObject({
-    profileId: ids.outsider,
-    personName: "Sibling salesperson",
+    profileId: ids.movedIn,
+    personName: "Moved in salesperson",
     kind: "primary",
   });
 });

@@ -256,6 +256,8 @@ describe("unmounted territory and route administration", () => {
       name: "people/queries:list",
       args: {
         territorySalesperson: true,
+        orgUnitId: "unit",
+        asOf: expect.any(Number),
         paginationOpts: { numItems: 50, cursor: null },
       },
     });

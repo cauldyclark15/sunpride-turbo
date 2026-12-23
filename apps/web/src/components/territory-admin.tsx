@@ -281,6 +281,10 @@ export function TerritoryAdmin() {
   const [selected, setSelected] = useState<Id<"territories"> | null>(null);
   const [action, setAction] = useState<Action | null>(null);
   const [removal, setRemoval] = useState({ assignmentId: "", name: "" });
+  const [creation, setCreation] = useState<{
+    orgUnitId?: string;
+    effectiveDate: string;
+  }>({ effectiveDate: manilaToday() });
   const [noSalesperson, setNoSalesperson] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -317,6 +321,19 @@ export function TerritoryAdmin() {
     api.people.queries.list,
     canManage ? { paginationOpts: { numItems: 50, cursor: null } } : "skip",
   );
+  const availableUnits = units?.filter(
+    (unit) =>
+      unit.status === "active" && permissions?.scopeUnitIds.includes(unit._id),
+  );
+  const defaultUnitId =
+    availableUnits?.length === 1 ? availableUnits[0]!._id : "";
+  const createUnitId = creation.orgUnitId ?? defaultUnitId;
+  let createAsOf: number | undefined;
+  try {
+    createAsOf = manilaDateToUtcMs(creation.effectiveDate);
+  } catch {
+    // A partial date is not a valid filter yet.
+  }
   const mutations = {
     create: useMutation(api.territories.mutations.create),
     edit: useMutation(api.territories.mutations.edit),
@@ -608,18 +625,15 @@ export function TerritoryAdmin() {
                         name="orgUnitId"
                         required
                         defaultValue={
-                          units?.filter(
-                            (unit) =>
-                              unit.status === "active" &&
-                              permissions?.scopeUnitIds.includes(unit._id),
-                          ).length === 1
-                            ? units.filter(
-                                (unit) =>
-                                  unit.status === "active" &&
-                                  permissions?.scopeUnitIds.includes(unit._id),
-                              )[0]?._id
-                            : ""
+                          action === "create" ? createUnitId : defaultUnitId
                         }
+                        onChange={(event) => {
+                          if (action === "create")
+                            setCreation((old) => ({
+                              ...old,
+                              orgUnitId: event.target.value,
+                            }));
+                        }}
                       >
                         <option value="">Select branch</option>
                         {units
@@ -636,7 +650,13 @@ export function TerritoryAdmin() {
                       </select>
                     </FormField>
                   )}
-                  {action === "create" && <TerritoryCreateSalespersonField />}
+                  {action === "create" && (
+                    <TerritoryCreateSalespersonField
+                      key={`${createUnitId}:${creation.effectiveDate}`}
+                      orgUnitId={createUnitId}
+                      asOf={createAsOf}
+                    />
+                  )}
                   {(action === "assign" || action === "end") && selected && (
                     <TerritorySalespersonField
                       key={`${action}:${selected}:${removal.assignmentId}`}
@@ -668,7 +688,18 @@ export function TerritoryAdmin() {
                         <input
                           type="date"
                           name="effectiveDate"
-                          defaultValue={manilaToday()}
+                          defaultValue={
+                            action === "create"
+                              ? creation.effectiveDate
+                              : manilaToday()
+                          }
+                          onChange={(event) => {
+                            if (action === "create")
+                              setCreation((old) => ({
+                                ...old,
+                                effectiveDate: event.target.value,
+                              }));
+                          }}
                           required
                         />
                       </FormField>

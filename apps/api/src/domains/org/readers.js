@@ -218,19 +218,33 @@ export async function list(c, kind, p) {
       if (p.supervisorUnits)
         where += ` and t.status='active' and (${owner}) in (select value::uuid from jsonb_array_elements_text(${bind(JSON.stringify(p.supervisorUnits))}::text::jsonb))`;
       if (p.territoryId || p.territorySalesperson === "true") {
-        // Creation has no territory ID yet; both pickers use the same active-person list.
         await requireCapability(c, "territory.manage");
-        // Loosened (jc): Add salesperson lists every active person again, whichever branch
-        // they belong to (SP-0205's owner-hierarchy filter is gone).
-        if (p.territoryId)
-          await access(
-            c,
-            "territories",
-            uuid(p.territoryId),
-            "territory.manage",
-          );
-        if (p.asOf !== undefined) instant(p.asOf);
-        where += ` and t.status='active'`;
+        const at = p.asOf ?? c.now;
+        instant(at);
+        let territoryOwner = null;
+        if (p.territoryId) {
+          const territoryId = uuid(p.territoryId);
+          await access(c, "territories", territoryId, "territory.manage");
+          territoryOwner =
+            p.asOf === undefined
+              ? await ownerNowOrNext(c, territoryId)
+              : await territoryOwnerUnit(c.db, territoryId, at);
+        } else if (p.orgUnitId) {
+          territoryOwner = uuid(p.orgUnitId);
+        }
+        if (territoryOwner)
+          await requireCapability(c, "territory.manage", territoryOwner);
+        const eligibleUnits = territoryOwner
+          ? await subtree(c.db, territoryOwner, at)
+          : [];
+        let eligibleOwner = owner;
+        if (p.asOf !== undefined) {
+          const date = bind(instant(at));
+          joins += ` left join lateral (select ea.* from employee_assignments ea where ea.profile_id=t.id and ea.deleted_at is null and ea.effective_from<=${date}::timestamptz and (ea.effective_to is null or ea.effective_to>${date}::timestamptz) order by effective_from desc limit 1) effective_person on true`;
+          eligibleOwner = `case when effective_person.id is not null then effective_person.org_unit_id when exists(select 1 from employee_assignments old where old.profile_id=t.id and old.deleted_at is null and old.effective_from<=${date}::timestamptz) then null else t.org_unit_id end`;
+        }
+        // Filter before search/paging; the caller's current scope still gates above.
+        where += ` and t.status='active' and (${eligibleOwner}) in (select value::uuid from jsonb_array_elements_text(${bind(JSON.stringify(eligibleUnits))}::text::jsonb))`;
       }
       break;
     }
@@ -342,7 +356,13 @@ export async function list(c, kind, p) {
   for (const row of rows) {
     if (kind === "people")
       enriched.push(
-        await personAt(c.db, row, p.territoryId ? p.asOf : undefined),
+        await personAt(
+          c.db,
+          row,
+          p.territoryId || p.territorySalesperson === "true"
+            ? p.asOf
+            : undefined,
+        ),
       );
     else if (kind === "teams") enriched.push(await teamAt(c.db, row, c.now));
     else if (kind === "outlets") enriched.push(await enrichOutlet(c.db, row));
