@@ -18,7 +18,7 @@ export function IssuesList({ issues }: { issues: IssueCard[] }) {
       aria-label="Issue list"
       className="overflow-hidden rounded-2xl border border-border bg-surface"
     >
-      <div className="overflow-x-auto">
+      <div className="sm:overflow-x-auto">
         <table className="block w-full text-left text-[13px] sm:table">
           <thead className="hidden sm:table-header-group">
             <tr className="h-12 border-b border-separator text-[11px] uppercase tracking-wide text-muted">

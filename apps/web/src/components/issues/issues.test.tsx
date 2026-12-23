@@ -524,6 +524,9 @@ describe("issue board and list", () => {
       number: index + 1,
     }));
     const html = render(<IssuesList issues={rows} />);
+    // Stacked phone rows must not inherit the global 640px sideways-table rule.
+    expect(html).toContain('class="sm:overflow-x-auto"');
+    expect(html).not.toContain('class="overflow-x-auto"');
     expect((html.match(/<tr/g) ?? []).length).toBe(26);
     expect(html).toContain("Row 24");
     expect(html).not.toContain("Row 25");
