@@ -1616,10 +1616,10 @@ describe("Phones admin", () => {
     expect(view).toContain("app 1.0");
     expect(view).toContain("This phone has no access");
     expect(view).toContain(
-      "Work saved before it was switched off can still be received",
+      "Its saved work can still reach the office for review",
     );
     expect(view).toContain(
-      "Check the received work below before entering it again",
+      "Open Setup → People → Phone saves before entering it again",
     );
     expect(view).toContain("Saved before phone paused");
     expect(view).toContain("Check-in");

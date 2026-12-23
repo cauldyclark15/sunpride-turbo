@@ -1,6 +1,7 @@
 import { enqueueMovementPosting } from "../integration/posting.js";
 import { ApiError } from "../../core/errors.js";
 import { actorFor } from "../../core/context.js";
+import { savedPhonePostingActor } from "../../core/saved-phone-work.js";
 import { recordChange } from "../../core/sync.js";
 import { canonicalJson, isUuid, sha256Hex } from "../../core/util.js";
 import { lotSellable, shelfLifeCutoff } from "./eligible.js";
@@ -55,6 +56,12 @@ const NEGATIVE_KINDS = ["pos_sale", "inventory_issue", "transfer_ship"];
  * @returns {Promise<{movementId:string, duplicate:boolean}>}
  */
 export async function postMovement(tx, input) {
+  const reviewer = savedPhonePostingActor(tx, input.actor);
+  if (reviewer)
+    input = {
+      ...input,
+      actor: { userId: reviewer.userId, profileId: reviewer.profileId },
+    };
   const org = text(input.organizationId, "Organization", 100);
   const key = text(input.idempotencyKey, "Idempotency key", 512);
   choice(input.kind, KINDS);
@@ -144,9 +151,7 @@ export async function postMovement(tx, input) {
     org,
   );
   const explicitLots = [
-    ...new Set(
-      input.lines.map((l) => l.lotId).filter((v) => v && isUuid(v)),
-    ),
+    ...new Set(input.lines.map((l) => l.lotId).filter((v) => v && isUuid(v))),
   ].sort();
   /** @type {Map<string,any>} */ const lotById = new Map();
   /** @type {Set<string>} */ const heldLots = new Set();
@@ -329,7 +334,8 @@ export async function postMovement(tx, input) {
           {
             status,
             delta,
-            physicalDelta: line.fromLocationId === line.toLocationId ? 0n : delta,
+            physicalDelta:
+              line.fromLocationId === line.toLocationId ? 0n : delta,
             reserved,
             unitCost,
             scale,
@@ -569,7 +575,8 @@ async function applyLot(t, a) {
     reserved,
     movementId,
   } = a;
-  const [row] = await t`insert into inventory_lot_balances as lb (organization_id,product_id,lot_id,location_id,stock_status,physical_base,reserved_base,available_base,expiry_sort_key,receipt_sequence,version,last_movement_id)
+  const [row] =
+    await t`insert into inventory_lot_balances as lb (organization_id,product_id,lot_id,location_id,stock_status,physical_base,reserved_base,available_base,expiry_sort_key,receipt_sequence,version,last_movement_id)
     values (${org},${productId},${lotId},${locationId},${status},${delta.toString()},${reserved.toString()},${(delta - reserved).toString()},${String(sortKey)},${String(receiptSequence)},1,${movementId})
     on conflict (organization_id,lot_id,location_id,stock_status) do update set physical_base=lb.physical_base+${delta.toString()}::bigint,reserved_base=lb.reserved_base+${reserved.toString()}::bigint,available_base=lb.physical_base+${delta.toString()}::bigint-(lb.reserved_base+${reserved.toString()}::bigint),version=lb.version+1,last_movement_id=${movementId}
     returning physical_base,reserved_base,available_base`;
@@ -616,9 +623,7 @@ async function allocate(
         ? { ...row, recall_held: heldLots.has(row.id) }
         : null;
     if (!lot) invalid("Lot does not belong to this product");
-    if (
-      sale && !lotSellable(lot, policy, cutoff)
-    )
+    if (sale && !lotSellable(lot, policy, cutoff))
       invalid(
         "This lot is expired, held, or too close to expiry",
         "ineligible_lot",
@@ -649,9 +654,7 @@ async function allocate(
   let notUsable = 0;
   const result = [];
   for (const row of candidates) {
-    if (
-      sale && !lotSellable(row, policy, cutoff)
-    ) {
+    if (sale && !lotSellable(row, policy, cutoff)) {
       notUsable += Number(row.available_base);
       continue;
     }

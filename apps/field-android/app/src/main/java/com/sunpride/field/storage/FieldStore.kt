@@ -647,6 +647,10 @@ class RoomFieldStore(private val db: StoreDatabase, private val identity: StoreS
         require(code.isNotBlank())
         db.withTransaction { check((if (kept) dao.keepForOffice(a, d, s, requestId, code) else dao.reject(a, d, s, requestId, code)) == 1) }
     }
+    suspend fun recordSavedReview(requestId: String, code: String) {
+        require(code in setOf("office_review_pending", "office_review_approved", "office_review_rejected"))
+        db.withTransaction { check(dao.savedReview(a, d, s, requestId, code) == 1) }
+    }
     override suspend fun dismissReview(requestId: String): Boolean = db.withTransaction {
         if (dao.outbox(a, d, s, requestId)?.state != "review") return@withTransaction false
         val ids = dismissedReviews() + requestId

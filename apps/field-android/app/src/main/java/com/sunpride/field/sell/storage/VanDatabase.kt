@@ -162,7 +162,14 @@ interface VanDao {
     @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun insertSettlement(row: SettlementRow)
     @Query("SELECT * FROM sell_movement_settlement WHERE fullAuthSubject=:subject AND deviceId=:device") suspend fun movementsettlementRows(subject: String, device: String): List<SettlementRow>
     @Query("SELECT * FROM sell_movement_settlement WHERE fullAuthSubject=:subject AND deviceId=:device") fun observeSettlement(subject: String, device: String): Flow<List<SettlementRow>>
-    @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun insertOutbox(row: OutboxRow)
+    @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun insertRawOutbox(row: OutboxRow)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertSaveTiming(row: com.sunpride.field.storage.DeltaRow)
+    @Transaction suspend fun insertOutbox(row: OutboxRow) {
+        insertRawOutbox(row)
+        runCatching { com.sunpride.field.storage.SaveTiming.capture(row.deviceId) }.getOrNull()?.let { timing ->
+            insertSaveTiming(com.sunpride.field.storage.DeltaRow(row.fullAuthSubject,row.deviceId,"saved-work","local.saveTiming",row.clientRequestId,row.createdAt,timing,false))
+        }
+    }
     @Query("SELECT * FROM sell_outbox WHERE fullAuthSubject=:subject AND deviceId=:device") suspend fun outboxRows(subject: String, device: String): List<OutboxRow>
     @Query("SELECT * FROM sell_outbox WHERE fullAuthSubject=:subject AND deviceId=:device") fun observeOutbox(subject: String, device: String): Flow<List<OutboxRow>>
     @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun insertAck(row: AckRow)
@@ -239,6 +246,7 @@ interface VanDao {
     @Query("UPDATE sell_outbox SET status='pending' WHERE fullAuthSubject=:subject AND deviceId=:device AND status='sending'") suspend fun resetSending(subject: String, device: String)
     @Query("UPDATE sell_outbox SET status='done',rejectionCode=NULL WHERE fullAuthSubject=:subject AND deviceId=:device AND clientRequestId=:id AND status IN ('pending','sending') AND EXISTS (SELECT 1 FROM sell_ack WHERE sell_ack.fullAuthSubject=sell_outbox.fullAuthSubject AND sell_ack.deviceId=sell_outbox.deviceId AND sell_ack.clientRequestId=sell_outbox.clientRequestId)") suspend fun markDone(subject: String, device: String, id: String)
     @Query("UPDATE sell_outbox SET status=:status,rejectionCode=:code WHERE fullAuthSubject=:subject AND deviceId=:device AND clientRequestId=:id AND status IN ('pending','sending')") suspend fun reject(subject: String, device: String, id: String, status: String, code: String)
+    @Query("UPDATE sell_outbox SET status='office',rejectionCode=:code WHERE fullAuthSubject=:subject AND deviceId=:device AND clientRequestId=:id AND (status IN ('pending','sending') OR (status='office' AND rejectionCode='office_review_pending'))") suspend fun savedReview(subject: String, device: String, id: String, code: String)
     /** SP-0192: unsent selling work on this phone, whoever is (not) signed in (the Field sign-in screen counts it too). */
     @Query("SELECT COUNT(*) FROM sell_outbox WHERE status IN ('pending','sending')") suspend fun unsentOnPhone(): Int
     @Query("SELECT * FROM sell_sequence_counter WHERE fullAuthSubject=:subject AND deviceId=:device AND tripId=:tripId") suspend fun counter(subject: String, device: String, tripId: String): SequenceCounterRow?

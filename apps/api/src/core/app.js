@@ -10,6 +10,7 @@ import { createScheduler, enqueue, registerJob } from "./jobs.js";
 import { installMedia } from "./media.js";
 import { MeTiming, timeMe } from "./me-timing.js";
 import { installOpRefusals } from "./op-refusals.js";
+import { installPhoneWorkReview } from "./phone-work-review.js";
 import { createRealtime, publish } from "./realtime.js";
 import {
   TELEMETRY_PATH,
@@ -51,6 +52,7 @@ export function createApp(opts) {
   installSync(router);
   installMedia(router);
   installOpRefusals(router);
+  installPhoneWorkReview(router);
 
   const realtime = createRealtime({ db, url: opts.dbUrl });
   const scheduler = createScheduler({

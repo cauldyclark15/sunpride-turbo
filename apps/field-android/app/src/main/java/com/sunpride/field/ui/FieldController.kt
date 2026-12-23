@@ -327,7 +327,9 @@ class LiveFieldBackend(
     private val environmentOrigin = environment.apiOrigin.trimEnd('/')
     private val auth = AuthClient(environment, vault, signer = signerLoader,
         phoneReceipt = com.sunpride.field.auth.KeystoreSessionVault(context,"field_phone_receipt","sunpride-field-phone-receipt-aes-v1"))
-    private val savedWork = com.sunpride.field.sell.sync.SavedWorkSender(context,environment,signerLoader)
+    private val savedWork = com.sunpride.field.sell.sync.SavedWorkSender(context,environment,signerLoader).also {
+        com.sunpride.field.storage.SaveTiming.configure(context)
+    }
     private val functions = ServerFunctions(environment, auth).also { it.signer = signerLoader }
     private val syncTransport = LiveBootstrapTransport(environment, auth, functions)
     private val visitTransport = com.sunpride.field.sync.LiveVisitTransport(environment, auth, functions)

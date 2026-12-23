@@ -2,11 +2,11 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { ambient } from "@sunpride/db/client";
 import { capabilitiesFor } from "./capabilities.js";
 import { forbidden, unauthenticated } from "./errors.js";
-import { isUuid } from "./util.js";
+import { canonicalJson, isUuid, sha256Hex } from "./util.js";
 
 /** Upload-only authority exists only while executing ONE authenticated saved operation.
  * It is never attached to a bearer, ordinary request, read or new phone registration.
- * @type {AsyncLocalStorage<{db:any, actor:any, device:any, cutoff:any}>} */
+ * @type {AsyncLocalStorage<{db:any, actor:any, device:any, cutoff:any, reviewer:any}>} */
 const saved = new AsyncLocalStorage();
 
 /** @param {any} db @param {any} actor @param {string} [deviceId] */
@@ -20,19 +20,26 @@ export function savedPhoneAuthority(db, actor, deviceId) {
     : null;
 }
 
+/** Inventory records the active office approver, not an inactive ex-employee.
+ * This seam is available only inside the exact reviewed operation's transaction.
+ * @param {any} db @param {{userId:string|null,profileId:string|null}} original */
+export function savedPhonePostingActor(db, original) {
+  const current = saved.getStore();
+  return current &&
+    ambient(db) === current.db &&
+    current.actor.userId === original.userId &&
+    current.actor.profileId === original.profileId
+    ? current.reviewer
+    : null;
+}
+
 /** Look up the restricted recording interval. This is NOT authentication: the caller
  * must still prove possession of the bound phone key with the ordinary fresh P-256 proof.
  * No password, session/access credential, read permission or new binding is issued.
  * @param {import('./context.js').Ctx} ctx */
 export async function savedPhoneIdentity(ctx) {
-  // The USB counterexample accepts an after-withdrawal capture when the phone's
-  // wall clock trails the office clock. Until recording-time provenance is solved,
-  // this candidate must not grant withdrawal-time authority in a shipped service.
-  // Keep the experiment reproducible only on this issue's private lane databases.
-  if (ctx.env.SP419_RECOVERY_PROOF_ONLY !== "1") throw unauthenticated();
-  const [database] = await ctx.db`select current_database() as name`;
-  if (!/^sunpride_lane_sp419(?:_t[a-f0-9]{12})?$/.test(database.name))
-    throw unauthenticated();
+  // Intake is not posting authority. Unknown timing always waits for an office
+  // decision; the phone's old clock never authorizes a business write.
   const id = ctx.body?.deviceId;
   if (!isUuid(id)) throw unauthenticated();
   const [row] = await ctx.db`select c.* from phone_upload_cutoffs c
@@ -59,22 +66,38 @@ export async function savedPhoneIdentity(ctx) {
   return { actor, device, cutoff: row };
 }
 
+/** Only an office-observed exact operation from the same key, access interval and
+ * unchanged authority can establish an earlier save. Phone observations alone cannot.
+ * @param {any} db @param {any} identity @param {any} op */
+export async function phoneSaveWitness(db,identity,op) {
+  const digest=sha256Hex(canonicalJson({opType:op.opType,payload:op.payload,clientTime:op.clientTime,dependsOn:op.dependsOn}));
+  const [witness]=await db`select w.* from phone_save_witnesses w join phone_upload_cutoffs c on c.device_id=w.device_id
+    where c.id=${identity.cutoff.id} and w.client_op_id=${op.clientOpId} and w.payload_hash=${digest} and w.key_id=c.key_id
+      and w.received_at>=c.eligible_from and w.received_at<c.cutoff_at
+      and w.actor->>'userId'=c.actor->>'userId' and w.actor->>'profileId'=c.actor->>'profileId'
+      and w.actor->>'role'=c.actor->>'role' and w.actor->>'orgUnitId' is not distinct from c.actor->>'orgUnitId'
+      and w.actor->>'scopeEpoch' is not distinct from c.actor->>'scopeEpoch'
+      and w.actor->'selling' is not distinct from c.actor->'selling'`;
+  return witness ?? null;
+}
+
 /** @param {any} db @param {any} identity @param {any} op @param {(authority:any)=>Promise<any>} run */
 export async function withSavedPhoneOperation(db, identity, op, run) {
-  // Read the interval from the office, never a phone-supplied cutoff or role.
+  let cutoffId=identity.cutoff?.id;
+  if(identity.witnessed===true) {
+    if(!await phoneSaveWitness(db,identity,op))throw forbidden("Saved work needs office review");
+  } else {
+    const [review]=await db`select * from phone_work_reviews where id=${identity.reviewId ?? null}
+      and device_id=${identity.device.id} and client_op_id=${op.clientOpId} and status='pending' for update`;
+    if(!review || canonicalJson(review.operation)!==canonicalJson(identity.originalOperation ?? op))
+      throw forbidden("Choose the received work in the office first");
+    cutoffId=review.cutoff_id;
+  }
   const [c] =
-    await db`select * from phone_upload_cutoffs where device_id=${identity.device.id}
-    and user_id=${identity.actor.userId} and eligible_from<=${new Date(op.clientTime)}
-    and cutoff_at>${new Date(op.clientTime)} order by cutoff_at limit 1 for share`;
-  if (
-    !c ||
-    (op.payload.deviceTime !== undefined &&
-      op.payload.deviceTime !== op.clientTime)
-  )
-    throw forbidden(
-      "This work was saved after access ended",
-      "work_after_cutoff",
-    );
+    await db`select * from phone_upload_cutoffs where id=${cutoffId} for share`;
+  if (!c || c.user_id !== identity.actor.userId) throw forbidden();
+  // Reconcile the assignment that actually existed at withdrawal, not an unproved phone date.
+  const assignmentAt = new Date(new Date(c.cutoff_at).getTime() - 1);
   const [d] =
     await db`select * from registered_devices where id=${c.device_id} for share`;
   const [p] =
@@ -103,7 +126,7 @@ export async function withSavedPhoneOperation(db, identity, op, run) {
   const assignments =
     await db`select id from employee_assignments where profile_id=${c.profile_id}
     and role=${actor.role} and org_unit_id=${actor.orgUnitId} and deleted_at is null
-    and effective_from<=${new Date(op.clientTime)} and (effective_to is null or effective_to>${new Date(op.clientTime)})`;
+    and effective_from<=${assignmentAt} and (effective_to is null or effective_to>${assignmentAt})`;
   const units =
     await db`select id from org_units where id=${actor.orgUnitId} and status='active' and deleted_at is null`;
   if (assignments.length !== 1 || !units.length)
@@ -113,6 +136,7 @@ export async function withSavedPhoneOperation(db, identity, op, run) {
     actor,
     device: { ...d, org_unit_id: actor.orgUnitId },
     cutoff: c,
+    reviewer: identity.reviewer,
   };
   return saved.run(authority, () => run(authority));
 }

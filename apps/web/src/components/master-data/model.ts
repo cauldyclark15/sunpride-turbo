@@ -216,6 +216,8 @@ export type DeviceReport = {
     clientRequestId: string;
     serverAt: number;
     savedBeforeSwitchOff?: boolean;
+    officeReviewed?: boolean;
+    receivedAfterSwitchOff?: boolean;
     savedAt?: number | null;
     switchOffReason?:
       "phone_paused" | "phone_removed" | "person_inactive" | null;

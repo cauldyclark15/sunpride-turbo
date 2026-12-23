@@ -341,9 +341,14 @@ export function installDevices(router) {
         where device_id = ${device.id} and expires_at < now() - interval '1 hour'
         order by expires_at limit 100 for update skip locked
       ) delete from device_challenges c using stale s where c.id = s.id`;
+      const saveAnchor = body.saveTiming === true ? crypto.randomUUID() : null;
+      if (saveAnchor)
+        await ctx.db`insert into phone_save_anchors(id,device_id,key_id,observed_at)
+        values(${saveAnchor},${device.id},${device.key_id},${row.issued_at})`;
       return {
         version: 2,
         nonce,
+        ...(saveAnchor ? { saveAnchor } : {}),
         serverTime: new Date(row.issued_at).getTime(),
         expiresAt: new Date(row.expires_at).getTime(),
       };

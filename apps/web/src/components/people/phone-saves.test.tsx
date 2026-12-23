@@ -10,8 +10,11 @@ const state = vi.hoisted(() => ({
 }));
 vi.mock("../../lib/api", async (original) => ({
   ...(await original<typeof import("../../lib/api")>()),
-  useApi: () => ({
-    data: state.data,
+  useApi: (key: unknown[]) => ({
+    data:
+      key?.[0] === "saved-work-review"
+        ? { rows: [], nextCursor: null }
+        : state.data,
     error: state.error,
     isLoading: false,
     refetch: vi.fn(),
@@ -61,7 +64,9 @@ describe("Phone saves for the office", () => {
   });
   it("says there is nothing to do when the list is empty", () => {
     state.data = { rows: [] };
-    expect(html(createElement(PhoneSavesAdmin))).toContain("Nothing to do");
+    expect(html(createElement(PhoneSavesAdmin))).toContain(
+      "No other refused saves need finishing",
+    );
   });
   it("shows saved values as a readable list, never the raw photo", () => {
     expect(plainKey("ownerPhone")).toBe("Mobile no.");
@@ -114,8 +119,8 @@ describe("Incomplete — from field app", () => {
     expect(view).toContain("left blank");
   });
   it("renders nothing when nothing is missing", () => {
-    expect(
-      html(createElement(FieldIncompleteNote, { missing: null })),
-    ).toBe("");
+    expect(html(createElement(FieldIncompleteNote, { missing: null }))).toBe(
+      "",
+    );
   });
 });

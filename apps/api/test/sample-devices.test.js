@@ -60,6 +60,7 @@ test("sample first sign-in registers; normal possession bind and readback; audit
   const audits =
     await h.db`select action,details from audit_logs where entity_id=${d.id} order by created_at`;
   expect(audits.map((/** @type {any} */ a) => a.action)).toEqual([
+    "data.insert",
     "device.sample_registered",
     "device.bound",
   ]);

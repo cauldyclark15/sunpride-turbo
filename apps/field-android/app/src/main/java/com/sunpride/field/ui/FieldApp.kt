@@ -520,6 +520,14 @@ fun FieldApp(
                     }) else null)
             }
             if (!locked) FieldUpdateBanner(updates, controller.today.updateRequired)
+            if (!locked && controller.state in setOf(EnrollmentState.SignedOut, EnrollmentState.Removed)) {
+                var receivedNotice by remember { mutableStateOf<String?>(null) }
+                LaunchedEffect(context) { while (true) {
+                    receivedNotice = com.sunpride.field.sell.sync.SavedWorkSender.notice(context)
+                    delay(3000)
+                } }
+                receivedNotice?.let { Text(it, Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=8.dp).testTag("saved-work-office-notice"), style=MaterialTheme.typography.bodyMedium) }
+            }
             }
         }, bottomBar = {
             if (barVisible && !(page == "sell" && sellHost != null)) FieldBottomBar(FieldNav.tabOf(page, mode), onSelect = { tab ->

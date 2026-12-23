@@ -707,10 +707,10 @@ export function DevicesAdmin() {
                 </dl>
                 {device.status !== "active" ? (
                   <p className="rounded-xl bg-warning-soft p-3 text-[13px] text-warning-soft-foreground">
-                    This phone has no access. Work saved before it was switched
-                    off can still be received. Work saved afterwards is not
-                    accepted. Check the received work below before entering it
-                    again.
+                    This phone has no access. Its saved work can still reach the
+                    office for review. Nothing changes sales, stock or cash
+                    until approved. Open Setup → People → Phone saves before
+                    entering it again.
                   </p>
                 ) : null}
                 {device.profileId && !phonePerson ? (
@@ -758,9 +758,13 @@ export function DevicesAdmin() {
                         icon={<WorkspaceIcon name="sync" />}
                         title={operationLabel[ack.kind] ?? ack.kind}
                         meta={
-                          ack.savedBeforeSwitchOff
-                            ? `${formatManilaDateTime(ack.serverAt)} · Saved before ${ack.switchOffReason === "person_inactive" ? "person switched off" : ack.switchOffReason === "phone_paused" ? "phone paused" : "phone removed"}`
-                            : formatManilaDateTime(ack.serverAt)
+                          ack.officeReviewed
+                            ? `${formatManilaDateTime(ack.serverAt)} · Approved in office · Switched-off phone work`
+                            : ack.receivedAfterSwitchOff
+                              ? `${formatManilaDateTime(ack.serverAt)} · Switched-off phone work`
+                              : ack.savedBeforeSwitchOff
+                                ? `${formatManilaDateTime(ack.serverAt)} · Saved before ${ack.switchOffReason === "person_inactive" ? "person switched off" : ack.switchOffReason === "phone_paused" ? "phone paused" : "phone removed"}`
+                                : formatManilaDateTime(ack.serverAt)
                         }
                       />
                     ))}

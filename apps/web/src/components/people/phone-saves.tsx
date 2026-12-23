@@ -9,6 +9,7 @@ import { Button } from "@heroui/react";
 import { useState } from "react";
 import { apiFetch, mutate, normalizeError, useApi } from "../../lib/api";
 import { formatManilaDateTime } from "../devices-admin";
+import { SavedWorkReviews } from "./saved-work-review";
 
 export type PhoneSave = {
   id: string;
@@ -212,9 +213,12 @@ export function PhoneSavesAdmin() {
       <div>
         <h2 className="text-lg font-semibold">Phone saves for the office</h2>
         <p className="text-sm text-muted">
-          Finish these phone saves, then mark Done.
+          Review work from switched-off phones below. Other refused saves can
+          still be finished and marked Done.
         </p>
       </div>
+      <SavedWorkReviews />
+      <h2 className="text-lg font-semibold">Other refused saves</h2>
       <label className="inline-flex items-center gap-2 text-sm">
         <span className="text-muted">Show</span>
         <select
@@ -235,7 +239,7 @@ export function PhoneSavesAdmin() {
         <p className="text-sm text-muted">Loading…</p>
       ) : rows.length === 0 ? (
         <p className="rounded-lg border border-border px-3 py-6 text-center text-sm text-muted">
-          Nothing to do. Every phone save was taken as sent.
+          No other refused saves need finishing.
         </p>
       ) : (
         <div className="overflow-x-auto rounded-xl border border-border">

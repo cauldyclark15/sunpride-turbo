@@ -17,8 +17,14 @@ class NativeApi(private val environment: AppEnvironment, private val auth: AuthC
         if(!environment.isReady)null else catalogueImages.fetch(environment.apiOrigin,image,auth::accessToken,auth::invalidateAccessToken)
     var onDeviceControl: ((JSONObject) -> Unit)? = null
     fun me(publicKey: String? = null): JSONObject = request("GET", "/api/me", null, publicKey = publicKey)
-    fun post(path: String, body: JSONObject): JSONObject = request("POST", path,
-        JSONObject(body.toString()).apply { if(path == "/api/devices/challenge") put("integrity",com.sunpride.integrity.DeviceIntegrity.report()) }.toString().toByteArray())
+    fun post(path: String, body: JSONObject): JSONObject {
+        val timing = if(path == "/api/devices/challenge") com.sunpride.field.storage.SaveTiming.started() else null
+        val response = request("POST", path, JSONObject(body.toString()).apply {
+            if(path == "/api/devices/challenge") { put("integrity",com.sunpride.integrity.DeviceIntegrity.report()); if(timing!=null)put("saveTiming",true) }
+        }.toString().toByteArray())
+        if(path == "/api/devices/challenge") runCatching { com.sunpride.field.storage.SaveTiming.observed(body.optString("deviceId"),response,timing) }
+        return response
+    }
     fun get(path: String): JSONObject = request("GET", path, null)
     fun signed(path: String, body: JSONObject, signer: DeviceSigner, deviceId: String): JSONObject =
         request("POST", path, body.toString().toByteArray(Charsets.UTF_8), signer, deviceId)
