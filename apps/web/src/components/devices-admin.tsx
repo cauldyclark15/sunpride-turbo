@@ -167,7 +167,9 @@ const historyLabel: Record<string, string> = {
   "device.auto_accept_on": "Auto-accept turned on",
   "device.auto_accept_off": "Auto-accept turned off",
   "device.waiting_rejected": "Waiting phone refused",
+  "data.insert": "Added",
   "data.update": "Details changed",
+  "data.delete": "Removed",
 };
 
 /** FLD-013: plain words for every history event; an unknown event key is never shown raw. */

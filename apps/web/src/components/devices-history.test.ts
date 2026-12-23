@@ -24,6 +24,7 @@ describe("FLD-013 phone history reads in plain words", () => {
     expect(deviceHistoryTitle("device.bound")).toBe("Signed in on phone");
     expect(deviceHistoryTitle("device.sample_registered")).toBe("Registered");
     expect(deviceHistoryTitle("people.devices.revoke")).toBe("Revoked");
+    expect(deviceHistoryTitle("data.insert")).toBe("Added");
     const unknown = deviceHistoryTitle("device.some_future_event");
     expect(unknown).toBe("Some future event");
     expect(unknown).not.toContain("device.");
