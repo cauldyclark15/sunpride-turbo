@@ -77,7 +77,7 @@ export async function waitingPhones(c, ids) {
         and p.org_unit_id in ${c.db(ids.length ? ids : [null])}
         and not exists (select 1 from registered_devices d where d.profile_id=r.profile_id and d.app=r.app and d.key_id=r.key_id)
         and r.last_seen_at > now() - interval '30 days'
-      order by r.last_seen_at desc limit 200`;
+      order by r.last_seen_at desc limit ${c.url.searchParams.get("complete") === "true" ? null : 200}`;
   return rows.map((/** @type {any} */ r) => ({
     id: r.id,
     personId: r.profile_id,

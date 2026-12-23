@@ -8,8 +8,10 @@ import type { Id } from "./master-data/model";
 import { useMutation, useQuery } from "./master-data/api";
 import type { FunctionArgs } from "./master-data/api";
 import { useState, type FormEvent } from "react";
-import { formatManilaDate, futureManilaDateToUtcMs } from "../lib/manila-date";
+import { futureManilaDateToUtcMs } from "../lib/manila-date";
 import { useSetupParam } from "./master-data/location";
+import { SetupRecords } from "./list-page/setup-records";
+import { readSetupValue } from "./list-page/setup-reader";
 
 type Action =
   | "create"
@@ -454,70 +456,92 @@ export function OutletEditor({
       {notice && <p role="status">{notice}</p>}
       <section className="grid gap-1 text-[13px]">
         <h4 className="font-semibold text-foreground">Customer history</h4>
-        {links?.length ? (
-          <ul className="grid gap-1 text-muted">
-            {links.map((row) => (
-              <li key={row._id}>
-                {customerName(row.customerId)} · {row.source} ·{" "}
-                {formatManilaDate(row.effectiveFrom)}–
-                {row.effectiveTo ? formatManilaDate(row.effectiveTo) : "now"} ·{" "}
-                {row.reason}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-muted">None yet.</p>
-        )}
+        <SetupRecords
+          id="customer-account-links"
+          noun="Customer history"
+          rows={links ?? null}
+          rowKey={(r) => r._id}
+          scope={outletId}
+          load={(signal) =>
+            readSetupValue("outlets/customer-history", { outletId }, signal)
+          }
+          facts={[
+            [
+              "Accounting customer",
+              (r) => r.customerName ?? customerName(r.customerId),
+            ],
+            ["Source", (r) => r.source, true],
+            ["Effective", (r) => r.effectiveFrom, "date"],
+            ["Ends", (r) => r.effectiveTo, "date"],
+            ["Reason", (r) => r.reason],
+            ["Next step", () => "Review account link"],
+          ]}
+        />
       </section>
       <section className="grid gap-1 text-[13px]">
         <h4 className="font-semibold text-foreground">GPS pins</h4>
-        <ul className="grid gap-2 text-muted">
-          {pins?.map((pin) => (
-            <li key={pin._id} className="flex flex-wrap items-center gap-2">
-              <span>
-                {pin.status[0]?.toUpperCase()}
-                {pin.status.slice(1)} · {pin.latitude}, {pin.longitude} ·{" "}
-                {pin.radiusMeters} m · {pin.source.replaceAll("_", " ")}
-                {pin.evidenceNote ? ` · ${pin.evidenceNote}` : ""} · by{" "}
-                {pin.proposerName ?? "Office user"}
-                {pin.verifiedBy &&
-                  ` · reviewed by ${pin.verifierName ?? "Office user"}: ${pin.reviewerReason ?? ""}`}
-                {pin.status === "verified" &&
-                  ` · ${formatManilaDate(pin.effectiveFrom)}–${pin.effectiveTo ? formatManilaDate(pin.effectiveTo) : "now"}`}
-              </span>
-              {pin.status === "pending" && canVerify && (
-                <>
-                  <button
-                    type="button"
-                    className={btn}
-                    disabled={
-                      !profile || profile.authSubject === pin.proposedBy
-                    }
-                    onClick={() => {
-                      setPendingPin(pin._id);
-                      setAction("verified");
-                    }}
-                  >
-                    Approve
-                  </button>
-                  <button
-                    type="button"
-                    className={btn}
-                    disabled={
-                      !profile || profile.authSubject === pin.proposedBy
-                    }
-                    onClick={() => {
-                      setPendingPin(pin._id);
-                      setAction("rejected");
-                    }}
-                  >
-                    Reject
-                  </button>
-                </>
-              )}
-            </li>
-          ))}
-        </ul>
+        <SetupRecords
+          id="customer-pins"
+          noun="GPS pins"
+          rows={pins ?? null}
+          rowKey={(r) => r._id}
+          scope={outletId}
+          load={(signal) =>
+            readSetupValue("outlets/pin-history", { outletId }, signal)
+          }
+          facts={[
+            [
+              "Status",
+              (r) => r.status[0]?.toUpperCase() + r.status.slice(1),
+              true,
+            ],
+            ["Latitude", (r) => r.latitude],
+            ["Longitude", (r) => r.longitude],
+            ["Radius in metres", (r) => r.radiusMeters],
+            ["Source", (r) => r.source.replaceAll("_", " "), true],
+            ["Proposed by", (r) => r.proposerName ?? "Office user", true],
+            ["Evidence", (r) => r.evidenceNote],
+            ["Reviewed by", (r) => r.verifierName, true],
+            ["Review reason", (r) => r.reviewerReason],
+            ["Effective", (r) => r.effectiveFrom, "date"],
+            ["Ends", (r) => r.effectiveTo, "date"],
+            [
+              "Next step",
+              (r) =>
+                r.status === "pending"
+                  ? "Review pin"
+                  : "Review location history",
+            ],
+          ]}
+          actions={(pin) =>
+            pin.status === "pending" && canVerify ? (
+              <>
+                <button
+                  type="button"
+                  className={btn}
+                  disabled={!profile || profile.authSubject === pin.proposedBy}
+                  onClick={() => {
+                    setPendingPin(pin._id);
+                    setAction("verified");
+                  }}
+                >
+                  Approve
+                </button>
+                <button
+                  type="button"
+                  className={btn}
+                  disabled={!profile || profile.authSubject === pin.proposedBy}
+                  onClick={() => {
+                    setPendingPin(pin._id);
+                    setAction("rejected");
+                  }}
+                >
+                  Reject
+                </button>
+              </>
+            ) : null
+          }
+        />
       </section>
     </div>
   );

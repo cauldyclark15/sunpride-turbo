@@ -9,7 +9,8 @@ import type { FunctionArgs } from "./master-data/api";
 import { useEffect, useState, type FormEvent } from "react";
 import { formatManilaDate, futureManilaDateToUtcMs } from "../lib/manila-date";
 import { SetupTable, setupColumn } from "./list-page/setup-table";
-import { readSetupRows } from "./list-page/setup-reader";
+import { readSetupRows, readSetupValue } from "./list-page/setup-reader";
+import { SetupRecords } from "./list-page/setup-records";
 import { useSetupParam } from "./master-data/location";
 import { setTableLocation } from "./list-page/table-location";
 import { Drawer } from "./cockpit/kit/drawer";
@@ -305,45 +306,89 @@ export function RouteAdmin() {
                   · Cycle: {detail.route.cycleDays ?? "none"} days
                 </p>
                 <h4>Association history</h4>
-                <ol>
-                  {history?.territories.map((row) => (
-                    <li key={row._id}>
-                      {row.territoryName ?? "Territory unavailable"} ·{" "}
-                      {formatManilaDate(row.effectiveFrom)} · {row.reason}
-                    </li>
-                  ))}
-                </ol>
+                <SetupRecords
+                  id="route-territories"
+                  noun="Association history"
+                  rows={history?.territories ?? null}
+                  rowKey={(r) => r._id}
+                  scope={selected ?? ""}
+                  load={async (signal) =>
+                    (
+                      await readSetupValue(
+                        "territories/routes/history",
+                        { routeId: selected },
+                        signal,
+                      )
+                    ).territories
+                  }
+                  facts={[
+                    [
+                      "Territory",
+                      (r) => r.territoryName ?? "Territory unavailable",
+                      true,
+                    ],
+                    ["Effective", (r) => r.effectiveFrom, "date"],
+                    ["Ends", (r) => r.effectiveTo, "date"],
+                    ["Reason", (r) => r.reason],
+                    ["Next step", () => "Review association"],
+                  ]}
+                />
                 <h4>Salespeople</h4>
-                <ul>
-                  {detail.salespeople.map((row) => (
-                    <li key={row._id}>
-                      {people?.page.find((p) => p._id === row.profileId)
-                        ?.name ??
-                        row.personName ??
-                        "Salesperson unavailable"}{" "}
-                      · {row.primary ? "Primary" : "Secondary"}{" "}
-                      <Button
-                        variant="outline"
-                        className="h-10"
-                        isDisabled={!canManage}
-                        onPress={() => {
-                          setRemoval({
-                            assignmentId: row._id,
-                            name:
-                              people?.page.find((p) => p._id === row.profileId)
-                                ?.name ??
-                              row.personName ??
-                              "Salesperson unavailable",
-                          });
-                          setError("");
-                          setAction("end");
-                        }}
-                      >
-                        Remove
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
+                <SetupRecords
+                  id="route-salespeople"
+                  noun="Route salespeople"
+                  rows={detail.salespeople}
+                  rowKey={(r) => r._id}
+                  scope={selected ?? ""}
+                  load={async (signal) =>
+                    (
+                      await readSetupValue(
+                        "territories/routes/detail",
+                        { routeId: selected },
+                        signal,
+                      )
+                    ).salespeople
+                  }
+                  facts={[
+                    [
+                      "Salesperson",
+                      (r) =>
+                        r.personName ??
+                        people?.page.find((p) => p._id === r.profileId)?.name ??
+                        "Salesperson unavailable",
+                      true,
+                    ],
+                    [
+                      "Assignment",
+                      (r) => (r.primary ? "Primary" : "Secondary"),
+                      true,
+                    ],
+                    ["Effective", (r) => r.effectiveFrom, "date"],
+                    ["Ends", (r) => r.effectiveTo, "date"],
+                    ["Next step", () => "Review assignment"],
+                  ]}
+                  actions={(row) => (
+                    <Button
+                      variant="outline"
+                      className="h-10"
+                      isDisabled={!canManage}
+                      onPress={() => {
+                        setRemoval({
+                          assignmentId: row._id,
+                          name:
+                            people?.page.find((p) => p._id === row.profileId)
+                              ?.name ??
+                            row.personName ??
+                            "Salesperson unavailable",
+                        });
+                        setError("");
+                        setAction("end");
+                      }}
+                    >
+                      Remove
+                    </Button>
+                  )}
+                />
                 <div className="flex flex-wrap gap-2">
                   {(
                     [

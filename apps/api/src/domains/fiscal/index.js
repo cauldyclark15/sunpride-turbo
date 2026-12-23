@@ -192,31 +192,32 @@ export function install(router, ctx) {
       const day = c.url.searchParams.get("day")
         ? date(c.url.searchParams.get("day"))
         : null;
+      const complete = c.url.searchParams.get("complete") === "true";
       const registrations =
-        await db`select r.*,u.name as unit_name,d.inventory_tag as device_name,d.app as device_app from fiscal_registrations r join org_units u on u.id=r.org_unit_id left join registered_devices d on d.id=r.device_id where (${all} or r.org_unit_id in ${db(ids)}) order by r.created_at desc limit 501`;
+        await db`select r.*,u.name as unit_name,d.inventory_tag as device_name,d.app as device_app from fiscal_registrations r join org_units u on u.id=r.org_unit_id left join registered_devices d on d.id=r.device_id where (${all} or r.org_unit_id in ${db(ids)}) order by r.created_at desc limit ${complete ? null : 501}`;
       const series =
-        await db`select s.*,r.document_type,r.branch_name,r.sample,r.status as registration_status from fiscal_series s join fiscal_registrations r on r.id=s.registration_id where (${all} or r.org_unit_id in ${db(ids)}) order by s.prefix limit 501`;
+        await db`select s.*,r.document_type,r.branch_name,r.sample,r.status as registration_status from fiscal_series s join fiscal_registrations r on r.id=s.registration_id where (${all} or r.org_unit_id in ${db(ids)}) order by s.prefix limit ${complete ? null : 501}`;
       const allocations =
-        await db`select a.*,s.prefix,r.document_type,p.name as seller,(select row_to_json(c) from fiscal_allocation_closures c where c.allocation_id=a.id) as closure,(select count(*)::int from fiscal_documents d where d.allocation_id=a.id) as accounted from fiscal_allocations a join fiscal_series s on s.id=a.series_id join fiscal_registrations r on r.id=s.registration_id join profiles p on p.id=a.profile_id where (${all} or r.org_unit_id in ${db(ids)}) and (${actor.role !== "sales"} or a.profile_id=${actor.profileId}) order by a.created_at desc limit 501`;
+        await db`select a.*,s.prefix,r.document_type,p.name as seller,(select row_to_json(c) from fiscal_allocation_closures c where c.allocation_id=a.id) as closure,(select count(*)::int from fiscal_documents d where d.allocation_id=a.id) as accounted from fiscal_allocations a join fiscal_series s on s.id=a.series_id join fiscal_registrations r on r.id=s.registration_id join profiles p on p.id=a.profile_id where (${all} or r.org_unit_id in ${db(ids)}) and (${actor.role !== "sales"} or a.profile_id=${actor.profileId}) order by a.created_at desc limit ${complete ? null : 501}`;
       const overrides =
-        await db`select r.*,p.name as requester,(select e.kind from fiscal_override_events e where e.request_id=r.id and e.kind in ('approved','rejected')) as decision,(select p2.name from fiscal_override_events e join profiles p2 on p2.id=e.actor_profile_id where e.request_id=r.id and e.kind in ('approved','rejected')) as approver from fiscal_override_requests r join profiles p on p.id=r.requester_id where (${all} or r.org_unit_id in ${db(ids)}) and (${actor.role !== "sales"} or r.requester_id=${actor.profileId}) order by r.created_at desc limit 501`;
+        await db`select r.*,p.name as requester,(select e.kind from fiscal_override_events e where e.request_id=r.id and e.kind in ('approved','rejected')) as decision,(select p2.name from fiscal_override_events e join profiles p2 on p2.id=e.actor_profile_id where e.request_id=r.id and e.kind in ('approved','rejected')) as approver from fiscal_override_requests r join profiles p on p.id=r.requester_id where (${all} or r.org_unit_id in ${db(ids)}) and (${actor.role !== "sales"} or r.requester_id=${actor.profileId}) order by r.created_at desc limit ${complete ? null : 501}`;
       const rules =
-        await db`select r.*,u.name as branch_name from fiscal_authority_rules r join org_units u on u.id=r.org_unit_id where (${all} or r.org_unit_id in ${db(ids)}) order by r.effective_from desc limit 501`;
+        await db`select r.*,u.name as branch_name from fiscal_authority_rules r join org_units u on u.id=r.org_unit_id where (${all} or r.org_unit_id in ${db(ids)}) order by r.effective_from desc limit ${complete ? null : 501}`;
       const documents =
         await db`select d.*,r.branch_name,r.document_type,r.sample,
         (select jsonb_build_object('status',e.status,'reference',e.external_document_number,'source',e.sap_result->>'source') from integration_events e where e.source_id=d.source_id::text and
           ((d.source_type='van_sale' and e.source_type='van_sale' and e.event_type='invoice') or
            (d.source_type='van_collection' and e.source_type='van_payment' and e.event_type='payment') or
            (d.source_type in ('van_return','van_void') and e.source_type=d.source_type and e.event_type='credit_memo')) order by e.received_at,e.id limit 1) as sap_posting,
-        (select jsonb_agg(jsonb_build_object('kind',e.kind,'reason',e.reason,'at',e.created_at,'facts',e.facts) order by e.created_at,e.id) from fiscal_document_events e where e.document_id=d.id) as journal from fiscal_documents d join fiscal_series s on s.id=d.series_id join fiscal_registrations r on r.id=s.registration_id join fiscal_allocations a on a.id=d.allocation_id where (${all} or r.org_unit_id in ${db(ids)}) and (${actor.role !== "sales"} or a.profile_id=${actor.profileId}) and (${day}::date is null or (d.issued_at at time zone 'Asia/Manila')::date=${day}) order by d.created_at desc limit 501`;
+        (select jsonb_agg(jsonb_build_object('kind',e.kind,'reason',e.reason,'at',e.created_at,'facts',e.facts) order by e.created_at,e.id) from fiscal_document_events e where e.document_id=d.id) as journal from fiscal_documents d join fiscal_series s on s.id=d.series_id join fiscal_registrations r on r.id=s.registration_id join fiscal_allocations a on a.id=d.allocation_id where (${all} or r.org_unit_id in ${db(ids)}) and (${actor.role !== "sales"} or a.profile_id=${actor.profileId}) and (${day}::date is null or (d.issued_at at time zone 'Asia/Manila')::date=${day}) order by d.created_at desc limit ${complete ? null : 501}`;
       const devices =
-        await db`select id,inventory_tag as name from registered_devices where status='active' and (${all} or org_unit_id in ${db(ids)}) order by inventory_tag limit 501`;
+        await db`select id,inventory_tag as name from registered_devices where status='active' and (${all} or org_unit_id in ${db(ids)}) order by inventory_tag limit ${complete ? null : 501}`;
       const units =
-        await db`select id,name from org_units where status='active' and deleted_at is null and (${scope.unitIds === null} or id in ${db(scopeIds)}) order by name limit 501`;
+        await db`select id,name from org_units where status='active' and deleted_at is null and (${scope.unitIds === null} or id in ${db(scopeIds)}) order by name limit ${complete ? null : 501}`;
       const vehicles =
-        await db`select id,vehicle_code as name from vehicles where deleted_at is null and (${all} or org_unit_id in ${db(ids)}) order by vehicle_code limit 501`;
+        await db`select id,vehicle_code as name from vehicles where deleted_at is null and (${all} or org_unit_id in ${db(ids)}) order by vehicle_code limit ${complete ? null : 501}`;
       const tenders =
-        await db`select v.id,v.method,v.kind,v.amount_centavos,v.facts,t.trip_number,p.name as seller,c.decision from van_payments v join van_trips t on t.id=v.trip_id join profiles p on p.id=t.salesperson_profile_id left join fiscal_tender_confirmations c on c.payment_id=v.id where (${all} or t.org_unit_id in ${db(ids)}) and (${actor.role !== "sales"} or t.salesperson_profile_id=${actor.profileId}) and (${day}::date is null or t.service_date=${day}) order by v.created_at desc limit 501`;
+        await db`select v.id,v.method,v.kind,v.amount_centavos,v.facts,t.trip_number,p.name as seller,c.decision from van_payments v join van_trips t on t.id=v.trip_id join profiles p on p.id=t.salesperson_profile_id left join fiscal_tender_confirmations c on c.payment_id=v.id where (${all} or t.org_unit_id in ${db(ids)}) and (${actor.role !== "sales"} or t.salesperson_profile_id=${actor.profileId}) and (${day}::date is null or t.service_date=${day}) order by v.created_at desc limit ${complete ? null : 501}`;
       // Full-source totals are independent of the 500-row item/reconciliation display cap.
       const tenderTotals = await db`select v.method,
         sum(case when v.kind in ('refund','void_refund') then -v.amount_centavos else v.amount_centavos end)::text as captured_centavos,
@@ -226,33 +227,35 @@ export function install(router, ctx) {
         where (${all} or t.org_unit_id in ${db(ids)}) and (${actor.role !== "sales"} or t.salesperson_profile_id=${actor.profileId})
         and (${day}::date is null or t.service_date=${day}) group by v.method order by v.method`;
       const tenderRules =
-        await db`select r.*,u.name as branch_name from fiscal_tender_rules r join org_units u on u.id=r.org_unit_id where (${all} or r.org_unit_id in ${db(ids)}) order by r.effective_from desc limit 501`;
+        await db`select r.*,u.name as branch_name from fiscal_tender_rules r join org_units u on u.id=r.org_unit_id where (${all} or r.org_unit_id in ${db(ids)}) order by r.effective_from desc limit ${complete ? null : 501}`;
       return {
         tenderTotals,
-        tenderRules: tenderRules.slice(0, 500),
-        devices: devices.slice(0, 500),
-        units: units.slice(0, 500),
-        vehicles: vehicles.slice(0, 500),
-        tenders: tenders.slice(0, 500),
-        registrations: registrations.slice(0, 500),
-        series: series.slice(0, 500),
-        allocations: allocations.slice(0, 500),
-        overrides: overrides.slice(0, 500),
-        rules: rules.slice(0, 500),
-        documents: documents.slice(0, 500),
-        truncated: [
-          devices,
-          tenderRules,
-          units,
-          vehicles,
-          tenders,
-          registrations,
-          series,
-          allocations,
-          overrides,
-          rules,
-          documents,
-        ].some((x) => x.length > 500),
+        tenderRules: complete ? tenderRules : tenderRules.slice(0, 500),
+        devices: complete ? devices : devices.slice(0, 500),
+        units: complete ? units : units.slice(0, 500),
+        vehicles: complete ? vehicles : vehicles.slice(0, 500),
+        tenders: complete ? tenders : tenders.slice(0, 500),
+        registrations: complete ? registrations : registrations.slice(0, 500),
+        series: complete ? series : series.slice(0, 500),
+        allocations: complete ? allocations : allocations.slice(0, 500),
+        overrides: complete ? overrides : overrides.slice(0, 500),
+        rules: complete ? rules : rules.slice(0, 500),
+        documents: complete ? documents : documents.slice(0, 500),
+        truncated:
+          !complete &&
+          [
+            devices,
+            tenderRules,
+            units,
+            vehicles,
+            tenders,
+            registrations,
+            series,
+            allocations,
+            overrides,
+            rules,
+            documents,
+          ].some((x) => x.length > 500),
         canAudit:
           roleHas(actor.role, "admin.manage") &&
           roleHas(actor.role, "van.stock.approve") &&

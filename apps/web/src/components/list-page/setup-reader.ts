@@ -1,5 +1,23 @@
 import { apiFetch } from "../../lib/api";
 import { collectTablePages } from "./table-model";
+import type { ReadMap } from "../master-data/model";
+
+/** Reauthorize complete embedded records against their existing parent reader. */
+export function readSetupValue<P extends keyof ReadMap>(
+  path: P,
+  query: Record<string, unknown>,
+  signal: AbortSignal,
+) {
+  return apiFetch<ReadMap[P]>(`/api/v1/${path}`, {
+    signal,
+    query: Object.fromEntries(
+      Object.entries({ ...query, complete: true }).map(([k, v]) => [
+        k,
+        typeof v === "object" ? JSON.stringify(v) : String(v),
+      ]),
+    ),
+  });
+}
 
 /** Existing Setup keyset readers, reauthorized on EVERY page and file. */
 export function readSetupRows<T>(

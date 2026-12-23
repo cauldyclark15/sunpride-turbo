@@ -31,12 +31,13 @@ function release(r) {
 export function installAppReleases(router, platform) {
   router.get("/api/v1/integrity/app-releases", async (/** @type {any} */ c) => {
     await admin(c);
+    const complete = c.url.searchParams.get("complete") === "true";
     const rows =
-      await c.db`select * from app_releases order by created_at desc limit 101`;
+      await c.db`select * from app_releases order by created_at desc limit ${complete ? null : 101}`;
     return {
       staged: await stagedApks(platform.env),
-      releases: rows.slice(0, 100).map(release),
-      truncated: rows.length > 100,
+      releases: (complete ? rows : rows.slice(0, 100)).map(release),
+      truncated: !complete && rows.length > 100,
     };
   });
   router.post(

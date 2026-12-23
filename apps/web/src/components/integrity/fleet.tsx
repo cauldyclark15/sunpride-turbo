@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { mutate, useApi, useLive } from "../../lib/api";
+import { apiFetch, mutate, useApi, useLive } from "../../lib/api";
+import { SetupRecords } from "../list-page/setup-records";
 import { formatDateTime } from "../../lib/format";
 import { usePermissions } from "../../lib/auth";
 import { CompanyIdentity } from "./identity";
@@ -15,6 +16,7 @@ type Device = {
   person: string;
   status: string;
   app: string;
+  last_seen_at?: string | null;
   /** SP-0191: a Van POS phone, or a Field app phone whose person has Selling on. */
   sells?: boolean;
   handover_id: string | null;
@@ -73,7 +75,7 @@ export function IntegrityFleet() {
   const { can } = usePermissions();
   const result = useApi<Fleet>(
     can("admin.manage") ? ["integrity", "fleet"] : null,
-    "/api/v1/integrity/fleet",
+    "/api/v1/integrity/fleet?complete=true",
   );
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -192,112 +194,160 @@ export function IntegrityFleet() {
               </p>
             </div>
             <h3 className="font-medium">Assigned phones</h3>
-            {result.data.devices.map((d) => (
-              <article
-                key={d.id}
-                className="flex flex-wrap items-start justify-between gap-3 border-t border-border pt-3"
-              >
-                <div>
-                  <p className="font-medium">
-                    {d.person} · {phoneLabel(d.label)}
-                  </p>
-                  <p className="text-sm capitalize">
-                    {words(d.status)} ·{" "}
-                    {d.app === "van-android"
-                      ? "Van POS"
-                      : d.sells
-                        ? "Field app · sells from truck"
-                        : "Field app"}
-                  </p>
-                  <p className="text-xs text-muted">
-                    {d.assessment
-                      ? `${d.assessment.source === "android-self-report" ? "Android self-check (not verified)" : d.assessment.source}: ${d.assessment.rooted || d.assessment.tampered ? "integrity review needed" : "no reported concerns"}`
-                      : "Integrity not assessed"}
-                  </p>
-                  {d.control ? (
-                    <p className="text-sm">
-                      {d.control.kind === "wipe" ? "Erasure" : "Handover"}:{" "}
-                      {words(d.control.status)}
-                      {d.control.queued_count !== null
-                        ? ` · ${d.control.queued_count} queued ${d.control.queued_count === 1 ? "item" : "items"} held in recovery`
-                        : " · waiting for phone contact"}
+            <SetupRecords
+              id="fleet-phones"
+              noun="Assigned phones"
+              rows={result.data.devices}
+              rowKey={(d) => d.id}
+              load={async (signal) =>
+                (
+                  await apiFetch<Fleet>(
+                    "/api/v1/integrity/fleet?complete=true",
+                    { signal },
+                  )
+                ).devices
+              }
+              facts={[
+                ["Person", (d) => d.person, true],
+                ["Phone", (d) => phoneLabel(d.label)],
+                [
+                  "App",
+                  (d) => (d.app === "van-android" ? "Van POS" : "Field app"),
+                  true,
+                ],
+                ["Status", (d) => words(d.status), true],
+                [
+                  "Selling",
+                  (d) => (d.sells ? "Sells from truck" : "No truck selling"),
+                  true,
+                ],
+                [
+                  "Check",
+                  (d) =>
+                    !d.assessment
+                      ? "Integrity not assessed"
+                      : d.assessment.rooted || d.assessment.tampered
+                        ? "Integrity review needed"
+                        : "No reported concerns",
+                  true,
+                ],
+                ["Check source", (d) => d.assessment?.source],
+                ["Held items", (d) => d.control?.queued_count],
+                ["Last contact", (d) => d.last_seen_at, "date"],
+                [
+                  "Next step",
+                  (d) => (d.control ? words(d.control.status) : "Review phone"),
+                ],
+              ]}
+              actionLabel="Manage phone"
+            >
+              {(d) => (
+                <article
+                  key={d.id}
+                  className="flex flex-wrap items-start justify-between gap-3 border-t border-border pt-3"
+                >
+                  <div>
+                    <p className="font-medium">
+                      {d.person} · {phoneLabel(d.label)}
                     </p>
-                  ) : null}
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    className={button}
-                    disabled={busy}
-                    onClick={() => setSelected(d)}
-                  >
-                    Manage phone
-                  </button>
-                  {d.status !== "revoked" ? (
-                    <>
+                    <p className="text-sm capitalize">
+                      {words(d.status)} ·{" "}
+                      {d.app === "van-android"
+                        ? "Van POS"
+                        : d.sells
+                          ? "Field app · sells from truck"
+                          : "Field app"}
+                    </p>
+                    <p className="text-xs text-muted">
+                      {d.assessment
+                        ? `${d.assessment.source === "android-self-report" ? "Android self-check (not verified)" : d.assessment.source}: ${d.assessment.rooted || d.assessment.tampered ? "integrity review needed" : "no reported concerns"}`
+                        : "Integrity not assessed"}
+                    </p>
+                    {d.control ? (
+                      <p className="text-sm">
+                        {d.control.kind === "wipe" ? "Erasure" : "Handover"}:{" "}
+                        {words(d.control.status)}
+                        {d.control.queued_count !== null
+                          ? ` · ${d.control.queued_count} queued ${d.control.queued_count === 1 ? "item" : "items"} held in recovery`
+                          : " · waiting for phone contact"}
+                      </p>
+                    ) : null}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      className={button}
+                      disabled={busy}
+                      onClick={() => setSelected(d)}
+                    >
+                      Manage phone
+                    </button>
+                    {d.status !== "revoked" ? (
+                      <>
+                        <button
+                          className={button}
+                          disabled={busy}
+                          onClick={() => {
+                            if (
+                              window.confirm(
+                                `Erase ${d.person}'s Sunpride data on this phone after securely holding its queued work? This does not erase other accounts.`,
+                              )
+                            )
+                              void send("devices/wipe", {
+                                deviceId: d.id,
+                                reasonCode: "admin_remote_wipe",
+                              });
+                          }}
+                        >
+                          Request remote erase
+                        </button>
+                      </>
+                    ) : null}
+                    {d.control?.queued_count != null ? (
+                      <button
+                        className={button}
+                        disabled={busy}
+                        onClick={() => void exportRecovery(d.control!.id)}
+                      >
+                        Download held evidence
+                      </button>
+                    ) : null}
+                    {d.handover_id && d.control?.status !== "acknowledged" ? (
                       <button
                         className={button}
                         disabled={busy}
                         onClick={() => {
                           if (
                             window.confirm(
-                              `Erase ${d.person}'s Sunpride data on this phone after securely holding its queued work? This does not erase other accounts.`,
+                              "Have you reconciled existing server records and confirmed the old phone’s unuploaded work is unrecoverable? This activates the replacement and records that decision; retained evidence is not deleted.",
                             )
                           )
-                            void send("devices/wipe", {
-                              deviceId: d.id,
-                              reasonCode: "admin_remote_wipe",
+                            void send("devices/complete-handover", {
+                              handoverId: d.handover_id,
+                              reconciliation: "lost_phone_work_unrecoverable",
                             });
                         }}
                       >
-                        Request remote erase
+                        Complete lost-phone handover
                       </button>
-                    </>
-                  ) : null}
-                  {d.control?.queued_count != null ? (
-                    <button
-                      className={button}
-                      disabled={busy}
-                      onClick={() => void exportRecovery(d.control!.id)}
-                    >
-                      Download held evidence
-                    </button>
-                  ) : null}
-                  {d.handover_id && d.control?.status !== "acknowledged" ? (
-                    <button
-                      className={button}
-                      disabled={busy}
-                      onClick={() => {
-                        if (
-                          window.confirm(
-                            "Have you reconciled existing server records and confirmed the old phone’s unuploaded work is unrecoverable? This activates the replacement and records that decision; retained evidence is not deleted.",
-                          )
-                        )
+                    ) : null}
+                    {d.handover_id ? (
+                      <button
+                        className={button}
+                        disabled={busy || d.control?.status !== "acknowledged"}
+                        onClick={() =>
                           void send("devices/complete-handover", {
                             handoverId: d.handover_id,
-                            reconciliation: "lost_phone_work_unrecoverable",
-                          });
-                      }}
-                    >
-                      Complete lost-phone handover
-                    </button>
-                  ) : null}
-                  {d.handover_id ? (
-                    <button
-                      className={button}
-                      disabled={busy || d.control?.status !== "acknowledged"}
-                      onClick={() =>
-                        void send("devices/complete-handover", {
-                          handoverId: d.handover_id,
-                          reconciliation: "work_recovered_and_phone_erased",
-                        })
-                      }
-                    >
-                      Complete recovered handover
-                    </button>
-                  ) : null}
-                </div>
-              </article>
-            ))}
+                            reconciliation: "work_recovered_and_phone_erased",
+                          })
+                        }
+                      >
+                        Complete recovered handover
+                      </button>
+                    ) : null}
+                  </div>
+                </article>
+              )}
+            </SetupRecords>
             {selected ? (
               <form
                 data-telemetry-id="integrity_fleet_1"
@@ -370,28 +420,61 @@ export function IntegrityFleet() {
               </form>
             ) : null}
             <h3 className="font-medium">Assets & peripherals</h3>
-            {result.data.assets.map((a) => (
-              <article
-                key={a.id}
-                className="border-t border-border pt-3 text-sm"
-              >
-                <p className="font-medium">
-                  {a.asset_tag} · {a.model}
-                </p>
-                <p>
-                  {a.assignment_needs_review
-                    ? "Assignment needs review"
-                    : (a.assigned_name ?? "Unassigned")}{" "}
-                  · {words(a.state)} · MDM {words(a.mdm_status)} · {a.data_plan}
-                </p>
-                <p>
-                  {a.peripherals
-                    .map((p) => `${p.kind}: ${p.tag}`)
-                    .join(" · ") || "No peripherals recorded"}
-                </p>
-                <p className="text-xs text-muted">{a.source_ref}</p>
-              </article>
-            ))}
+            <SetupRecords
+              id="fleet-assets"
+              noun="Assets"
+              rows={result.data.assets}
+              rowKey={(a) => a.id}
+              load={async (signal) =>
+                (
+                  await apiFetch<Fleet>(
+                    "/api/v1/integrity/fleet?complete=true",
+                    { signal },
+                  )
+                ).assets
+              }
+              facts={[
+                ["Asset tag", (a) => a.asset_tag],
+                ["Model", (a) => a.model, true],
+                [
+                  "Assigned to",
+                  (a) =>
+                    a.assignment_needs_review
+                      ? "Assignment needs review"
+                      : (a.assigned_name ?? "Unassigned"),
+                  true,
+                ],
+                ["Status", (a) => words(a.state), true],
+                ["MDM", (a) => words(a.mdm_status), true],
+                ["Data plan", (a) => a.data_plan, true],
+                [
+                  "Printer",
+                  (a) =>
+                    a.peripherals
+                      .filter((p) => p.kind === "printer")
+                      .map((p) => p.tag)
+                      .join(", "),
+                ],
+                [
+                  "Scanner",
+                  (a) =>
+                    a.peripherals
+                      .filter((p) => p.kind === "scanner")
+                      .map((p) => p.tag)
+                      .join(", "),
+                ],
+                ["Source", (a) => a.source_ref],
+                [
+                  "Next step",
+                  (a) =>
+                    a.assignment_needs_review
+                      ? "Review assignment"
+                      : a.state === "repair"
+                        ? "Arrange repair"
+                        : "Review asset",
+                ],
+              ]}
+            />
           </>
         )}
       </section>
@@ -527,7 +610,7 @@ export function WaitingPhones() {
   const allowed = can("phones.manage");
   const result = useApi<Fleet>(
     allowed ? ["integrity", "fleet"] : null,
-    "/api/v1/integrity/fleet",
+    "/api/v1/integrity/fleet?complete=true",
   );
   useLive(allowed ? ["integrity"] : [], [["integrity"]]);
   const waiting = result.data?.waiting ?? [];
@@ -587,12 +670,36 @@ export function WaitingPhones() {
       </p>
 
       {result.error ? <p role="alert">{result.error.userMessage}</p> : null}
-      {!result.data ? (
-        <p className="text-sm">Loading…</p>
-      ) : waiting.length === 0 ? (
-        <p className="text-sm">No phones are waiting.</p>
-      ) : (
-        waiting.map((w) => (
+      <SetupRecords
+        id="waiting-phones"
+        noun="Waiting phones"
+        rows={result.data ? waiting : null}
+        rowKey={(w) => w.id}
+        error={result.error?.userMessage}
+        onRetry={() => void result.refetch()}
+        load={async (signal) =>
+          (
+            await apiFetch<Fleet>("/api/v1/integrity/fleet?complete=true", {
+              signal,
+            })
+          ).waiting ?? []
+        }
+        facts={[
+          ["Person", (w) => w.person, true],
+          ["App", (w) => appName(w.app), true],
+          ["Phone code", (w) => w.phoneCode],
+          [
+            "Replaces",
+            (w) => (w.replaces ? phoneLabel(w.replaces) : "First phone"),
+          ],
+          ["Status", () => "Waiting for registration", true],
+          ["Requested", (w) => w.requestedAt, "date"],
+          ["Last contact", (w) => w.lastSeenAt, "date"],
+          ["Next step", () => "Register or reject"],
+        ]}
+        actionLabel="Register"
+      >
+        {(w) => (
           <article
             key={w.id}
             className="flex flex-wrap items-start justify-between gap-3 border-t border-border pt-3"
@@ -652,8 +759,8 @@ export function WaitingPhones() {
               </button>
             </div>
           </article>
-        ))
-      )}
+        )}
+      </SetupRecords>
       <details className="border-t border-border pt-3 text-sm">
         <summary>Phones guide</summary>
         <ol className="mt-3 list-decimal space-y-2 pl-5">

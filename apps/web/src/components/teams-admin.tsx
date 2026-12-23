@@ -7,7 +7,6 @@ import { api } from "./master-data/api";
 import type { Id } from "./master-data/model";
 import {
   Card,
-  ListRow,
   FormField,
   Pager,
   StatusPill,
@@ -20,7 +19,8 @@ import { useState, type FormEvent } from "react";
 import { AdminSelectField } from "./org-admin";
 import { formatManilaDate, futureManilaDateToUtcMs } from "../lib/manila-date";
 import { SetupTable, setupColumn } from "./list-page/setup-table";
-import { readSetupRows } from "./list-page/setup-reader";
+import { readSetupRows, readSetupValue } from "./list-page/setup-reader";
+import { SetupRecords } from "./list-page/setup-records";
 
 type TeamAction = "create" | "edit" | "add" | "remove" | "deactivate";
 type TeamMutations = {
@@ -296,45 +296,45 @@ export function TeamsAdmin() {
               <h4 className="text-[11px] font-medium uppercase tracking-wide text-muted">
                 Current members
               </h4>
-              {detail.members.length === 0 ? (
-                <p className="text-sm text-muted">No current members</p>
-              ) : (
-                <div className="-mx-4 border-y border-separator">
-                  {detail.members.map(({ membership, profile }) => (
-                    <ListRow
-                      key={membership._id}
-                      icon={<WorkspaceIcon name="user" />}
-                      title={profile.name}
-                      meta={`${profile.email} · ${formatManilaDate(membership.effectiveFrom)}`}
-                      action={
-                        <span className="flex flex-nowrap justify-end gap-2 whitespace-nowrap">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-8 whitespace-nowrap"
-                            onPress={() => setHistoryProfileId(profile._id)}
-                          >
-                            History
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-8 whitespace-nowrap"
-                            isDisabled={!canManage || !activeTeam}
-                            onPress={() => {
-                              setHistoryProfileId(profile._id);
-                              setAction("remove");
-                              setError("");
-                            }}
-                          >
-                            Remove member
-                          </Button>
-                        </span>
-                      }
-                    />
-                  ))}
-                </div>
-              )}
+              <SetupRecords
+                id="team-members"
+                noun="Team members"
+                rows={detail.members}
+                rowKey={(r) => r.membership._id}
+                scope={selectedId ?? ""}
+                load={async (signal) =>
+                  (
+                    await readSetupValue(
+                      "org/teams/detail",
+                      { teamId: selectedId },
+                      signal,
+                    )
+                  ).members
+                }
+                facts={[
+                  ["Name", (r) => r.profile.name],
+                  ["Employee ID", (r) => r.profile.employeeCode],
+                  ["Email", (r) => r.profile.email],
+                  ["Role", (r) => formatStatus(r.profile.role), true],
+                  ["Status", (r) => formatStatus(r.profile.status), true],
+                  ["Member since", (r) => r.membership.effectiveFrom, "date"],
+                  ["Next step", () => "Review membership"],
+                ]}
+                onRow={(r) => setHistoryProfileId(r.profile._id)}
+                actions={({ profile }) => (
+                  <Button
+                    variant="outline"
+                    isDisabled={!canManage || !activeTeam}
+                    onPress={() => {
+                      setHistoryProfileId(profile._id);
+                      setAction("remove");
+                      setError("");
+                    }}
+                  >
+                    Remove member
+                  </Button>
+                )}
+              />
               {canManage && activeTeam ? (
                 <div className="flex gap-2">
                   <Button
@@ -368,23 +368,33 @@ export function TeamsAdmin() {
               ) : null}
               <section aria-label="Team changes" className="grid gap-2">
                 <h4 className="text-sm font-medium">Team changes</h4>
-                {changes === undefined ? (
-                  <p className="text-sm text-muted">Loading team changes…</p>
-                ) : (
-                  <ol className="grid gap-2 text-sm">
-                    {changes.map((entry) => (
-                      <li key={entry._id}>
-                        {formatManilaDate(entry.effectiveFrom)}
-                        {entry.effectiveTo
-                          ? ` – ${formatManilaDate(entry.effectiveTo)}`
-                          : " onward"}{" "}
-                        · {entry.name} · Supervisor:{" "}
-                        {entry.supervisorName ?? "No supervisor"} ·{" "}
-                        {entry.actorName ?? "Former user"} · {entry.reason}
-                      </li>
-                    ))}
-                  </ol>
-                )}
+                <SetupRecords
+                  id="team-changes"
+                  noun="Team changes"
+                  rows={changes ?? null}
+                  rowKey={(e) => e._id}
+                  scope={selectedId ?? ""}
+                  load={(signal) =>
+                    readSetupValue(
+                      "org/teams/change-history",
+                      { teamId: selectedId },
+                      signal,
+                    )
+                  }
+                  facts={[
+                    ["Name", (e) => e.name],
+                    [
+                      "Supervisor",
+                      (e) => e.supervisorName ?? "No supervisor",
+                      true,
+                    ],
+                    ["Changed by", (e) => e.actorName ?? "Former user", true],
+                    ["Effective", (e) => e.effectiveFrom, "date"],
+                    ["Ends", (e) => e.effectiveTo, "date"],
+                    ["Reason", (e) => e.reason],
+                    ["Next step", () => "Review reporting history"],
+                  ]}
+                />
               </section>
               <AdminSelectField
                 label="Membership history"
@@ -417,26 +427,28 @@ export function TeamsAdmin() {
                     setPeopleCursors((old) => [...old, people.continueCursor]);
                 }}
               />
-              {historyProfileId &&
-                (history === undefined ? (
-                  <p>Loading member history…</p>
-                ) : history.length ? (
-                  <ol className="grid gap-1 text-sm">
-                    {history.map((entry) => (
-                      <li key={entry._id}>
-                        {formatManilaDate(entry.effectiveFrom)}
-                        {entry.effectiveTo
-                          ? ` – ${formatManilaDate(entry.effectiveTo)}`
-                          : " onward"}{" "}
-                        · {entry.reason}
-                      </li>
-                    ))}
-                  </ol>
-                ) : (
-                  <p className="text-sm text-muted">
-                    No membership history for this person.
-                  </p>
-                ))}
+              {historyProfileId && (
+                <SetupRecords
+                  id="team-member-history"
+                  noun="Membership history"
+                  rows={history ?? null}
+                  rowKey={(e) => e._id}
+                  scope={`${selectedId}:${historyProfileId}`}
+                  load={(signal) =>
+                    readSetupValue(
+                      "org/teams/member-history",
+                      { teamId: selectedId, profileId: historyProfileId },
+                      signal,
+                    )
+                  }
+                  facts={[
+                    ["Reason", (e) => e.reason],
+                    ["Effective", (e) => e.effectiveFrom, "date"],
+                    ["Ends", (e) => e.effectiveTo, "date"],
+                    ["Next step", () => "Review membership"],
+                  ]}
+                />
+              )}
             </aside>
           </Card>
         ))}

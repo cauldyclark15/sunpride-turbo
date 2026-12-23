@@ -1,7 +1,7 @@
 "use client";
-import { formatDateTime } from "../../lib/format";
 import { useState, type FormEvent } from "react";
-import { mutate, useApi } from "../../lib/api";
+import { mutate, useApi, apiFetch } from "../../lib/api";
+import { SetupRecords } from "../list-page/setup-records";
 import { usePermissions } from "../../lib/auth";
 
 type Provider = {
@@ -40,7 +40,7 @@ export function CompanyIdentity() {
   const { role } = usePermissions();
   const query = useApi<Identity>(
     role === "super_admin" ? ["integrity", "identity"] : null,
-    "/api/v1/integrity/identity",
+    "/api/v1/integrity/identity?complete=true",
   );
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -206,42 +206,85 @@ export function CompanyIdentity() {
       </form>
       <details>
         <summary>Provider and identity history</summary>
-        {query.data?.providers.map((p) => (
-          <article className="border-t border-border py-3 text-sm" key={p.id}>
-            <p>
-              {p.label} · {p.issuer}
-            </p>
-            <p>
-              {formatDateTime(p.effective_from)} →{" "}
-              {p.effective_to ? formatDateTime(p.effective_to) : "Open ended"} ·{" "}
-              {p.source_ref}
-            </p>
-          </article>
-        ))}
-        {query.data?.links.map((l) => (
-          <article className="border-t border-border py-3 text-sm" key={l.id}>
-            <p>
-              {l.person} · {l.subject} · {l.issuer}
-            </p>
-            <p>
-              {l.source_ref} · {l.effective_to ? "Retired" : "Linked"}
-            </p>
-            {!l.effective_to ? (
-              <button
-                className={button}
-                disabled={busy}
-                onClick={() => {
-                  const reason = window.prompt(
-                    "Why is this identity being retired? Existing sessions are not revoked by retiring a sign-in link.",
-                  );
-                  if (reason?.trim()) void send("unlink", { id: l.id, reason });
-                }}
-              >
-                Retire identity link
-              </button>
-            ) : null}
-          </article>
-        ))}
+        <SetupRecords
+          id="identity-providers"
+          noun="Sign-in providers"
+          rows={query.error ? null : (query.data?.providers ?? null)}
+          rowKey={(p) => p.id}
+          error={query.error?.userMessage}
+          onRetry={() => void query.refetch()}
+          load={async (signal) =>
+            (
+              await apiFetch<Identity>(
+                "/api/v1/integrity/identity?complete=true",
+                { signal },
+              )
+            ).providers
+          }
+          facts={[
+            ["Provider", (p) => p.label],
+            ["Code", (p) => p.code],
+            ["Issuer", (p) => p.issuer, true],
+            ["Status", (p) => (p.effective_to ? "Inactive" : "Active"), true],
+            ["Effective", (p) => p.effective_from, "date"],
+            ["Ends", (p) => p.effective_to, "date"],
+            ["Source", (p) => p.source_ref],
+            ["Next step", () => "Review company sign-in"],
+          ]}
+        />
+        <SetupRecords
+          id="identity-links"
+          noun="Identity links"
+          rows={query.error ? null : (query.data?.links ?? null)}
+          rowKey={(l) => l.id}
+          error={query.error?.userMessage}
+          onRetry={() => void query.refetch()}
+          load={async (signal) =>
+            (
+              await apiFetch<Identity>(
+                "/api/v1/integrity/identity?complete=true",
+                { signal },
+              )
+            ).links
+          }
+          facts={[
+            ["Person", (l) => l.person, true],
+            ["Provider subject", (l) => l.subject],
+            ["Issuer", (l) => l.issuer, true],
+            ["Status", (l) => (l.effective_to ? "Inactive" : "Active"), true],
+            ["Effective", (l) => l.effective_from, "date"],
+            ["Ends", (l) => l.effective_to, "date"],
+            ["Source", (l) => l.source_ref],
+            ["Next step", () => "Review identity"],
+          ]}
+          actionLabel="Manage link"
+        >
+          {(l) => (
+            <article className="border-t border-border py-3 text-sm" key={l.id}>
+              <p>
+                {l.person} · {l.subject} · {l.issuer}
+              </p>
+              <p>
+                {l.source_ref} · {l.effective_to ? "Retired" : "Linked"}
+              </p>
+              {!l.effective_to ? (
+                <button
+                  className={button}
+                  disabled={busy}
+                  onClick={() => {
+                    const reason = window.prompt(
+                      "Why is this identity being retired? Existing sessions are not revoked by retiring a sign-in link.",
+                    );
+                    if (reason?.trim())
+                      void send("unlink", { id: l.id, reason });
+                  }}
+                >
+                  Retire identity link
+                </button>
+              ) : null}
+            </article>
+          )}
+        </SetupRecords>
       </details>
     </section>
   );

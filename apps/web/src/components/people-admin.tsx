@@ -10,6 +10,8 @@ import type { FunctionArgs } from "./master-data/api";
 import { useCallback, useState, type FormEvent } from "react";
 import { AdminSelectField } from "./org-admin";
 import { formatManilaDate } from "../lib/manila-date";
+import { readSetupValue } from "./list-page/setup-reader";
+import { SetupRecords } from "./list-page/setup-records";
 import { useSetupParam } from "./master-data/location";
 import {
   ListPage,
@@ -760,33 +762,26 @@ function PeopleTable() {
   const historyList = (
     <section aria-label="Assignment history" className="grid gap-2">
       <h3 className="text-[13px] font-semibold text-foreground">History</h3>
-      {history === undefined ? (
-        <p className="text-sm text-muted">Loading…</p>
-      ) : history.length === 0 ? (
-        <p className="text-sm text-muted">No changes yet.</p>
-      ) : (
-        <ol className="grid gap-2">
-          {[...history]
-            .sort((a, b) => b.effectiveFrom - a.effectiveFrom)
-            .map((entry) => (
-              <li
-                key={entry._id}
-                className="rounded-lg border border-border p-3 text-sm"
-              >
-                <strong>{roleLabel(entry.role)}</strong> ·{" "}
-                {unitOf(entry.orgUnitId)} · {positionOf(entry.positionId)} ·
-                Supervisor: {nameOf(entry.supervisorId)}
-                <p className="text-xs text-muted">
-                  {formatManilaDate(entry.effectiveFrom)}
-                  {entry.effectiveTo
-                    ? ` – ${formatManilaDate(entry.effectiveTo)}`
-                    : " onward"}{" "}
-                  · {entry.reason}
-                </p>
-              </li>
-            ))}
-        </ol>
-      )}
+      <SetupRecords
+        id="person-history"
+        noun="Assignment history"
+        rows={history ?? null}
+        rowKey={(e) => e._id}
+        scope={shownHistory ?? ""}
+        load={(signal) =>
+          readSetupValue("people/history", { profileId: shownHistory }, signal)
+        }
+        facts={[
+          ["Role", (e) => roleLabel(e.role), true],
+          ["Branch", (e) => unitOf(e.orgUnitId), true],
+          ["Position", (e) => positionOf(e.positionId), true],
+          ["Supervisor", (e) => nameOf(e.supervisorId), true],
+          ["Effective", (e) => e.effectiveFrom, "date"],
+          ["Ends", (e) => e.effectiveTo, "date"],
+          ["Reason", (e) => e.reason],
+          ["Next step", () => "Review assignment"],
+        ]}
+      />
     </section>
   );
 

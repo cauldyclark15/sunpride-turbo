@@ -8,6 +8,7 @@ import { sessionTimeValid } from "../../core/context.js";
 /** @param {any} c @param {any} p */
 export async function phoneControls(c, p) {
   const person = await access(c, "people", uuid(p.profileId), "phones.manage");
+  const complete = String(p.complete) === "true";
   const phones =
     await c.db`select d.id,d.id as device_id,null::uuid as request_id,d.app,d.key_id,d.inventory_tag as label,
     d.manufacturer,d.model,d.app_version_name as app_version,case d.status when 'active' then 'registered' when 'revoked' then 'removed' else 'paused' end as status,d.last_seen_at
@@ -15,9 +16,9 @@ export async function phoneControls(c, p) {
     union all select r.id,null::uuid,r.id,r.app,r.key_id,'Waiting phone',r.manufacturer,r.model,null::text,'waiting',r.last_seen_at
     from phone_registration_requests r where r.profile_id=${person.id} and r.status='waiting'
       and not exists(select 1 from registered_devices d where d.profile_id=r.profile_id and d.app=r.app and d.key_id=r.key_id)
-    order by last_seen_at desc nulls last,id limit 101`;
+    order by last_seen_at desc nulls last,id limit ${complete ? null : 101}`;
   const result = [];
-  for (const phone of phones.slice(0, 100)) {
+  for (const phone of complete ? phones : phones.slice(0, 100)) {
     if (phone.device_id)
       await access(c, "devices", phone.device_id, "phones.manage");
     const [check] =
@@ -37,7 +38,7 @@ export async function phoneControls(c, p) {
             or (a.action='device.registered_from_waiting' and not exists(
               select 1 from audit_logs first where first.entity_id=a.entity_id and first.action='device.registered'))))
       ) h left join profiles p on p.auth_subject=h.requested_by
-      order by h.created_at desc,h.id desc limit 51`;
+      order by h.created_at desc,h.id desc limit ${complete ? null : 51}`;
     result.push({
       id: phone.id,
       deviceId: phone.device_id,
@@ -50,14 +51,16 @@ export async function phoneControls(c, p) {
       signedIn: Boolean(session),
       unsentCount: check?.unsent_count ?? null,
       lastSeenAt: check?.checked_at ?? phone.last_seen_at ?? null,
-      history: history.slice(0, 50).map((/** @type {any} */ r) => ({
-        id: r.id,
-        kind: r.kind,
-        who: r.who ?? "Former user",
-        requestedAt: r.created_at,
-        doneAt: r.completed_at,
-      })),
-      historyMore: history.length > 50,
+      history: (complete ? history : history.slice(0, 50)).map(
+        (/** @type {any} */ r) => ({
+          id: r.id,
+          kind: r.kind,
+          who: r.who ?? "Former user",
+          requestedAt: r.created_at,
+          doneAt: r.completed_at,
+        }),
+      ),
+      historyMore: !complete && history.length > 50,
     });
   }
   return {
@@ -68,7 +71,7 @@ export async function phoneControls(c, p) {
         person.role === "super_admin" || person.phone_office_auto_accept,
     },
     phones: result,
-    more: phones.length > 100,
+    more: !complete && phones.length > 100,
   };
 }
 

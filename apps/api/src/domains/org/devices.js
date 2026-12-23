@@ -198,6 +198,7 @@ export async function registerDevice(c, b) {
 
 /** @param {Ctx} c @param {Row} p */
 export async function deviceReport(c, p) {
+  const complete = String(p.complete) === "true";
   const device = await access(c, "devices", uuid(p.deviceId), "phones.manage");
   const [person] =
     await c.db`select name,email from profiles where id=${device.profile_id}`;
@@ -206,19 +207,19 @@ export async function deviceReport(c, p) {
   /** @type {Row[]} */ const assignments =
     await c.db`select a.*,p.name as current_name from company_phone_assignments a
     left join profiles p on p.id=a.profile_id where device_id=${device.id}
-    order by effective_from desc,id desc limit 101`;
+    order by effective_from desc,id desc limit ${complete ? null : 101}`;
   /** @type {Row[]} */ const operations =
     await c.db`select r.client_op_id,r.op_type,r.status,r.ack,r.server_time,s.captured_at,c.reason as saved_reason,review.decided_at as reviewed_at,w.received_at as witnessed_at
       from op_receipts r left join saved_phone_uploads s on s.device_id=r.device_id and s.client_op_id=r.client_op_id
       left join phone_work_reviews review on review.device_id=r.device_id and review.client_op_id=r.client_op_id and review.status='approved'
       left join phone_upload_cutoffs c on c.id=s.cutoff_id
       left join phone_save_witnesses w on w.device_id=r.device_id and w.client_op_id=r.client_op_id and w.payload_hash=r.payload_hash and w.received_at<c.cutoff_at
-      where r.device_id=${device.id} order by r.server_time desc limit 100`;
+      where r.device_id=${device.id} order by r.server_time desc,r.client_op_id desc limit ${complete ? null : 100}`;
   // Filter the old contact-only capture before LIMIT, so it cannot crowd out
   // custody events. Keep every stored audit row, meaningful change and legacy
   // entry whose snapshots are absent or unreadable.
   /** @type {Row[]} */ const audits =
-    await c.db`select a.action,a.created_at,a.details,p.name as actor_name
+    await c.db`select a.id,a.action,a.created_at,a.details,p.name as actor_name
       from audit_logs a left join profiles p on p.auth_subject=a.subject
       where a.entity_id=${device.id} and case
         when a.entity_type='registered_devices' and a.action='data.update' and a.details is json object then
@@ -226,7 +227,7 @@ export async function deviceReport(c, p) {
             and (a.details::jsonb->'before') is not distinct from (a.details::jsonb->'after'))
         else true
       end
-      order by a.created_at desc,a.id desc limit 100`;
+      order by a.created_at desc,a.id desc limit ${complete ? null : 100}`;
   return {
     device: {
       deviceId: device.id,
@@ -246,15 +247,18 @@ export async function deviceReport(c, p) {
       name: person?.name ?? "Former user",
       email: person?.email ?? null,
     },
-    assignments: assignments.slice(0, 100).map((r) => ({
-      id: r.id,
-      personName: r.person_name ?? r.current_name ?? "Former user",
-      from: ms(r.effective_from),
-      to: ms(r.effective_to),
-    })),
-    assignmentsMore: assignments.length > 100,
+    assignments: (complete ? assignments : assignments.slice(0, 100)).map(
+      (r) => ({
+        id: r.id,
+        personName: r.person_name ?? r.current_name ?? "Former user",
+        from: ms(r.effective_from),
+        to: ms(r.effective_to),
+      }),
+    ),
+    assignmentsMore: !complete && assignments.length > 100,
     lastAcknowledgedAt: ms(operations[0]?.server_time),
     history: audits.map((r) => ({
+      id: r.id,
       action: r.action,
       at: ms(r.created_at),
       actorName: r.actor_name ?? "Former user",
@@ -271,7 +275,7 @@ export async function deviceReport(c, p) {
       savedAt: ms(r.captured_at),
       switchOffReason: r.saved_reason ?? null,
     })),
-    acknowledgedMore: operations.length === 100,
+    acknowledgedMore: !complete && operations.length === 100,
     warning:
       "Unsynced work may exist only on this phone. Revocation is permanent; reconcile before recapture.",
   };

@@ -3,11 +3,12 @@
 import { Button } from "@heroui/react";
 import { formatStatus, platformLabel } from "../lib/format";
 import { api } from "./master-data/api";
-import type { Device, Id } from "./master-data/model";
+import type { Device, DeviceReport, Id } from "./master-data/model";
 import { SetupTable, setupColumn } from "./list-page/setup-table";
-import { readSetupRows } from "./list-page/setup-reader";
+import { readSetupRows, readSetupValue } from "./list-page/setup-reader";
+import { SetupRecords } from "./list-page/setup-records";
 import type { ReportColumn } from "../lib/report-csv";
-import { Card, ListRow, Notice, StatusPill, WorkspaceIcon } from "@sunpride/ui";
+import { Card, Notice, StatusPill, WorkspaceIcon } from "@sunpride/ui";
 import { useMutation, useQuery } from "./master-data/api";
 import type { FunctionArgs } from "./master-data/api";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -269,6 +270,17 @@ export function phoneWorkLabel(kind: string): string {
     : "Other work";
 }
 
+/** How a piece of received work reached the office, including switched-off phones. */
+export function receivedStatus(
+  ack: DeviceReport["acknowledged"][number],
+): string {
+  if (ack.officeReviewed) return "Approved in office · Switched-off phone work";
+  if (ack.receivedAfterSwitchOff) return "Switched-off phone work";
+  if (ack.savedBeforeSwitchOff)
+    return `Saved before ${ack.switchOffReason === "person_inactive" ? "person switched off" : ack.switchOffReason === "phone_paused" ? "phone paused" : "phone removed"}`;
+  return "Received";
+}
+
 export function DevicesAdmin() {
   const phonePerson = useSetupParam("phonePerson");
   const permissions = useQuery(api.lib.capabilities.currentPermissions, {});
@@ -283,7 +295,7 @@ export function DevicesAdmin() {
   );
   const report = useQuery(
     api.mobile.devices.lostDeviceReport,
-    canManage && selectedId ? { deviceId: selectedId } : "skip",
+    canManage && selectedId ? { deviceId: selectedId, complete: true } : "skip",
   );
   const suspend = useMutation(api.mobile.devices.suspend);
   const revoke = useMutation(api.mobile.devices.revoke);
@@ -635,21 +647,33 @@ export function DevicesAdmin() {
                   />
                 ) : null}
                 <h4 className="text-sm font-medium">Who used this phone</h4>
-                <div className="-mx-4 border-y border-separator">
-                  {(report.assignments ?? []).map((entry) => (
-                    <ListRow
-                      key={entry.id}
-                      icon={<WorkspaceIcon name="queue" />}
-                      title={entry.personName}
-                      meta={`${formatManilaDateTime(entry.from)} – ${entry.to === null ? "Now" : formatManilaDateTime(entry.to)}`}
-                    />
-                  ))}
-                  {report.assignmentsMore ? (
-                    <p className="p-3 text-xs text-muted">
-                      Showing the latest 100 assignments.
-                    </p>
-                  ) : null}
-                </div>
+                <SetupRecords
+                  id="phone-custody"
+                  noun="Phone custody"
+                  rows={report.assignments ?? []}
+                  rowKey={(e) => e.id}
+                  scope={device.deviceId}
+                  load={async (signal) =>
+                    (
+                      await readSetupValue(
+                        "people/devices/report",
+                        { deviceId: device.deviceId },
+                        signal,
+                      )
+                    ).assignments ?? []
+                  }
+                  facts={[
+                    ["Person", (e) => e.personName, true],
+                    ["From", (e) => e.from, "date"],
+                    ["Until", (e) => e.to, "date"],
+                    [
+                      "Status",
+                      (e) => (e.to === null ? "Current" : "Ended"),
+                      true,
+                    ],
+                    ["Next step", () => "Review custody"],
+                  ]}
+                />
                 <StorePosAdmin
                   key={device.deviceId}
                   deviceId={device.deviceId}
@@ -657,52 +681,55 @@ export function DevicesAdmin() {
                 <h4 className="text-[11px] font-medium uppercase tracking-wide text-muted">
                   Received from this phone
                 </h4>
-                {report.acknowledged.length === 0 ? (
-                  <p className="text-sm text-muted">Nothing received yet</p>
-                ) : (
-                  <div className="-mx-4 border-y border-separator">
-                    {report.acknowledged.map((ack) => (
-                      <ListRow
-                        key={`${ack.kind}:${ack.clientRequestId}`}
-                        icon={<WorkspaceIcon name="sync" />}
-                        title={phoneWorkLabel(ack.kind)}
-                        meta={
-                          ack.officeReviewed
-                            ? `${formatManilaDateTime(ack.serverAt)} · Approved in office · Switched-off phone work`
-                            : ack.receivedAfterSwitchOff
-                              ? `${formatManilaDateTime(ack.serverAt)} · Switched-off phone work`
-                              : ack.savedBeforeSwitchOff
-                                ? `${formatManilaDateTime(ack.serverAt)} · Saved before ${ack.switchOffReason === "person_inactive" ? "person switched off" : ack.switchOffReason === "phone_paused" ? "phone paused" : "phone removed"}`
-                                : formatManilaDateTime(ack.serverAt)
-                        }
-                      />
-                    ))}
-                    {report.acknowledgedMore ? (
-                      <p className="p-3 text-xs text-muted">
-                        Showing the latest {report.acknowledged.length}
-                      </p>
-                    ) : null}
-                  </div>
-                )}
+                <SetupRecords
+                  id="phone-received"
+                  noun="Received work"
+                  rows={report.acknowledged}
+                  rowKey={(e) => `${e.kind}:${e.clientRequestId}`}
+                  scope={device.deviceId}
+                  load={async (signal) =>
+                    (
+                      await readSetupValue(
+                        "people/devices/report",
+                        { deviceId: device.deviceId },
+                        signal,
+                      )
+                    ).acknowledged
+                  }
+                  facts={[
+                    ["Work", (e) => phoneWorkLabel(e.kind), true],
+                    ["Entry number", (e) => e.clientRequestId],
+                    ["Received", (e) => e.serverAt, "date"],
+                    ["Status", receivedStatus, true],
+                    ["Next step", () => "Review received work"],
+                  ]}
+                />
                 <h4 className="text-[11px] font-medium uppercase tracking-wide text-muted">
                   History
                 </h4>
-                <div className="-mx-4 border-y border-separator">
-                  {report.history.map((entry) => (
-                    <ListRow
-                      key={`${entry.action}:${entry.at}`}
-                      icon={<WorkspaceIcon name="queue" />}
-                      title={deviceHistoryTitle(entry.action)}
-                      meta={[
-                        formatManilaDateTime(entry.at),
-                        entry.actorName ?? "Former user",
-                        deviceHistoryReason(entry.reason),
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    />
-                  ))}
-                </div>
+                <SetupRecords
+                  id="phone-history"
+                  noun="Phone history"
+                  rows={report.history.map((e, i) => ({ ...e, index: i }))}
+                  rowKey={(e) => e.id ?? String(e.index)}
+                  scope={device.deviceId}
+                  load={async (signal) =>
+                    (
+                      await readSetupValue(
+                        "people/devices/report",
+                        { deviceId: device.deviceId },
+                        signal,
+                      )
+                    ).history.map((e, i) => ({ ...e, index: i }))
+                  }
+                  facts={[
+                    ["Change", (e) => deviceHistoryTitle(e.action), true],
+                    ["Changed by", (e) => e.actorName ?? "Former user", true],
+                    ["Recorded", (e) => e.at, "date"],
+                    ["Reason", (e) => deviceHistoryReason(e.reason)],
+                    ["Next step", () => "Review phone history"],
+                  ]}
+                />
               </aside>
             </Card>
           )
