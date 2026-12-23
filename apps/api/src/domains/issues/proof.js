@@ -107,7 +107,7 @@ export async function saveProof(db, b, actor) {
     await db`insert into issue_test_proof_files(proof_id,position,attachment_id,caption) values(${row.id},${position},${f.attachmentId},${f.name})`;
   await db`update issues set test_steps_available=${content.steps.length > 0},test_proof_available=${files.length > 0},updated_by=${actor.profileId} where id=${issue.id}`;
   await S.activity(db, actor, issue.id, "updated", {
-    note: `How to test updated · version ${row.version}`,
+    note: `How to test updated · saved copy ${row.version}`,
   });
   return {
     issueId: issue.id,

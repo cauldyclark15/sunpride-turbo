@@ -95,6 +95,12 @@ test("optional proof versions are public-only, replay-safe, current once and ret
   expect(d.proof.version).toBe(2);
   expect(d.proofHistory).toHaveLength(1);
   expect(d.proofHistory[0].summary).toBe(entry.summary);
+  expect(
+    d.activity.some(
+      (/** @type {any} */ event) =>
+        event.note === "How to test updated · saved copy 2",
+    ),
+  ).toBe(true);
   expect(d.comments[0].body).toBe("Tested by our team — leave this alone");
   expect(d.issue.status).toBe("draft");
   const rows =
