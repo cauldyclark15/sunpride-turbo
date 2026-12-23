@@ -1,7 +1,11 @@
 "use client";
 import { PageHeader, Notice } from "@sunpride/ui";
 import { apiFetch, useApi, useLive } from "../../../lib/api";
-import { formatDateTime, formatPeriod } from "../../../lib/format";
+import {
+  formatDateTime,
+  formatPeriod,
+  formatStatus,
+} from "../../../lib/format";
 import { RecordTable, fact } from "../../list-page/record-table";
 import { collectTablePages } from "../../list-page/table-model";
 import {
@@ -138,7 +142,7 @@ export function StockCard({
               r.statusMoves
                 .map(
                   (s) =>
-                    `${s.delta > 0 ? "+" : ""}${s.delta} ${s.status.replaceAll("_", " ")}`,
+                    `${s.delta > 0 ? "+" : ""}${s.delta} ${formatStatus(s.status)}`,
                 )
                 .join(", ") || "—",
           ),

@@ -249,10 +249,7 @@ export function StockOnHand({
                   ),
                 },
                 {
-                  label:
-                    state.groupBy === "lot"
-                      ? "Batches shown"
-                      : "Products shown",
+                  label: "Stock rows shown",
                   value: String(shown?.length ?? 0),
                 },
               ]}

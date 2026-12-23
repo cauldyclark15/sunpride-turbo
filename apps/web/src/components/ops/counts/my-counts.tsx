@@ -1,5 +1,5 @@
 "use client";
-import { formatDate } from "../../../lib/format";
+import { formatDate, formatStatus } from "../../../lib/format";
 import { VisualSummary } from "../visual-summary";
 import { apiFetch, useApi, useLive } from "../../../lib/api";
 import { RecordTable, fact } from "../../list-page/record-table";
@@ -21,7 +21,7 @@ export const countColumns = [
   },
   fact<CountCard>("number", "Number", (r) => r.number),
   fact<CountCard>("location", "Location", (r) => r.location ?? "Not set"),
-  fact<CountCard>("status", "Status", (r) => r.status.replaceAll("_", " ")),
+  fact<CountCard>("status", "Status", (r) => formatStatus(r.status)),
   fact<CountCard>("scope", "Scope", (r) => r.scope),
   fact<CountCard>("type", "Type", (r) =>
     r.blindCount ? "Blind count" : "Open count",

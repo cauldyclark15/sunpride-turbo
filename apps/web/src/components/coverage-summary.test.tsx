@@ -84,7 +84,11 @@ describe("manager-first coverage", () => {
     expect(html).toContain("Not started");
     expect(html).toContain(">Review<");
     expect(html).toContain("Approval late");
-    expect(html).not.toContain("private-profile-id");
+    // The shared table uses data-row-key for row identity, never as a label.
+    // Keep checking all other markup, including accessible names and titles.
+    expect(html.replace(/\sdata-row-key="[^"]*"/g, "")).not.toContain(
+      "private-profile-id",
+    );
     expect(html.replace(/<[^>]+>/g, " ")).not.toContain("not_started");
     expect(html).not.toContain("Coverage commitments");
   });

@@ -214,7 +214,7 @@ and supervisors. The plan must already exist as a draft:
 6. Click **Template** and fill it in. Do not change the column names or order.
 7. Save as .csv or .xlsx (only the first worksheet is read).
 8. Click **Upload file**, then **Preview file**.
-9. Check **Rejected rows**. Click **Download errors** for a list to fix.
+9. Check **Rejected rows**. In that list, click **Download**, then **Excel** or **CSV** for a list to fix.
 10. Click **Merge rows** to add the accepted rows to the draft. This does not submit it.
 11. Check the result under **History**.
 12. Go back to Field › Coverage and check the visits in **Calendar** before you submit.
@@ -777,17 +777,17 @@ PO under Commercial › **Outside-call POs**, and the salesperson records the ac
 
 ## 19. Troubleshooting
 
-| You see / problem                                     | Do this                                                                      |
-| ----------------------------------------------------- | ---------------------------------------------------------------------------- |
-| A new person sees nothing after signing in            | Assign their branch in Admin › **People** (section 10.2).                    |
-| **Review** tab is missing                             | Only Sales managers and Super admins approve plans.                          |
+| You see / problem                                     | Do this                                                                                  |
+| ----------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| A new person sees nothing after signing in            | Assign their branch in Admin › **People** (section 10.2).                                |
+| **Review** tab is missing                             | Only Sales managers and Super admins approve plans.                                      |
 | Approve is disabled on a plan                         | Check your reporting relationship, approval access, plan status and blocking exceptions. |
-| Revise the approved coverage plan first               | Revise the MCP that uses that store/route, then make the change.             |
-| Move requires outlet reassignment first               | Reassign the route's stores first, then move the route.                      |
-| A store is missing from the coverage map              | It has no verified pin. Propose and verify one (section 12.2).               |
-| Imported visits do not show as ticks in the plan grid | Check them in **Calendar** or **Dated slots**; see section 20.               |
-| A phone cannot sync after being found                 | It may be revoked (permanent). Enrol it again as a new phone.                |
-| A list says only the first part is shown              | Narrow the **Branch** or other filters.                                      |
+| Revise the approved coverage plan first               | Revise the MCP that uses that store/route, then make the change.                         |
+| Move requires outlet reassignment first               | Reassign the route's stores first, then move the route.                                  |
+| A store is missing from the coverage map              | It has no verified pin. Propose and verify one (section 12.2).                           |
+| Imported visits do not show as ticks in the plan grid | Check them in **Calendar** or **Dated slots**; see section 20.                           |
+| A phone cannot sync after being found                 | It may be revoked (permanent). Enrol it again as a new phone.                            |
+| A list says only the first part is shown              | Narrow the **Branch** or other filters.                                                  |
 
 ## 20. Not in the system yet / open client questions
 

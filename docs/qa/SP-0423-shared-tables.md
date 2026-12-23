@@ -2,9 +2,9 @@
 
 ## Scope and verdict
 
-Software complete for the Orders, Products, Prices, Imports, Stock, Inventory, Modern trade and Store POS table adapters in this change. Representative table-type proof is complete on an authenticated local web app and its actual API with explicitly marked sample data. This is not a production deployment or Sunpride acceptance.
+Implementation is in place for the Orders, Products, Prices, Imports, Stock, Inventory, Modern trade and Store POS table adapters in this change. Acceptance against the current issue brief is PARTIAL: authenticated local sample-data checks cover representative tables, but the requested every-table before/after and every-heading/filter/action proof is incomplete. This is not a production deployment or Sunpride acceptance.
 
-The continuation brief permits representative proof for release; SP-0426 owns the remaining individual-table walkthrough. The source inventory has 55 RecordTable declaration sites, plus the direct Orders ListPage. Parameterized sites render more than one runtime table, so this is not a claim of exactly 56 runtime tables. Eleven distinct tables have laptop/phone-width pictures. The 45 adapter sites not individually pictured are explicitly listed below.
+The earlier continuation report treated representative proof as sufficient and assigned the rest to SP-0426. The current brief does not waive this issue's own proof requirement, so that earlier DONE verdict is not carried forward. The source inventory has 55 RecordTable declaration sites, plus the direct Orders ListPage. Parameterized sites render more than one runtime table, so this is not a claim of exactly 56 runtime tables. Eleven distinct tables have laptop/phone-width pictures. The 45 adapter sites not individually pictured are explicitly listed below and remain part of this issue's acceptance checklist.
 
 ## Fixes completed in the continuation
 
@@ -111,9 +111,26 @@ Every entry below is implemented but not individually pictured. Paths are relati
 
 The machine-readable companion is `table-checklist.json` in the evidence root. Editable capture forms, paper receipt layouts and chronological narrative audit events retain their existing workflow/print controls; they are not presented as separately verified directory tables by this checklist.
 
+## Recovery after the rejected website checks
+
+The landing attempt at 18:34 on 23 December failed seven website tests and did not publish. This recovery keeps both existing commits and fixes the causes: count and stock status words use the shared formatter, the training guide names Download > Excel/CSV, the return-navigation checks do not depend on HTML attribute order, and private identifiers remain forbidden in all text and attributes except the table's non-displayed row-identity attribute. No test, assertion about visible/private labels, or behavioral guarantee was dropped.
+
+The stock summary now says Stock rows shown rather than Products/Batches shown: the same product can have separate rows in two places. Its count continues to match the table rather than falsely implying distinct products.
+
+Fresh proof uses only the assigned API 5020 and web 5021, with the production web build and the actual isolated sample API. The earlier 51-row fixtures grew when embedded-document proof added an order and a transfer: Orders now has 52 records, stock has 102 rows and the stock card has 52 movements. The final probe reads those totals from the corresponding API responses; it does not remove sample records to fit an old assertion. Stock's three pages are 50/50/2. Other retained tables still have 51 records.
+
+New evidence roots under the existing evidence root:
+
+- `final-main-browser/proof-results.json`: six main tables passed, combining the three unchanged successful cases with the targeted rerun after correcting old fixture-count assertions. All/filtered/selected CSV and Excel are reparsed; the earlier failed assertions are retained in `recovery-main-browser.log`.
+- `recovery-browser/results.json`: six successful date/embedded cases and the preserved failed network-interception attempt. That failure was in the probe: production service-worker requests bypassed its route handler, so no denial was injected.
+- `recovery-browser/denial-diagnostic.json`: the actual denial probe passes with service workers blocked for interception. Clearing only the proof browser's cookie gives genuine 200/200/401 reads; a genuine successful cursor followed by an unauthenticated cursor gives 200/401. No retained rows, choices, selection or partial file remain. No API body was fabricated.
+- `final-walkthrough/result.json`: successful recorded Products flow with 51/1/2 scopes in both formats, page transitions, combined filters, tag removal, row open/return and phone-width Edit/Cancel. The 18.96-second playable recording and four visually reviewed screenshots were copied to the required proof directory. The manifest is `/home/jc/cnc/_plans/sunpride-lanes/sp-423-proof.json`; it explicitly describes only this verified subset and was not posted.
+
+The complete website suite passed 2,169 tests with one existing optional plan/actual integration-proof skip. TypeScript, ESLint, production build, formatting, secret audit and the failed-file regression checks also passed; exact provenance is in the lane report. The required per-table before/after and exhaustive interaction coverage is still incomplete, so acceptance remains PARTIAL.
+
 ## Physical-phone gap
 
-A bounded 75-second attempt through `phone.sh` did not acquire a free phone. Both designated phone locks were held by other phone sessions; neither was interrupted. No emulator, native install, beta app reset or phone security change was attempted.
+A new bounded 45-second attempt through the required `phone.sh` wrapper also timed out without acquiring a phone during recovery. Neither phone nor another session was interrupted. The earlier bounded 75-second attempt likewise did not acquire a free phone. No emulator, native install, beta app reset or phone security change was attempted.
 
 Still unproved on both Redmi and H10: actual-device browser sign-in to this local version, card/control ergonomics, keyboard interaction with date/search, selected-row downloads and opening the saved files, and final-action clearance with their actual navigation bars. The corresponding desktop-browser phone-width behavior is proved above. No native code changed, so native build/instrumentation is not asserted or needed for this web change.
 

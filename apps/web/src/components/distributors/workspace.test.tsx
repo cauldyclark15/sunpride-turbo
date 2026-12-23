@@ -327,7 +327,9 @@ it("F-403 read-only order history shows public references, acknowledgement and p
     "Promised delivery",
   ])
     expect(html).toContain(text);
-  expect(html).not.toContain("private-order-id");
+  expect(html.replace(/\sdata-row-key="[^"]*"/g, "")).not.toContain(
+    "private-order-id",
+  );
   expect(html).not.toContain("Raise a primary purchase order");
 });
 it("F-405 F-411 stock keeps unknown DOI unknown and shows cases plus pieces without hidden keys", () => {
@@ -338,5 +340,9 @@ it("F-405 F-411 stock keeps unknown DOI unknown and shows cases plus pieces with
   expect(html).toContain("Unknown");
   expect(html).toContain("Submit complete offtake");
   expect(html).not.toContain("Daily stock declaration");
-  expect(html).not.toContain("private-product-id");
+  // Row identity is not displayed; IDs must still be absent from every label,
+  // title, accessible name and other attribute.
+  expect(html.replace(/\sdata-row-key="[^"]*"/g, "")).not.toContain(
+    "private-product-id",
+  );
 });

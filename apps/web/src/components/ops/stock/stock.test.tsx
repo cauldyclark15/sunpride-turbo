@@ -50,6 +50,25 @@ describe("Stock on hand", () => {
       ],
     ],
   );
+  it("counts stock rows rather than claiming distinct products across places", () => {
+    const row = valuation.rows[0]!;
+    const html = render(StockOnHand, {}, [
+      [
+        ["inventory", "valuation", { basis: "cost", groupBy: "product" }],
+        {
+          ...valuation,
+          rows: [
+            row,
+            { ...row, locationId: "other-place", locationName: "Other depot" },
+          ],
+        },
+      ],
+    ]);
+    expect(html).toMatch(/Stock rows shown<\/dt><dd[^>]*>2<\/dd>/);
+    expect(html).toContain("Showing 1–2 of 2 stock rows");
+    expect(html).not.toContain("Products shown");
+    expect(html).not.toContain("Batches shown");
+  });
   it("shows cost value first and selling value as a labelled second column", () => {
     expect(html.indexOf("Value at cost")).toBeGreaterThan(-1);
     const header = html.slice(
@@ -276,7 +295,7 @@ describe("WEB-064 stock value follows the filters and the URL", () => {
       sellingValueCentavos: 48000,
     });
   });
-  it("By batch shows a Batch and an Expires column and counts batches", () => {
+  it("By batch keeps Batch and Expiry columns and counts the displayed stock rows", () => {
     const lot = {
       ...valuation,
       groupBy: "lot",
@@ -298,7 +317,7 @@ describe("WEB-064 stock value follows the filters and the URL", () => {
     expect(header).toContain("Batch");
     expect(header).toContain("Expiry");
     expect(html).toContain(">L-0<");
-    expect(html).toContain("Batches shown");
+    expect(html).toMatch(/Stock rows shown<\/dt><dd[^>]*>2<\/dd>/);
   });
   it("search, place, status, grouping and basis come from and go to the URL", () => {
     expect(

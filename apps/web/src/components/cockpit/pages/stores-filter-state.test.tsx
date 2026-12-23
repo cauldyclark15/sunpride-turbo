@@ -144,7 +144,7 @@ describe("SP-0258 customer list round trip", () => {
       navigate(`/customers?${initial}`);
       const before = renderPage();
       expect(before).toContain("Showing 101–111 of 111 customers");
-      expect(before.match(/<li role="row"/g)).toHaveLength(11);
+      expect(before.match(/<li\b[^>]*\brole="row"/g)).toHaveLength(11);
       const requestBefore = listRequest();
       const records = [...before.matchAll(/href="([^"]*)"/g)]
         .map((match) => match[1]!)
@@ -168,7 +168,7 @@ describe("SP-0258 customer list round trip", () => {
       );
       expect(listRequest()).toEqual(requestBefore);
       expect(after).toContain("Showing 101–111 of 111 customers");
-      expect(after.match(/<li role="row"/g)).toHaveLength(11);
+      expect(after.match(/<li\b[^>]*\brole="row"/g)).toHaveLength(11);
       expect(after).toContain(`href="${record}"`);
       expect(after).toContain('value="Sample & Co + Cebu"');
       expect(after).toContain(

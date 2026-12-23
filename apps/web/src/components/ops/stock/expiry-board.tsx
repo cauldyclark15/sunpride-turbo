@@ -2,7 +2,7 @@
 import { Notice, PageHeader } from "@sunpride/ui";
 import { useRef, useState } from "react";
 import { apiFetch, useApi, useLive, useMutate } from "../../../lib/api";
-import { formatDate } from "../../../lib/format";
+import { formatDate, formatStatus } from "../../../lib/format";
 import { RecordTable, fact } from "../../list-page/record-table";
 import {
   setTableLocation,
@@ -47,7 +47,7 @@ export const expiryColumns = [
   fact<ExpiryRow>("status", "Status", (r) =>
     ["hold", "quality_hold"].includes(r.status)
       ? "On hold"
-      : r.status.replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase()),
+      : formatStatus(r.status),
   ),
   fact<ExpiryRow>("recall", "Recall", (r) =>
     r.onRecall ? "Recalled" : "No recall",
