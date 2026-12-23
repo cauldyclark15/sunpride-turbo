@@ -11,7 +11,8 @@ import { OrderLineTable, orderLineSource } from "./order-line-table";
 import { Button } from "@heroui/react";
 import Link from "next/link";
 import { FormField } from "@sunpride/ui";
-import { NumberOverview, ShortRow, categoryCounts } from "../page-visuals";
+import { NumberOverview, categoryCounts } from "../page-visuals";
+import { RecordTable, dateFilters, fact } from "../list-page/record-table";
 import {
   useCallback,
   useEffect,
@@ -290,41 +291,71 @@ export function OrdersWorkspace({
           <h3 className="font-medium">
             {review.data.total} phone orders to review
           </h3>
-          <ul className="mt-2 grid gap-2">
-            {review.data.rows.map((r) => (
-              <li key={r.id}>
-                <ShortRow
-                  name={r.storeName}
-                  meta={r.salespersonName}
-                  amount="Unknown"
-                  status="Review"
+          <RecordTable<FieldReview["rows"][number]>
+            id="field-order-review"
+            noun={{ one: "phone order", many: "phone orders" }}
+            rows={review.data.rows}
+            rowKey={(r) => r.id}
+            columns={[
+              {
+                ...fact<FieldReview["rows"][number]>(
+                  "store",
+                  "Customer",
+                  (r) => r.storeName,
+                ),
+                primary: true,
+              },
+              fact("person", "Salesperson", (r) => r.salespersonName),
+              fact(
+                "date",
+                "Date",
+                (r) => formatDate(r.serviceDate),
+                (r) => r.serviceDate,
+              ),
+              fact("status", "Status", (r) =>
+                r.status === "review" ? "Needs review" : "Waiting",
+              ),
+              fact("reason", "Reason", (r) => r.reason),
+              fact("amount", "Amount", () => "Unknown"),
+            ]}
+            filters={[
+              {
+                key: "person",
+                label: "Salesperson",
+                value: (r) => r.salespersonName,
+              },
+              {
+                key: "status",
+                label: "Status",
+                value: (r) =>
+                  r.status === "review" ? "Needs review" : "Waiting",
+              },
+              ...dateFilters<FieldReview["rows"][number]>((r) => r.serviceDate),
+            ]}
+            load={async (signal) => {
+              const fresh = await apiFetch<FieldReview>(
+                "/api/v1/orders/field-review",
+                { signal },
+              );
+              if (fresh.truncated || fresh.rows.length !== fresh.total)
+                throw new Error(
+                  "Could not finish the phone order list. Try again.",
+                );
+              return fresh.rows;
+            }}
+            actions={(r) =>
+              r.status === "review" && can("order.encode") ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  isDisabled={!!retryBusy}
+                  onPress={() => void retryField(r.id)}
                 >
-                  <div>
-                    <p>
-                      {r.storeName} · {r.salespersonName} ·{" "}
-                      {formatDate(r.serviceDate)}
-                    </p>
-                    <p className="text-xs text-muted">{r.reason}</p>
-                  </div>
-                  {r.status === "review" && can("order.encode") && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      isDisabled={!!retryBusy}
-                      onPress={() => void retryField(r.id)}
-                    >
-                      Retry after setup
-                    </Button>
-                  )}
-                </ShortRow>
-              </li>
-            ))}
-          </ul>
-          {review.data.truncated && (
-            <p className="text-sm text-muted">
-              Review these 100; more orders may remain.
-            </p>
-          )}
+                  Retry after setup
+                </Button>
+              ) : null
+            }
+          />
         </section>
       )}
       <div aria-label="Saved order views" className="flex flex-wrap gap-2">

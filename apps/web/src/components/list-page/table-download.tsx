@@ -82,7 +82,7 @@ export function TableDownloadButton<T>({
       filtered: [],
     }));
     return () => request.current?.abort();
-  }, [identity]);
+  }, [identity, disabled]);
   async function open() {
     if (state.open) {
       setState((old) => ({ ...old, open: false }));

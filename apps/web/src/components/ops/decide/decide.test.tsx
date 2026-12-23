@@ -116,6 +116,30 @@ const wrap = (node: ReactElement) =>
   );
 
 describe("Decide inbox rows", () => {
+  it("uses the shared table for the existing recent-decision view with separate person, date and amount", () => {
+    const html = view({
+      ...data([]),
+      recent: [
+        {
+          kind: "count_review",
+          refId: "sample",
+          verdict: "approved",
+          reason: "Checked",
+          documentNumber: "SAMPLE-DECISION",
+          valueCentavos: 12345,
+          at: Date.parse("2026-12-23T00:00:00Z"),
+          by: "Sample reviewer",
+        },
+      ],
+    });
+    expect(html).toContain('data-record-table="decide-recent"');
+    expect(html).toContain("Sample reviewer");
+    expect(html).toContain("Dec 23, 2026");
+    expect(html).toContain("₱123.45");
+    expect(html).toContain("Search decisions");
+    expect(html).toContain("Decided by");
+    expect(html).toContain("Decided on");
+  });
   it("shows the summary, chart and separate facts without a duplicate Open action", () => {
     const html = view(data([item()]));
     expect(html).toContain("Waiting overview");

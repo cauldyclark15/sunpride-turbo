@@ -1,14 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import {
-  apiFetch,
-  normalizeError,
-  useApi,
-  useApiPages,
-  useLive,
-  useMutate,
-} from "@/lib/api";
+import { normalizeError, useApi, useLive, useMutate } from "@/lib/api";
+import { CountReviewTable, readCountReview } from "./review-table";
 import { DocNumber } from "../doc-number";
 import { Peso, formatPeso } from "../peso";
 import { formatCasesPieces, QtyCasesPieces } from "../qty-cases-pieces";
@@ -27,28 +21,10 @@ import {
   COUNTS_KEY,
   COUNTS_PATH,
   FINDING_LABEL,
-  groupByBin,
   toleranceChip,
   type CountReview,
   type ReviewLine,
 } from "./model";
-
-type ReviewFilter =
-  | "needs_review"
-  | "all"
-  | "auto"
-  | "accepted"
-  | "rejected"
-  | "recount";
-
-const TABS: { value: ReviewFilter; label: string }[] = [
-  { value: "needs_review", label: "Needs your decision" },
-  { value: "all", label: "All lines" },
-  { value: "auto", label: "Accepted automatically" },
-  { value: "accepted", label: "Accepted by you" },
-  { value: "recount", label: "Recount" },
-  { value: "rejected", label: "Left out" },
-];
 
 /** The navy summary card (Itemcount "stock and locations" look): the net peso difference first. */
 export function ReviewSummary({ review }: { review: CountReview }) {
@@ -87,8 +63,8 @@ export function ReviewSummary({ review }: { review: CountReview }) {
       </div>
       {s.unpricedLines ? (
         <p className="text-sm text-[#ffd79b]">
-          {s.unpricedLines} {s.unpricedLines === 1 ? "line has" : "lines have"} no
-          cost on file, so the pesos above are not complete.
+          {s.unpricedLines} {s.unpricedLines === 1 ? "line has" : "lines have"}{" "}
+          no cost on file, so the pesos above are not complete.
         </p>
       ) : null}
       <p className="text-sm text-[#BABEC8]">
@@ -147,23 +123,39 @@ export function ReviewLineCard({
 }) {
   const chip = toleranceChip(line);
   const variance = line.variance?.base ?? 0;
-  const [reason, setReason] = useState<{ code: string; reason: ReasonCode | null }>({
+  const [reason, setReason] = useState<{
+    code: string;
+    reason: ReasonCode | null;
+  }>({
     code: line.reasonCode ?? "",
     reason: null,
   });
   const [note, setNote] = useState(line.reviewNote ?? "");
   const needs = reasonNeeds(reason.reason);
   const tone =
-    chip.tone === "good" ? "good" : chip.tone === "bad" ? "bad" : chip.tone === "warn" ? "warn" : "neutral";
+    chip.tone === "good"
+      ? "good"
+      : chip.tone === "bad"
+        ? "bad"
+        : chip.tone === "warn"
+          ? "warn"
+          : "neutral";
   return (
-    <li className="grid gap-3 rounded-2xl border border-border bg-surface p-4" data-line-id={line.id}>
+    <li
+      className="grid gap-3 rounded-2xl border border-border bg-surface p-4"
+      data-line-id={line.id}
+    >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="grid min-w-0 gap-1">
           <span className="text-sm tabular-nums text-muted">{line.code}</span>
-          <span className="line-clamp-2 text-lg font-semibold">{line.name}</span>
+          <span className="line-clamp-2 text-lg font-semibold">
+            {line.name}
+          </span>
           <div className="flex flex-wrap items-center gap-2">
             {line.lotNumber ? <Chip>Batch {line.lotNumber}</Chip> : null}
-            {line.source === "found" ? <Chip tone="info">Found item</Chip> : null}
+            {line.source === "found" ? (
+              <Chip tone="info">Found item</Chip>
+            ) : null}
             {line.finding ? (
               <Chip tone="warn">{FINDING_LABEL[line.finding]}</Chip>
             ) : null}
@@ -175,15 +167,29 @@ export function ReviewLineCard({
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {showExpected && line.expected ? (
           <Figure label="Books say">
-            <QtyCasesPieces base={line.expected.base} basePerCase={line.basePerCase} />
+            <QtyCasesPieces
+              base={line.expected.base}
+              basePerCase={line.basePerCase}
+            />
           </Figure>
         ) : null}
         <Figure label="Counted">
-          <QtyCasesPieces base={line.counted?.base ?? null} basePerCase={line.basePerCase} />
+          <QtyCasesPieces
+            base={line.counted?.base ?? null}
+            basePerCase={line.basePerCase}
+          />
         </Figure>
         {showExpected && line.variance ? (
           <Figure label="Difference">
-            <span className={variance < 0 ? "text-danger" : variance > 0 ? "text-success" : ""}>
+            <span
+              className={
+                variance < 0
+                  ? "text-danger"
+                  : variance > 0
+                    ? "text-success"
+                    : ""
+              }
+            >
               {variance > 0 ? "+" : ""}
               {formatCasesPieces(variance, line.basePerCase)}
             </span>
@@ -213,8 +219,12 @@ export function ReviewLineCard({
           <PrimaryButton onClick={() => onOpen("accept")}>
             {line.decision === "accepted" ? "Change reason" : "Accept"}
           </PrimaryButton>
-          <SecondaryButton onClick={() => onOpen("recount")}>Recount</SecondaryButton>
-          <SecondaryButton onClick={() => onOpen("reject")}>Leave out</SecondaryButton>
+          <SecondaryButton onClick={() => onOpen("recount")}>
+            Recount
+          </SecondaryButton>
+          <SecondaryButton onClick={() => onOpen("reject")}>
+            Leave out
+          </SecondaryButton>
         </div>
       ) : null}
 
@@ -230,11 +240,15 @@ export function ReviewLineCard({
                   onChange={(code, r) => setReason({ code, reason: r })}
                 />
                 {needs.length ? (
-                  <p className="text-sm text-muted">This reason needs {needs.join(" and ")}.</p>
+                  <p className="text-sm text-muted">
+                    This reason needs {needs.join(" and ")}.
+                  </p>
                 ) : null}
               </>
             ) : (
-              <p className="text-sm">The count matches the books. Nothing to explain.</p>
+              <p className="text-sm">
+                The count matches the books. Nothing to explain.
+              </p>
             )
           ) : null}
           <label className="grid gap-1">
@@ -258,7 +272,9 @@ export function ReviewLineCard({
               }
               onClick={() =>
                 onDecide(active, {
-                  ...(active === "accept" && variance !== 0 ? { reasonCode: reason.code } : {}),
+                  ...(active === "accept" && variance !== 0
+                    ? { reasonCode: reason.code }
+                    : {}),
                   ...(note.trim() ? { note: note.trim() } : {}),
                 })
               }
@@ -287,31 +303,18 @@ export function CountReviewScreen({
   sessionId: string;
   onApproved?: (result: { adjustmentNumber: string | null }) => void;
 }) {
-  const [filter, setFilter] = useState<ReviewFilter>("needs_review");
-  const [sort, setSort] = useState<"diff" | "bin">("diff");
-  const [active, setActive] = useState<{ lineId: string; action: Action } | null>(null);
+  const [active, setActive] = useState<{
+    lineId: string;
+    action: Action;
+  } | null>(null);
   const [lineError, setLineError] = useState<string | null>(null);
   const { mutate, pending, error } = useMutate();
-  const headKey = [...COUNTS_KEY, "review", sessionId, "head"];
+  const headKey = [...COUNTS_KEY, "review", sessionId, "complete"];
   const head = useApi<CountReview>(headKey, ({ signal }) =>
-    apiFetch<CountReview>(`${COUNTS_PATH}/review`, {
-      query: { sessionId, limit: 1 },
-      signal,
-    }),
-  );
-  const pages = useApiPages<ReviewLine>(
-    [...COUNTS_KEY, "review", sessionId, { filter, sort }],
-    async (cursor, { signal }) => {
-      const r = await apiFetch<CountReview>(`${COUNTS_PATH}/review`, {
-        query: { sessionId, filter, sort, limit: 50, cursor: cursor ?? undefined },
-        signal,
-      });
-      return { items: r.lines, nextCursor: r.nextCursor };
-    },
+    readCountReview(sessionId, signal),
   );
   useLive("inventory", [COUNTS_KEY]);
-  const review = head.data;
-  const lines = pages.items ?? [];
+  const review = head.error ? null : head.data;
 
   async function decide(
     lineId: string,
@@ -321,7 +324,11 @@ export function CountReviewScreen({
     setLineError(null);
     const body =
       action === "recount"
-        ? { sessionId, lineIds: [lineId], ...(input.note ? { note: input.note } : {}) }
+        ? {
+            sessionId,
+            lineIds: [lineId],
+            ...(input.note ? { note: input.note } : {}),
+          }
         : {
             sessionId,
             lineId,
@@ -366,14 +373,28 @@ export function CountReviewScreen({
           </h1>
           {review ? (
             <span className="text-sm text-muted">
-              <DocNumber value={review.session.number} /> · {review.session.scope}
+              <DocNumber value={review.session.number} /> ·{" "}
+              {review.session.scope}
             </span>
           ) : null}
         </div>
         {review ? <StatusPill state={review.session.status} /> : null}
       </header>
 
-      {review ? <ReviewSummary review={review} /> : <p className="text-muted">Loading the count…</p>}
+      {review ? (
+        review.canSeeExpected ? (
+          <ReviewSummary review={review} />
+        ) : null
+      ) : head.error ? (
+        <Panel>
+          <p role="alert">Could not load this count. Try again.</p>
+          <SecondaryButton onClick={() => void head.refetch()}>
+            Try again
+          </SecondaryButton>
+        </Panel>
+      ) : (
+        <p className="text-muted">Loading the count…</p>
+      )}
 
       {review && !review.canSeeExpected ? (
         <Panel>
@@ -384,72 +405,19 @@ export function CountReviewScreen({
         </Panel>
       ) : null}
 
-      <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Show lines">
-        {TABS.map((t) => (
-          <button
-            key={t.value}
-            role="tab"
-            type="button"
-            aria-selected={filter === t.value}
-            className={`min-h-12 rounded-full border px-4 font-medium ${filter === t.value ? "border-accent bg-accent-soft text-accent" : "border-border bg-surface"}`}
-            onClick={() => setFilter(t.value)}
-          >
-            {t.label}
-            {review && t.value === "needs_review" ? ` · ${review.summary.needsReview}` : ""}
-            {review && t.value === "recount" && review.summary.recount
-              ? ` · ${review.summary.recount}`
-              : ""}
-          </button>
-        ))}
-        <button
-          type="button"
-          className="ml-auto min-h-12 rounded-full border border-border bg-surface px-4 font-medium"
-          onClick={() => setSort((s) => (s === "diff" ? "bin" : "diff"))}
-        >
-          {sort === "diff" ? "Biggest difference first" : "In bin order"}
-        </button>
-      </div>
+      {review ? <CountReviewTable review={review} detail={renderLine} /> : null}
 
-      {pages.status === "loading" ? <p className="text-muted">Loading lines…</p> : null}
-      {sort === "bin" ? (
-        groupByBin(lines).map((g) => (
-          <section key={g.bin} className="grid gap-3" aria-label={`Bin ${g.bin}`}>
-            <MicroLabel>Bin {g.bin}</MicroLabel>
-            <ul className="grid gap-3">
-              {g.lines.map((l) => renderLine(l))}
-            </ul>
-          </section>
-        ))
-      ) : (
-        <ul className="grid gap-3">{lines.map((l) => renderLine(l))}</ul>
-      )}
-      {pages.status === "exhausted" && !lines.length ? (
-        <Panel>
-          <p>
-            {filter === "needs_review"
-              ? "No lines need a decision."
-              : "No lines here."}
-          </p>
-        </Panel>
-      ) : null}
-      {pages.status === "canLoadMore" || pages.status === "loadingMore" ? (
-        <SecondaryButton
-          disabled={pages.status === "loadingMore"}
-          onClick={() => void pages.loadMore()}
-        >
-          Show more
-        </SecondaryButton>
-      ) : null}
-
-      <footer className="fixed inset-x-0 bottom-0 z-10 border-t border-border bg-surface px-4 py-3">
+      <footer className="fixed inset-x-0 bottom-[calc(8rem+env(safe-area-inset-bottom))] z-20 border-t border-border bg-surface px-4 py-3 sm:bottom-14">
         <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-3">
           <span className="text-base">
             {final
               ? "This count is posted."
-              : hint ?? "Every line is decided. Approve to update the stock."}
+              : (hint ?? "Every line is decided. Approve to update the stock.")}
           </span>
           <PrimaryButton
-            disabled={pending || !review || !review.canApprove || Boolean(hint) || final}
+            disabled={
+              pending || !review || !review.canApprove || Boolean(hint) || final
+            }
             onClick={() => void approve()}
           >
             Approve count

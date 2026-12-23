@@ -179,6 +179,8 @@ describe("shared table adapter", () => {
     expect(filtered).not.toContain('data-row-key="sample-0"');
     expect(filtered).toContain("Clear all");
     expect(filtered).toContain("Remove Status: Active");
+    expect(filtered).toContain("Remove From: Dec 22, 2026");
+    expect(filtered).not.toContain("Remove From: 2026-12-22");
   });
   it("sorts numeric values instead of formatted money strings", () => {
     const ordered = sortTableRows(

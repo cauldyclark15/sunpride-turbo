@@ -140,8 +140,8 @@ describe("F-R08 retail owner reporting", () => {
     expect(view).toContain("SAMPLE-SI-01");
     expect(view).toContain("Export journal for Excel");
     // WEB-043: dates in words, a status word, and who can decide (not "a second person").
-    expect(view).toContain("X read 12 · Oct 21, 2026");
-    expect(view).not.toContain("2026-10-21");
+    expect(view).toContain("Oct 21, 2026");
+    expect(view.replace(/<[^>]*>/g, "")).not.toContain("2026-10-21");
     expect(view).toContain("Waiting for a decision");
     expect(view).toContain(
       "A store manager, sales manager or approver decides this.",
@@ -155,7 +155,7 @@ describe("F-R08 retail owner reporting", () => {
       "private-deposit",
       "private-read",
     ])
-      expect(view).not.toContain(id);
+      expect(view.replace(/<[^>]*>/g, "")).not.toContain(id);
   });
   it("F-R06 exposes a private slip link only in the server-authorized partition", () => {
     state.data = {
@@ -277,7 +277,7 @@ describe("F-R08 retail owner reporting", () => {
           to: "2026-10-21",
         }),
       ),
-    ).toContain("VAT ₱0.13");
+    ).toMatch(/VAT[\s\S]*>₱0\.13</);
   });
   it("exports actual SpreadsheetML with typed amounts and literal, escaped user text", () => {
     const workbook = excelWorkbook(

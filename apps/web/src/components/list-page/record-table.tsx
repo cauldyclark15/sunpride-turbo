@@ -79,7 +79,9 @@ export function RecordTable<T>({
   downloadColumns?: ReportColumn<T>[];
 }) {
   const location = useTableLocation();
-  const permitted = error ? null : rows;
+  const [accessError, setAccessError] = useState("");
+  const tableError = error || accessError;
+  const permitted = tableError ? null : rows;
   const prefix = `${id}_`;
   const keyFor = (key: string) => queryKeys[key] ?? `${prefix}${key}`;
   const get = (key: string) =>
@@ -174,7 +176,7 @@ export function RecordTable<T>({
         onClearAll={clear}
         filterPanel={filterPanel}
         activeFilters={externalFilters}
-        selectionScope={`${id}|${scope}|${q}|${tableFilters.map((f) => `${f.key}=${f.value}`).join("|")}|${externalFilters.map((f) => `${f.key}=${f.label}`).join("|")}`}
+        selectionScope={`${id}|${scope}|${tableError ? "refused" : "permitted"}|${q}|${tableFilters.map((f) => `${f.key}=${f.value}`).join("|")}|${externalFilters.map((f) => `${f.key}=${f.label}`).join("|")}`}
         download={{
           scope: `${id}|${scope}|${q}|${tableFilters.map((f) => `${f.key}=${f.value}`).join("|")}|${externalFilters.map((f) => `${f.key}=${f.label}`).join("|")}`,
           filtered:
@@ -183,15 +185,29 @@ export function RecordTable<T>({
             !!externalFilters.length,
           note: downloadNote,
           load: async (scope, signal) => {
-            const fresh = await load(signal, scope);
-            signal.throwIfAborted();
-            return scope === "all" ? fresh : matches(fresh);
+            try {
+              const fresh = await load(signal, scope);
+              signal.throwIfAborted();
+              return scope === "all" ? fresh : matches(fresh);
+            } catch (failure) {
+              if (
+                !signal.aborted &&
+                failure &&
+                typeof failure === "object" &&
+                "status" in failure &&
+                (failure.status === 401 || failure.status === 403)
+              )
+                setAccessError(
+                  "Your access changed. Refresh this page to check what you can view.",
+                );
+              throw failure;
+            }
           },
         }}
         exportName={id}
-        error={error}
-        onRetry={onRetry}
-        loading={loading ?? (rows === null && !error)}
+        error={tableError}
+        onRetry={accessError ? () => window.location.reload() : onRetry}
+        loading={loading ?? (rows === null && !tableError)}
         totals={totals}
       >
         {typeof children === "function" ? children(filtered) : children}

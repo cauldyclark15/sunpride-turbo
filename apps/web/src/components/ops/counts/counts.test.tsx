@@ -380,17 +380,10 @@ describe("Count review", () => {
   });
   const seed = (r: CountReview, lines: ReviewLine[]) => {
     const store = new ApiStore();
-    store.setData(["inventory", "counts", "review", "s1", "head"], r);
-    store.setData(
-      [
-        "inventory",
-        "counts",
-        "review",
-        "s1",
-        { filter: "needs_review", sort: "diff" },
-      ],
-      { pages: [{ items: lines, nextCursor: null }], truncated: false },
-    );
+    store.setData(["inventory", "counts", "review", "s1", "complete"], {
+      ...r,
+      lines,
+    });
     return store;
   };
   it("leads with the net peso difference and the tolerance in words", () => {
@@ -437,12 +430,12 @@ describe("Count review", () => {
     expect(html).toContain("-₱48.00");
     expect(html).toContain("Bigger than allowed. Needs your decision");
     expect(html).toContain("Accepted automatically");
-    expect(html).toContain("Needs your decision · 6");
+    expect(html).toContain("Showing 1–2 of 2 lines");
     expect(html).toContain("6 lines need your decision first.");
     expect(html).toMatch(/<button[^>]*\sdisabled=""[^>]*>Approve count/);
-    expect(html).toContain("Biggest difference first");
-    expect(html).toContain("Recount");
-    expect(html).toContain("Leave out");
+    expect(html).toContain('data-record-table="count-review-lines"');
+    expect(html).toContain("Download");
+    expect(html).toContain(">Review<");
   });
   it("allows approval once every line is decided", () => {
     const html = render(

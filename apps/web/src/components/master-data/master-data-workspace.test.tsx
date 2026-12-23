@@ -42,6 +42,16 @@ const sapRow = {
 };
 
 describe("master data using the real API hooks", () => {
+  it("uses the catalog createdAt timestamp for the displayed and filterable product date", () => {
+    const store = storeWith("catalog/products/list", {
+      page: [{ ...sapRow, createdAt: Date.parse("2026-12-23T00:00:00Z") }],
+      isDone: true,
+      continueCursor: "",
+    });
+    const html = render(store, createElement(MasterDataWorkspace));
+    expect(html).toContain("Dec 23, 2026");
+    expect(html).not.toContain("Not available");
+  });
   it("shows product pack conversion and governed price status, never the legacy zero price or raw identity", () => {
     const store = storeWith("catalog/products/list", {
       page: [

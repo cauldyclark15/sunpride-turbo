@@ -21,7 +21,6 @@ import { StatusPill } from "../status-pill";
 import { useIntent } from "../transfers/use-intent";
 import {
   ageText,
-  agoText,
   decideBadgeText,
   CHARGE_CHOICES,
   decideBody,
@@ -457,30 +456,51 @@ export function DecideInboxView({
       />
       {data.recent.length ? (
         <Card label="Decided recently" count={data.recent.length} flush>
-          <ul className="divide-y divide-separator">
-            {data.recent.map((r) => (
-              <li
-                key={`${r.kind}:${r.refId}:${r.at}`}
-                className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm"
-              >
-                <span
-                  className={`font-medium ${r.verdict === "approved" ? "text-success" : "text-danger"}`}
-                >
-                  {r.verdict === "approved" ? "Approved" : "Rejected"}
-                </span>
-                {r.documentNumber ? (
-                  <DocNumber value={r.documentNumber} />
-                ) : null}
-                <span>{r.reason}</span>
-                {r.valueCentavos != null ? (
-                  <Peso centavos={r.valueCentavos} />
-                ) : null}
-                <span className="ml-auto text-muted">
-                  {r.by} · {agoText(r.at, data.asOf)}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <RecordTable<DecideInboxData["recent"][number]>
+            id="decide-recent"
+            noun={{ one: "decision", many: "decisions" }}
+            rows={data.recent}
+            rowKey={(r) => `${r.kind}:${r.refId}:${r.at}`}
+            columns={[
+              {
+                ...fact<DecideInboxData["recent"][number]>(
+                  "number",
+                  "Number",
+                  (r) => r.documentNumber ?? "Not set",
+                ),
+                primary: true,
+              },
+              fact("status", "Status", (r) =>
+                r.verdict === "approved" ? "Approved" : "Rejected",
+              ),
+              fact("reason", "Reason", (r) => r.reason),
+              fact(
+                "amount",
+                "Amount",
+                (r) => formatPeso(r.valueCentavos),
+                (r) => r.valueCentavos,
+              ),
+              fact("person", "Decided by", (r) => r.by),
+              fact(
+                "date",
+                "Decided on",
+                (r) => formatDateTime(r.at),
+                (r) => r.at,
+              ),
+            ]}
+            filters={[
+              {
+                key: "status",
+                label: "Status",
+                value: (r) =>
+                  r.verdict === "approved" ? "Approved" : "Rejected",
+              },
+              { key: "person", label: "Decided by", value: (r) => r.by },
+              ...dateFilters<DecideInboxData["recent"][number]>((r) => r.at),
+            ]}
+            downloadNote="Includes the recent decisions in this view, not the complete decision history."
+            load={async (signal) => (await load(signal)).recent}
+          />
         </Card>
       ) : null}
     </div>

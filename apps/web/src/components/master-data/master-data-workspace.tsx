@@ -487,10 +487,10 @@ export function MasterDataWorkspace({
               "added",
               "Date added",
               (r) =>
-                r._creationTime == null
+                (r.createdAt ?? r._creationTime) == null
                   ? "Not available"
-                  : formatDateTime(r._creationTime),
-              (r) => r._creationTime,
+                  : formatDateTime(r.createdAt ?? r._creationTime),
+              (r) => r.createdAt ?? r._creationTime,
             ),
             fact("status", "Status", (r) => (r.active ? "Active" : "Inactive")),
             fact("price", "Price list", productPriceListStatus),
@@ -512,7 +512,7 @@ export function MasterDataWorkspace({
             },
             { key: "category", label: "Category", value: (r) => r.category },
             { key: "unit", label: "Unit", value: (r) => r.uom },
-            ...dateFilters<Product>((r) => r._creationTime),
+            ...dateFilters<Product>((r) => r.createdAt ?? r._creationTime),
             {
               key: "price",
               label: "Price list",

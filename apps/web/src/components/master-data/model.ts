@@ -285,6 +285,7 @@ export type Health = {
   }[];
 };
 export type Product = Base & {
+  createdAt?: number;
   code: string;
   name: string;
   category: string;

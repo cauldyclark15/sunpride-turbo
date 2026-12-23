@@ -4,6 +4,11 @@ import { formatDate, formatStatus } from "../../lib/format";
 import { useState } from "react";
 import Link from "next/link";
 import { apiFetch, useApi, useLive, mutate } from "../../lib/api";
+import {
+  StoreReviewTables,
+  StoreReadTable,
+  StoreReplenishmentTable,
+} from "./operations-tables";
 import { RecordTable, fact } from "../list-page/record-table";
 import {
   useTableLocation,
@@ -34,7 +39,7 @@ export type RetailRow = {
   trend: { day: string; category: string; sales: number }[];
   nextAction: string;
 };
-type Read = {
+export type Read = {
   id: string;
   kind: string;
   sequence: string;
@@ -94,7 +99,7 @@ export function policyFormValues(d: {
   };
 }
 
-type Office = {
+export type Office = {
   register: {
     id: string;
     name: string;
@@ -707,103 +712,15 @@ export function RetailOperations({
           </Link>
         </p>
         <Field label="Review reason" value={reason} set={setReason} />
-        {d.reversals
-          .filter((v) => v.status === "pending")
-          .map((v) => (
-            <div key={v.id} className="mt-3 border-t border-separator pt-3">
-              <p>
-                {v.kind === "void" ? "Void" : "Refund"} · {v.number} ·{" "}
-                {v.reason} · {reversalStatus(v.status)}
-              </p>
-              {v.canDecide ? (
-                <div className="mt-2 flex gap-2">
-                  <button
-                    className={button}
-                    disabled={busy}
-                    onClick={() =>
-                      void send("reversals/decide", {
-                        id: v.id,
-                        decision: "approved",
-                      })
-                    }
-                  >
-                    Approve {v.kind}
-                  </button>
-                  <button
-                    className={button}
-                    disabled={busy}
-                    onClick={() =>
-                      void send("reversals/decide", {
-                        id: v.id,
-                        decision: "rejected",
-                      })
-                    }
-                  >
-                    Reject
-                  </button>
-                </div>
-              ) : (
-                <p>
-                  {v.decideNote ??
-                    "A store manager, sales manager or approver decides this."}
-                </p>
-              )}
-            </div>
-          ))}
-        {d.deposits.map((v) => (
-          <div key={v.id} className="mt-3 border-t border-separator pt-3">
-            <p>
-              {v.bank} · {v.reference} · {formatPhp(Number(v.amount))} ·{" "}
-              {v.status === "matched"
-                ? "Matches Z-read amount · not bank confirmation"
-                : formatStatus(v.status)}
-            </p>
-            {v.canViewPhoto && (
-              <a
-                className="underline text-sm"
-                href={`/api/v1/storepos/deposits/${encodeURIComponent(v.id)}/photo`}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                View deposit slip
-              </a>
-            )}
-            {v.canDecide && v.status === "needs_review" && (
-              <>
-                <p>
-                  Expected {formatPhp(Number(v.expected))} · difference{" "}
-                  {formatPhp(Number(v.difference))}
-                </p>
-                <button
-                  className={button}
-                  disabled={busy || !reason.trim()}
-                  onClick={() =>
-                    void send("deposits/decide", {
-                      id: v.id,
-                      decision: "accepted",
-                      reason,
-                    })
-                  }
-                >
-                  Accept deposit difference
-                </button>
-                <button
-                  className={button}
-                  disabled={busy || !reason.trim()}
-                  onClick={() =>
-                    void send("deposits/decide", {
-                      id: v.id,
-                      decision: "investigate",
-                      reason,
-                    })
-                  }
-                >
-                  Investigate
-                </button>
-              </>
-            )}
-          </div>
-        ))}
+        <StoreReviewTables
+          data={d}
+          from={from}
+          to={to}
+          busy={busy}
+          reason={reason}
+          transit={transit}
+          send={send}
+        />
         {!d.reversals.some((v) => v.status === "pending") &&
           !d.deposits.some((v) => v.status === "needs_review") && (
             <p className="mt-3 text-sm">
@@ -817,35 +734,14 @@ export function RetailOperations({
             title="X / Z reads and e-journal"
             question="What was issued, tendered and taxed, without rewriting history?"
           >
-            {d.reads.map((r) => (
-              <div
-                key={r.id}
-                className="flex flex-wrap items-center justify-between gap-2 border-b border-separator py-3"
-              >
-                <span>
-                  {r.kind.toUpperCase()} read {r.sequence} ·{" "}
-                  {formatDate(r.snapshot.date)} ·{" "}
-                  {formatPhp(Number(r.snapshot.salesCentavos))}
-                </span>
-                <button
-                  className={button}
-                  onClick={() =>
-                    downloadXml(
-                      `${r.kind}-read-${r.sequence}.xml`,
-                      readWorkbook(r),
-                    )
-                  }
-                >
-                  Export journal for Excel
-                </button>
-                <div className="w-full text-xs text-muted">
-                  {r.snapshot.tenders
-                    .map((t) => `${t.label}: ${formatPhp(Number(t.amount))}`)
-                    .join(" · ")}{" "}
-                  · VAT {formatPhp(Number(r.snapshot.vat.vatMinor))}
-                </div>
-              </div>
-            ))}
+            <StoreReadTable
+              data={d}
+              from={from}
+              to={to}
+              exportJournal={(r) =>
+                downloadXml(`${r.kind}-read-${r.sequence}.xml`, readWorkbook(r))
+              }
+            />
             {!d.reads.length && (
               <p>Save an X reading or close with Z on the till.</p>
             )}
@@ -854,59 +750,15 @@ export function RetailOperations({
             title="Replenishment"
             question="Which items are below their store reorder point?"
           >
-            {d.replenishments.map((v) => (
-              <div key={v.id} className="border-b border-separator py-3">
-                <p>
-                  {v.name} · {v.quantity} base units · {v.status}
-                </p>
-                {v.status === "pending" && (
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    {!v.transfer_id && d.canPrepare && (
-                      <button
-                        className={button}
-                        disabled={busy || !transit}
-                        onClick={() =>
-                          void send("replenishments/prepare", {
-                            id: v.id,
-                            inTransitLocationId: transit,
-                          })
-                        }
-                      >
-                        Prepare warehouse transfer
-                      </button>
-                    )}
-                    {v.transfer_id && d.canApprove && v.canDecide && (
-                      <button
-                        className={button}
-                        disabled={busy}
-                        onClick={() =>
-                          void send("replenishments/decide", {
-                            id: v.id,
-                            decision: "approved",
-                          })
-                        }
-                      >
-                        Approve transfer
-                      </button>
-                    )}
-                    {d.canApprove && v.canDecide && (
-                      <button
-                        className={button}
-                        disabled={busy}
-                        onClick={() =>
-                          void send("replenishments/decide", {
-                            id: v.id,
-                            decision: "rejected",
-                          })
-                        }
-                      >
-                        Reject suggestion
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-            ))}
+            <StoreReplenishmentTable
+              data={d}
+              from={from}
+              to={to}
+              busy={busy}
+              reason={reason}
+              transit={transit}
+              send={send}
+            />
             {d.canPrepare && (
               <Select
                 label="Transit location for replenishment"

@@ -110,9 +110,9 @@ export function installFieldReview(router) {
       });
     }
     return {
-      rows: items.slice(0, 100),
+      rows: items,
       total: items.length,
-      truncated: items.length > 100,
+      truncated: false,
     };
   });
   router.post(

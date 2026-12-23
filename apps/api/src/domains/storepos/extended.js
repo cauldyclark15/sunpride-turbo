@@ -353,18 +353,17 @@ async function office(c) {
   );
   const { db } = c;
   const reversals =
-    await db`select v.id,v.kind,v.reason,v.status,s.receipt_number as number,h.cashier_id from store_reversals v join store_sales s on s.id=v.sale_id join store_shifts h on h.id=v.shift_id where h.register_id=${r.id} order by v.created_at desc limit 100`;
+    await db`select v.id,v.kind,v.reason,v.status,s.receipt_number as number,h.cashier_id from store_reversals v join store_sales s on s.id=v.sale_id join store_shifts h on h.id=v.shift_id where h.register_id=${r.id} order by v.created_at desc`;
   const deposits =
-    await db`select id,bank,reference,amount_centavos::text as amount,status,requested_by,expected_centavos::text as expected,discrepancy_centavos::text as difference from store_deposits where register_id=${r.id} order by created_at desc limit 100`;
+    await db`select id,bank,reference,amount_centavos::text as amount,status,requested_by,expected_centavos::text as expected,discrepancy_centavos::text as difference from store_deposits where register_id=${r.id} order by created_at desc`;
   const replenishments =
-    await db`select s.id,s.status,s.transfer_id,s.requested_by,p.name,s.quantity_base::text as quantity from store_replenishments s join store_reorder_points r on r.id=s.rule_id join products p on p.id=r.product_id where r.register_id=${r.id} order by s.created_at desc limit 100`;
+    await db`select s.id,s.status,s.transfer_id,s.requested_by,p.name,s.quantity_base::text as quantity from store_replenishments s join store_reorder_points r on r.id=s.rule_id join products p on p.id=r.product_id where r.register_id=${r.id} order by s.created_at desc`;
   const from = realDate(c.url.searchParams.get("from") ?? today()),
     to = realDate(c.url.searchParams.get("to") ?? from);
   if (to < from || (Date.parse(to) - Date.parse(from)) / 86400000 > 31)
     refuse("Choose up to 32 days of register reads");
   const reads =
-    await db`select id,kind,sequence::text,snapshot from store_reads where register_id=${r.id} and snapshot->>'date' between ${from} and ${to} order by captured_at desc limit 1001`;
-  if (reads.length > 1000) refuse("Narrow the X/Z reporting period");
+    await db`select id,kind,sequence::text,snapshot from store_reads where register_id=${r.id} and snapshot->>'date' between ${from} and ${to} order by captured_at desc`;
   // WEB-044: the office form opens on the saved policy and today's target, so a
   // later save never silently writes the sample defaults back.
   const [policy] =
