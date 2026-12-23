@@ -123,7 +123,18 @@ Phone saves now follows complete authorized offset pages instead of silently sto
 
 The national Trade Marketing maintenance reader no longer rejects history after 500 rows or choice directories after 1,000. Existing posting/selection rules and access checks are unchanged. Regression coverage includes 506 history rows, 1,002 product choices and an unauthorized reader.
 
-## Unfinished scope — this issue remains PARTIAL
+## Mac mini verification, 23 December 2026
+
+Signed-in website on the lane database (sample data), production build. Evidence: `/Users/jclaro/cnc/_plans/sunpride-lanes/sp422-evidence/mini/`.
+
+- Every top-level list on Customers (all tabs), Setup, Master data, Partners and Agencies that had sample rows: the "All records" CSV matched the count on screen, the first heading sorted both ways, a search with no match emptied the list and clearing restored it, each drop-down filter changed to its first choice and cleared, each date filter emptied on an impossible date, and one "Only filtered" count per table matched the screen.
+- Fiscal and Phone checks lists, phone records, territory reasons and the other lists listed as unfinished below now use the shared table.
+- Opening a row and returning kept the search on Customers, People, Phones, Territories, Routes and Teams.
+- Setup health's "Stores without a place or customer group" link shows the same 54 stores as its number.
+
+Not repeated in this final pass: Excel files, "Only selected", and every sortable heading (earlier runs above cover them for the tables they list). Not shown with more than one page: lists inside an opened record (team members and histories, territory coverage and owners, route stops and salespeople, phone custody and history, partner details), store checks, store locations, app updates, enrollment questions and store weights, which had no or few sample rows.
+
+## Unfinished scope as of the Ubuntu continuation (superseded by the section above)
 
 - Receipts & approvals still has old override decisions, non-cash confirmations, registrations, tender policies, series/reserved ranges, document/journal, authority-band and audit-event lists. Its 500-row reader also needs complete authorized paging before full-count files can be promised.
 - Phone checks still has old assigned-phone, asset, waiting-registration, app-version and identity lists. Its capped readers need reconciling with complete table reads.
