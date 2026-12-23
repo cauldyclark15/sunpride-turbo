@@ -129,9 +129,12 @@ class LocalCustomerProjectionTest {
         // The old alias-only comparison refuses exactly the same downloaded quote.
         assertNotNull(OrderSubmission.totals(restored.copy(serverOutletId = null)).schemeProblem)
         val intent = OrderSubmission.intent(scope, restored, check.requestId, 1200)
-        assertEquals(alias, JSONObject(intent.serializedOperation).getJSONObject("payload").getString("outletId"))
+        val payload = JSONObject(intent.serializedOperation).getJSONObject("payload")
+        assertEquals("@checkin:${check.requestId}", payload.getString("visitId"))
+        assertFalse(payload.has("outletId"))
         val wire = LocalCustomers.materialize(cache, JSONObject(intent.serializedOperation))!!
-        assertEquals(server, wire.getJSONObject("payload").getString("outletId"))
+        assertEquals(payload.getString("visitId"), wire.getJSONObject("payload").getString("visitId"))
+        assertTrue(OrderSubmission.sameActivity(OrderSubmission.activity(restored), wire.getJSONObject("payload").getJSONObject("activity")))
         assertFalse(OrderSubmission.activity(restored).has("serverOutletId"))
         assertEquals(snapshot, cache.orderTerms(alias)!!.schemesJson)
     }
