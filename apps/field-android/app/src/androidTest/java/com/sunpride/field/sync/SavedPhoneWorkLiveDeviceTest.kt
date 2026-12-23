@@ -36,7 +36,7 @@ class SavedPhoneWorkLiveDeviceTest {
         assumeTrue("Private lane proof absent",input.exists() && InstrumentationRegistry.getArguments().getString("sp419UsbProof")=="SP-0419")
         check(BuildConfig.DEBUG && BuildConfig.APPLICATION_ID=="com.sunpride.field.dev")
         val f=JSONObject(input.readText())
-        check(f.getString("origin")=="http://127.0.0.1:5020")
+        check(f.getString("origin")=="http://127.0.0.1:5040")
         val prefix="sp419-${f.getString("runId")}"
         val context=object : ContextWrapper(base) {
             override fun getApplicationContext():Context=this

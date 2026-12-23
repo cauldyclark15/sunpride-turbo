@@ -103,14 +103,14 @@ async function waitFile(name) {
 }
 const h = await startHarness({
   listen: true,
-  port: 5020,
+  port: 5040,
   installers: domainInstallers,
   env: { SP419_RECOVERY_PROOF_ONLY: "1" },
 });
 let instrumentation;
 try {
   const f = await stockRequestFixture(h);
-  await command(["reverse", "tcp:5020", "tcp:5020"]);
+  await command(["reverse", "tcp:5040", "tcp:5040"]);
   const betaBefore = await command([
     "shell",
     "dumpsys",
@@ -324,7 +324,7 @@ try {
   ])
     .then((text) => writeFile(join(output, "phone-observed.json"), text))
     .catch(() => {});
-  await command(["reverse", "--remove", "tcp:5020"]).catch(() => {});
+  await command(["reverse", "--remove", "tcp:5040"]).catch(() => {});
   await command(["shell", "dumpsys", "package", "com.sunpride.field.beta"])
     .then((text) => writeFile(join(output, "beta-final.txt"), text))
     .catch(() => {});

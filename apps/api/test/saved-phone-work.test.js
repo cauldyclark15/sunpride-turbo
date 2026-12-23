@@ -81,11 +81,8 @@ async function disable(h, f, control) {
   expect(response.status, String(await response.text())).toBe(200);
 }
 for (const control of ["suspend", "revoke", "person"])
-  test(`SP-0419 ${control}: pre-switch-off work applies once with no renewed access`, async () => {
-    const h = await startHarness({
-      installers: [org, truckweek],
-      env: { SP419_RECOVERY_PROOF_ONLY: "1" },
-    });
+  test(`SP-0419 ${control}: default denies recovery; private aligned-clock prototype applies once`, async () => {
+    const h = await startHarness({ installers: [org, truckweek] });
     try {
       const f = await stockRequestFixture(h);
       // Use a known fixture credential rather than recording real sign-in responses.
@@ -97,6 +94,18 @@ for (const control of ["suspend", "revoke", "person"])
         bytes = JSON.stringify(old);
       await disable(h, f, control);
       const after = operation(f, Date.now() + 1000);
+      // The unfinished experiment must never accept fresh work by default, even
+      // when its phone-reported time would fall before the office cutoff.
+      expect((await send(h, fixture, [after, old])).res.status).toBe(401);
+      const [disabled] =
+        await h.db`select (select count(*)::int from op_receipts where device_id=${f.who.deviceId}) as receipts,
+        (select count(*)::int from saved_phone_uploads where device_id=${f.who.deviceId}) as markers,
+        (select count(*)::int from truck_weeks where id in (${old.payload.requestId},${after.payload.requestId})) as requests`;
+      expect(disabled).toEqual({ receipts: 0, markers: 0, requests: 0 });
+      expect(JSON.stringify(old)).toBe(bytes);
+      // Aligned-clock examples exercise the private prototype only; they do not
+      // override the retained physical after-pause failure.
+      h.env.SP419_RECOVERY_PROOF_ONLY = "1";
       const uploaded = await send(h, fixture, [after, old]);
       expect(uploaded.res.status, JSON.stringify(uploaded.body)).toBe(200);
       expect(

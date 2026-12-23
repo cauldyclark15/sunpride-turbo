@@ -25,7 +25,18 @@ The API regression uses an invented private company and a 45-day-old stock reque
 
 The physical opt-in test uses real Keystore signing, real HTTP and real encrypted Room storage. Its preference/database namespace and scheduler are isolated from existing DEV work; queue capture is programmatic, not a salesman tap-through journey. It saves before the office action, waits for the normal office command, saves again, and requires the second request to be refused. Keep this assertion unchanged.
 
-The host runner is `scripts/saved-phone-work-proof.js`. Run only under the shared USB phone helper, with the SP-0419 lane and port 5020. It installs DEV only and retains diagnostic logs and beta package metadata. A compatible DEV app and test APK can be signed on the owner's Mac Studio using its existing debug keystore, without exporting the private key; compare every non-signature APK entry with the Ubuntu build. Never uninstall or clear existing DEV/beta work to solve a certificate mismatch.
+The host runner is `scripts/saved-phone-work-proof.js`. Run only under the shared USB phone helper, with the SP-0419 lane and port 5040. It installs DEV only and retains diagnostic logs and beta package metadata. A compatible DEV app and test APK can be signed on the owner's Mac Studio using its existing debug keystore, without exporting the private key; compare every non-signature APK entry with the Ubuntu build. Never uninstall or clear existing DEV/beta work to solve a certificate mismatch.
+
+## Retained-record boundary
+
+The existing `IntentRow` stores the immutable operation and the phone's `createdAt`. `DomainOutbox.intent` sets both `deviceTime` and that timestamp from `System.currentTimeMillis()`. The selling `OutboxRow` similarly retains operation bytes and `createdAt`. Neither schema binds each saved operation to an office-time/monotonic-clock observation and boot identity at capture. A last-sync timestamp or a new challenge at resend is not a measurement of the clock offset at an earlier save.
+
+Two distinct cases therefore need separate treatment:
+
+- Future captures: establishing and persisting an adequate time basis is unfinished engineering, not a reason to ask Sunpride for data. Test clock disagreement, reboot, delayed delivery and a save immediately around withdrawal; never rewrite an operation already sent or add an age deadline.
+- Existing unanchored records: automatically posting all of them could accept after-withdrawal work; refusing all of them loses legitimate earlier work. Choosing a receive-for-review workflow without posting sales, stock or cash changes the requested behavior and requires JC's decision. No such workflow is implemented or implied by the existing refused-work list.
+
+The prototype must remain disabled while these cases are unresolved. Default-mode HTTP checks now try an unprocessed earlier and later request for each of the three controls, read back zero receipts/business records/provenance markers, then explicitly opt into the private aligned-clock experiment. Separate unit checks cover the exact opt-in and database-name fence. These prove containment of unfinished recovery, not recovery acceptance.
 
 ## Retest after correction
 
