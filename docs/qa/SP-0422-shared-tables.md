@@ -132,7 +132,17 @@ Signed-in website on the lane database (sample data), production build. Evidence
 - Opening a row and returning kept the search on Customers, People, Phones, Territories, Routes and Teams.
 - Setup health's "Stores without a place or customer group" link shows the same 54 stores as its number.
 
-Not repeated in this final pass: Excel files, "Only selected", and every sortable heading (earlier runs above cover them for the tables they list). Not shown with more than one page: lists inside an opened record (team members and histories, territory coverage and owners, route stops and salespeople, phone custody and history, partner details), store checks, store locations, app updates, enrollment questions and store weights, which had no or few sample rows.
+Excel files, "Only selected" and every sortable heading were repeated on 24 December (below). Not shown with more than one page: lists inside an opened record (team members and histories, territory coverage and owners, route stops and salespeople, phone custody and history, partner details), store checks, store locations, app updates, enrollment questions and store weights, which had no or few sample rows.
+
+## Release rebuild, 24 December 2026
+
+Rebased on the current main (saved work from switched-off phones, plainer refusal messages, territory guide). Signed-in website on sample data, production build.
+
+- The new "Work from switched-off phones" list now uses the shared table (it had its own table and Previous/Next buttons). 60 sample entries: count, All CSV (60 rows), Excel, search, 11 filters, both pages, open and close, phone width.
+- The full sweep above was repeated on every top-level list with rows, including this one; all download counts matched.
+- Every list with rows: one ticked row downloaded as "Only selected" Excel with one row, and every heading sorted both ways (`selected-sort.json`, `selected-sort-rerun.json`).
+- Received-work entries on a phone record keep the switched-off wording in their Status column.
+- The territory list shows the Code, so the Territories and routes guide now says so.
 
 ## Unfinished scope as of the Ubuntu continuation (superseded by the section above)
 
