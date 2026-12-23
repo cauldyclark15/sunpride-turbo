@@ -110,7 +110,8 @@ it("archived issues remain read-only and previous versions retain their original
       archived
     />,
   );
-  expect(html).toContain("Version 1");
+  expect(html).toContain("Saved copy 1");
+  expect(html).not.toMatch(/\bversions?\b/i);
   expect(html).toContain("1 The instructions");
   expect(html).not.toContain("Edit test steps and proof");
   expect(html).not.toContain("Fail — needs fix");

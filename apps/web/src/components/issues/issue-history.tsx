@@ -39,7 +39,7 @@ export function IssueHistory({ detail }: { detail: IssueDetail }) {
           {detail.proofHistory.map((p) => (
             <details key={p.id} className="rounded-xl border border-border p-3">
               <summary className="cursor-pointer text-sm">
-                Version {p.version} · <IssueTimestamp value={p.createdAt} />
+                Saved copy {p.version} · <IssueTimestamp value={p.createdAt} />
               </summary>
               <div className="mt-3">
                 <ProofContent proof={p} />

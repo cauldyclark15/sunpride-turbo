@@ -176,7 +176,7 @@ export function ProofContent({ proof }: { proof: IssueProof }) {
         </p>
       ) : null}
       <p className="text-xs text-muted">
-        Version {proof.version} · {proof.author} ·{" "}
+        Saved copy {proof.version} · {proof.author} ·{" "}
         <IssueTimestamp value={proof.createdAt} />
       </p>
     </div>
@@ -299,8 +299,8 @@ function ProofEditor({
           </label>
         ))}
         <p className="text-xs text-muted">
-          Pictures and recordings stay in this order. Earlier versions are kept
-          in History.
+          Pictures and recordings stay in this order. Earlier steps and proof
+          are kept in History.
         </p>
         {retained.map((f, i) => (
           <div
@@ -337,7 +337,7 @@ function ProofEditor({
               variant="outline"
               onPress={() => setRetained(retained.filter((_, n) => n !== i))}
             >
-              Remove from this version
+              Remove from current proof
             </Button>
           </div>
         ))}
