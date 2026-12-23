@@ -47,3 +47,7 @@ Indexed all 72 distinct referenced images; OCR checked the seven territory pictu
 - `git diff --check` passes. No API, Android or iOS source was changed; no phone/emulator was accessed. This lane neither publishes nor merges.
 
 Detailed drivers, raw results, source inventory, PDF renders and browser pictures are retained at `/home/jc/cnc/_plans/sunpride-lanes/sp-212-evidence/`. Client retest manifest: `/home/jc/cnc/_plans/sunpride-lanes/sp-212-proof.json`.
+
+## Update after the SP-0205 branch filter
+
+The sections above record the earlier run. Since then, territory salesperson lists (create, add, replace) show only active people in the owning branch and the units under it; route lists are unchanged. The guide now says so, and the earlier "any branch" wording is withdrawn. The PDF is still six pages. Rechecked on a local production web build (API 5010, web 5011, `sunpride_lane_sp212` sample seed): the Guides link, served and downloaded bytes, copy link, and the three territory lists against the owning branch. The embedded pictures are from the earlier run; the forms they show have the same fields.
