@@ -1,74 +1,51 @@
-# SP-0419 saved phone work: receive, then review
+# Saved phone work and office review
 
-Status: PARTIAL. The receive-for-review workflow is implemented and exercised with private sample data. The physical withdrawal proof is not complete. Recovery remains off by default and restricted to the exact private SP-0419 databases; do not publish this as a completed phone fix.
+Implementation and QA notes for SP-0419. The lane report, not an older checkpoint or this document, carries the current verdict.
 
-## Decision, 23 December 2026
+## Decision
 
-JC decided that when the save time of retained phone work cannot be proved, the office receives the original work for review. Intake changes no sales, stock or cash. The office approves it through the ordinary business checks or rejects it with a reason. Neither decision restores the phone or person's general access. This supersedes the earlier open question; no further JC decision is needed.
+JC's 23 December 2026 decision is implemented: saved work from a paused phone, a removed phone or an inactive person is received for office review. Receipt never changes sales, stock or cash. Even an exact earlier office witness is evidence for the reviewer, not permission to post automatically. There is no recovery age limit.
 
-No offline age limit, retention duration, deadline or new business restriction was added. A phone's reported date, a valid request signature, or a new contact on reconnection is not independent proof of an older save time.
+A phone clock or same-boot counter cannot establish which side of an unobserved office cutoff a save belongs to. Work with unproved timing is retained and labelled for review, never silently posted or silently discarded. Work proved to be after the cutoff remains refused. Older already-switched-off phones have an explicitly unproved historical cutoff; the implementation does not invent one.
 
-## What is implemented
+## Implementation
 
-- Phone pause/removal and person deactivation retain an upload-only actor/device record. Recovery uses the original bound key and ordinary fresh request proofs, without issuing a login, renewing a session, downloading other data or unholding recording access.
-- Retained earlier and later operations both enter the immutable review inbox when their actual timing is unknown. Receipt runs no business handler. Duplicate intake returns the same review; changing an operation under its old identifier is refused explicitly.
-- Setup > People > Phone saves contains the review inbox, using the shared table and the existing administrator capability. It shows the person, phone, store when applicable, saved work, phone time and arrival time. The detail shows readable product/truck/quantity/money facts, available inline evidence, missing pictures and the final decision with who and when.
-- Approve serializes the decision and invokes the ordinary operation handler. Its normal dependency, pricing, payment, stock and receipt checks still apply. Inventory records the active office approver, while the business record and retained original identify the salesman. Concurrent repeated approval posts once.
-- Reject requires a reason, posts no business effect, and retains the original and final decision. Final decisions and submitted originals cannot be changed or deleted by ordinary writes.
-- Android keeps the first recovery envelope separately in encrypted Room. It does not rewrite the saved intent bytes, clear a held partition or drop dependent operations whose parent acknowledgement has not arrived. The office materializes only same-phone, same-person approved dependencies, leaving the received original unchanged.
-- A signed-out phone can send its retained work and poll only those operations for a decision. It reports that the office received the work and is reviewing it, then shows the office's result if it can receive it. Review is not reported as a business acknowledgement.
-- Inline signatures/pictures remain in the received original. Referenced pictures that have not arrived are explicitly marked Missing. The ordinary photo uploader is not granted general access after withdrawal. Full retained media delivery and photo-only queues still require the remaining proof below.
+- Append-only cutoff history freezes the original phone/person/scope at pause, removal or person deactivation. Ordinary credentials, download access and recording authority remain withdrawn.
+- A narrowly scoped device-proof challenge permits only saved-work receipt, decision receipt and retained-photo receipt. It does not reissue an ordinary session, release a held partition or return a work bundle.
+- Immutable original operations are deduplicated by their original phone/person/request identity and content. Office review rows and decisions remain durable.
+- Setup > People > Phone saves shows the person, phone, applicable store, saved details, claimed phone time, arrival time, switch-off reason and timing caveat. Approve runs ordinary business checks in the same transaction as the decision; Reject records a reason and posts nothing. The decision records who and when.
+- Dependencies resolve only from durable acknowledgements for the same original phone/person. Native later notes may depend on the preceding note rather than directly on Start; local Start references still resolve from that phone/person's acknowledged original. Original received bytes are not rewritten.
+- Separate encrypted photo queues remain recoverable even when no ordinary outbox rows are left. JPEG bytes are review-bound and deduplicated separately. Office approval converts retained bytes into ordinary media only inside the posting transaction. Missing pictures, invalid business facts or unresolved earlier steps leave the review pending without posting.
+- The website can preview retained pictures, nested and flat inline pictures, and captured signatures. Multiple pictures are numbered; missing and received evidence are distinguished.
+- Recovery envelopes and photo decisions use an allowlisted phone-owned transactional writer, not the ordinary summary-cache writer that refuses held partitions. Repeated cache purges remove downloaded data and authority while retaining only original recovery bytes, first-send bytes, timing records and decisions. First-send envelopes and final decisions cannot be changed.
+- Office-bound photo rows leave the ordinary upload queue. Final office photo decisions remain recorded while original encrypted photos remain on the phone; rejection cannot later be bypassed through the ordinary uploader after renewed access.
 
-## Save timing for future work
+## Verification and preserved evidence
 
-The new optional challenge observation and Android same-boot running-clock record are kept separately from immutable business bytes. All field and selling DAO outbox insertions capture the available observation transactionally. Reboot or invalid optional timing data yields no observation rather than guessing an offset or preventing an ordinary save.
+The private evidence root is `/home/jc/cnc/_plans/sunpride-lanes/sp-419-evidence/2026-12-23-office-review/`.
 
-The office also retains a hash-bound witness when an ordinary signed push reaches it while the device/person is authorized. This establishes that those exact details existed before a later withdrawal, even if the subsequent business attempt is refused or its response is lost. It does not make phone-supplied time authoritative, restore access, skip business validation or automatically approve a review item. Where no independent witness exists, the work still requires office review. Clock-disagreement/reboot physical timing and reduction of future manual review are not yet claimed as accepted.
+- API typecheck passed. The latest passing result per touched file totals 208 passed, zero failed, zero skipped across 15 files. `continuation-verification-summary.json` records exact per-file source logs. These are reconciled targeted results, not a claim of one uninterrupted green full run.
+- The first broad API run and initial failed-file retry hit shared PostgreSQL connection exhaustion and cleanup timeouts. Their logs are retained. Unchanged tests passed using the empty, migrated lane database as the documented test template; no other service or database sessions were stopped.
+- API counterexamples cover all three withdrawal controls, ordinary access denial, receipt and decision replay, zero posting before approval, normal sale/stock/cash checks, rollback on invalid approval, legacy phones, dependent notes and separate photos. Office authorization follows main's existing company-wide admin policy; sales users cannot list, decide or read review pictures.
+- Web TypeScript, four relevant suites (75 tests) and lint passed. Later evidence-label and inline-picture changes were checked with the touched suite, TypeScript and lint again.
+- The final Android build, unit tests and lint passed after the held-store/photo correction: 1,901 unit passes and two existing opt-in assumption skips across 297 classes. Exact skips are retained in `continuation-android-final-summary.json`. All eight signer tests also passed.
+- Compatible DEV signing is documented by exact non-signature ZIP-content comparisons. No app or test contents are changed by re-signing. The generated DEV endpoint is checked against port 5040 without printing secret configuration.
+- Earlier `physical-4/` H10 evidence is preserved as historical proof, not presented as proof of later photo/held-store changes.
+- `continuation-physical-final/` preserves the extended H10 failure that exposed a real bug: held summary-cache writes did not persist recovery envelopes or the photo decision. Its assertion was kept. The correction uses the dedicated writer and a repeated-purge counterexample; the final result belongs in the lane report.
+- `continuation-physical-nonstream/` is the final passing H10 run: one instrumentation test passed with zero skips/failures, covering all three withdrawal controls, ordinary-access denial, held encrypted work, unchanged original bytes, once-only posting after office approval, retained photo-only delivery and durable rejection. Repeated cache purge removes the sample summary but preserves recovery originals; rejected pictures cannot enter the ordinary upload queue. Beta install metadata remained unchanged. A preceding Redmi streamed-install failure remains in `continuation-physical-verified/`; the final run uses a non-streamed DEV install.
+- `continuation-web-current/` contains real sample-data browser actions against the lane HTTP service and PostgreSQL, including reading both decisions back. It is not a mockup, production deployment or client acceptance.
 
-## Retained original physical failure
+## Retest deliverable
 
-Keep `/home/jc/cnc/_plans/sunpride-lanes/sp-419-evidence/usb-clock-diagnostic` intact.
+`/home/jc/cnc/_plans/sunpride-lanes/sp-419-proof.json` contains one office-facing entry. Five unedited, inspected browser pictures were copied to `/home/jc/cnc/_plans/sunpride-lanes/retest-proof/pics/419-1.png` through `419-5.png`. The entry and picture bytes were validated locally. Nothing is attached to the board by this lane; attachment belongs to the lead's go-live step.
 
-The earlier H10 run saved a second request after the ordinary office pause, but its reported timestamp was 1,540 ms before the office instant:
+The pictures show office review, evidence and decisions. They do not show hand-entered phone screens, a process restart, live customer records or a production release. The physical proof is a targeted DEV instrumentation flow, when reported passing, using real device storage, device proof and the lane service; it is not a human end-to-end route-week acceptance.
 
-- Office pause: `2026-12-22T23:38:39.348Z`.
-- Later capture's reported time: `2026-12-22T23:38:37.808Z`.
-- Original result: its outbox became `done`; the original instrumentation run failed.
+## Differences for JC
 
-The new API regression retains that exact offset as an unproved later save and requires receipt for review without posting. That is a synthetic regression, not a replacement physical pass. The original failed instrumentation output is retained, and pause/removal/person physical acceptance is still required.
+- Earlier wording asked for proved pre-switch-off work to be accepted automatically; JC's newer decision requires office review and no posting until approval, including uncertain save times.
+- The client material found for stock/cash/person workflows does not establish a historical phone-clock proof or a restoration policy; the interface discloses that uncertainty and does not restore access.
 
-## Verified software proof
+## Release boundary
 
-Evidence root: `/home/jc/cnc/_plans/sunpride-lanes/sp-419-evidence/2026-12-23-office-review`.
-
-- HTTP/PostgreSQL tests cover all three controls, unproved before/after saves, default denial, immutable duplicate intake, concurrent approval, rejection, unchanged originals, denied ordinary access, decision attribution and outcome polling.
-- Additional unmocked sale/stock/cash regressions cover each control. Intake leaves sales/payments/movements unchanged, two concurrent approvals create one sale/payment/movement, cash expectation rises once, stock falls once, and rejected work adds nothing. Invalid stock and payment approvals retain the normal refusal and roll back all effects.
-- Evidence tests cover the exact office witness, separately retained same-boot observation, inline signature, explicitly missing photo, required rejection reason, missing dependency and database retention guards.
-- Real local Chrome proof uses explicitly marked sample data and the real office page/HTTP handlers. The browser clicks Approve and Reject, the host reads back one approved request and no stock/sales/cash effects from intake or rejection, and screenshots show the review actions and final attribution. This is office UI proof, not a physical phone or client acceptance.
-- The exact final gate totals, initial failures and corrected reruns are recorded in the lane report and generated verification summary. No whole-repository publication gate is claimed.
-
-## Physical proof protocol
-
-Run `scripts/saved-phone-work-proof.js` only inside `/home/jc/.hermes/scripts/sunpride-ops/phone.sh`, with the SP-0419 lane and API port 5040. Install DEV only. Never clear or uninstall existing DEV/beta work, change a phone's clock or start an emulator. Compatible APK signing may use the owner's existing Mac Studio debug key without exporting it; compare every non-signature APK entry with the Ubuntu build.
-
-The test uses real Keystore signing, real HTTP and encrypted Room in an isolated sample namespace. Capture is programmatic, not a salesman tap-through journey. For each control it saves before the office action, waits for the normal office command, saves again, and requires both unproved records to wait in review with no business writes. The host approves the first twice, rejects the second, verifies exactly-once effects, and allows the phone to receive both results without ordinary access.
-
-A phone install failure is not a product acceptance result. A busy phone is an unproved step, not a JC blocker. Retain the exact failed attempt and use a bounded ordinary DEV reinstall through the same phone helper; never attribute it to a user's settings without proof.
-
-## Office retest steps after the physical safeguard passes
-
-1. On a designated DEV phone, save work without sending it.
-2. In Setup > People > Phones, pause the phone; save another item before the phone learns of the pause, then reconnect.
-3. In Setup > People > Phone saves, find both original saves, their person/phone/store, phone time and arrival time. Neither should have changed sales, stock or cash.
-4. Open the earlier work, inspect the details and evidence, then Approve. Repeating approval must not duplicate it.
-5. Reject the later work with a reason. Check that it posted nothing and both decisions retain the person who decided and the time.
-6. Confirm the phone can show the received/review/result wording but cannot sign in, download or record other work.
-7. Repeat for phone removal and making the person inactive. Include selling, cash, dependent visits, inline signatures and missing/retained pictures.
-
-## Remaining and release boundary
-
-- Complete the physical pause/removal/person proof and retain the installed build identity, results and beta metadata. No successful physical correction is claimed until it actually passes.
-- Complete retained-media and photo-only queue proof, native dependency/decision persistence, clock disagreement/reboot/delayed reconnection, and a real salesman UI journey. Missing-photo disclosure is implemented; full byte recovery is not claimed.
-- Reconcile phones disabled before the new history exists without inventing historical cutoff or permission facts.
-- Keep the separate SP-0377 multi-date route-sales acceptance distinct from this recovery experiment.
-- iPhone/iPad remain on hold and were not changed, built or tested. No live, Drive or Play publication or client approval is claimed.
+This is lane-only source and sample-data verification. No push, merge, live deployment or app publication is performed by this lane. Retesting on the public website or Play-delivered app requires the lead to publish the accepted artifacts. iPhone/iPad work remains on hold and was not changed, built or tested.

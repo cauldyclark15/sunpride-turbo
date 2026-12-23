@@ -651,6 +651,21 @@ class RoomFieldStore(private val db: StoreDatabase, private val identity: StoreS
         require(code in setOf("office_review_pending", "office_review_approved", "office_review_rejected"))
         db.withTransaction { check(dao.savedReview(a, d, s, requestId, code) == 1) }
     }
+    /** Phone-owned recovery state is not cached authority. Unlike summaries it must
+     * survive a held/purged partition, without releasing that hold or restoring data. */
+    suspend fun putSavedWorkState(entity: String, key: String, json: String, at: Long, keepPrefix: String) {
+        require(entity in setOf("local.savedWorkWire", "local.savedPhotoWire", "local.savedPhotoDecision") && keepPrefix.isEmpty())
+        require(key.isNotBlank() && json.isNotBlank() && at > 0)
+        db.withTransaction {
+            val prior=dao.delta(a,d,s,entity,key)
+            if(entity=="local.savedPhotoDecision") {
+                require(json in setOf("office_review_pending","office_review_approved","office_review_rejected"))
+                if(prior!=null && prior.json!="office_review_pending")check(prior.json==json) { "Conflicting office decision" }
+                check(dao.savedPhotoDecision(a,d,s,key,json)==1) { "Saved photo is missing" }
+            } else check(prior==null || prior.json==json) { "Saved recovery bytes changed" }
+            dao.putDelta(DeltaRow(a,d,s,entity,key,at,json,false))
+        }
+    }
     override suspend fun dismissReview(requestId: String): Boolean = db.withTransaction {
         if (dao.outbox(a, d, s, requestId)?.state != "review") return@withTransaction false
         val ids = dismissedReviews() + requestId

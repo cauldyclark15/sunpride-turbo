@@ -125,7 +125,7 @@ class SavedWorkSender(private val context: Context, private val environment: App
                         }
                         if(media.length()>0) wire.put("retainedMedia",media)
                         field.localCache("local.saveTiming",intent.requestId)?.json?.let { wire.put("saveTiming",JSONObject(it)) }
-                        field.putLocalCache("local.savedWorkWire",intent.requestId,wire.toString(),intent.createdAt,"")
+                        field.putSavedWorkState("local.savedWorkWire",intent.requestId,wire.toString(),intent.createdAt,"")
                         wire
                     }
                     val results=upload(device,listOf(operation)).getJSONArray("results");check(results.length()==1)
@@ -159,18 +159,18 @@ class SavedWorkSender(private val context: Context, private val environment: App
                         if(acknowledged!=null)payload.put("visitId",acknowledged.entityId) else payload.put("localVisitRequestId",photo.checkInRequestId)
                         JSONObject().put("clientOpId",photo.localId).put("opType","evidence.attach").put("clientTime",photo.capturedAt)
                             .put("dependsOn",JSONArray().put(photo.checkInRequestId)).put("payload",payload).also {
-                                field.putLocalCache("local.savedPhotoWire",photo.localId,it.toString(),photo.createdAt,"")
+                                field.putSavedWorkState("local.savedPhotoWire",photo.localId,it.toString(),photo.createdAt,"")
                             }
                     }
                     val result=upload(device,listOf(operation)).getJSONArray("results").getJSONObject(0)
                     check(result.getString("clientOpId")==photo.localId && result.getString("opType")=="evidence.attach")
                     check(result.getString("status")=="review")
+                    field.putSavedWorkState("local.savedPhotoDecision",photo.localId,result.getString("code"),photo.createdAt,"")
                     if(result.getString("decision")=="pending") {
                         waiting=true
                         sendPhoto(result.getString("reviewId"),photo)
                     }
                     rememberResult(photo.localId,result)
-                    field.putLocalCache("local.savedPhotoDecision",photo.localId,result.getString("code"),photo.createdAt,"")
                 }
             } finally {field.resetSending();field.close()}
         }

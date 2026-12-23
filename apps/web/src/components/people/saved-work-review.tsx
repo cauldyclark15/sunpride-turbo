@@ -136,6 +136,10 @@ export function InlineEvidence({
   const photos = new Set<string>();
   const signatures: { name?: string; strokes: unknown[] }[] = [];
   function collect(value: unknown, key = "") {
+    if (typeof value === "string" && /photo.*base64/i.test(key)) {
+      if (value) photos.add(value);
+      return;
+    }
     if (typeof value === "string" && /signature/i.test(key)) {
       try {
         collect(JSON.parse(value) as unknown, key);
