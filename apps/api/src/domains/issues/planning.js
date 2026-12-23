@@ -3,6 +3,7 @@ import * as S from "./service.js";
 import { issueDto } from "./queries.js";
 import { historySummaries } from "./history.js";
 import { readProofs } from "./proof.js";
+import { testSignsJoin } from "./test-signs.js";
 
 /** @typedef {import('@sunpride/db/client').Db} Db */
 /** @typedef {S.Actor} Actor */
@@ -209,7 +210,7 @@ export async function review(db, b, a) {
  * @param {Db} db @param {Actor} actor */
 export async function planning(db, actor) {
   const rows =
-    await db`select i.*,coalesce(i.reporter_label,r.name,'Agent') as reporter_name,a.name as assignee_name from issues i left join profiles r on r.id=i.reporter_id left join profiles a on a.id=i.assignee_id where not i.archived and (${actor.role !== "sales"} or i.reporter_id=${actor.profileId}) order by case i.priority when 'critical' then 0 when 'high' then 1 when 'medium' then 2 else 3 end,i.number`;
+    await db`select i.*,evidence.*,coalesce(i.reporter_label,r.name,'Agent') as reporter_name,a.name as assignee_name from issues i left join profiles r on r.id=i.reporter_id left join profiles a on a.id=i.assignee_id ${testSignsJoin(db)} where not i.archived and (${actor.role !== "sales"} or i.reporter_id=${actor.profileId}) order by case i.priority when 'critical' then 0 when 'high' then 1 when 'medium' then 2 else 3 end,i.number`;
   const sprints =
     await db`select id,name,goal,description,to_char(start_date,'YYYY-MM-DD') as "startDate",to_char(end_date,'YYYY-MM-DD') as "endDate",closed_at as "closedAt" from issue_sprints order by start_date,id`;
   const waves =
@@ -280,7 +281,7 @@ export function burnup(s, members, events, today) {
 export async function sprintDetail(db, id, actor) {
   const s = await sprint(db, id);
   const members =
-    await db`select m.*,i.*,m.id as membership_id,m.sprint_id as membership_sprint_id,coalesce(i.reporter_label,p.name,'Agent') as reporter_name from issue_sprint_items m join issues i on i.id=m.issue_id left join profiles p on p.id=i.reporter_id where m.sprint_id=${s.id} and (${actor.role !== "sales"} or i.reporter_id=${actor.profileId}) order by m.joined_at,m.id`;
+    await db`select m.*,i.*,evidence.*,m.id as membership_id,m.sprint_id as membership_sprint_id,coalesce(i.reporter_label,p.name,'Agent') as reporter_name from issue_sprint_items m join issues i on i.id=m.issue_id left join profiles p on p.id=i.reporter_id ${testSignsJoin(db)} where m.sprint_id=${s.id} and (${actor.role !== "sales"} or i.reporter_id=${actor.profileId}) order by m.joined_at,m.id`;
   const history =
     await db`select a.* from issue_activity a join issues i on i.id=a.issue_id where a.kind='status_changed' and exists(select 1 from issue_sprint_items m where m.sprint_id=${s.id} and m.issue_id=i.id) and (${actor.role !== "sales"} or i.reporter_id=${actor.profileId}) order by a.created_at,a.id`;
   const reviews =

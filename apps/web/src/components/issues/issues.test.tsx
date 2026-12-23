@@ -324,6 +324,7 @@ const card: IssueCard = {
   assigneeName: "Ben",
   commentCount: 2,
   attachmentCount: 3,
+  fileCount: 3,
   lastCommentAt: timestamp,
   lastCommentAuthorName: "Ben",
   createdAt: timestamp,
@@ -375,6 +376,7 @@ const detail: IssueDetail = {
     reporterId: id("ana"),
     commentCount: 1,
     attachmentCount: 3,
+    fileCount: 3,
     createdAt: timestamp,
     updatedAt: timestamp,
   },
@@ -487,7 +489,7 @@ describe("issue board and list", () => {
       "Reporter: Ana",
       "Latest comment: Ben",
       "2 comments",
-      "3 attachments",
+      "Files 3",
       "2026",
     ])
       expect(html).toContain(text);

@@ -23,6 +23,7 @@ import {
 import { IssueAccessState, IssuesHeader, useIssueAccess } from "./issue-access";
 import { IssuesBoard, type IssueMove } from "./issues-board";
 import { IssuesList } from "./issues-list";
+import { TestHelpFilter } from "./test-help-filter";
 const initialFilters = {
   search: "",
   area: "",
@@ -171,7 +172,7 @@ export function IssuesPage() {
                   "Open without an owner",
                   result.summary.unassigned,
                 ],
-                ["retest", "Ready to test", result.summary.readyForRetest],
+                ["retest", "For retest", result.summary.readyForRetest],
               ] as const
             ).map(([attention, label, count]) => (
               <Button
@@ -339,18 +340,11 @@ export function IssuesPage() {
             <option key={milestone}>{milestone}</option>
           ))}
         </select>
-        <select
-          aria-label="Filter test steps and proof"
+        <TestHelpFilter
           value={filters.proof}
-          onChange={(e) => filter("proof", e.target.value)}
-        >
-          <option value="">All test instructions</option>
-          <option value="steps">Steps added</option>
-          <option value="proof">Proof attached</option>
-          <option value="both">Steps and proof added</option>
-          <option value="missing_steps">No steps yet</option>
-          <option value="missing_proof">No proof yet</option>
-        </select>
+          counts={result?.proofCounts}
+          onChange={(value) => filter("proof", value)}
+        />
         <select
           aria-label="Issue scope"
           value={filters.archived ? "archived" : "active"}

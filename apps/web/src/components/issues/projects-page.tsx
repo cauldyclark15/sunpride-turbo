@@ -31,6 +31,9 @@ import { IssuesPage } from "./issues-page";
 import { IssueDetailPage } from "./issue-detail-page";
 import { IssuePriorityPill, IssueStatusPill } from "./issue-pills";
 import { IssueHistoryCounts } from "./issue-history";
+import { IssueTestSigns } from "./issue-test-signs";
+import { TestHelpFilter } from "./test-help-filter";
+import { matchesTestHelp, testHelpCounts } from "./test-help";
 import { formatDate } from "../../lib/format";
 import "./planning.css";
 
@@ -116,7 +119,7 @@ export function PlanningList({
       className="min-w-0 rounded-xl border border-border bg-surface"
     >
       <div className="overflow-x-auto">
-        <div className="min-w-[640px] divide-y divide-border">
+        <div className="divide-y divide-border">
           {issues.slice((current - 1) * 30, current * 30).map((i) => (
             <div
               key={i._id}
@@ -125,7 +128,7 @@ export function PlanningList({
                 e.dataTransfer.setData("text/plain", i._id);
                 e.dataTransfer.effectAllowed = "move";
               }}
-              className="flex min-h-12 items-center gap-3 px-3 hover:bg-surface-secondary"
+              className="grid min-h-12 grid-cols-[auto_minmax(0,1fr)] items-center gap-3 p-3 hover:bg-surface-secondary sm:flex"
             >
               <IssuePriorityPill priority={i.priority} />
               <button
@@ -137,16 +140,15 @@ export function PlanningList({
                   {i.key}
                 </span>
                 <span className="min-w-0">
-                  <span className="block truncate" title={i.title}>
+                  <span className="block break-words" title={i.title}>
                     {i.title}
-                  </span>
-                  <span className="block text-xs text-muted">
-                    {i.hasTestSteps ? "Steps added" : "No steps yet"} ·{" "}
-                    {i.hasTestProof ? "Proof attached" : "No proof yet"}
                   </span>
                   <IssueHistoryCounts summary={i.historySummary} />
                 </span>
               </button>
+              <div className="col-span-2 sm:max-w-64">
+                <IssueTestSigns issue={i} />
+              </div>
               <span className="hidden text-xs text-muted xl:inline">
                 {i.area}
               </span>
@@ -325,12 +327,6 @@ export function ProjectIssuesPage() {
         (!priority || i.priority === priority) &&
         (!reporter || i.reporterId === reporter) &&
         (!status || i.status === status) &&
-        (!proofFilter ||
-          (proofFilter === "steps" && i.hasTestSteps) ||
-          (proofFilter === "proof" && i.hasTestProof) ||
-          (proofFilter === "both" && i.hasTestSteps && i.hasTestProof) ||
-          (proofFilter === "missing_steps" && !i.hasTestSteps) ||
-          (proofFilter === "missing_proof" && !i.hasTestProof)) &&
         (!waveParam || i.waveId === waveParam),
     );
   const backlog = filtered(
@@ -363,6 +359,8 @@ export function ProjectIssuesPage() {
           ),
       ),
     );
+  const proofCounts = testHelpCounts(rows);
+  rows = rows.filter((i) => matchesTestHelp(i, proofFilter));
   const counts = Object.fromEntries(
     ISSUE_STATUSES.map((s) => [s, rows.filter((i) => i.status === s).length]),
   ) as Record<IssueStatus, number>;
@@ -729,18 +727,11 @@ export function ProjectIssuesPage() {
                       </option>
                     ))}
                 </select>
-                <select
-                  aria-label="Filter test steps and proof"
+                <TestHelpFilter
                   value={proofFilter}
-                  onChange={(e) => setProofFilter(e.target.value)}
-                >
-                  <option value="">All test instructions</option>
-                  <option value="steps">Steps added</option>
-                  <option value="proof">Proof attached</option>
-                  <option value="both">Steps and proof added</option>
-                  <option value="missing_steps">No steps yet</option>
-                  <option value="missing_proof">No proof yet</option>
-                </select>
+                  counts={proofCounts}
+                  onChange={setProofFilter}
+                />
                 <select
                   aria-label="Filter status"
                   value={status}

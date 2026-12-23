@@ -12,6 +12,7 @@ import {
 import type { IssueCard } from "./issue-access";
 import { IssuePriorityPill } from "./issue-pills";
 import { IssueTimestamp } from "./issue-timestamp";
+import { IssueTestSigns } from "./issue-test-signs";
 export type IssueMove = {
   issueId: string;
   status: IssueStatus;
@@ -165,13 +166,6 @@ export function IssuesBoard({
                             </p>
                           </div>
                         </div>
-                        <p className="text-xs text-muted">
-                          {issue.hasTestSteps ? "Steps added" : "No steps yet"}{" "}
-                          ·{" "}
-                          {issue.hasTestProof
-                            ? "Proof attached"
-                            : "No proof yet"}
-                        </p>
                         <div className="flex flex-wrap gap-1.5">
                           <span className="rounded-md bg-default-soft px-2 py-0.5 text-xs text-muted">
                             {issue.area}
@@ -206,18 +200,9 @@ export function IssuesBoard({
                             />
                             {issue.commentCount}
                           </span>
-                          <span
-                            className="inline-flex items-center gap-1"
-                            aria-label={`${issue.attachmentCount} attachments`}
-                          >
-                            <WorkspaceIcon
-                              name="attachment"
-                              className="size-3.5"
-                            />
-                            {issue.attachmentCount}
-                          </span>
                         </div>
                       </Link>
+                      <IssueTestSigns issue={issue} />
                     </article>
                   ))
                 ) : (

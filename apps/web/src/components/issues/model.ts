@@ -1,3 +1,4 @@
+import type { TestHelpCounts } from "./test-help";
 import type { IssuePriority, IssueStatus } from "../../lib/issues";
 export type IssueAccess = {
   canRead: boolean;
@@ -22,6 +23,9 @@ export type IssueHistoryEvent = {
 export type Issue = {
   hasTestSteps?: boolean;
   hasTestProof?: boolean;
+  screenshotCount?: number;
+  recordingCount?: number;
+  fileCount?: number;
   historySummary?: IssueHistorySummary;
   _id: string;
   number: number;
@@ -62,6 +66,7 @@ export type IssueCard = Omit<Issue, "archived"> & {
 export type IssueBoard = {
   issues: IssueCard[];
   counts: Record<IssueStatus, number>;
+  proofCounts?: TestHelpCounts;
   milestones: string[];
   truncated: boolean;
   total: number;

@@ -9,6 +9,10 @@ import { AttachmentRenderer } from "./attachment-renderer";
 import { IssueStatusPill } from "./issue-pills";
 import { IssueTimestamp } from "./issue-timestamp";
 import { IssueHistoryCounts } from "./issue-history";
+import { IssueTestSigns } from "./issue-test-signs";
+import { TestHelpFilter } from "./test-help-filter";
+import { matchesTestHelp, testHelpCounts } from "./test-help";
+import { useState } from "react";
 
 export function downloadCsv(text: string, name: string) {
   const url = URL.createObjectURL(
@@ -61,6 +65,7 @@ export function ReviewIssue({
           )}
         </div>
       </header>
+      <IssueTestSigns issue={issue} />
       {access.canWrite && !issue.archived ? (
         <IssueReviewActions
           issueId={issue._id}
@@ -138,6 +143,8 @@ export function SprintReviewPage({
   onSaved: () => Promise<unknown>;
   onOpen: (number: number) => void;
 }) {
+  const [proofFilter, setProofFilter] = useState("");
+  const visible = detail.issues.filter((i) => matchesTestHelp(i, proofFilter));
   const pass = detail.issues.filter((i) => i.reviews[0]?.result === "pass");
   const fail = detail.issues.filter((i) => i.reviews[0]?.result === "fail");
   const unchecked = detail.issues.length - pass.length - fail.length;
@@ -177,8 +184,13 @@ export function SprintReviewPage({
         Follow the test from the start. Write the steps and what happened,
         attach a screen recording or picture, then choose Pass or Fail.
       </p>
-      {detail.issues.length ? (
-        detail.issues.map((issue) => (
+      <TestHelpFilter
+        value={proofFilter}
+        counts={testHelpCounts(detail.issues)}
+        onChange={setProofFilter}
+      />
+      {visible.length ? (
+        visible.map((issue) => (
           <ReviewIssue
             key={issue._id}
             issue={issue}
@@ -190,7 +202,9 @@ export function SprintReviewPage({
         ))
       ) : (
         <p className="py-10 text-center text-muted">
-          No issues in this sprint yet. Add some from the backlog.
+          {detail.issues.length
+            ? "No issues match this filter. Choose All test help to see the sprint."
+            : "No issues in this sprint yet. Add some from the backlog."}
         </p>
       )}
       <div className="issue-review-print hidden">

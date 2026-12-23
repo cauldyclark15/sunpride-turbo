@@ -5,6 +5,7 @@ import { Pager } from "@sunpride/ui";
 import type { IssueCard } from "./issue-access";
 import { IssuePriorityPill, IssueStatusPill } from "./issue-pills";
 import { IssueTimestamp } from "./issue-timestamp";
+import { IssueTestSigns } from "./issue-test-signs";
 export function IssuesList({ issues }: { issues: IssueCard[] }) {
   const [page, setPage] = useState(1);
   const currentPage = Math.min(
@@ -18,8 +19,8 @@ export function IssuesList({ issues }: { issues: IssueCard[] }) {
       className="overflow-hidden rounded-2xl border border-border bg-surface"
     >
       <div className="overflow-x-auto">
-        <table className="w-full text-left text-[13px]">
-          <thead>
+        <table className="block w-full text-left text-[13px] sm:table">
+          <thead className="hidden sm:table-header-group">
             <tr className="h-12 border-b border-separator text-[11px] uppercase tracking-wide text-muted">
               {[
                 "Issue",
@@ -36,19 +37,19 @@ export function IssuesList({ issues }: { issues: IssueCard[] }) {
               ))}
             </tr>
           </thead>
-          <tbody>
+          <tbody className="block sm:table-row-group">
             {rows.length ? (
               rows.map((issue) => (
                 <tr
                   key={issue._id}
-                  className="h-[52px] border-b border-separator last:border-b-0 hover:bg-surface-hover"
+                  className="grid grid-cols-2 gap-y-2 border-b border-separator py-3 last:border-b-0 hover:bg-surface-hover sm:table-row sm:h-[52px] sm:py-0"
                 >
-                  <td className="min-w-60 px-4 py-2">
+                  <td className="col-span-2 min-w-0 px-4 py-2 sm:min-w-60">
                     <Link
                       href={`/issues/${issue.number}`}
                       className="block focus-visible:outline-2 focus-visible:outline-accent"
                     >
-                      <span className="block text-sm font-medium">
+                      <span className="block break-words text-sm font-medium">
                         {issue.title}
                       </span>
                       <span className="font-mono text-xs text-muted">
@@ -56,23 +57,18 @@ export function IssuesList({ issues }: { issues: IssueCard[] }) {
                       </span>
                     </Link>
                   </td>
-                  <td className="min-w-40 px-4 text-xs">
-                    <span className="block">
-                      {issue.hasTestSteps ? "Steps added" : "No steps yet"}
-                    </span>
-                    <span className="block text-muted">
-                      {issue.hasTestProof ? "Proof attached" : "No proof yet"}
-                    </span>
+                  <td className="col-span-2 min-w-0 px-4 text-xs sm:min-w-40">
+                    <IssueTestSigns issue={issue} />
                   </td>
                   <td className="px-4">{issue.area}</td>
-                  <td className="whitespace-nowrap px-4">
+                  <td className="px-4 sm:whitespace-nowrap">
                     <IssueStatusPill status={issue.status} />
                   </td>
                   <td className="px-4">
                     <IssuePriorityPill priority={issue.priority} />
                   </td>
                   <td className="px-4">{issue.assigneeName ?? "Unassigned"}</td>
-                  <td className="min-w-56 px-4 text-xs text-muted">
+                  <td className="col-span-2 min-w-0 px-4 text-xs text-muted sm:min-w-56">
                     <IssueTimestamp value={issue.updatedAt} />
                   </td>
                 </tr>

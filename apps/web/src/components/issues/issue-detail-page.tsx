@@ -493,6 +493,7 @@ function IssueDetailContent({
       <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="grid min-w-0 content-start gap-4">
           <HowToTest
+            anchorId="how-to-test"
             key={detail.proof?.version ?? 0}
             proof={detail.proof}
             title={`${detail.key} · ${issue.title}`}

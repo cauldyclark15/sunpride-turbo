@@ -4,6 +4,12 @@ import * as C from "./constants.js";
 import { enumValue, uuid, requireIssueAccess } from "./service.js";
 import { historySummaries, issueHistory } from "./history.js";
 import { readProofs } from "./proof.js";
+import {
+  testSignsJoin,
+  matchesTestHelp,
+  testHelpCounts,
+  TEST_HELP_FILTERS,
+} from "./test-signs.js";
 /** @typedef {import('@sunpride/db/client').Db} Db */
 /** @param {any} v */
 const ms = (v) => (v == null ? undefined : new Date(v).getTime());
@@ -34,6 +40,9 @@ export function issueDto(r) {
     attachmentCount: r.attachment_count,
     hasTestSteps: r.test_steps_available ?? false,
     hasTestProof: r.test_proof_available ?? false,
+    screenshotCount: r.test_screenshot_count ?? 0,
+    recordingCount: r.test_recording_count ?? 0,
+    fileCount: r.other_file_count ?? 0,
     createdAt: ms(r.created_at),
     updatedAt: ms(r.updated_at),
     lastCommentAt: ms(r.last_comment_at),
@@ -79,7 +88,14 @@ export async function board(db, filters, actor, agent = false) {
       ? null
       : enumValue(
           filters.proof,
-          ["steps", "proof", "both", "missing_steps", "missing_proof"],
+          [
+            ...TEST_HELP_FILTERS,
+            "steps",
+            "proof",
+            "both",
+            "missing_steps",
+            "missing_proof",
+          ],
           "test instructions filter",
         );
   const search = String(filters.search ?? "")
@@ -87,9 +103,10 @@ export async function board(db, filters, actor, agent = false) {
     .toLowerCase();
   if (search.length > 200) throw invalid("Search is too long");
   // Filter BEFORE applying the display bound; counts cover every matching source row.
-  const rows =
-    await db`select i.*,coalesce(i.reporter_label,r.name,'Agent') as reporter_name,a.name as assignee_name,coalesce(i.last_comment_author_label,c.name,'Agent') as last_comment_author_name
+  const sourceRows =
+    await db`select i.*,evidence.*,coalesce(i.reporter_label,r.name,'Agent') as reporter_name,a.name as assignee_name,coalesce(i.last_comment_author_label,c.name,'Agent') as last_comment_author_name
     from issues i left join profiles r on r.id=i.reporter_id left join profiles a on a.id=i.assignee_id left join profiles c on c.id=i.last_comment_author_id
+    ${testSignsJoin(db)}
     where i.archived=${archived}
     and (${actor.role !== "sales"} or i.reporter_id=${actor.profileId})
     and (${filters.area ?? null}::text is null or i.area=${filters.area ?? null})
@@ -97,10 +114,15 @@ export async function board(db, filters, actor, agent = false) {
     and (${filters.milestone ?? null}::text is null or i.milestone=${filters.milestone ?? null})
     and (${reporterId}::uuid is null or i.reporter_id=${reporterId})
     and (${assigneeId}::text is null or (${assigneeId}='unassigned' and i.assignee_id is null) or i.assignee_id::text=${assigneeId})
-    and (${proof}::text is null or (${proof}='steps' and i.test_steps_available) or (${proof}='proof' and i.test_proof_available) or (${proof}='both' and i.test_steps_available and i.test_proof_available) or (${proof}='missing_steps' and not i.test_steps_available) or (${proof}='missing_proof' and not i.test_proof_available))
     and (${search}='' or position(${search} in i.search_text)>0)
     and (${attention}::text is null or (${attention}='urgent' and i.status<>'completed' and i.priority in ('high','critical')) or (${attention}='unassigned' and i.status<>'completed' and i.assignee_id is null) or (${attention}='retest' and i.status='for_retest'))
     order by i.updated_at desc,i.number desc`;
+  const proofCounts = testHelpCounts(
+    sourceRows.filter((/** @type {any} */ r) => !status || r.status === status),
+  );
+  const rows = sourceRows.filter((/** @type {any} */ r) =>
+    matchesTestHelp(r, proof),
+  );
   /** @type {Record<string,number>} */ const counts = Object.fromEntries(
     C.ISSUE_STATUSES.map((s) => [s, 0]),
   );
@@ -125,13 +147,12 @@ export async function board(db, filters, actor, agent = false) {
   }));
   const open = rows.filter((/** @type {any} */ r) => r.status !== "completed");
   const history =
-    await db`select a.kind,a.to_status,a.created_at from issue_activity a join issues i on i.id=a.issue_id where i.archived=${archived} and (${actor.role !== "sales"} or i.reporter_id=${actor.profileId}) and a.created_at >= now()-interval '14 days'
+    await db`select a.kind,a.to_status,a.created_at from issue_activity a join issues i on i.id=a.issue_id where i.id in ${db(rows.length ? rows.map((/** @type {any} */ r) => r.id) : ["00000000-0000-0000-0000-000000000000"])} and i.archived=${archived} and (${actor.role !== "sales"} or i.reporter_id=${actor.profileId}) and a.created_at >= now()-interval '14 days'
     and (${filters.area ?? null}::text is null or i.area=${filters.area ?? null})
     and (${priority}::text is null or i.priority=${priority})
     and (${filters.milestone ?? null}::text is null or i.milestone=${filters.milestone ?? null})
     and (${reporterId}::uuid is null or i.reporter_id=${reporterId})
     and (${assigneeId}::text is null or (${assigneeId}='unassigned' and i.assignee_id is null) or i.assignee_id::text=${assigneeId})
-    and (${proof}::text is null or (${proof}='steps' and i.test_steps_available) or (${proof}='proof' and i.test_proof_available) or (${proof}='both' and i.test_steps_available and i.test_proof_available) or (${proof}='missing_steps' and not i.test_steps_available) or (${proof}='missing_proof' and not i.test_proof_available))
     and (${search}='' or position(${search} in i.search_text)>0)
     and (${attention}::text is null or (${attention}='urgent' and i.status<>'completed' and i.priority in ('high','critical')) or (${attention}='unassigned' and i.status<>'completed' and i.assignee_id is null) or (${attention}='retest' and i.status='for_retest'))`;
   const date = (/** @type {Date|number} */ value) =>
@@ -168,6 +189,7 @@ export async function board(db, filters, actor, agent = false) {
   return {
     issues,
     counts,
+    proofCounts,
     total: matching.length,
     truncated: matching.length > limit,
     milestones: [

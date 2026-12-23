@@ -1,6 +1,6 @@
 "use client";
 import Image from "next/image";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@heroui/react";
 import type { IssueAccess, IssueProof } from "./model";
 import { useIssueCommand } from "./data";
@@ -385,7 +385,9 @@ export function HowToTest({
   access,
   archived = false,
   review = true,
+  anchorId,
 }: {
+  anchorId?: string;
   proof?: IssueProof | null;
   title?: string;
   issueId: string;
@@ -395,8 +397,22 @@ export function HowToTest({
 }) {
   const [editing, setEditing] = useState(false);
   const printTarget = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!anchorId) return;
+    const jump = () => {
+      if (window.location.hash === `#${anchorId}`)
+        printTarget.current?.scrollIntoView({ block: "start" });
+    };
+    jump();
+    window.addEventListener("hashchange", jump);
+    return () => window.removeEventListener("hashchange", jump);
+  }, [anchorId]);
   return (
-    <div ref={printTarget} className="issue-how-to-test grid min-w-0 gap-3">
+    <div
+      ref={printTarget}
+      id={anchorId ?? `how-to-test-${issueId}`}
+      className="issue-how-to-test grid min-w-0 gap-3 scroll-mt-6"
+    >
       {review && access.canWrite && !archived ? (
         <IssueReviewActions issueId={issueId} access={access} />
       ) : null}
