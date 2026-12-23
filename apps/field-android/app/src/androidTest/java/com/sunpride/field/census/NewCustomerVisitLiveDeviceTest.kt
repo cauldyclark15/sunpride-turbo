@@ -82,10 +82,40 @@ class NewCustomerVisitLiveDeviceTest {
         assertNotNull(reopened.callFlow(customer.outletId))
         assertEquals(draft.serverOutletId, reopened.orderDrafts().single { it.draftId == draft.draftId }.serverOutletId)
         assertEquals(1, reopened.today(ready.deviceId, key, false).customers.count { it.outletId == customer.outletId })
+        file("reopen.json").writeText(JSONObject().put("keyAlias", alias).put("deviceId", ready.deviceId)
+            .put("outletId", customer.outletId).put("serverOutletId", customer.serverOutletId).put("draftId", draft.draftId)
+            .put("checkInRequestId", start.requestId).put("orderRequestId", submitted.submittedRequestId).toString())
         file("result.json").writeText(JSONObject().put("captureId", capture).put("outletId", customer.serverOutletId)
             .put("checkInRequestId", start.requestId).put("orderRequestId", submitted.submittedRequestId)
             .put("flowDefinitionId", ConfiguredFieldCalls.payload(start).getString("flowDefinitionId"))
             .put("captureSent", true).put("approved", true).put("visitSent", true).put("orderSent", true)
-            .put("reopened", true).put("sampleLocation", true).toString())
+            .put("reopened", true).put("sampleLocation", true).put("processId", android.os.Process.myPid()).toString())
+    }
+
+    @Test fun approvedCustomerAndOrderSurviveProcessReopen() {
+        val args = InstrumentationRegistry.getArguments()
+        assumeTrue("Opt-in SP-0408 process reopen proof absent", args.getString("sp408UsbReopen") == "SP-0408")
+        check(BuildConfig.DEBUG && BuildConfig.APPLICATION_ID == "com.sunpride.field.dev")
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val facts = JSONObject(File(context.filesDir, "sp408-reopen.json").readText())
+        val alias = facts.getString("keyAlias")
+        val key = KeystoreDeviceKey.loadOrCreate(context, alias)
+        val vault = KeystoreSessionVault(context, "$alias-session", "$alias-session-key")
+        val live = LiveFieldBackend(AppEnvironment("http://127.0.0.1:5000"), vault, context) { key }
+        assertTrue(live.isSignedIn)
+        assertEquals(facts.getString("deviceId"), live.cachedDeviceId)
+        val outletId = facts.getString("outletId")
+        assertNotNull(live.callFlow(outletId))
+        val draft = live.orderDrafts().single { it.draftId == facts.getString("draftId") }
+        assertEquals(outletId, draft.outletId)
+        assertEquals(facts.getString("serverOutletId"), draft.serverOutletId)
+        assertEquals(facts.getString("orderRequestId"), draft.submittedRequestId)
+        for (request in listOf("checkInRequestId", "orderRequestId")) {
+            assertEquals("done", live.visitStates().single { it.first.requestId == facts.getString(request) }.second)
+        }
+        val data = live.today(facts.getString("deviceId"), key, false, false)
+        assertEquals(1, data.customers.count { it.outletId == outletId && it.customerState == "active" })
+        File(context.filesDir, "sp408-reopened-process.json").writeText(JSONObject().put("processReopened", true)
+            .put("processId", android.os.Process.myPid()).toString())
     }
 }
