@@ -59,10 +59,12 @@ class NewCustomerVisitLiveDeviceTest {
         repeat(3) { if (live.censusSaved().none { it.captureId == capture && it.state == "done" }) live.today(ready.deviceId, key, true, false) }
         assertEquals("done", live.censusSaved().single { it.captureId == capture }.state)
         barrier("captured", JSONObject().put("captureId", capture))
+        val localOutletId = LocalCustomers.reference(capture)
         var data = live.today(ready.deviceId, key, true, false)
-        repeat(3) { if (data.customers.none { it.name == f.getString("name") && it.customerState == "active" }) data = live.today(ready.deviceId, key, true, false) }
-        val customer = data.customers.single { it.name == f.getString("name") }
-        assertEquals(LocalCustomers.reference(capture), customer.outletId)
+        repeat(3) { if (data.customers.none { it.outletId == localOutletId && it.customerState == "active" }) data = live.today(ready.deviceId, key, true, false) }
+        // Approval can choose the accounting customer's label; follow the capture identity.
+        val customer = data.customers.single { it.outletId == localOutletId }
+        assertEquals(localOutletId, customer.outletId)
         assertEquals("active", customer.customerState)
         val flow = checkNotNull(live.callFlow(customer.outletId))
         live.queueVisit("visit.checkIn", null, null, null, null, customer.outletId, listOf("sell"), "Sample new customer", null, null, null, fix())
@@ -72,11 +74,13 @@ class NewCustomerVisitLiveDeviceTest {
         assertEquals("done", live.visitStates().single { it.first.requestId == start.requestId }.second)
         val product = live.callSheet(customer.outletId)!!.lines.single()
         val draft = live.saveOrderDraft(null, start.clientVisitId, start.requestId, listOf(product.productId to 2))
+        assertEquals(customer.serverOutletId, draft.serverOutletId)
         val submitted = live.submitOrderDraft(draft.draftId, start.requestId)
         repeat(3) { if (live.visitStates().single { it.first.requestId == submitted.submittedRequestId }.second != "done") live.today(ready.deviceId, key, true, false) }
         assertEquals("done", live.visitStates().single { it.first.requestId == submitted.submittedRequestId }.second)
         val reopened = backend()
         assertNotNull(reopened.callFlow(customer.outletId))
+        assertEquals(draft.serverOutletId, reopened.orderDrafts().single { it.draftId == draft.draftId }.serverOutletId)
         assertEquals(1, reopened.today(ready.deviceId, key, false).customers.count { it.outletId == customer.outletId })
         file("result.json").writeText(JSONObject().put("captureId", capture).put("outletId", customer.serverOutletId)
             .put("checkInRequestId", start.requestId).put("orderRequestId", submitted.submittedRequestId)

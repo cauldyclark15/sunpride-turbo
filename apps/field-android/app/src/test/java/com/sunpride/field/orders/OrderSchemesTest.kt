@@ -67,4 +67,12 @@ class OrderSchemesTest {
         val missing=JSONObject(original.schemesJson!!).put("authority",JSONArray())
         assertTrue(OrderSubmission.totals(original.copy(schemesJson=missing.toString())).approvalRequired)
     }
+
+    @Test fun officeCreatedOutletCannotOverrideItsQuoteIdentityAndOlderDraftsStillDecode() {
+        val original=draft(fixtures().getJSONObject(2))
+        val forged=original.copy(outletId="other-store",serverOutletId=original.outletId)
+        assertNotNull(OrderSubmission.totals(forged).schemeProblem)
+        val old=JSONObject(OrderDraftCodec.encode(original)).apply { remove("serverOutletId") }
+        assertEquals(original,OrderDraftCodec.decode(old.toString()))
+    }
 }

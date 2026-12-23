@@ -1,5 +1,6 @@
 package com.sunpride.field.orders
 
+import com.sunpride.field.census.LocalCustomers
 import com.sunpride.schemes.NativeSchemeQuote
 import com.sunpride.schemes.SchemeLine
 import org.json.JSONObject
@@ -10,7 +11,9 @@ object OrderSchemes {
         val snapshot=draft.schemesJson ?: return base
         return try {
             val context=JSONObject(snapshot)
-            val quote=NativeSchemeQuote.evaluate(context,draft.outletId,draft.lines.map {
+            // The downloaded context stays untouched. Only an acknowledged local capture has two IDs.
+            val outletId=if(LocalCustomers.requestId(draft.outletId)!=null) draft.serverOutletId ?: draft.outletId else draft.outletId
+            val quote=NativeSchemeQuote.evaluate(context,outletId,draft.lines.map {
                 SchemeLine(it.productId,it.uom,Math.multiplyExact(it.quantity.toLong(),1000),it.unitPriceMinor)
             },now,false,retainOffline=true)
             val result=quote.result

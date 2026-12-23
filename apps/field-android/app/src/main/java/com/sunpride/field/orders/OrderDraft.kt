@@ -1,5 +1,6 @@
 package com.sunpride.field.orders
 
+import com.sunpride.field.census.LocalCustomers
 import com.sunpride.field.storage.CallSheet
 import com.sunpride.field.storage.FieldStore
 import com.sunpride.field.storage.OrderTerms
@@ -71,13 +72,15 @@ data class OrderDraft(
     val submittedRequestId: String? = null, val submittedAt: Long? = null,
     val priceList: OrderPriceList? = null,
     /** F-301 additive local/v2 intent field; absence preserves existing field-selling drafts. */
-    val requestedDeliveryDate: String? = null, val schemesJson: String? = null)
+    val requestedDeliveryDate: String? = null, val schemesJson: String? = null,
+    /** An acknowledged capture's office identity; keep outletId as the durable phone alias. */
+    val serverOutletId: String? = null)
 
 object OrderDraftCodec {
     private fun JSONObject.nullable(key: String): String? = if (!has(key) || isNull(key)) null else getString(key)
     fun encode(d: OrderDraft): String = JSONObject().put("draftId", d.draftId).put("clientVisitId", d.clientVisitId)
         .put("checkInRequestId", d.checkInRequestId).put("plannedVisitId", d.plannedVisitId ?: JSONObject.NULL)
-        .put("outletId", d.outletId).put("serviceDate", d.serviceDate)
+        .put("outletId", d.outletId).put("serverOutletId", d.serverOutletId ?: JSONObject.NULL).put("serviceDate", d.serviceDate)
         .put("requestedDeliveryDate", d.requestedDeliveryDate ?: JSONObject.NULL)
         .put("customerId", d.customerId ?: JSONObject.NULL).put("customerCode", d.customerCode ?: JSONObject.NULL)
         .put("territoryId", d.territoryId ?: JSONObject.NULL).put("territoryCode", d.territoryCode ?: JSONObject.NULL)
@@ -106,7 +109,7 @@ object OrderDraftCodec {
             o.getLong("createdAt"), o.getLong("updatedAt"), o.getString("priceAvailability"),
             // SP-0061 rows predate submission and omit both keys.
             o.nullable("submittedRequestId"), if (!o.has("submittedAt") || o.isNull("submittedAt")) null else o.getLong("submittedAt"),
-            if (!o.has("priceList") || o.isNull("priceList")) null else OrderTermsCodec.priceList(o.getJSONObject("priceList")), o.nullable("requestedDeliveryDate"),o.optJSONObject("schemes")?.toString())
+            if (!o.has("priceList") || o.isNull("priceList")) null else OrderTermsCodec.priceList(o.getJSONObject("priceList")), o.nullable("requestedDeliveryDate"),o.optJSONObject("schemes")?.toString(), o.nullable("serverOutletId"))
     }
 }
 
@@ -141,6 +144,13 @@ object OrderDraftRules {
     private fun payload(json: String) = JSONObject(json).getJSONObject("payload")
     private fun JSONObject.text(key: String): String? =
         if (!has(key) || isNull(key)) null else (opt(key) as? String)?.takeIf { it.isNotBlank() }
+
+    private suspend fun acknowledgedOutlet(store: FieldStore, outletId: String): String? {
+        val request = LocalCustomers.requestId(outletId) ?: return null
+        val capture = store.intent(request) ?: return null
+        if (LocalCustomers.payload(capture) == null) return null
+        return store.ack(request)?.entityId
+    }
 
     /** The open call this order belongs to: a non-rejected check-in with no End call yet. */
     private suspend fun openCheckIn(store: FieldStore, clientVisitId: String, checkInRequestId: String): JSONObject {
@@ -182,7 +192,8 @@ object OrderDraftRules {
         val draft = OrderDraft(existing?.draftId ?: uuid().lowercase(), clientVisitId, checkInRequestId,
             checkIn.text("plannedVisitId"), outletId, checkIn.getString("serviceDate"), customerId, customerCode,
             outlet?.text("territoryId"), outlet?.text("territoryCode"), outlet?.text("routeId"), sheet.revision,
-            lines, existing?.createdAt ?: now, now, priceList = terms?.priceList, requestedDeliveryDate = requestedDeliveryDate, schemesJson = terms?.schemesJson)
+            lines, existing?.createdAt ?: now, now, priceList = terms?.priceList, requestedDeliveryDate = requestedDeliveryDate, schemesJson = terms?.schemesJson,
+            serverOutletId = acknowledgedOutlet(store, outletId))
         validate(store, draft, existing)
         return draft
     }
@@ -211,6 +222,7 @@ object OrderDraftRules {
         if (draft.priceList != terms?.priceList || !sameSchemeTerms(draft.schemesJson, terms?.schemesJson) || staleLines(draft, sheet, terms).isNotEmpty())
             throw OrderDraftFailure(if (terms != null || draft.priceList != null || draft.lines.any { it.unitPriceMinor != null })
                 OrderDraftFailure.Code.PRICES_CHANGED else OrderDraftFailure.Code.CATALOG_CHANGED)
+        require(draft.serverOutletId == acknowledgedOutlet(store, draft.outletId)) { "Draft does not match its customer acknowledgement" }
         if(draft.schemesJson!=null && OrderSubmission.totals(draft).schemeProblem!=null) throw OrderDraftFailure(OrderDraftFailure.Code.PRICES_CHANGED)
         val outlet = store.outlets().firstOrNull { it.id == draft.outletId }?.let { JSONObject(it.json) }
         PresellDates.validate(outlet?.optJSONObject("callFlow"), draft.requestedDeliveryDate, draft.updatedAt)
