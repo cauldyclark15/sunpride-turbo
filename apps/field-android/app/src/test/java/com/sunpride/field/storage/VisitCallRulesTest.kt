@@ -40,6 +40,26 @@ class VisitCallRulesTest {
         VisitCallRules.requireStart("b", "b", day, plans, rows)
         assertEquals("24 min", VisitCallRules.timeSpent(rows))
     }
+    @Test fun blockingVisitIsNamedAndAClosedOneDoesNotBlock() {
+        fun served(id: String, state: String) = SnapshotItem(id, JSONObject().put("outletId", id)
+            .put("serverExecution", JSONObject().put("state", state)).toString(), day)
+        val plans = listOf(plan("a", 0), plan("b", 1))
+        val unplanned = start("x", planned = false)
+        // An off-plan call has no row in today's plan; it is still the one named.
+        assertEquals(OpenCall("x", null, true), VisitCallRules.openCall(day, plans, listOf(unplanned to "done")))
+        assertNull(VisitCallRules.openCall(day, plans, listOf(unplanned to "done", end(unplanned) to "pending")))
+        assertNull(VisitCallRules.openCall(day, plans, listOf(unplanned to "review")))
+        // Open only on the office's copy.
+        assertEquals(OpenCall("a", "a", false),
+            VisitCallRules.openCall(day, listOf(served("a", "checked-in")), emptyList()))
+        // Started here and accepted, then closed by the office: nothing is open, so Start works.
+        val a = start("a")
+        val closedByOffice = listOf(served("a", "checked-out"), plan("b", 1))
+        assertNull(VisitCallRules.openCall(day, closedByOffice, listOf(a to "done")))
+        VisitCallRules.requireStart("b", "b", day, closedByOffice, listOf(a to "done"))
+        // A Start still waiting to be sent is newer than the office's copy and keeps blocking.
+        assertEquals(OpenCall("a", "a", true), VisitCallRules.openCall(day, closedByOffice, listOf(a to "pending")))
+    }
     @Test fun productiveFactsComeFromRecordedActivitiesNotTheEndOutcome() {
         val a = start("a")
         fun activity(kind: String) = VisitIntentFactory.create(scope, "visit.activity", a.clientVisitId, a.requestId,

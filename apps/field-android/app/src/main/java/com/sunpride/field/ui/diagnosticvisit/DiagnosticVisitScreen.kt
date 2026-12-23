@@ -104,8 +104,11 @@ fun DiagnosticVisitScreen(visit: VisitDisplay, controller: FieldController, loca
     }
     val related = controller.relatedCall(visit)
     val checkedIn = com.sunpride.field.storage.VisitCallRules.started(related)
-    val checkedOut = com.sunpride.field.storage.VisitCallRules.closed(related)
+    val checkedOut = com.sunpride.field.storage.VisitCallRules.closed(related) || controller.endedElsewhere(visit)
     val startFailure = controller.startFailure(visit)
+    // SP-0432: name the visit that blocks Start, and open it with one tap when this phone can finish it.
+    val blocking = if (!checkedIn && startFailure?.code == com.sunpride.field.storage.VisitRuleFailure.Code.CALL_OPEN)
+        controller.openCall() else null
     val flow = controller.diagnosticFlow
     val canDeviate = flow != null && startFailure?.code == com.sunpride.field.storage.VisitRuleFailure.Code.MCP_ORDER
     val intents = controller.visitIntents(visit)
@@ -421,7 +424,7 @@ fun DiagnosticVisitScreen(visit: VisitDisplay, controller: FieldController, loca
                 }
             }
             if (!checkedIn) startFailure?.let {
-                Text(it.code.text, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("start-blocked"))
+                if (blocking == null) Text(it.code.text, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("start-blocked"))
             }
             if (related.isNotEmpty()) SectionCard("Activity · ${related.size}") {
                 related.forEach { (intent, state) ->
@@ -451,7 +454,16 @@ fun DiagnosticVisitScreen(visit: VisitDisplay, controller: FieldController, loca
             }
             androidx.compose.foundation.layout.Spacer(Modifier.height(12.dp))
         }
-        if (!checkedIn) PrimaryBottomButton(if (capturing) "Getting location…" else "Start", { record("visit.checkIn") }, Modifier.testTag("diagnostic-checkin"),
+        blocking?.let { (call, other) ->
+            com.sunpride.field.ui.NoticeCard(
+                if (call.onThisPhone) "Visit still open at ${other.outlet}. End it first."
+                else "Visit still open at ${other.outlet}. It was not started on this phone's current setup, so it cannot be ended here. End it on the phone that started it. Otherwise you can start visits again tomorrow.",
+                tone = com.sunpride.field.ui.Look.Tone.WARN, textTag = "start-blocked")
+            androidx.compose.foundation.layout.Spacer(Modifier.height(12.dp))
+        }
+        if (blocking?.first?.onThisPhone == true) PrimaryBottomButton("Open that visit",
+            { controller.openDiagnostic(blocking.second) }, Modifier.testTag("open-blocking-visit"), !controller.busy)
+        else if (!checkedIn && !checkedOut) PrimaryBottomButton(if (capturing) "Getting location…" else "Start", { record("visit.checkIn") }, Modifier.testTag("diagnostic-checkin"),
             !controller.busy && !capturing && (startFailure == null || canDeviate && sequenceReason.isNotBlank()) &&
                 (visit.plannedVisitId != null || intents.isNotEmpty()))
         else if (!checkedOut && review != null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {

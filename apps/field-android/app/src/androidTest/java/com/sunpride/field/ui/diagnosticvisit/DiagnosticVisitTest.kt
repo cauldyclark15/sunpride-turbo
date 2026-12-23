@@ -754,10 +754,9 @@ class DiagnosticVisitTest {
         rule.waitUntil(10_000) { backend.visitStates().size == 1 }
         rule.onNodeWithTag("visit-back").performClick()
         rule.onAllNodesWithTag("diagnostic-open")[1].performScrollTo().performClick()
-        rule.onNodeWithTag("diagnostic-checkin").assertIsNotEnabled()
-        rule.onNodeWithTag("start-blocked").assertTextContains("Finish the open call first")
-        rule.onNodeWithTag("visit-back").performClick()
-        rule.onAllNodesWithTag("diagnostic-open")[0].performScrollTo().performClick()
+        // SP-0432: the blocked screen names the open store and opens it with one tap.
+        rule.onNodeWithTag("start-blocked").assertTextContains("Visit still open at First", substring = true)
+        rule.onNodeWithTag("open-blocking-visit").performClick()
         rule.onNodeWithTag("diagnostic-checkout").assertIsNotEnabled()
         rule.onNodeWithTag("diagnostic-outcome").performScrollTo().performClick() // completed
         rule.onNodeWithTag("diagnostic-outcome").performClick() // nonproductive

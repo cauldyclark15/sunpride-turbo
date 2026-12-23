@@ -15,6 +15,9 @@ class VisitRuleFailure(val code: Code) : IllegalStateException(code.text) {
     }
 }
 
+/** The visit that stops Start today. [onThisPhone] is false when only the office's copy knows it is open. */
+data class OpenCall(val outletId: String, val plannedVisitId: String?, val onThisPhone: Boolean)
+
 object VisitCallRules {
     private fun payload(intent: IntentRow) = JSONObject(intent.serializedOperation).getJSONObject("payload")
     private fun usable(state: String) = state in setOf("pending", "sending", "done")
@@ -52,20 +55,41 @@ object VisitCallRules {
         if (outcome !in setOf("completed", "nonproductive")) throw VisitRuleFailure(VisitRuleFailure.Code.OUTCOME_REQUIRED)
         if (!validOutcome(outcome, reason)) throw VisitRuleFailure(VisitRuleFailure.Code.REASON_REQUIRED)
     }
+    /** SP-0432: the office already closed this planned call after accepting its Start from this phone. */
+    fun endedElsewhere(plannedId: String?, plans: List<SnapshotItem>, rows: List<Pair<IntentRow, String>>) =
+        plannedId != null && plans.any { it.id == plannedId && ServerVisits.closed(it) } && rows.any {
+            it.first.kind == "visit.checkIn" && it.second == "done" &&
+                payload(it.first).optString("plannedVisitId") == plannedId
+        }
+    private fun localOpen(day: String, plans: List<SnapshotItem>, rows: List<Pair<IntentRow, String>>): OpenCall? =
+        rows.firstNotNullOfOrNull { (intent, state) ->
+            if (intent.kind != "visit.checkIn" || !usable(state)) return@firstNotNullOfOrNull null
+            val p = payload(intent)
+            val planned = p.optString("plannedVisitId").takeUnless { it.isBlank() || it == "null" }
+            if (p.optString("serviceDate") != day ||
+                closed(rows.filter { it.first.clientVisitId == intent.clientVisitId }) ||
+                endedElsewhere(planned, plans, rows)) null
+            else OpenCall(p.optString("outletId"), planned, true)
+        }
+    private fun serverOpen(day: String, plans: List<SnapshotItem>, rows: List<Pair<IntentRow, String>>): OpenCall? =
+        plans.firstNotNullOfOrNull { plan ->
+            if (!ServerVisits.open(plan)) return@firstNotNullOfOrNull null
+            val outlet = JSONObject(plan.json).getString("outletId")
+            if (closed(related(plan.id, outlet, day, rows))) null else OpenCall(outlet, plan.id, false)
+        }
+    fun openCall(day: String, plans: List<SnapshotItem>, rows: List<Pair<IntentRow, String>>): OpenCall? =
+        localOpen(day, plans, rows) ?: serverOpen(day, plans, rows)
     fun startFailure(plannedId: String?, outletId: String, day: String, plans: List<SnapshotItem>,
         rows: List<Pair<IntentRow, String>>): VisitRuleFailure? = try {
         requireStart(plannedId, outletId, day, plans, rows); null
     } catch (e: VisitRuleFailure) { e }
     fun requireStart(plannedId: String?, outletId: String, day: String, plans: List<SnapshotItem>,
         rows: List<Pair<IntentRow, String>>, sequenceReason: String? = null) {
-        val starts = rows.filter { (intent, state) -> intent.kind == "visit.checkIn" && usable(state) &&
-            payload(intent).optString("serviceDate") == day }
-        if (starts.any { start -> !closed(rows.filter { it.first.clientVisitId == start.first.clientVisitId }) })
+        if (localOpen(day, plans, rows) != null)
             throw VisitRuleFailure(VisitRuleFailure.Code.CALL_OPEN)
         if (started(related(plannedId, outletId, day, rows)))
             throw VisitRuleFailure(VisitRuleFailure.Code.ALREADY_STARTED)
-        if (plans.any { ServerVisits.open(it) &&
-                !closed(related(it.id, JSONObject(it.json).getString("outletId"), day, rows)) })
+        if (serverOpen(day, plans, rows) != null)
             throw VisitRuleFailure(VisitRuleFailure.Code.CALL_OPEN)
         if (plannedId == null) return // Unplanned calls have no MCP position.
         if (plans.any { it.id == plannedId && ServerVisits.closed(it) })

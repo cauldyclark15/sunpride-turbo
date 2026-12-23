@@ -1326,7 +1326,8 @@ class LiveFieldBackend(
                 val call = related.map { it.first to it.second.state }
                 visit.copy(status = when {
                     VisitCallRules.closed(call) -> "Done"
-                    VisitCallRules.started(call) -> "In progress"
+                    // SP-0432: a call the office already closed stays Done.
+                    VisitCallRules.started(call) && visit.status != "Done" -> "In progress"
                     else -> visit.status
                 }, timeSpent = VisitCallRules.timeSpent(call),
                     callFacts = com.sunpride.field.storage.ProductiveCall.factsOf(call))
@@ -2134,6 +2135,17 @@ class FieldController(
     private fun continuingCall(visit: VisitDisplay) = relatedCall(visit).filterNot { com.sunpride.field.storage.OutboxState.refused(it.second) }
     fun startFailure(visit: VisitDisplay) = VisitCallRules.startFailure(visit.plannedVisitId, visit.outletId,
         serviceDay(), plans(), diagnosticRows)
+    /** SP-0432: the visit that blocks Start, as a row that can be opened with its store's name. */
+    fun openCall(): Pair<com.sunpride.field.storage.OpenCall, VisitDisplay>? {
+        val call = VisitCallRules.openCall(serviceDay(), plans(), diagnosticRows) ?: return null
+        val planned = today.visits.firstOrNull { it.plannedVisitId == call.plannedVisitId && it.outletId == call.outletId }
+        if (call.plannedVisitId != null && planned != null) return call to planned
+        val name = (today.visits + today.unplannedOutlets).firstOrNull { it.outletId == call.outletId }?.outlet
+            ?: "a store no longer on your list"
+        return call to VisitDisplay(name, if (call.plannedVisitId == null) "Unplanned" else "Planned",
+            "In progress", call.outletId, call.plannedVisitId)
+    }
+    fun endedElsewhere(visit: VisitDisplay) = VisitCallRules.endedElsewhere(visit.plannedVisitId, plans(), diagnosticRows)
     fun recordCollection(amount: String, method: String, reference: String) = scope.launch(ui) {
         val visit = diagnostic ?: return@launch
         if (busy) return@launch

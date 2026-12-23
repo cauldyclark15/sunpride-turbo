@@ -654,8 +654,10 @@ fun FieldApp(
                         com.sunpride.field.ui.diagnosticvisit.CallSheetScreen(controller.diagnosticCallSheet!!, controller, modifier) }
                 // SP-0277: the visit form stays open while its own steps (order, photo, activity) cover it; closing the visit ends it.
                 controller.diagnostic != null && visits && ready -> TrackForm("visit", "new", abandonOnLeave = false) {
-                    com.sunpride.field.ui.diagnosticvisit.DiagnosticVisitScreen(
-                    controller.diagnostic!!, controller, location, controller::closeDiagnostic, modifier) }
+                    // SP-0432: "Open that visit" switches stores in place; typed fields must not carry over.
+                    androidx.compose.runtime.key(controller.diagnostic!!.outletId, controller.diagnostic!!.plannedVisitId) {
+                        com.sunpride.field.ui.diagnosticvisit.DiagnosticVisitScreen(
+                        controller.diagnostic!!, controller, location, controller::closeDiagnostic, modifier) } }
                 ready && page == "route" -> com.sunpride.field.ui.route.RouteScreen(controller.today, location,
                     onNavigate = { uri -> openMaps(context, uri) }, modifier = modifier,
                     onVisit = controller::openDiagnostic, visitEnabled = visits, offline = offline,
