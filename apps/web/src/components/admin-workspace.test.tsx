@@ -1612,10 +1612,9 @@ describe("Phones admin", () => {
     });
     expect(view).toContain("Android · Galaxy A55");
     expect(view).toContain("app 1.0");
-    expect(view).toContain("The server now refuses this phone");
-    expect(view).toContain("Work may remain only on the phone");
-    expect(view).toContain("may already have reached the office");
-    expect(view).toContain("Reconcile the received operations");
+    expect(view).toContain(
+      "Phone blocked. Check received work before entering it again.",
+    );
     expect(view).toContain("Check-in");
     expect(view).toContain("Maria Santos");
     expect(view).toContain("Who used this phone");

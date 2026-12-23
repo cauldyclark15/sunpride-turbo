@@ -1,5 +1,19 @@
 import { describe, expect, test } from "vitest";
-import { deviceHistoryReason, deviceHistoryTitle } from "./devices-admin";
+import {
+  deviceHistoryReason,
+  deviceHistoryTitle,
+  phoneWorkLabel,
+} from "./devices-admin";
+
+describe("SP-0382 received phone work reads in plain words", () => {
+  test("known work has words and unknown work never shows its code", () => {
+    expect(phoneWorkLabel("call.start")).toBe("Store visit started");
+    expect(phoneWorkLabel("truckweek.request")).toBe("Stock request");
+    expect(phoneWorkLabel("store.shift.open")).toBe("Shift opened");
+    expect(phoneWorkLabel("future.someThing")).toBe("Other work");
+    expect(phoneWorkLabel("constructor")).toBe("Other work");
+  });
+});
 
 // FLD-013: the phone History tab showed "device.handover_completed" and "[object Object]".
 describe("FLD-013 phone history reads in plain words", () => {

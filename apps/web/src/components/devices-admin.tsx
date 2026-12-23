@@ -164,6 +164,10 @@ const historyLabel: Record<string, string> = {
   "device.integrity_flag": "Integrity warning",
   "device.integrity_assessed": "Integrity checked",
   "device.integrity_exception": "Integrity exception",
+  "device.auto_accept_on": "Auto-accept turned on",
+  "device.auto_accept_off": "Auto-accept turned off",
+  "device.waiting_rejected": "Waiting phone refused",
+  "data.update": "Details changed",
 };
 
 /** FLD-013: plain words for every history event; an unknown event key is never shown raw. */
@@ -190,9 +194,86 @@ const operationLabel: Record<string, string> = {
   "visit.checkIn": "Check-in",
   "visit.activity": "Visit activity",
   "visit.checkOut": "Check-out",
-  "task.complete": "Task completed",
-  "collection.record": "Collection",
+  "task.complete": "Task done",
+  "collection.record": "Payment",
+  "evidence.attach": "Photo",
+  "merchandising.record": "Shelf check",
+  "call.start": "Store visit started",
+  "call.step": "Store visit step",
+  "call.close": "Store visit ended",
+  "availability.record": "Stock on shelf",
+  "availability.proposal": "Product list change",
+  "sale.record": "Sale",
+  "sale.void": "Sale cancelled",
+  "return.record": "Return",
+  "refund.record": "Refund",
+  "payment.record": "Payment",
+  "trip.start": "Trip started",
+  "trip.close": "Trip closed",
+  "load.confirm": "Van load checked",
+  "load.accept": "Van load accepted",
+  "reload.request": "More stock asked",
+  "reload.receive": "More stock received",
+  "unload.record": "Van unloaded",
+  "stop.record": "Store stop",
+  "crew.switch": "Crew change",
+  "truck.damage": "Damaged stock",
+  "temperature.record": "Temperature",
+  "returnable.record": "Returnable items",
+  "cash.reconcile": "Cash count",
+  "stock.reconcile": "Stock count",
+  "route.cash.handin": "Cash handed in",
+  "route.stock.confirm": "Van stock confirmed",
+  "route.audit.confirm": "Weekly check signed",
+  "route.store.capture": "New store",
+  "truckweek.request": "Stock request",
+  "truckweek.load": "Van loading",
+  "truckweek.capture": "Stock count",
+  "truckweek.check": "Weekly check",
+  "remittance.submit": "Money sent",
+  "collections.capture": "Collection",
+  "customer.amend": "Customer change",
+  "store.location": "Store location",
+  "census.draft": "New customer draft",
+  "census.capture": "New customer",
+  "jointcall.capture": "Joint visit",
+  "delivery.confirm": "Delivery",
+  "delivery.timing": "Delivery time",
+  "location.record": "Location",
+  "integrity.checkInRefused": "Check-in not allowed",
+  "fiscal.print": "Receipt printed",
+  "retail.capture": "Store report",
+  "workforce.prospect": "New lead",
+  "workforce.clockIn": "Work started",
+  "workforce.clockOut": "Work ended",
+  "dsr.visit.checkIn": "Check-in",
+  "dsr.visit.activity": "Visit activity",
+  "dsr.visit.checkOut": "Check-out",
+  "dsr.availability.record": "Stock on shelf",
+  "store.sale": "Sale",
+  "store.void": "Sale cancelled",
+  "store.refund": "Refund",
+  "store.refund.part": "Part refund",
+  "store.read": "Till report",
+  "store.receive": "Stock received",
+  "store.count": "Stock count",
+  "store.deposit": "Money deposit",
+  "store.customer": "Customer",
+  "store.print": "Receipt printed",
+  "store.cash": "Till cash",
+  "store.override": "Manager approval",
+  "store.shift.open": "Shift opened",
+  "store.shift.close": "Shift closed",
+  "store.shift.suspend": "Shift paused",
+  "store.shift.resume": "Shift resumed",
 };
+
+/** A phone record the office has no name for yet is never shown as its code. */
+export function phoneWorkLabel(kind: string): string {
+  return Object.hasOwn(operationLabel, kind)
+    ? operationLabel[kind]!
+    : "Other work";
+}
 
 export function DevicesAdmin() {
   const phonePerson = useSetupParam("phonePerson");
@@ -696,10 +777,7 @@ export function DevicesAdmin() {
                 </dl>
                 {device.status !== "active" ? (
                   <p className="rounded-xl bg-warning-soft p-3 text-[13px] text-warning-soft-foreground">
-                    The server now refuses this phone. Work may remain only on
-                    the phone, or may already have reached the office. Reconcile
-                    the received operations before supervised recovery or
-                    recapture.
+                    Phone blocked. Check received work before entering it again.
                   </p>
                 ) : null}
                 {device.profileId && !phonePerson ? (
@@ -745,7 +823,7 @@ export function DevicesAdmin() {
                       <ListRow
                         key={`${ack.kind}:${ack.clientRequestId}`}
                         icon={<WorkspaceIcon name="sync" />}
-                        title={operationLabel[ack.kind] ?? ack.kind}
+                        title={phoneWorkLabel(ack.kind)}
                         meta={formatManilaDateTime(ack.serverAt)}
                       />
                     ))}
