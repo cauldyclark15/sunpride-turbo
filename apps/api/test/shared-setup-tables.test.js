@@ -241,7 +241,7 @@ describe("SP-0422 authorized directory facts", () => {
   test("secondary complete reads include every import run and correction without widening access", async () => {
     const [d] =
       await h.db`insert into distributors(code,name,org_unit_id,status,source) values('SP422-COMPLETE','SAMPLE complete imports',${f.A},'accredited','sample') returning id`;
-    await h.db`insert into distributor_ingest_runs(distributor_id,source_key,payload_hash,adapter,created_by) select ${d.id},'SAMPLE complete file '||n,repeat('a',64),'canonical',${f.boss.id} from generate_series(1,206) n`;
+    await h.db`insert into distributor_ingest_runs(distributor_id,source_key,payload_hash,adapter,submitted_by) select ${d.id},'SAMPLE complete file '||n,repeat('a',64),'canonical',${f.boss.id} from generate_series(1,206) n`;
     await h.db`insert into distributor_staging_lines(run_id,ordinal,raw,status,reason) select id,0,jsonb_build_object('sample',true,'invoiceNo',source_key),'mapping','SAMPLE unmapped line' from distributor_ingest_runs where distributor_id=${d.id}`;
     const normal = await get(`distributors/secondary?distributorId=${d.id}`);
     expect(normal.status).toBe(200);
