@@ -33,7 +33,12 @@ import {
 import { signature, fieldChecks, installAudit, readAudit } from "./audit.js";
 import { writeAudit } from "../org/audit.js";
 import { fieldLoads, installPhoneLoading } from "./phone-loading.js";
-import { installOffice, officeCheck, receiveWeekCash, closeOfficeWeek } from "./office.js";
+import {
+  installOffice,
+  officeCheck,
+  receiveWeekCash,
+  closeOfficeWeek,
+} from "./office.js";
 
 const MAX_LINES = 300;
 const MAX_QTY = 100000000;
@@ -426,9 +431,11 @@ export async function weekRead(c) {
       // Read the checker's count and cash receipt in the same authorized transaction.
       // Locked reports use their frozen facts, not later remittance choices.
       return {
-        one: c.url.searchParams.get("format") === "print" && ["count", "cashier"].includes(report)
-          ? { ...one, audit: await readAudit(cc, w) }
-          : one,
+        one:
+          c.url.searchParams.get("format") === "print" &&
+          ["count", "cashier"].includes(report)
+            ? { ...one, audit: await readAudit(cc, w) }
+            : one,
       };
     }
     const all = await listWeeks(cc);
