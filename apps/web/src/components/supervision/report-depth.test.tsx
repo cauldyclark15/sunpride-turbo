@@ -8,6 +8,7 @@ import {
   salesColumns,
   salesDownload,
 } from "./report-depth";
+import { rowFacts } from "../list-page/row-facts";
 import { reportCsv } from "../../lib/report-csv";
 import type { TeamCockpit, TeamDsr } from "./depth-model";
 vi.mock("./report-api", () => ({
@@ -76,13 +77,16 @@ describe("owner depth", () => {
       "Planned today",
       "Visited prior week",
       "5 calls required",
-      "1 / 4",
-      "2 open · 1 overdue",
       "Prepare missing DAR",
       "Download",
       "Print / Save PDF",
     ])
       expect(html).toContain(label);
+    const ana = rowFacts(html, "private-person-identifier");
+    expect(ana).toContain("|Work-With done: 1|");
+    expect(ana).toContain("|Work-With required: 4|");
+    expect(ana).toContain("|Open actions: 2|");
+    expect(ana).toContain("|Overdue actions: 1|");
     expect(html).not.toContain("Export CSV");
     expect(html).toContain("text-danger");
     expect(html).toContain('href="/supervision?tab=talk"');
@@ -106,15 +110,13 @@ describe("owner depth", () => {
         }}
       />,
     );
-    const text = html
-      .replace(/<!-- -->/g, "")
-      .replace(/<span class="block[^>]*>([^<]*)<\/span>/g, "$1: ")
-      .replace(/<[^>]+>/g, "|");
+    const text = rowFacts(html, "private-person-identifier");
     for (const cell of [
       "Planned today: 0|",
       "Visited today: 0|",
       "Productive today: 0|",
-      "0 / Needs setup|",
+      "Work-With done: 0|",
+      "Work-With required: Needs setup|",
     ])
       expect(text).toContain(cell);
     expect(html).toContain("Call standard needs setup");
@@ -134,17 +136,20 @@ describe("owner depth", () => {
       '"2026-10-19"',
     ])
       expect(csv).toContain(cell);
-    const priorities = reportCsv(
-      priorityDownload(team, true),
-      team.rows.map((r) => ({ ...r, id: r.profileId })),
+    const rows = team.rows.map((r) => ({ ...r, id: r.profileId }));
+    const columns = priorityDownload(team, true);
+    const file = Object.fromEntries(
+      columns.map((c) => [c.label, c.text(rows[0]!)]),
     );
-    for (const cell of [
-      '"Visited prior week"',
-      '"2 open · 1 overdue"',
-      '"Report date"',
-      '"2026-10-19"',
-    ])
-      expect(priorities).toContain(cell);
+    expect(file).toMatchObject({
+      "Visited prior week": "8",
+      "Work-With done": "1",
+      "Work-With required": "4",
+      "Open actions": "2",
+      "Overdue actions": "1",
+      "Report date": "2026-10-19",
+    });
+    const priorities = reportCsv(columns, rows);
     expect(priorities).not.toContain("private-person-identifier");
   });
   it("whole-team mode shows totals, prior period, sortable rows, trends and individual drill-down", () => {

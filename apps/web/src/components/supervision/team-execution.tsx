@@ -104,17 +104,29 @@ export function TeamExecutionView({
     },
     {
       key: "calls",
-      label: "Calls",
+      label: "Calls done",
       align: "right",
-      render: (person) =>
-        person.planned ? `${person.done}/${person.planned}` : `${person.done}`,
+      render: (person) => person.done,
+    },
+    {
+      key: "planned",
+      label: "Calls planned",
+      align: "right",
+      render: (person) => person.planned,
     },
     {
       key: "productive",
       label: "Productive",
       align: "right",
-      render: (person) =>
-        `${person.productive} · ${percent(person.productive, person.done)}`,
+      render: (person) => person.productive,
+    },
+    {
+      key: "productiveRate",
+      label: "Productive rate",
+      align: "right",
+      sortValue: (person) =>
+        person.done ? person.productive / person.done : null,
+      render: (person) => percent(person.productive, person.done),
     },
     {
       key: "first",

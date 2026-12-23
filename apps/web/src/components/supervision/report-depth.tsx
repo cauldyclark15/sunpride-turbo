@@ -111,27 +111,47 @@ function priorityColumns(canPrepare: boolean): DataColumn<PriorityRow>[] {
     count("weekProductive", "Productive this week", (r) => r.week.productive),
     {
       key: "workWith",
-      label: "Work-With",
+      label: "Work-With done",
+      align: "right",
       sortValue: (r) => r.workWith.done,
-      text: (r) =>
-        `${r.workWith.done} / ${r.workWith.required ?? "Needs setup"}`,
+      text: (r) => String(r.workWith.done),
       render: (r) => (
         <Link href={r.actions.workWith} className="underline">
-          {r.workWith.done} / {r.workWith.required ?? "Needs setup"}
+          {r.workWith.done}
         </Link>
       ),
     },
     {
+      key: "workWithRequired",
+      label: "Work-With required",
+      align: "right",
+      sortValue: (r) => r.workWith.required,
+      render: (r) => r.workWith.required ?? "Needs setup",
+    },
+    {
       key: "actions",
-      label: "Actions",
+      label: "Open actions",
+      align: "right",
+      sortValue: (r) => r.talkActions,
+      text: (r) => String(r.talkActions),
+      render: (r) => (
+        <Link href={r.actions.talk} className="underline">
+          {r.talkActions}
+        </Link>
+      ),
+    },
+    {
+      key: "overdue",
+      label: "Overdue actions",
+      align: "right",
       sortValue: (r) => r.overdue,
-      text: (r) => `${r.talkActions} open · ${r.overdue} overdue`,
+      text: (r) => String(r.overdue),
       render: (r) => (
         <Link
           href={r.actions.talk}
           className={`underline ${r.overdue ? "text-danger" : ""}`}
         >
-          {r.talkActions} open · {r.overdue} overdue
+          {r.overdue}
         </Link>
       ),
     },

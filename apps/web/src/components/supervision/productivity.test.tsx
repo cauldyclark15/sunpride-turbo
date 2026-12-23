@@ -1,4 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
+import { rowFacts } from "../list-page/row-facts";
 import { describe, expect, it, vi } from "vitest";
 import * as server from "../../../../api/src/domains/fieldreports/productivity-rules.js";
 import {
@@ -160,6 +161,13 @@ describe("productivity screen", () => {
     expect(html).not.toContain("2026-09-23 – 2026-09-29");
     expect(html).toContain("Actual / planned calls");
     expect(html).toContain("26/30");
+    const anaRow = rowFacts(html, "p1");
+    for (const cell of [
+      "Calls made: 16",
+      "Calls planned: 20",
+      "Missed: 3",
+    ])
+      expect(anaRow).toContain(`|${cell}|`);
     expect(html).toContain("84%");
     expect(html).toContain("Order conversion");
     expect(html).toContain("38%"); // 10 of 26
@@ -167,7 +175,6 @@ describe("productivity screen", () => {
     expect(html).toContain("Missed calls");
     expect(html).toContain("Exception rate");
     expect(html).toContain("20%"); // 6 of 30 visits
-    expect(html).toContain("16/20");
     expect(html).toContain("3 missed");
     expect(html).toContain("Direct");
     expect(html).toContain("provisional");
@@ -180,6 +187,8 @@ describe("productivity screen", () => {
     expect(sorted.indexOf(">Ben<")).toBeLessThan(sorted.indexOf(">Ana<"));
     const partial = render("name", false);
     expect(partial).toContain("Loading 1…");
-    expect(partial).toContain("10/10");
+    const benRow = rowFacts(partial, "p2");
+    expect(benRow).toContain("|Calls made: 10|");
+    expect(benRow).toContain("|Calls planned: 10|");
   });
 });

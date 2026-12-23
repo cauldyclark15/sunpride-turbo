@@ -225,6 +225,7 @@ import {
 import { ExceptionQueueView } from "./exception-queue";
 import { ActivityMapView } from "./activity-map";
 import { TeamExecutionView } from "./team-execution";
+import { rowFacts } from "../list-page/row-facts";
 import { SupervisionWorkspace } from "./supervision-workspace";
 
 describe("supervision rules", () => {
@@ -313,8 +314,11 @@ describe("supervision screens", () => {
     expect(html).toContain("PMOT");
     expect(html).toContain("Route Salesman");
     expect(html.indexOf("PMOT")).toBeLessThan(html.indexOf("Ben"));
-    expect(html).toContain("2/3");
-    expect(html).toContain("1 · 50%");
+    const ana = rowFacts(html, "p1");
+    expect(ana).toContain("|Calls done: 2|");
+    expect(ana).toContain("|Calls planned: 3|");
+    expect(ana).toContain("|Productive: 1|");
+    expect(ana).toContain("|Productive rate: 50%|");
     expect(html).toContain("2 to review");
     expect(html).toContain("1 out of order");
     expect(html).toContain("1 late sync");

@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
 import { PjpSimulationView } from "./pjp-planner";
 import { PjpAdherenceView } from "./pjp-adherence";
+import { rowFacts } from "./list-page/row-facts";
 import type { PjpSimulation } from "./pjp-model";
 
 const simulation: PjpSimulation = {
@@ -51,8 +52,10 @@ describe("F-201 F-202 journey plan simulation", () => {
     );
     expect(html).toContain("Within daily capacity");
     expect(html).toContain("4 / 3");
-    expect(html).toContain("Capacity min");
-    expect(html).toContain("Within capacity");
+    const day = rowFacts(html, "2026-11-02");
+    expect(day).toContain("|Total min: 40|");
+    expect(day).toContain("|Capacity min: 480|");
+    expect(day).toContain("|Load: Within capacity|");
     expect(html).toContain("Sample Corner Store");
     expect(html).toContain("Provisional estimate");
     expect(html.replace(/ data-row-key="[^"]*"/g, "")).not.toContain(

@@ -42,8 +42,8 @@ export const claimColumns: RecordColumn<Claim>[] = [
     text: (r) => peso(r.amountCentavos),
     render: (r) => peso(r.amountCentavos),
   }),
-  dateFact("from", "Period from", (r) => r.periodFrom),
-  dateFact("to", "Period to", (r) => r.periodTo),
+  dateFact("from", "Period start", (r) => r.periodFrom),
+  dateFact("to", "Period end", (r) => r.periodTo),
   dateFact("received", "Received", (r) => r.createdAt),
   fact("next", "Next step", (r) =>
     r.status === "needs_evidence"
@@ -87,8 +87,8 @@ export const statementColumns: RecordColumn<
   }),
   fact("plan", "Plan", (r) => r.planName, { filter: "select" }),
   fact("status", "Status", (r) => formatStatus(r.status), { filter: "select" }),
-  dateFact("from", "Period from", (r) => r.periodFrom),
-  dateFact("to", "Period to", (r) => r.periodTo),
+  dateFact("from", "Period start", (r) => r.periodFrom),
+  dateFact("to", "Period end", (r) => r.periodTo),
   fact("amount", "Amount", (r) => r.amountCentavos, {
     text: (r) => peso(r.amountCentavos),
     render: (r) => peso(r.amountCentavos),

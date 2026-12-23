@@ -9,6 +9,8 @@ import { AvailabilityCoverage } from "./coverage";
 import type { RetailAvailability } from "./types";
 import { StockView } from "../cockpit/pages/stock";
 import { analyticsFixture, fixtureNow } from "../cockpit/fixtures";
+import { rowFacts } from "../list-page/row-facts";
+
 const empty: RetailAvailability = {
   universe: null,
   required: 0,
@@ -90,8 +92,9 @@ describe("F-214 F-215 F-220 availability inside the existing Coverage cockpit", 
     expect(html).toContain("3 of 4");
     expect(html).toContain("75.0%");
     expect(html).toContain("Corned beef");
-    expect(html).toContain("1 / 2");
-    expect(html).toContain("Calls / plan");
+    const depth = rowFacts(html.slice(html.indexOf("SKU depth")), "store");
+    expect(depth).toContain("|Calls made: 1|");
+    expect(depth).toContain("|Calls planned: 2|");
     expect(html).toContain("/customers/customer?storeId=store");
     expect(html).not.toContain("outletId");
     expect(html).not.toContain("Something went wrong");

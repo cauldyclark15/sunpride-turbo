@@ -41,6 +41,13 @@ type Observation = NonNullable<UpdateArgs["observations"]>[number];
 
 const errorText = commandErrorText;
 
+const STANDING_LABELS: Record<Trainer["weekState"], string> = {
+  met: "Met",
+  behind: "Behind",
+  on_track: "On track",
+  no_standard: "No minimum",
+};
+
 function sessionColumns(showTrainer = true): DataColumn<SessionRow>[] {
   return [
     {
@@ -140,23 +147,57 @@ export function WorkWithCadenceView({
       key: "week",
       label: `Week of ${shortDate(data.week.start)}`,
       align: "right",
-      render: (row) => {
-        const cell = cadenceCell(row.weekCount, row.weeklyMin, row.weekState);
-        return <StatusPill tone={cell.tone}>{cell.label}</StatusPill>;
-      },
+      sortValue: (row) => row.weekCount,
+      text: (row) => String(row.weekCount),
+      render: (row) => (
+        <StatusPill
+          tone={cadenceCell(row.weekCount, row.weeklyMin, row.weekState).tone}
+        >
+          {row.weekCount}
+        </StatusPill>
+      ),
+    },
+    {
+      key: "weekMinimum",
+      label: "Weekly minimum",
+      align: "right",
+      sortValue: (row) => row.weeklyMin,
+      render: (row) => row.weeklyMin ?? "No minimum",
+    },
+    {
+      key: "weekStanding",
+      label: "Week standing",
+      filter: true,
+      render: (row) => STANDING_LABELS[row.weekState],
     },
     {
       key: "month",
       label: "Month",
       align: "right",
-      render: (row) => {
-        const cell = cadenceCell(
-          row.monthCount,
-          row.monthlyMin,
-          row.monthState,
-        );
-        return <StatusPill tone={cell.tone}>{cell.label}</StatusPill>;
-      },
+      sortValue: (row) => row.monthCount,
+      text: (row) => String(row.monthCount),
+      render: (row) => (
+        <StatusPill
+          tone={
+            cadenceCell(row.monthCount, row.monthlyMin, row.monthState).tone
+          }
+        >
+          {row.monthCount}
+        </StatusPill>
+      ),
+    },
+    {
+      key: "monthMinimum",
+      label: "Monthly minimum",
+      align: "right",
+      sortValue: (row) => row.monthlyMin,
+      render: (row) => row.monthlyMin ?? "No minimum",
+    },
+    {
+      key: "monthStanding",
+      label: "Month standing",
+      filter: true,
+      render: (row) => STANDING_LABELS[row.monthState],
     },
     {
       key: "open",

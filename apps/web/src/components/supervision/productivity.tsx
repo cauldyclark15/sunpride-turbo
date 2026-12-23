@@ -73,9 +73,21 @@ function sortRows(rows: Row[], key: SortKey) {
   });
 }
 
-const muted = (text: string) => (
-  <span className="font-mono text-xs text-muted">{text}</span>
-);
+/** One number per column; "…" while that person's figures load. */
+function figure<V extends number | null>(
+  key: string,
+  label: string,
+  value: (data: PersonFigures) => V,
+  format: (value: V) => string = (v) => (v === null ? "Not set" : String(v)),
+): DataColumn<Row> {
+  return {
+    key,
+    label,
+    align: "right",
+    sortValue: (row) => (row.data ? value(row.data) : null),
+    render: (row) => (row.data ? format(value(row.data)) : "…"),
+  };
+}
 
 const columns: DataColumn<Row>[] = [
   {
@@ -101,108 +113,72 @@ const columns: DataColumn<Row>[] = [
     filter: true,
     render: (row) => (row.person.direct ? "Direct" : "No"),
   },
-  {
-    key: "calls",
-    label: "Actual / planned",
-    align: "right",
-    render: (row) =>
-      row.data ? (
-        <span className="flex flex-col items-end tabular-nums">
-          <span>
-            {row.data.figures.calls}/{row.data.figures.planned}
-          </span>
-          {muted(
-            row.data.figures.callsTarget === null
-              ? pctText(ratesOf(row.data.figures).callsPct)
-              : `${pctText(ratesOf(row.data.figures).callsTargetPct)} of ${row.data.figures.callsTarget} target`,
-          )}
-        </span>
-      ) : (
-        "…"
-      ),
-  },
-  {
-    key: "productive",
-    label: "Productive",
-    align: "right",
-    render: (row) =>
-      row.data ? (
-        <span className="flex flex-col items-end tabular-nums">
-          <span>{pctText(ratesOf(row.data.figures).productivePct)}</span>
-          {muted(
-            `${row.data.figures.productiveCalls} calls${
-              row.data.productiveCallTargetPct === null
-                ? ""
-                : ` · target ${row.data.productiveCallTargetPct}%`
-            }`,
-          )}
-        </span>
-      ) : (
-        "…"
-      ),
-  },
-  {
-    key: "conversion",
-    label: "Order conversion",
-    align: "right",
-    render: (row) =>
-      row.data ? (
-        <span className="flex flex-col items-end tabular-nums">
-          <span>{pctText(ratesOf(row.data.figures).conversionPct)}</span>
-          {muted(`${row.data.figures.convertedCalls} with order`)}
-        </span>
-      ) : (
-        "…"
-      ),
-  },
-  {
-    key: "salesPerCall",
-    label: "Sales / call",
-    align: "right",
-    render: (row) =>
-      row.data ? (
-        <span className="flex flex-col items-end tabular-nums">
-          <span>{pesoText(ratesOf(row.data.figures).salesPerCall)}</span>
-          {muted(pesoText(row.data.figures.sales))}
-        </span>
-      ) : (
-        "…"
-      ),
-  },
-  {
-    key: "missed",
-    label: "Missed",
-    align: "right",
-    render: (row) =>
-      row.data ? (
-        <span className="flex flex-col items-end tabular-nums">
-          <span>{row.data.figures.missed}</span>
-          {muted(
-            row.data.figures.pending
-              ? `${row.data.figures.pending} still due`
-              : pctText(ratesOf(row.data.figures).missedPct),
-          )}
-        </span>
-      ) : (
-        "…"
-      ),
-  },
-  {
-    key: "exceptions",
-    label: "Exception rate",
-    align: "right",
-    render: (row) =>
-      row.data ? (
-        <span className="flex flex-col items-end tabular-nums">
-          <span>{pctText(ratesOf(row.data.figures).exceptionRatePct)}</span>
-          {muted(
-            `${row.data.figures.exceptionVisits} of ${row.data.figures.visits} visits`,
-          )}
-        </span>
-      ) : (
-        "…"
-      ),
-  },
+  figure("calls", "Calls made", (d) => d.figures.calls),
+  figure("planned", "Calls planned", (d) => d.figures.planned),
+  figure(
+    "callsPct",
+    "Calls against plan",
+    (d) => ratesOf(d.figures).callsPct,
+    pctText,
+  ),
+  figure("callsTarget", "Call target", (d) => d.figures.callsTarget),
+  figure(
+    "callsTargetPct",
+    "Calls against target",
+    (d) => ratesOf(d.figures).callsTargetPct,
+    pctText,
+  ),
+  figure(
+    "productive",
+    "Productive",
+    (d) => ratesOf(d.figures).productivePct,
+    pctText,
+  ),
+  figure(
+    "productiveCalls",
+    "Productive calls",
+    (d) => d.figures.productiveCalls,
+  ),
+  figure(
+    "productiveTarget",
+    "Productive target",
+    (d) => d.productiveCallTargetPct,
+    pctText,
+  ),
+  figure(
+    "conversion",
+    "Order conversion",
+    (d) => ratesOf(d.figures).conversionPct,
+    pctText,
+  ),
+  figure("converted", "Calls with order", (d) => d.figures.convertedCalls),
+  figure(
+    "salesPerCall",
+    "Sales / call",
+    (d) => ratesOf(d.figures).salesPerCall,
+    pesoText,
+  ),
+  figure("sales", "Sales", (d) => d.figures.sales, pesoText),
+  figure("missed", "Missed", (d) => d.figures.missed),
+  figure("pending", "Still due", (d) => d.figures.pending),
+  figure(
+    "missedPct",
+    "Missed rate",
+    (d) => ratesOf(d.figures).missedPct,
+    pctText,
+  ),
+  figure(
+    "exceptions",
+    "Exception rate",
+    (d) => ratesOf(d.figures).exceptionRatePct,
+    pctText,
+  ),
+  figure(
+    "exceptionVisits",
+    "Exception visits",
+    (d) => d.figures.exceptionVisits,
+  ),
+  figure("visits", "Visits", (d) => d.figures.visits),
   {
     key: "flags",
     label: "Flags",

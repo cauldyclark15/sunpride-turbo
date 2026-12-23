@@ -7,7 +7,17 @@ Before (main) and after pictures of 44 pages with rows, at laptop and phone widt
 
 For each list with rows: every column heading clicked, search, the choice filters, paging, Download
 (CSV row count compared with the screen; Excel file produced), Only filtered, Only selected, and
-opening the first row and coming back. Date filters were not filled in.
+opening the first row and coming back.
+
+Second round (24 December): date filters were filled in on lists with rows (52 date boxes on 59
+lists), each count checked against the downloaded file or an impossible date, and clearing restored
+it. Orders dates were checked with Apply (2,744 orders, 79 for one day, 668 for five days). A
+searched list inside a closed section now opens its section when the page is reached again.
+
+One detail per column: Team priorities (Work-With done and required, open and overdue actions),
+Work-With cadence, Team today, Productivity, Talk Sheet partners, Coverage plan completion and
+stocking by product and store now show each number in its own column, on screen and in files.
+Claims and incentives date columns are now "Period start" and "Period end".
 
 | Page                             | List                                                    | Records          | Headings | Filters | Paged | Download | Filtered | Selected | Row opens         |
 | -------------------------------- | ------------------------------------------------------- | ---------------- | -------- | ------- | ----- | -------- | -------- | -------- | ----------------- |
@@ -92,7 +102,6 @@ discount switch, territory before/after comparison, printed coverage sheet.
 - Orders and some report pages keep their own filter or period controls; Orders dates need Apply.
 - Whole-report downloads (daily sales, call sheets, coverage export, plan vs actual, project issues)
   keep their own button.
-- A list inside a closed section keeps its search and filters, but the section is closed again after
-  coming back to the page.
+- 46 lists have no sample rows, so only their toolbar and empty message were seen.
 - Columns were not all reviewed against "name, status, who, area, amount, date, next step".
 - SAP source records show the first 50 only (the Integration page is hidden in beta).

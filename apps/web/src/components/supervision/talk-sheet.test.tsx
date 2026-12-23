@@ -1,4 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
+import { rowFacts } from "../list-page/row-facts";
 import { describe, expect, it, vi } from "vitest";
 import { TOPIC_LABELS as SERVER_TOPICS } from "../../../../api/src/domains/fieldreports/rules.js";
 import {
@@ -153,7 +154,9 @@ describe("talk sheet screens", () => {
     expect(html).toContain("Ace Trading");
     expect(html).toContain("Rex");
     expect(html).toContain("Region A");
-    expect(html).toContain("8 Sep · missed");
+    const partner = rowFacts(html, "s1");
+    expect(partner).toContain("|Next contact: 8 Sep|");
+    expect(partner).toContain("|Contact status: Missed|");
     expect(html).toContain("36 days · root cause");
     expect(html).toContain("10 days");
     expect(html).toContain("Buying Accounts");

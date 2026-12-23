@@ -38,6 +38,8 @@ import { canAccessWebModule } from "@/lib/module-access";
 import { VansView, vanColumns } from "./pages/vans";
 import type { Kpi } from "./types";
 
+import { rowFacts } from "../list-page/row-facts";
+
 const NOW = fixtureNow(Date.parse("2026-10-19T12:00:00+08:00"));
 const MTD = { from: "2026-10-01", to: "2026-10-19" };
 const html = (node: React.ReactElement) =>
@@ -154,9 +156,12 @@ describe("pages render their contract fixture", () => {
   it("shows missing coaching minimums without an unfinished 'of' label", () => {
     const data = analyticsFixture("coverage", MTD, NOW);
     data.rows[0]!.workWith = { done: 0, required: null };
-    expect(
+    const row = rowFacts(
       html(<CoverageView data={data} groupBy="agent" csv="/csv" />),
-    ).toContain("0 recorded · no minimum");
+      data.rows[0]!.key,
+    );
+    expect(row).toContain("|Work-With done: 0|");
+    expect(row).toContain("|Work-With required: No minimum|");
   });
   it("exposes the decision continuation cursor rather than hiding remaining work", () => {
     const data = analyticsFixture("exceptions", MTD, NOW);

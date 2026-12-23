@@ -2,6 +2,20 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { WorkWithCadenceView, WorkWithEditorView } from "./work-with";
 import { cadenceCell, shortDate, statusTone } from "./work-with-model";
+import { DataTable } from "../list-page/data-table";
+import { rowFacts } from "../list-page/row-facts";
+
+vi.mock("../list-page/data-table", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../list-page/data-table")>();
+  return { ...real, DataTable: vi.fn(real.DataTable) };
+});
+
+/** The props the shared table with this id was drawn with. */
+function tableProps(id: string) {
+  const call = vi.mocked(DataTable).mock.calls.find(([p]) => p.id === id);
+  if (!call) throw new Error(`No table ${id}`);
+  return call[0];
+}
 
 const trainer = {
   profileId: "p1",
@@ -103,20 +117,36 @@ describe("work-with view rules", () => {
 
 describe("work-with screens", () => {
   it("shows each trainer's week and month against the minimum", () => {
+    const onOpen = vi.fn();
     const html = renderToStaticMarkup(
-      <WorkWithCadenceView data={cadence as never} onOpen={vi.fn()} />,
+      <WorkWithCadenceView data={cadence as never} onOpen={onOpen} />,
     );
     expect(html).toContain("Work-With cadence");
     expect(html).toContain("Week of 28 Sep");
-    expect(html).toContain("2/4");
-    expect(html).toContain("3/16");
-    expect(html).toContain("0/3 · behind");
-    expect(html).toContain("12/12");
-    expect(html).toContain("Sales and validation");
-    expect(html).toContain("Truck TRK-7");
-    // No separate Open button: the row opens the session.
-    expect(html).toContain("data-row-key=");
-    expect(html).toContain("Done");
+    const dina = rowFacts(html, "p1");
+    expect(dina).toContain("|Week of 28 Sep: 2|");
+    expect(dina).toContain("|Weekly minimum: 4|");
+    expect(dina).toContain("|Week standing: On track|");
+    expect(dina).toContain("|Month: 3|");
+    expect(dina).toContain("|Monthly minimum: 16|");
+    expect(dina).toContain("|Month standing: On track|");
+    const eli = rowFacts(html, "p3");
+    expect(eli).toContain("|Week of 28 Sep: 0|");
+    expect(eli).toContain("|Weekly minimum: 3|");
+    expect(eli).toContain("|Week standing: Behind|");
+    expect(eli).toContain("|Month: 12|");
+    expect(eli).toContain("|Monthly minimum: 12|");
+    expect(eli).toContain("|Month standing: Met|");
+    const open = rowFacts(html, "s1");
+    expect(open).toContain("|With: Ana|");
+    expect(open).toContain("|Date: 30 Sep|");
+    expect(open).toContain("|Objective: Sales and validation|");
+    expect(open).toContain("|Mode: Truck TRK-7|");
+    expect(rowFacts(html, "s2")).toContain("|Status: Done|");
+    // No separate Open button: the row opens that session.
+    const table = tableProps("work-with-sessions");
+    table.onRow!(table.rows.find((row) => row.id === "s1")!);
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith("s1");
   });
 
   it("asks the trainer for the sales objective's review, SWOT and truck ride", () => {

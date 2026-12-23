@@ -106,15 +106,21 @@ export function TalkSheetRegisterView({
     {
       key: "next",
       label: "Next contact",
+      render: (row) => dateCell(row.nextContactDate),
+    },
+    {
+      key: "contact",
+      label: "Contact status",
+      filter: true,
       render: (row) =>
         row.contactOverdue && row.nextContactDate ? (
-          <StatusPill tone="danger">
-            {`${shortDate(row.nextContactDate)} · missed`}
-          </StatusPill>
+          <StatusPill tone="danger">Missed</StatusPill>
         ) : row.draftSheetId ? (
           <StatusPill tone="warning">Draft open</StatusPill>
         ) : (
-          dateCell(row.nextContactDate)
+          <StatusPill>
+            {row.nextContactDate ? "Scheduled" : "Not scheduled"}
+          </StatusPill>
         ),
     },
     {

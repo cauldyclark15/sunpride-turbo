@@ -426,6 +426,17 @@ export function ListPage<T>({
   const hasFilterControls =
     !!filterPanel || !!filters?.length || !!tableFilters.length;
   const [filtersOpen, setFiltersOpen] = useState(false);
+  // Coming back to a searched or filtered list must not find its section shut.
+  const root = useRef<HTMLDivElement>(null);
+  const inUse = tags.length > 0 || page > 1 || location.has(sortKey);
+  useEffect(() => {
+    if (!inUse) return;
+    let section = root.current?.closest("details");
+    while (section) {
+      section.open = true;
+      section = section.parentElement?.closest("details");
+    }
+  }, [inUse]);
   // Existing lists stay page-local unless they explicitly opt in.
   const { picked, chosen, setPicked, allPicked, togglePage, toggle } =
     usePageSelection(
@@ -495,6 +506,7 @@ export function ListPage<T>({
 
   return (
     <div
+      ref={root}
       data-testid="list-page"
       data-table-id={stateKey ?? exportName ?? noun.many}
       className="grid gap-4 pb-20 text-foreground sm:pb-0"

@@ -101,58 +101,76 @@ export function coverageColumns(
       key: "weekly",
       label: "Weeks",
       render: (r) => <HeatStrip weeks={data.weeks} values={r.weekly} />,
+      text: (r) =>
+        data.weeks
+          .map((week, i) => {
+            const value = r.weekly[i];
+            return `${formatDate(week.weekStart)} ${value === null || value === undefined ? "no plan" : formatPct(value)}`;
+          })
+          .join(", "),
     },
     {
       key: "stops",
-      label: "Visited of planned",
+      label: "Visited",
       align: "right",
-      wrap: true,
+      render: (r) => formatCount(r.visited),
+      sort: (r) => r.visited,
+    },
+    {
+      key: "planned",
+      label: "Planned",
+      align: "right",
+      render: (r) => formatCount(r.planned),
+      sort: (r) => r.planned,
+    },
+    {
+      key: "missed",
+      label: "Missed",
+      align: "right",
       render: (r) => (
-        <span className="flex flex-col items-end">
-          <span>
-            {formatCount(r.visited)} / {formatCount(r.planned)}
-          </span>
-          {r.missed || r.offPlan ? (
-            <span className="text-[12px] text-muted">
-              {r.missed ? (
-                <span className="text-[#a15c07]">
-                  {formatCount(r.missed)} missed
-                </span>
-              ) : null}
-              {r.missed && r.offPlan ? " · " : null}
-              {r.offPlan ? `${formatCount(r.offPlan)} off plan` : null}
-            </span>
-          ) : null}
+        <span className={r.missed ? "text-[#a15c07]" : ""}>
+          {formatCount(r.missed)}
         </span>
       ),
       sort: (r) => r.missed,
     },
     {
+      key: "offPlan",
+      label: "Off plan",
+      align: "right",
+      render: (r) => formatCount(r.offPlan),
+      sort: (r) => r.offPlan,
+    },
+    {
       key: "productive",
-      label: "Productive calls",
+      label: "Productive visits",
       align: "right",
       render: (r) => (
-        <span title="Store activities">
-          {formatCount(r.productive)} · {formatPct(r.productiveRatePct ?? null)}
-        </span>
+        <span title="Store activities">{formatCount(r.productive)}</span>
       ),
+      sort: (r) => r.productive,
+    },
+    {
+      key: "productiveRate",
+      label: "Productive rate",
+      align: "right",
+      render: (r) => formatPct(r.productiveRatePct ?? null),
       sort: (r) => r.productiveRatePct ?? null,
     },
     {
       key: "strike",
       label: "Order strike rate",
       align: "right",
-      render: (r) => (
-        <span className="flex flex-col items-end">
-          <span>{formatPct(r.strikeRatePct)}</span>
-          <span className="text-[12px] text-muted">
-            {r.linesPerCall === null
-              ? "—"
-              : `${formatCount(r.linesPerCall)} lines / call`}
-          </span>
-        </span>
-      ),
+      render: (r) => formatPct(r.strikeRatePct),
       sort: (r) => r.strikeRatePct,
+    },
+    {
+      key: "lines",
+      label: "Lines per call",
+      align: "right",
+      render: (r) =>
+        r.linesPerCall === null ? "—" : formatCount(r.linesPerCall),
+      sort: (r) => r.linesPerCall,
     },
     {
       key: "productiveCall",
@@ -190,20 +208,22 @@ export function coverageColumns(
       sort: (r) => r.distributionGained ?? null,
     },
     {
+      key: "firstCall",
+      label: "First call",
+      align: "right",
+      render: (r) => formatTime(r.firstCallAt),
+      sort: (r) => r.firstCallAt,
+    },
+    {
       key: "tim",
       label: "Day in market",
       align: "right",
-      render: (r) => (
-        <span>
-          {formatTime(r.firstCallAt)} <span className="text-muted">·</span>{" "}
-          {formatMinutes(r.timeInMarketMin)}
-        </span>
-      ),
+      render: (r) => formatMinutes(r.timeInMarketMin),
       sort: (r) => r.timeInMarketMin,
     },
     {
       key: "ww",
-      label: "Work-With",
+      label: "Work-With done",
       align: "right",
       render: (r) => (
         <span
@@ -214,12 +234,17 @@ export function coverageColumns(
               : ""
           }
         >
-          {r.workWith.required == null
-            ? `${r.workWith.done} recorded · no minimum`
-            : `${r.workWith.done} of ${r.workWith.required}`}
+          {r.workWith.done}
         </span>
       ),
-      sort: (r) => r.workWith.done / Math.max(1, r.workWith.required ?? 0),
+      sort: (r) => r.workWith.done,
+    },
+    {
+      key: "wwRequired",
+      label: "Work-With required",
+      align: "right",
+      render: (r) => r.workWith.required ?? "No minimum",
+      sort: (r) => r.workWith.required,
     },
     {
       key: "status",

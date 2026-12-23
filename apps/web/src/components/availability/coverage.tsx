@@ -71,10 +71,17 @@ export function AvailabilityCoverage({ data }: { data: RetailAvailability }) {
                 },
                 {
                   key: "stocking",
-                  label: "Stocking / universe",
+                  label: "Stores stocking",
                   align: "right",
-                  render: (r) => `${r.stocking} / ${r.universe}`,
+                  render: (r) => String(r.stocking),
                   sort: (r) => r.stocking,
+                },
+                {
+                  key: "universe",
+                  label: "Stores in universe",
+                  align: "right",
+                  render: (r) => String(r.universe),
+                  sort: (r) => r.universe,
                 },
                 {
                   key: "nd",
@@ -206,10 +213,17 @@ export function AvailabilityCoverage({ data }: { data: RetailAvailability }) {
             },
             {
               key: "frequency",
-              label: "Calls / plan",
+              label: "Calls made",
               align: "right",
-              render: (r) =>
-                `${formatCount(r.actual ?? null)} / ${formatCount(r.planned ?? null)}`,
+              render: (r) => formatCount(r.actual ?? null),
+              sort: (r) => r.actual ?? null,
+            },
+            {
+              key: "planned",
+              label: "Calls planned",
+              align: "right",
+              render: (r) => formatCount(r.planned ?? null),
+              sort: (r) => r.planned ?? null,
             },
             {
               key: "bought",

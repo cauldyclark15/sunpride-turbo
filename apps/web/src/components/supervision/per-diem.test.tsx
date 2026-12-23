@@ -2,6 +2,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { REASON_LABELS as SERVER_LABELS } from "../../../../api/src/domains/fieldreports/rules.js";
 import { PerDiemView } from "./per-diem";
+import { DataTable } from "../list-page/data-table";
+import { rowFacts } from "../list-page/row-facts";
 import {
   claimRange,
   decisionError,
@@ -9,6 +11,18 @@ import {
   reasonText,
   statusTone,
 } from "./per-diem-model";
+
+vi.mock("../list-page/data-table", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../list-page/data-table")>();
+  return { ...real, DataTable: vi.fn(real.DataTable) };
+});
+
+/** The props the shared table with this id was drawn with. */
+function tableProps(id: string) {
+  const call = vi.mocked(DataTable).mock.calls.find(([p]) => p.id === id);
+  if (!call) throw new Error(`No table ${id}`);
+  return call[0];
+}
 
 const item = {
   kind: "visit",
@@ -157,14 +171,20 @@ describe("per-diem view rules", () => {
 
 describe("per-diem screen", () => {
   it("lists people with their latest decision", () => {
+    const onPick = vi.fn();
     const html = renderToStaticMarkup(
-      <PerDiemView data={data as never} onPick={vi.fn()} />,
+      <PerDiemView data={data as never} onPick={onPick} />,
     );
     expect(html).toContain("Per diem claims");
     expect(html).toContain("Validated");
     expect(html).toContain("Not decided");
-    // The row itself opens the person.
-    expect(html).toContain("data-row-key=");
+    const ben = rowFacts(html, "p2");
+    expect(ben).toContain("|Person: Ben|");
+    expect(ben).toContain("|Decision: Not decided|");
+    // The row itself opens that person.
+    const table = tableProps("per-diem-people");
+    table.onRow!(table.rows.find((row) => row.id === "p2")!);
+    expect(onPick).toHaveBeenCalledExactlyOnceWith("p2");
     expect(html).toContain("Rates set separately");
   });
 
