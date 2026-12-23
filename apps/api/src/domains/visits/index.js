@@ -17,6 +17,7 @@ import {
   collection,
   completeTask,
 } from "./commands.js";
+import { openVisit, endFromAnotherPhone } from "./takeover.js";
 import { attach, canClaimVisitMedia } from "./evidence.js";
 import { canClaimMedia as canClaimVanMedia } from "../van/media.js";
 import {
@@ -81,8 +82,8 @@ export function install(router, installCtx) {
         : INVENTORY_MEDIA_PURPOSES.includes(claim.purpose)
           ? canClaimInventoryMedia(db, actor, claim)
           : ["prospect-photo", "attendance-photo"].includes(claim.purpose)
-          ? canClaimWorkforceMedia(db, actor, claim)
-          : canClaimVisitMedia(db, actor, claim),
+            ? canClaimWorkforceMedia(db, actor, claim)
+            : canClaimVisitMedia(db, actor, claim),
   });
   installCtx.registerJob(
     "visits.refresh",
@@ -131,6 +132,11 @@ export function install(router, installCtx) {
     for (const topic of topics) await ctx.publish(topic);
     return result;
   };
+  router.post("/api/v1/visits/open-visit", command(openVisit, "visit.record"));
+  router.post(
+    "/api/v1/visits/end-from-another-phone",
+    command(endFromAnotherPhone, "visit.record"),
+  );
   router.get("/api/v1/visits/list", list);
   router.get("/api/v1/visits/detail", detail);
   router.get("/api/v1/visits/trace", trace);

@@ -94,6 +94,11 @@ interface FieldBackend {
         plannedVisitId: String?, outletId: String, intents: List<String>, unplannedReason: String?, note: String?,
         outcome: String?, reasonCode: String?, location: JSONObject?) { error("No local store") }
     fun requestGeofence(outletId: String, reason: String, kind: String) { error("Connect to request approval") }
+    /** SP-0434: needs a connection; null when the office holds no open visit for today. */
+    fun officeOpenVisit(): OfficeOpenVisit? = null
+    fun endOfficeVisit(visitId: String) { error("Connect to end that visit") }
+    /** SP-0434: download the day again so a visit closed away from this phone shows as ended. */
+    fun refreshFromOffice() {}
     fun callFlow(outletId: String): JSONObject? = null
     fun queueConfiguredVisit(kind: String, clientVisitId: String?, checkInRequestId: String?, previousRequestId: String?,
         plannedVisitId: String?, outletId: String, intents: List<String>, unplannedReason: String?, note: String?,
@@ -230,6 +235,9 @@ suspend fun saveOrderDraftIn(store: com.sunpride.field.storage.FieldStore, draft
     store.saveOrderDraft(draft, now)
     return draft
 }
+
+/** SP-0434: today's open visit as the office holds it, which this phone may never have seen. */
+data class OfficeOpenVisit(val id: String, val clientVisitId: String, val outletName: String)
 
 data class VisitDisplay(val outlet: String, val planned: String, val status: String,
     val outletId: String = "", val plannedVisitId: String? = null, val intents: List<String> = emptyList(),
@@ -506,6 +514,22 @@ class LiveFieldBackend(
                 }
             }
         } finally { store.close() }
+    }
+    override fun officeOpenVisit(): OfficeOpenVisit? {
+        val partition = storedScope() ?: return null
+        val visit = functions.api.post("/api/v1/visits/open-visit", JSONObject().put("deviceId", partition.deviceId))
+            .optJSONObject("visit") ?: return null
+        return OfficeOpenVisit(visit.getString("id"), visit.getString("clientVisitId"), visit.getString("outletName"))
+    }
+    override fun endOfficeVisit(visitId: String) {
+        val partition = storedScope() ?: error("No verified phone")
+        functions.api.post("/api/v1/visits/end-from-another-phone",
+            JSONObject().put("deviceId", partition.deviceId).put("visitId", visitId))
+    }
+    override fun refreshFromOffice() {
+        val partition = storedScope() ?: return
+        phoneForceRefresh = true
+        try { today(partition.deviceId, loadSigner(), true) } finally { phoneForceRefresh = false }
     }
     override fun requestGeofence(outletId: String, reason: String, kind: String) {
         val partition=storedScope() ?: error("No verified phone")
@@ -2063,8 +2087,45 @@ class FieldController(
         diagnostic = visit; diagnosticError = null; diagnosticFailure = null; outsideRadius = false
         callSheetOpen = false; diagnosticCallSheet = null; diagnosticOrderTerms = null; activityForm = null; selectedIntents = emptyList()
         orderOpen = false; orderDraftId = null; visitOrderDrafts = emptyList(); orderReview = false; orderChecks = emptyList()
-        endReview = null; photoCaptureOpen = false; diagnosticPhotos = emptyList()
+        endReview = null; photoCaptureOpen = false; diagnosticPhotos = emptyList(); officeVisit = null
         refreshDiagnostic()
+        checkOfficeVisit(visit)
+    }
+    private var officeVisit by mutableStateOf<OfficeOpenVisit?>(null)
+    /** SP-0434: the open visit this phone never started (new phone or new sign-in), so it can be ended from here. */
+    fun openElsewhere(): OfficeOpenVisit? = officeVisit?.takeUnless { office -> diagnosticRows.any {
+        it.first.clientVisitId == office.clientVisitId && VisitCallRules.started(listOf(it)) } }
+    private suspend fun checkOfficeVisit(visit: VisitDisplay) {
+        officeVisit = null
+        if (VisitCallRules.started(relatedCall(visit)) || openCall()?.first?.onThisPhone == true) return
+        val generation = sessionGeneration
+        try {
+            val found = withContext(io) { backend.officeOpenVisit() }
+            if (generation != sessionGeneration) return
+            officeVisit = found
+            // Already closed in the office but still open in this phone's copy of the day.
+            if (found == null && openCall() != null) reloadOfficeDay()
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: Exception) { } // Offline: the saved day's own notice stays.
+    }
+    private suspend fun reloadOfficeDay() {
+        withContext(io) { backend.refreshFromOffice() }
+        loadToday(sync = false)
+        diagnostic = diagnostic?.let { open -> today.visits.firstOrNull {
+            it.outletId == open.outletId && it.plannedVisitId == open.plannedVisitId } ?: open }
+        refreshDiagnostic()
+    }
+    fun endElsewhere() = scope.launch(ui) {
+        val target = openElsewhere() ?: return@launch
+        if (busy) return@launch
+        busy = true; diagnosticError = null
+        try {
+            withContext(io) { backend.endOfficeVisit(target.id) }
+            officeVisit = null
+            reloadOfficeDay()
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: Exception) { diagnosticError = "Could not end that visit. Check the internet and try again." }
+        finally { busy = false }
     }
     var diagnosticFailure by mutableStateOf<VisitRuleFailure.Code?>(null); private set
     fun closeDiagnostic() = scope.launch(ui) {

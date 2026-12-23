@@ -26,11 +26,7 @@ import { readVans } from "./stock-money.js";
 import { exceptionsFor } from "./exceptions.js";
 import { ApiError } from "../../core/errors.js";
 import { sliceTiles } from "./tiles.js";
-import {
-  dayFacts,
-  fieldNumbers,
-  fieldStatus,
-} from "../fieldsync/field-day.js";
+import { dayFacts, fieldNumbers, fieldStatus } from "../fieldsync/field-day.js";
 import { availabilityModel } from "./availability-adapter.js";
 
 /** @param {any} db @param {any} p @param {any} s @param {string} [group] @param {string|null} [parent] */
@@ -806,7 +802,10 @@ export async function agentDayPage(ctx, p, s) {
         ...base,
         at: end,
         kind: "check_out",
-        detail: "Visit closed",
+        detail:
+          v.reason_code === "ended_from_another_phone"
+            ? "Ended from another phone"
+            : "Visit closed",
       });
     for (const a of v.activities)
       timeline.push({

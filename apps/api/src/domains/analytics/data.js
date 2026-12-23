@@ -114,13 +114,18 @@ async function queryVisits(db, p, s) {
   }
   return { planned, visits, coaching };
 }
+/** SP-0434: a visit ended from another phone has no known length. @param {any} v */
+const endedAt = (v) =>
+  v.reason_code === "ended_from_another_phone"
+    ? null
+    : (ms(v.ended_at) ?? ms(v.checked_out_at));
 /** F-605: per-visit dwell excludes travel and open/invalid intervals. @param {any[]} visits */
 export function dwell(visits) {
   const durations = visits
     .filter((v) => v.closed)
     .map((v) => {
       const start = ms(v.started_at) ?? ms(v.checked_in_at);
-      const end = ms(v.ended_at) ?? ms(v.checked_out_at);
+      const end = endedAt(v);
       return start !== null && end !== null && end >= start
         ? end - start
         : null;
@@ -149,7 +154,7 @@ export function visitSummary(facts) {
   for (const v of visits) {
     const key = `${v.assignee_profile_id}:${dateOf(v.service_date)}`,
       start = ms(v.started_at) ?? ms(v.checked_in_at),
-      end = ms(v.ended_at) ?? ms(v.checked_out_at);
+      end = endedAt(v);
     if (!spans.has(key)) spans.set(key, { first: null, last: null });
     const span = spans.get(key);
     if (start !== null)

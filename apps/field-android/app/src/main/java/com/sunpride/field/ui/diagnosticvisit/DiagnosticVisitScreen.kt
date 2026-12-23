@@ -424,7 +424,7 @@ fun DiagnosticVisitScreen(visit: VisitDisplay, controller: FieldController, loca
                 }
             }
             if (!checkedIn) startFailure?.let {
-                if (blocking == null) Text(it.code.text, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("start-blocked"))
+                if (blocking == null && controller.openElsewhere() == null) Text(it.code.text, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("start-blocked"))
             }
             if (related.isNotEmpty()) SectionCard("Activity · ${related.size}") {
                 related.forEach { (intent, state) ->
@@ -454,14 +454,24 @@ fun DiagnosticVisitScreen(visit: VisitDisplay, controller: FieldController, loca
             }
             androidx.compose.foundation.layout.Spacer(Modifier.height(12.dp))
         }
-        blocking?.let { (call, other) ->
+        // SP-0434: a visit this phone never started (new phone or new sign-in) is ended from here.
+        val elsewhere = if (checkedIn) null else controller.openElsewhere()
+        elsewhere?.let {
             com.sunpride.field.ui.NoticeCard(
-                if (call.onThisPhone) "Visit still open at ${other.outlet}. End it first."
-                else "Visit still open at ${other.outlet}. It was not started on this phone's current setup, so it cannot be ended here. End it on the phone that started it. Otherwise you can start visits again tomorrow.",
+                "Visit still open at ${it.outletName}. It was started on another phone. Anything that phone has not sent yet will not be added.",
                 tone = com.sunpride.field.ui.Look.Tone.WARN, textTag = "start-blocked")
             androidx.compose.foundation.layout.Spacer(Modifier.height(12.dp))
         }
-        if (blocking?.first?.onThisPhone == true) PrimaryBottomButton("Open that visit",
+        if (elsewhere == null) blocking?.let { (call, other) ->
+            com.sunpride.field.ui.NoticeCard(
+                if (call.onThisPhone) "Visit still open at ${other.outlet}. End it first."
+                else "Visit still open at ${other.outlet}. It was not started on this phone. Connect to the internet, then open this store again to end it.",
+                tone = com.sunpride.field.ui.Look.Tone.WARN, textTag = "start-blocked")
+            androidx.compose.foundation.layout.Spacer(Modifier.height(12.dp))
+        }
+        if (elsewhere != null) PrimaryBottomButton("End that visit", { controller.endElsewhere() },
+            Modifier.testTag("end-elsewhere-visit"), !controller.busy)
+        else if (blocking?.first?.onThisPhone == true) PrimaryBottomButton("Open that visit",
             { controller.openDiagnostic(blocking.second) }, Modifier.testTag("open-blocking-visit"), !controller.busy)
         else if (!checkedIn && !checkedOut) PrimaryBottomButton(if (capturing) "Getting location…" else "Start", { record("visit.checkIn") }, Modifier.testTag("diagnostic-checkin"),
             !controller.busy && !capturing && (startFailure == null || canDeviate && sequenceReason.isNotBlank()) &&

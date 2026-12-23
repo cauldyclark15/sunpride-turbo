@@ -129,7 +129,7 @@ async function push(f, ...operations) {
     scopeId: f.unit,
     operations,
   });
-  expect(r.res.status).toBe(200);
+  expect([r.res.status, r.body.error]).toEqual([200, undefined]);
   return r.body.results;
 }
 /** @param {any} f @param {any} [changes] */
@@ -1349,4 +1349,65 @@ test("F-006 F-107 nationwide flow masters: loosened (jc), a branch administrator
     (await h.db`select id from call_flow_definitions where id=${saved.body.id}`)
       .length,
   ).toBe(1);
+});
+/** A new phone or a new sign-in: the old registration is retired and the same person gets a new one. @param {any} f */
+async function newPhone(f) {
+  const old = f.d.deviceId,
+    id = crypto.randomUUID();
+  const [{ credential_id: credential }] =
+    await h.db`select credential_id from registered_devices where id=${old}`;
+  await h.db`update registered_devices set status='revoked',credential_id=null where id=${old}`;
+  await h.db`insert into registered_devices select (jsonb_populate_record(d, jsonb_build_object('id',${id}::text,'status','active','credential_id',${credential}::text,'inventory_tag',${id}::text))).* from registered_devices d where d.id=${old}`;
+  await h.db`insert into device_integrity_assessments select (jsonb_populate_record(a, jsonb_build_object('id',gen_random_uuid(),'device_id',${id}::text))).* from device_integrity_assessments a where a.device_id=${old}`;
+  return { ...f, d: { ...f.d, deviceId: id }, old };
+}
+test("SP-0434 a new phone ends the visit the old phone left open, planned or unplanned, and can start again", async () => {
+  for (const planned of [true, false]) {
+    const f = await fixture();
+    const s = await start(f, planned ? {} : { plannedVisitId: null });
+    expect(s.result.status).toBe("applied");
+    const id = s.result.ack.entityId;
+    const next = await newPhone(f);
+    const blocked = await start(next, { plannedVisitId: null });
+    expect(blocked.result.code).toBe("call_open");
+    const open = await webCall(next, "/api/v1/visits/open-visit", {
+      deviceId: next.d.deviceId,
+    });
+    expect(open.body.visit).toMatchObject({
+      id,
+      clientVisitId: s.op.payload.clientVisitId,
+      outletName: "Test store",
+    });
+    const body = { deviceId: next.d.deviceId, visitId: id };
+    const path = "/api/v1/visits/end-from-another-phone";
+    const stranger = await fixture();
+    expect(
+      (
+        await webCall(stranger, path, {
+          ...body,
+          deviceId: stranger.d.deviceId,
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (await webCall(next, path, { ...body, deviceId: next.old })).status,
+    ).toBe(403);
+    expect((await webCall(next, path, body)).status).toBe(200);
+    expect((await webCall(next, path, body)).status).toBe(200);
+    const [v] = await h.db`select * from visit_executions where id=${id}`;
+    expect(v.state).toBe("checked-out");
+    expect(v.reason_code).toBe("ended_from_another_phone");
+    expect(v.outcome).toBe(null);
+    expect(v.ended_at).toBe(null);
+    expect(v.productivity).toBe("nonproductive");
+    const [call] =
+      await h.db`select state from call_executions where visit_id=${id}`;
+    expect(call.state).toBe("interrupted");
+    const history =
+      await h.db`select id from execution_events where correlation_id=${id} and kind='visit.ended_from_another_phone'`;
+    expect(history.length).toBe(1);
+    expect((await start(next, { plannedVisitId: null })).result.status).toBe(
+      "applied",
+    );
+  }
 });

@@ -85,7 +85,7 @@ You can only find stores on your own plan. To add a **new store**, tell your sup
 If **Start** is greyed out, the screen tells you why:
 
 - **Visit stores in plan order** — go to the store marked **Next** on your route.
-- **Visit still open at (store name)** — tap **Open that visit**, end it, then start the next one. If it says the visit cannot be ended here, end it on the phone that started it.
+- **Visit still open at (store name)** — tap **Open that visit**, end it, then start the next one. If you changed phone or signed in again, tap **End that visit** instead (this needs internet). Anything the other phone has not sent yet is not added to that visit.
 
 If you must skip a store (closed, owner away), start it and end it as **Not productive** with the reason, so the next store unlocks.
 

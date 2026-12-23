@@ -82,6 +82,41 @@ class ActivityControllerTest {
         assertEquals(QueueFailureText.GENERIC, QueueFailureText.of(IllegalStateException("db broke")))
     }
 
+    @Test fun aVisitLeftOnAnotherPhoneIsNamedAndEndedFromThisOne() = runBlocking {
+        var office: OfficeOpenVisit? = OfficeOpenVisit("server-1", "old-phone-visit", "Other store")
+        val calls = mutableListOf<String>()
+        var online = false
+        val (c, _) = controller { store -> object : Backend(store) {
+            override fun officeOpenVisit() = office
+            override fun endOfficeVisit(visitId: String) {
+                if (!online) error("offline")
+                calls += "end $visitId"; office = null
+            }
+            override fun refreshFromOffice() { calls += "download" }
+        } }
+        c.openDiagnostic(unplanned).join()
+        assertEquals("Other store", c.openElsewhere()!!.outletName)
+        c.endElsewhere().join()
+        assertEquals("Could not end that visit. Check the internet and try again.", c.diagnosticError)
+        assertNotNull(c.openElsewhere())
+        online = true
+        c.endElsewhere().join()
+        assertNull(c.openElsewhere()); assertNull(c.diagnosticError)
+        assertEquals(listOf("end server-1", "download"), calls)
+    }
+
+    @Test fun aVisitStartedOnThisPhoneIsNeverOfferedAsAnotherPhones() = runBlocking {
+        var office: OfficeOpenVisit? = null
+        val (c, store) = controller { store -> object : Backend(store) {
+            override fun officeOpenVisit() = office
+        } }
+        c.openDiagnostic(planned).join()
+        c.queueDiagnostic("visit.checkIn", null, null, null, null).join()
+        office = OfficeOpenVisit("server-1", store.history().single().first.clientVisitId, "Account")
+        c.openDiagnostic(planned).join()
+        assertNull(c.openElsewhere())
+    }
+
     @Test fun plannedVisitRequiresItsRuleFormsBeforeACompletedEnd() = runBlocking {
         val (c, store) = controller()
         c.openDiagnostic(planned).join()
