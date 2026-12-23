@@ -88,6 +88,30 @@ describe("SP-0422 Setup uses the complete shared table", () => {
       "55",
     ]);
   });
+  it("clamps an old page after the authorized result shrinks", () => {
+    state.search = "stores.page=999&stores.status=Active";
+    const out = html();
+    expect(out).toContain("28 stores");
+    expect(out).toContain("Sample store 1</");
+    expect(out).not.toContain("No stores on this page");
+  });
+  it("honors a page's initial numeric sort without changing URL keys", () => {
+    const out = renderToStaticMarkup(
+      createElement(SetupTable<Row>, {
+        id: "stores",
+        noun: { one: "store", many: "stores" },
+        rows,
+        columns,
+        rowKey: (r) => r.id,
+        load: async () => rows,
+        initialSort: { key: "quantity", direction: "desc" },
+      }),
+    );
+    expect(out.indexOf("Sample store 55")).toBeLessThan(
+      out.indexOf("Sample store 54"),
+    );
+    expect(out).not.toContain("Sample store 0</");
+  });
   it("keeps zero real, empty dates explicit and numeric sort values unformatted", () => {
     expect(columns[2]!.text!(rows[0]!)).toBe("0");
     expect(columns[2]!.sortValue!(rows[55]!)).toBe(5500);

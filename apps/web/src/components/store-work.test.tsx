@@ -70,8 +70,7 @@ beforeEach(() => {
 it("office can maintain the list and examples are explicitly not supplied client masters", () => {
   const html = renderToStaticMarkup(<StoreWorkAdmin />);
   expect(html).toContain("Activities and routines");
-  expect(html).toContain("Add activity");
-  expect(html).toContain("Add routine");
+  expect(html.match(/data-testid="list-add"/g)).toHaveLength(2);
   expect(html).toContain("Weekly follow-up");
   expect(html).toContain("Collection, Countering");
   expect(html).toContain("examples, not a supplied master list");
@@ -80,12 +79,10 @@ it("office can maintain the list and examples are explicitly not supplied client
 it("read-only roles see the list without editing controls; an empty list explains the next step", () => {
   state.data = { ...catalog, canManage: false };
   const html = renderToStaticMarkup(<StoreWorkAdmin />);
-  expect(html).not.toContain("Add activity");
-  expect(html).not.toContain("Edit routine");
+  expect(html).not.toContain('data-testid="list-add"');
+  expect(html).not.toContain(">Edit<");
   state.data = { ...catalog, activities: [], routines: [] };
-  expect(renderToStaticMarkup(<StoreWorkAdmin />)).toContain(
-    "No activities yet",
-  );
+  expect(renderToStaticMarkup(<StoreWorkAdmin />)).toContain("No activities");
 });
 it("a stop can combine a routine and individual activities without duplicating shared tasks", () => {
   const changed = changeStopWork(slot, catalog, "routine", [

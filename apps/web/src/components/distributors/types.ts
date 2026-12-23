@@ -1,4 +1,6 @@
 export type Partner = {
+  branch_name?: string;
+  updated_at?: string;
   staff_count?: number;
   store_count?: number;
   id: string;

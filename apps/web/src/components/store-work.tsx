@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { apiFetch, useApi, useLive, useMutate } from "../lib/api";
 import { countOf } from "../lib/format";
+import { SetupTable, setupColumn } from "./list-page/setup-table";
 import type { SlotInput, StoreWork } from "./coverage-model";
 
 type Activity = {
@@ -104,7 +105,8 @@ export function StoreWorkChannelPicker({
 }
 
 export function StoreWorkAdmin() {
-  const { data, error } = useStoreWorkCatalog();
+  const catalog = useStoreWorkCatalog();
+  const { data, error } = catalog;
   const { mutate } = useMutate();
   const [editing, setEditing] = useState<{
     kind: "activity" | "routine";
@@ -164,27 +166,6 @@ export function StoreWorkAdmin() {
       </p>
       {error && <p role="alert">{error.message}</p>}
       {!data && !error && <p>Loading activities…</p>}
-      {data?.canManage && (
-        <div className="flex flex-wrap gap-2">
-          {(["activity", "routine"] as const).map((kind) => (
-            <button
-              key={kind}
-              className={button}
-              onClick={() =>
-                setEditing({
-                  kind,
-                  name: "",
-                  active: true,
-                  activityIds: [],
-                  distributionChannelIds: [],
-                })
-              }
-            >
-              Add {kind}
-            </button>
-          ))}
-        </div>
-      )}
       {editing && data?.canManage && (
         <form
           data-telemetry-id="store_work"
@@ -299,41 +280,74 @@ export function StoreWorkAdmin() {
           </div>
         </form>
       )}
-      {data && (
-        <div className="grid gap-4 lg:grid-cols-2">
-          <section>
-            <h3 className="font-semibold">Store activities</h3>
-            {!data.activities.length && (
-              <p>No activities yet. Add the office&apos;s first activity.</p>
-            )}
-            <ul>
-              {data.activities.map((a) => (
-                <li
-                  key={a.activityId}
-                  className="flex items-center justify-between gap-2 border-b border-border py-2"
-                >
-                  <span>
-                    {a.name}
-                    {!a.active && " · Inactive"}
-                    <small className="block">
-                      {a.distributionChannelIds?.length
-                        ? a.distributionChannelIds
-                            .map((id) =>
-                              data.distributionChannels?.find(
-                                (c) => c.id === id,
-                              ),
-                            )
-                            .map((c) =>
-                              c
-                                ? channelLabel(c)
-                                : "Unavailable channel (saved)",
-                            )
-                            .join(", ")
-                        : "Choose Distribution Channels before using in new plans"}
-                    </small>
-                  </span>
-                  {data.canManage && (
+      <div className="grid min-w-0 gap-6">
+        <section className="min-w-0">
+          <h3 className="mb-3 font-semibold">Store activities</h3>
+          <SetupTable<Activity>
+            id="store-activities"
+            noun={{ one: "activity", many: "activities" }}
+            rows={data?.activities ?? null}
+            rowKey={(a) => a.activityId}
+            load={async (signal) =>
+              (
+                await apiFetch<StoreWorkCatalog>("/api/v1/store-work/catalog", {
+                  signal,
+                })
+              ).activities
+            }
+            error={error?.userMessage}
+            onRetry={() => void catalog.refetch()}
+            onAdd={
+              data?.canManage
+                ? (name) =>
+                    setEditing({
+                      kind: "activity",
+                      name,
+                      active: true,
+                      activityIds: [],
+                      distributionChannelIds: [],
+                    })
+                : undefined
+            }
+            columns={[
+              setupColumn("name", "Activity", (a) => a.name, { primary: true }),
+              setupColumn(
+                "status",
+                "Status",
+                (a) => (a.active ? "Active" : "Inactive"),
+                { filter: true },
+              ),
+              setupColumn(
+                "channels",
+                "Distribution Channels",
+                (a) =>
+                  a.distributionChannelIds
+                    ?.map(
+                      (id) =>
+                        data?.distributionChannels.find((c) => c.id === id)
+                          ?.name ?? "Unavailable channel",
+                    )
+                    .join(", "),
+                { filter: true },
+              ),
+              setupColumn(
+                "count",
+                "Channels",
+                (a) => a.distributionChannelIds?.length ?? 0,
+              ),
+              setupColumn("next", "Next step", (a) =>
+                !a.active
+                  ? "Not offered for new plans"
+                  : a.distributionChannelIds?.length
+                    ? "Use in a routine or plan"
+                    : "Choose Distribution Channels before using in new plans",
+              ),
+            ]}
+            rowEnd={
+              data?.canManage
+                ? (a) => (
                     <button
+                      type="button"
                       className={button}
                       onClick={() =>
                         setEditing({
@@ -349,37 +363,72 @@ export function StoreWorkAdmin() {
                     >
                       Edit
                     </button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </section>
-          <section>
-            <h3 className="font-semibold">Reusable routines</h3>
-            {!data.routines.length && (
-              <p>No routines yet. Group activities you often plan together.</p>
-            )}
-            <ul>
-              {data.routines.map((r) => (
-                <li
-                  key={r.routineId}
-                  className="grid gap-2 border-b border-border py-2"
-                >
-                  <strong>
-                    {r.name}
-                    {!r.active && " · Inactive"}
-                  </strong>
-                  <p>
-                    {r.activityIds
-                      .map(
-                        (id) =>
-                          data.activities.find((a) => a.activityId === id)
-                            ?.name ?? "Unavailable activity",
-                      )
-                      .join(", ")}
-                  </p>
-                  {data.canManage && (
+                  )
+                : undefined
+            }
+          />
+        </section>
+        <section className="min-w-0">
+          <h3 className="mb-3 font-semibold">Reusable routines</h3>
+          <SetupTable<Routine>
+            id="store-routines"
+            noun={{ one: "routine", many: "routines" }}
+            rows={data?.routines ?? null}
+            rowKey={(r) => r.routineId}
+            load={async (signal) =>
+              (
+                await apiFetch<StoreWorkCatalog>("/api/v1/store-work/catalog", {
+                  signal,
+                })
+              ).routines
+            }
+            error={error?.userMessage}
+            onRetry={() => void catalog.refetch()}
+            onAdd={
+              data?.canManage
+                ? (name) =>
+                    setEditing({
+                      kind: "routine",
+                      name,
+                      active: true,
+                      activityIds: [],
+                      distributionChannelIds: [],
+                    })
+                : undefined
+            }
+            columns={[
+              setupColumn("name", "Routine", (r) => r.name, { primary: true }),
+              setupColumn(
+                "status",
+                "Status",
+                (r) => (r.active ? "Active" : "Inactive"),
+                { filter: true },
+              ),
+              setupColumn("activities", "Activities", (r) =>
+                r.activityIds
+                  .map(
+                    (id) =>
+                      data?.activities.find((a) => a.activityId === id)?.name ??
+                      "Unavailable activity",
+                  )
+                  .join(", "),
+              ),
+              setupColumn(
+                "count",
+                "Activity count",
+                (r) => r.activityIds.length,
+              ),
+              setupColumn("next", "Next step", (r) =>
+                r.active
+                  ? "Choose when planning a customer stop"
+                  : "Not offered for new plans",
+              ),
+            ]}
+            rowEnd={
+              data?.canManage
+                ? (r) => (
                     <button
+                      type="button"
                       className={button}
                       onClick={() =>
                         setEditing({
@@ -392,15 +441,14 @@ export function StoreWorkAdmin() {
                         })
                       }
                     >
-                      Edit routine
+                      Edit
                     </button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </section>
-        </div>
-      )}
+                  )
+                : undefined
+            }
+          />
+        </section>
+      </div>
       {data && !data.canManage && (
         <p>The national office maintains this shared list.</p>
       )}

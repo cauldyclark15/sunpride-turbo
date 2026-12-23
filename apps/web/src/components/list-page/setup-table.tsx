@@ -156,7 +156,16 @@ export function SetupTable<T>({
         paginate
         stateKey={id}
         initialSort={initialSort}
-        page={Math.min(page, Math.max(1, Math.ceil((searched ? filterTableRows(searched, filters).length : 0) / PAGE_SIZE)))}
+        page={Math.min(
+          page,
+          Math.max(
+            1,
+            Math.ceil(
+              (searched ? filterTableRows(searched, filters).length : 0) /
+                PAGE_SIZE,
+            ),
+          ),
+        )}
         onPage={(n) =>
           setTableLocation({ [key("page")]: n > 1 ? String(n) : null })
         }
