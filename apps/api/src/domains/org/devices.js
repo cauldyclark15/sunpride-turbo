@@ -95,7 +95,12 @@ async function replacePhones(c, person, app, exceptId = null) {
     and app=${app} and status<>'revoked' and (${exceptId}::uuid is null or id<>${exceptId}) order by id for update`;
   for (const d of old) {
     await access(c, "devices", d.id, "phones.manage");
-    await queuePhoneCommand(c.db, d, "remove", c.actor?.subject ?? "system:phone");
+    await queuePhoneCommand(
+      c.db,
+      d,
+      "remove",
+      c.actor?.subject ?? "system:phone",
+    );
     await c.db`update sessions set revoked_at=now() where user_id=${person.user_id} and app=${app}
       and device_key_id=${d.key_id} and revoked_at is null`;
     await c.db`update device_challenges set consumed_at=now() where device_id=${d.id} and consumed_at is null`;
@@ -193,6 +198,7 @@ export async function registerDevice(c, b) {
 
 /** @param {Ctx} c @param {Row} p */
 export async function deviceReport(c, p) {
+  const complete = String(p.complete) === "true";
   const device = await access(c, "devices", uuid(p.deviceId), "phones.manage");
   const [person] =
     await c.db`select name,email from profiles where id=${device.profile_id}`;
@@ -201,14 +207,14 @@ export async function deviceReport(c, p) {
   /** @type {Row[]} */ const assignments =
     await c.db`select a.*,p.name as current_name from company_phone_assignments a
     left join profiles p on p.id=a.profile_id where device_id=${device.id}
-    order by effective_from desc,id desc limit 101`;
+    order by effective_from desc,id desc limit ${complete ? null : 101}`;
   /** @type {Row[]} */ const operations =
-    await c.db`select client_op_id,op_type,status,ack,server_time from op_receipts where device_id=${device.id} order by server_time desc limit 100`;
+    await c.db`select client_op_id,op_type,status,ack,server_time from op_receipts where device_id=${device.id} order by server_time desc,client_op_id desc limit ${complete ? null : 100}`;
   // Filter the old contact-only capture before LIMIT, so it cannot crowd out
   // custody events. Keep every stored audit row, meaningful change and legacy
   // entry whose snapshots are absent or unreadable.
   /** @type {Row[]} */ const audits =
-    await c.db`select a.action,a.created_at,a.details,p.name as actor_name
+    await c.db`select a.id,a.action,a.created_at,a.details,p.name as actor_name
       from audit_logs a left join profiles p on p.auth_subject=a.subject
       where a.entity_id=${device.id} and case
         when a.entity_type='registered_devices' and a.action='data.update' and a.details is json object then
@@ -216,7 +222,7 @@ export async function deviceReport(c, p) {
             and (a.details::jsonb->'before') is not distinct from (a.details::jsonb->'after'))
         else true
       end
-      order by a.created_at desc,a.id desc limit 100`;
+      order by a.created_at desc,a.id desc limit ${complete ? null : 100}`;
   return {
     device: {
       deviceId: device.id,
@@ -236,15 +242,18 @@ export async function deviceReport(c, p) {
       name: person?.name ?? "Former user",
       email: person?.email ?? null,
     },
-    assignments: assignments.slice(0, 100).map((r) => ({
-      id: r.id,
-      personName: r.person_name ?? r.current_name ?? "Former user",
-      from: ms(r.effective_from),
-      to: ms(r.effective_to),
-    })),
-    assignmentsMore: assignments.length > 100,
+    assignments: (complete ? assignments : assignments.slice(0, 100)).map(
+      (r) => ({
+        id: r.id,
+        personName: r.person_name ?? r.current_name ?? "Former user",
+        from: ms(r.effective_from),
+        to: ms(r.effective_to),
+      }),
+    ),
+    assignmentsMore: !complete && assignments.length > 100,
     lastAcknowledgedAt: ms(operations[0]?.server_time),
     history: audits.map((r) => ({
+      id: r.id,
       action: r.action,
       at: ms(r.created_at),
       actorName: r.actor_name ?? "Former user",
@@ -255,7 +264,7 @@ export async function deviceReport(c, p) {
       serverAt: ms(r.server_time),
       clientRequestId: r.client_op_id,
     })),
-    acknowledgedMore: operations.length === 100,
+    acknowledgedMore: !complete && operations.length === 100,
     warning:
       "Unsynced work may exist only on this phone. Revocation is permanent; reconcile before recapture.",
   };

@@ -25,7 +25,7 @@ export async function readAuditArchive(
   const query = new URLSearchParams(filters);
   query.delete("cursor");
   if (!query.has("before")) query.set("before", new Date().toISOString());
-  for (let page = 0; page < 50; page++) {
+  for (;;) {
     const result = await fetchPage(query);
     for (const row of result.items) {
       if (ids.has(row.id))
@@ -44,7 +44,4 @@ export async function readAuditArchive(
     cursors.add(result.nextCursor);
     query.set("cursor", result.nextCursor);
   }
-  throw Error(
-    "More than 5,000 events match. Narrow the dates or record type; nothing was exported.",
-  );
 }

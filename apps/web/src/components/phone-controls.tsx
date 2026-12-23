@@ -1,7 +1,8 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { mutate, useApi } from "../lib/api";
+import { mutate, useApi, apiFetch } from "../lib/api";
+import { SetupRecords } from "./list-page/setup-records";
 import { formatDateTime } from "../lib/format";
 
 export const phoneControlLabels: Record<string, string> = {
@@ -124,7 +125,7 @@ export function PersonPhoneActions({
 export function PhoneControls({ profileId }: { profileId: string }) {
   const result = useApi<PhoneControlData>(
     ["phone-controls", profileId],
-    `/api/v1/people/phone-controls?profileId=${encodeURIComponent(profileId)}`,
+    `/api/v1/people/phone-controls?profileId=${encodeURIComponent(profileId)}&complete=true`,
   );
   const { refetch } = result;
   const [busy, setBusy] = useState(false);
@@ -212,126 +213,183 @@ export function PhoneControls({ profileId }: { profileId: string }) {
           {data.phones.length === 0 ? (
             <p>No phones for this person yet.</p>
           ) : null}
-          {data.phones.map((phone) => (
-            <article
-              key={phone.id}
-              className="grid gap-3 border-t border-border pt-4"
-            >
-              <h3 className="font-medium">
-                {phone.app === "van-android"
-                  ? "Van app"
-                  : phone.app === "field-ios"
-                    ? "Field app · iOS"
-                    : "Field app · Android"}{" "}
-                · {phone.model}
-              </h3>
-              <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-                <dt>Person</dt>
-                <dd>{data.person.name}</dd>
-                <dt>App update</dt>
-                <dd>{phone.appVersion ?? "Not reported yet"}</dd>
-                <dt>Last check-in</dt>
-                <dd>{when(phone.lastSeenAt)}</dd>
-                <dt>Sign-in</dt>
-                <dd>{phone.signedIn ? "Signed in" : "Signed out"}</dd>
-                <dt>Unsent items</dt>
-                <dd>{phone.unsentCount ?? "Not reported yet"}</dd>
-                <dt>Registration</dt>
-                <dd className="capitalize">{phone.status}</dd>
-              </dl>
-              {phone.app === "field-ios" && phone.status !== "removed" ? (
-                <label className="grid gap-1 text-sm">
-                  iPhone update download link
-                  <input
-                    type="url"
-                    placeholder="https://…"
-                    value={iosLinks[phone.id] ?? ""}
-                    onChange={(e) =>
-                      setIosLinks((old) => ({
-                        ...old,
-                        [phone.id]: e.target.value,
-                      }))
-                    }
-                  />
-                  <span className="text-xs text-muted">
-                    Use the published, signed iPhone update link. Android
-                    updates use their usual download route.
-                  </span>
-                </label>
-              ) : null}
-              <div className="flex flex-wrap gap-2">
-                {phone.requestId ? (
-                  <button
-                    className={button}
-                    disabled={busy}
-                    onClick={() =>
-                      send(
-                        "register",
-                        "Register this phone? Any older phone for this app will be turned off. Unsent work on the old phone stays there.",
-                        { requestId: phone.requestId },
-                      )
-                    }
-                  >
-                    Register / Replace phone
-                  </button>
+          <SetupRecords
+            id="person-phones"
+            noun="Person's phones"
+            rows={data.phones}
+            rowKey={(p) => p.id}
+            scope={profileId}
+            load={async (signal) =>
+              (
+                await apiFetch<PhoneControlData>(
+                  `/api/v1/people/phone-controls?profileId=${encodeURIComponent(profileId)}&complete=true`,
+                  { signal },
+                )
+              ).phones
+            }
+            facts={[
+              ["Phone", (p) => p.model],
+              ["Label", (p) => p.label],
+              [
+                "App",
+                (p) => (p.app === "van-android" ? "Van POS" : "Field app"),
+                true,
+              ],
+              ["App version", (p) => p.appVersion, true],
+              ["Status", (p) => p.status, true],
+              [
+                "Sign-in",
+                (p) => (p.signedIn ? "Signed in" : "Signed out"),
+                true,
+              ],
+              ["Waiting items", (p) => p.unsentCount],
+              ["Last contact", (p) => p.lastSeenAt, "date"],
+              [
+                "Next step",
+                (p) =>
+                  p.requestId ? "Register phone" : "Review phone requests",
+              ],
+            ]}
+            actionLabel="Manage phone"
+          >
+            {(phone) => (
+              <article
+                key={phone.id}
+                className="grid gap-3 border-t border-border pt-4"
+              >
+                <h3 className="font-medium">
+                  {phone.app === "van-android"
+                    ? "Van app"
+                    : phone.app === "field-ios"
+                      ? "Field app · iOS"
+                      : "Field app · Android"}{" "}
+                  · {phone.model}
+                </h3>
+                <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+                  <dt>Person</dt>
+                  <dd>{data.person.name}</dd>
+                  <dt>App update</dt>
+                  <dd>{phone.appVersion ?? "Not reported yet"}</dd>
+                  <dt>Last check-in</dt>
+                  <dd>{when(phone.lastSeenAt)}</dd>
+                  <dt>Sign-in</dt>
+                  <dd>{phone.signedIn ? "Signed in" : "Signed out"}</dd>
+                  <dt>Unsent items</dt>
+                  <dd>{phone.unsentCount ?? "Not reported yet"}</dd>
+                  <dt>Registration</dt>
+                  <dd className="capitalize">{phone.status}</dd>
+                </dl>
+                {phone.app === "field-ios" && phone.status !== "removed" ? (
+                  <label className="grid gap-1 text-sm">
+                    iPhone update download link
+                    <input
+                      type="url"
+                      placeholder="https://…"
+                      value={iosLinks[phone.id] ?? ""}
+                      onChange={(e) =>
+                        setIosLinks((old) => ({
+                          ...old,
+                          [phone.id]: e.target.value,
+                        }))
+                      }
+                    />
+                    <span className="text-xs text-muted">
+                      Use the published, signed iPhone update link. Android
+                      updates use their usual download route.
+                    </span>
+                  </label>
                 ) : null}
-                {phone.deviceId && phone.status !== "removed"
-                  ? Object.entries(phoneControlLabels).map(
-                      ([action, label]) => (
-                        <button
-                          key={action}
-                          className={button}
-                          disabled={busy}
-                          onClick={() =>
-                            send(
-                              action,
-                              action === "sign_out"
-                                ? "Sign out this phone? Unsent work stays and can send after the same person signs in again."
-                                : action === "remove"
-                                  ? "Remove this phone for this person? It can no longer send work. Nothing on the phone is erased."
-                                  : `${label} on this phone's next check?`,
-                              {
-                                deviceId: phone.deviceId,
-                                ...(phone.app === "field-ios" &&
-                                action === "update"
-                                  ? { downloadUrl: iosLinks[phone.id] }
-                                  : {}),
-                              },
-                            )
-                          }
-                        >
-                          {label}
-                        </button>
-                      ),
-                    )
-                  : null}
-              </div>
-              <h4 className="text-sm font-medium">Phone requests</h4>
-              {phone.history.length === 0 ? (
-                <p className="text-sm text-muted">No requests yet.</p>
-              ) : (
-                <ol className="grid gap-2 text-sm">
-                  {phone.history.map((entry) => (
-                    <li key={entry.id}>
-                      {phoneHistoryLabels[entry.kind] ?? "Phone request"} ·{" "}
-                      {entry.who} · {when(entry.requestedAt)}
-                      <br />
-                      <span className="text-muted">
-                        {entry.doneAt
-                          ? `Done at ${when(entry.doneAt)}`
-                          : "Waiting for the phone"}
-                      </span>
-                    </li>
-                  ))}
-                </ol>
-              )}
-              {phone.historyMore ? (
-                <p className="text-xs text-muted">
-                  Showing the latest 50 requests.
-                </p>
-              ) : null}
-            </article>
-          ))}
+                <div className="flex flex-wrap gap-2">
+                  {phone.requestId ? (
+                    <button
+                      className={button}
+                      disabled={busy}
+                      onClick={() =>
+                        send(
+                          "register",
+                          "Register this phone? Any older phone for this app will be turned off. Unsent work on the old phone stays there.",
+                          { requestId: phone.requestId },
+                        )
+                      }
+                    >
+                      Register / Replace phone
+                    </button>
+                  ) : null}
+                  {phone.deviceId && phone.status !== "removed"
+                    ? Object.entries(phoneControlLabels).map(
+                        ([action, label]) => (
+                          <button
+                            key={action}
+                            className={button}
+                            disabled={busy}
+                            onClick={() =>
+                              send(
+                                action,
+                                action === "sign_out"
+                                  ? "Sign out this phone? Unsent work stays and can send after the same person signs in again."
+                                  : action === "remove"
+                                    ? "Remove this phone for this person? It can no longer send work. Nothing on the phone is erased."
+                                    : `${label} on this phone's next check?`,
+                                {
+                                  deviceId: phone.deviceId,
+                                  ...(phone.app === "field-ios" &&
+                                  action === "update"
+                                    ? { downloadUrl: iosLinks[phone.id] }
+                                    : {}),
+                                },
+                              )
+                            }
+                          >
+                            {label}
+                          </button>
+                        ),
+                      )
+                    : null}
+                </div>
+                <h4 className="text-sm font-medium">Phone requests</h4>
+                <SetupRecords
+                  id={`phone-requests-${phone.id}`}
+                  noun="Phone requests"
+                  rows={phone.history}
+                  rowKey={(e) => e.id}
+                  scope={profileId}
+                  load={async (signal) => {
+                    const fresh = (
+                      await apiFetch<PhoneControlData>(
+                        `/api/v1/people/phone-controls?profileId=${encodeURIComponent(profileId)}&complete=true`,
+                        { signal },
+                      )
+                    ).phones.find((p) => p.id === phone.id);
+                    if (!fresh)
+                      throw Error(
+                        "This phone is no longer available. Refresh and try again.",
+                      );
+                    return fresh.history;
+                  }}
+                  facts={[
+                    [
+                      "Request",
+                      (e) => phoneHistoryLabels[e.kind] ?? "Phone request",
+                      true,
+                    ],
+                    ["Requested by", (e) => e.who, true],
+                    ["Requested", (e) => e.requestedAt, "date"],
+                    ["Done", (e) => e.doneAt, "date"],
+                    [
+                      "Status",
+                      (e) => (e.doneAt ? "Done" : "Waiting for the phone"),
+                      true,
+                    ],
+                    [
+                      "Next step",
+                      (e) =>
+                        e.doneAt ? "Review request" : "Wait for phone contact",
+                    ],
+                  ]}
+                />
+              </article>
+            )}
+          </SetupRecords>
         </>
       )}
     </section>

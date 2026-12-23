@@ -16,7 +16,8 @@ import {
 import { TerritoryReasonField } from "./territory-reasons-admin";
 import { SetupSearch } from "./master-data/setup-health";
 import { SetupTable, setupColumn } from "./list-page/setup-table";
-import { readSetupRows } from "./list-page/setup-reader";
+import { readSetupRows, readSetupValue } from "./list-page/setup-reader";
+import { SetupRecords } from "./list-page/setup-records";
 import { Drawer } from "./cockpit/kit/drawer";
 import { TerritoryChannelField } from "./territory-channel-field";
 import { TerritoryCreateSalespersonField } from "./territory-create-salesperson-field";
@@ -414,65 +415,113 @@ export function TerritoryAdmin() {
                     : "Location"}
                 </p>
                 <h4>Covered places or groups</h4>
-                {detail.coverage?.length ? (
-                  <ul>
-                    {detail.coverage.map((row) => (
-                      <li key={row._id}>
-                        {[row.name, row.municipalityName, row.provinceName]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p>
-                    No places or groups selected. Existing manual assignments
-                    still apply.
-                  </p>
-                )}
+                <SetupRecords
+                  id="territory-coverage"
+                  noun="Covered places and groups"
+                  rows={detail.coverage ?? []}
+                  rowKey={(r) => r._id}
+                  scope={selected ?? ""}
+                  load={async (signal) =>
+                    (
+                      await readSetupValue(
+                        "territories/detail",
+                        { territoryId: selected },
+                        signal,
+                      )
+                    ).coverage ?? []
+                  }
+                  facts={[
+                    ["Place or group", (r) => r.name],
+                    ["Municipality", (r) => r.municipalityName, true],
+                    ["Province", (r) => r.provinceName, true],
+                    ["Municipality code", (r) => r.municipalityCode],
+                    ["Barangay code", (r) => r.barangayCode],
+                    ["Next step", () => "Review coverage"],
+                  ]}
+                />
                 {selected && (
                   <TerritoryStores key={selected} territoryId={selected} />
                 )}
                 <h4>Ownership history</h4>
-                <ol>
-                  {history?.map((row) => (
-                    <li key={row._id}>
-                      {row.orgUnitName ?? "Branch unavailable"} ·{" "}
-                      {formatManilaDate(row.effectiveFrom)} · {row.reason}
-                    </li>
-                  ))}
-                </ol>
+                <SetupRecords
+                  id="territory-ownership"
+                  noun="Ownership history"
+                  rows={history ?? null}
+                  rowKey={(r) => r._id}
+                  scope={selected ?? ""}
+                  load={(signal) =>
+                    readSetupValue(
+                      "territories/ownership-history",
+                      { territoryId: selected },
+                      signal,
+                    )
+                  }
+                  facts={[
+                    [
+                      "Branch",
+                      (r) => r.orgUnitName ?? "Branch unavailable",
+                      true,
+                    ],
+                    ["Effective", (r) => r.effectiveFrom, "date"],
+                    ["Ends", (r) => r.effectiveTo, "date"],
+                    ["Reason", (r) => r.reason],
+                    ["Next step", () => "Review ownership"],
+                  ]}
+                />
                 <h4>Current salespeople</h4>
-                <ul>
-                  {salespeople?.map((row) => (
-                    <li key={row._id}>
-                      {people?.page.find((p) => p._id === row.profileId)
-                        ?.name ??
-                        row.personName ??
-                        "Salesperson unavailable"}{" "}
-                      · {row.kind === "secondary" ? "Secondary" : "Primary"}{" "}
-                      <Button
-                        variant="outline"
-                        className="h-10"
-                        isDisabled={!canManage}
-                        onPress={() => {
-                          setRemoval({
-                            assignmentId: row._id,
-                            name:
-                              people?.page.find((p) => p._id === row.profileId)
-                                ?.name ??
-                              row.personName ??
-                              "Salesperson unavailable",
-                          });
-                          setError("");
-                          setAction("end");
-                        }}
-                      >
-                        Remove
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
+                <SetupRecords
+                  id="territory-salespeople"
+                  noun="Territory salespeople"
+                  rows={salespeople ?? null}
+                  rowKey={(r) => r._id}
+                  scope={selected ?? ""}
+                  load={(signal) =>
+                    readSetupValue(
+                      "territories/salespeople-at",
+                      { territoryId: selected },
+                      signal,
+                    )
+                  }
+                  facts={[
+                    [
+                      "Salesperson",
+                      (r) =>
+                        r.personName ??
+                        people?.page.find((p) => p._id === r.profileId)?.name ??
+                        "Salesperson unavailable",
+                      true,
+                    ],
+                    [
+                      "Assignment",
+                      (r) => (r.kind === "secondary" ? "Secondary" : "Primary"),
+                      true,
+                    ],
+                    ["Effective", (r) => r.effectiveFrom, "date"],
+                    ["Ends", (r) => r.effectiveTo, "date"],
+                    ["Next step", () => "Review assignment"],
+                  ]}
+                  actions={(row) => (
+                    <Button
+                      variant="outline"
+                      className="h-10"
+                      isDisabled={!canManage}
+                      onPress={() => {
+                        setRemoval({
+                          assignmentId: row._id,
+                          name:
+                            people?.page.find((p) => p._id === row.profileId)
+                              ?.name ??
+                            row.personName ??
+                            "Salesperson unavailable",
+                        });
+                        setError("");
+                        setAction("end");
+                      }}
+                    >
+                      Remove
+                    </Button>
+                  )}
+                />
                 <div className="flex flex-wrap gap-2">
                   {(["edit", "transfer", "assign", "deactivate"] as const).map(
                     (choice) => (

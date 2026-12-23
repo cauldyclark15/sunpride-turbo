@@ -490,112 +490,88 @@ export function MasterDataWorkspace({
           }
         />
       ) : (
-      <SetupTable<Row>
-        id={`master-${kind}`}
-        noun={NOUN[kind]}
-        rows={rows}
-        rowKey={(r) => r.id}
-        columns={[
-          ...columns.map((c) => ({
-            ...c,
-            filter: [
-              "status",
-              "category",
-              "prices",
-              "channel",
-              "territory",
-            ].includes(c.key),
-          })),
-          setupColumn<Row>(
-            "added",
-            "Added on",
-            (r) =>
-              r.product?._creationTime ??
-              r.customer?._creationTime ??
-              r.outlet?._creationTime,
-            { filter: "date" },
-          ),
-          setupColumn<Row>("next", "Next step", (r) =>
-            r.status === "Inactive"
-              ? "Review activity"
-              : kind === "products" &&
-                  r.product?.priceStatus !== "Price list available"
-                ? "Review prices"
-                : "Review details",
-          ),
-        ]}
-        load={async (signal) => {
-          const path =
-            kind === "products"
-              ? "catalog/products/list"
-              : kind === "customers"
-                ? "catalog/customers/list"
-                : "outlets/list";
-          const all = await readSetupRows<Product | Customer | Outlet>(
-            path,
-            {},
-            signal,
-          );
-          return all.map((item) => {
-            if (kind === "products") {
-              const p = item as Product;
+        <SetupTable<Row>
+          id={`master-${kind}`}
+          noun={NOUN[kind]}
+          rows={rows}
+          rowKey={(r) => r.id}
+          columns={[
+            ...columns.map((c) => ({
+              ...c,
+              filter: [
+                "status",
+                "category",
+                "prices",
+                "channel",
+                "territory",
+              ].includes(c.key),
+            })),
+            setupColumn<Row>(
+              "added",
+              "Added on",
+              (r) =>
+                r.product?._creationTime ??
+                r.customer?._creationTime ??
+                r.outlet?._creationTime,
+              { filter: "date" },
+            ),
+            setupColumn<Row>("next", "Next step", (r) =>
+              r.status === "Inactive" ? "Review activity" : "Review details",
+            ),
+          ]}
+          load={async (signal) => {
+            const path =
+              kind === "customers" ? "catalog/customers/list" : "outlets/list";
+            const all = await readSetupRows<Product | Customer | Outlet>(
+              path,
+              {},
+              signal,
+            );
+            return all.map((item) => {
+              if (kind === "customers") {
+                const c = item as Customer;
+                return {
+                  id: c._id,
+                  code: c.code,
+                  name: c.name,
+                  category: "—",
+                  unit: "—",
+                  channel: c.channel,
+                  territory: c.territory,
+                  credit: c.creditLimitCentavos,
+                  status: c.active ? "Active" : "Inactive",
+                  customer: c,
+                };
+              }
+              const o = item as Outlet;
               return {
-                id: p._id,
-                code: p.code,
-                name: p.name,
-                category: p.category,
-                unit: p.uomDisplay ?? p.uom,
-                channel: "—",
-                territory: "—",
-                credit: null,
-                status: p.active ? "Active" : "Inactive",
-                product: p,
-              };
-            }
-            if (kind === "customers") {
-              const c = item as Customer;
-              return {
-                id: c._id,
-                code: c.code,
-                name: c.name,
+                id: o._id,
+                code: o.code,
+                name: o.name,
                 category: "—",
                 unit: "—",
-                channel: c.channel,
-                territory: c.territory,
-                credit: c.creditLimitCentavos,
-                status: c.active ? "Active" : "Inactive",
-                customer: c,
+                channel: o.channel ?? "No channel",
+                territory: o.territoryName ?? "No area",
+                credit: o.creditLimitCentavos ?? null,
+                status:
+                  o.enrolmentStatus === "provisional"
+                    ? "Waiting for approval"
+                    : o.status.replace(/^./, (v) => v.toUpperCase()),
+                outlet: o,
               };
-            }
-            const o = item as Outlet;
-            return {
-              id: o._id,
-              code: o.code,
-              name: o.name,
-              category: "—",
-              unit: "—",
-              channel: o.channel ?? "No channel",
-              territory: o.territoryName ?? "No area",
-              credit: o.creditLimitCentavos ?? null,
-              status:
-                o.enrolmentStatus === "provisional"
-                  ? "Waiting for approval"
-                  : o.status.replace(/^./, (v) => v.toUpperCase()),
-              outlet: o,
-            };
-          });
-        }}
-        onAdd={
-          canEdit && kind !== "outlets"
-            ? () => {
-                setEditing({ row: null, kind: kind as Editing["kind"] });
-                setError("");
-              }
-            : undefined
-        }
-        rowEnd={rowEnd}
-        scope={JSON.stringify([permissions, kind])}
-      />
+            });
+          }}
+          onAdd={
+            canEdit && kind !== "outlets"
+              ? () => {
+                  setEditing({ row: null, kind: kind as Editing["kind"] });
+                  setError("");
+                }
+              : undefined
+          }
+          rowEnd={rowEnd}
+          scope={JSON.stringify([permissions, kind])}
+        />
       )}
       <Drawer
         open={!!editing && canEdit}

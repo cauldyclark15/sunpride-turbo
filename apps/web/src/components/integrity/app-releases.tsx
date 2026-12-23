@@ -2,7 +2,8 @@
 import { formatDateTime } from "../../lib/format";
 import { useState } from "react";
 import { usePermissions } from "../../lib/auth";
-import { useApi, mutate } from "../../lib/api";
+import { useApi, mutate, apiFetch } from "../../lib/api";
+import { SetupRecords } from "../list-page/setup-records";
 
 type Artifact = {
   app: string;
@@ -33,7 +34,7 @@ export function AppReleases() {
     truncated: boolean;
   }>(
     can ? ["integrity", "app-releases"] : null,
-    "/api/v1/integrity/app-releases",
+    "/api/v1/integrity/app-releases?complete=true",
   );
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");
@@ -129,35 +130,74 @@ export function AppReleases() {
               No app update ready. Ask support to add one.
             </p>
           )}
-          {query.data.releases.map((r) => (
-            <article
-              key={r.id}
-              className="grid gap-2 border-t border-border py-3 text-sm"
-            >
-              <p>
-                {r.app === "field-android" ? "Field" : "Van"} · {r.versionName}{" "}
-                · {r.withdrawn ? "Withdrawn" : "Published / scheduled"}
-              </p>
-              <p>{r.notes}</p>
-              <p>Effective {formatDateTime(r.effectiveFrom)}</p>
-              {!r.withdrawn && (
-                <button
-                  className={button}
-                  disabled={busy}
-                  onClick={() => {
-                    if (
-                      window.confirm(
-                        "Withdraw this release from the update channel? Already installed apps and saved work are not removed.",
+          <SetupRecords
+            id="app-releases"
+            noun="App updates"
+            rows={query.data.releases}
+            rowKey={(r) => r.id}
+            load={async (signal) =>
+              (
+                await apiFetch<{ releases: Release[] }>(
+                  "/api/v1/integrity/app-releases?complete=true",
+                  { signal },
+                )
+              ).releases
+            }
+            facts={[
+              [
+                "App",
+                (r) => (r.app === "field-android" ? "Field app" : "Van POS"),
+                true,
+              ],
+              ["Version", (r) => r.versionName],
+              ["Version number", (r) => r.versionCode],
+              [
+                "Status",
+                (r) => (r.withdrawn ? "Withdrawn" : "Published / scheduled"),
+                true,
+              ],
+              ["Size in bytes", (r) => r.sizeBytes],
+              ["Effective", (r) => r.effectiveFrom, "date"],
+              ["What changed", (r) => r.notes],
+              [
+                "Next step",
+                (r) =>
+                  r.withdrawn ? "Use the current update" : "Review update",
+              ],
+            ]}
+            actionLabel="Manage update"
+          >
+            {(r) => (
+              <article
+                key={r.id}
+                className="grid gap-2 border-t border-border py-3 text-sm"
+              >
+                <p>
+                  {r.app === "field-android" ? "Field" : "Van"} ·{" "}
+                  {r.versionName} ·{" "}
+                  {r.withdrawn ? "Withdrawn" : "Published / scheduled"}
+                </p>
+                <p>{r.notes}</p>
+                <p>Effective {formatDateTime(r.effectiveFrom)}</p>
+                {!r.withdrawn && (
+                  <button
+                    className={button}
+                    disabled={busy}
+                    onClick={() => {
+                      if (
+                        window.confirm(
+                          "Withdraw this release from the update channel? Already installed apps and saved work are not removed.",
+                        )
                       )
-                    )
-                      void send("withdraw", { id: r.id });
-                  }}
-                >
-                  Withdraw release
-                </button>
-              )}
-            </article>
-          ))}
+                        void send("withdraw", { id: r.id });
+                    }}
+                  >
+                    Withdraw release
+                  </button>
+                )}
+              </article>
+            )}
+          </SetupRecords>
           {query.data.truncated && (
             <p>
               Only the latest 100 publications are shown. Earlier immutable

@@ -7,6 +7,7 @@ import { formatDateRange } from "../cockpit/format";
 import { Drawer } from "../cockpit/kit/drawer";
 import { useUrlState } from "../cockpit/use-url-state";
 import { SetupTable, setupColumn } from "../list-page/setup-table";
+import { SetupRecords } from "../list-page/setup-records";
 import { readAfterRows } from "../list-page/setup-reader";
 import type { Partner } from "../distributors/types";
 import { UrlTabs } from "../url-tabs";
@@ -114,12 +115,6 @@ const money = (n: number) =>
     n / 100,
   );
 const dateOf = (n: number) => new Date(n).toISOString().slice(0, 10);
-const effectiveLabel = (value: string) =>
-  new Intl.DateTimeFormat("en-PH", {
-    dateStyle: "medium",
-    timeStyle: "short",
-    timeZone: "Asia/Manila",
-  }).format(new Date(value));
 export function effectiveManilaTime(value: FormDataEntryValue | null) {
   return typeof value === "string" && value
     ? new Date(`${value}+08:00`).toISOString()
@@ -145,11 +140,13 @@ export function AgencyEvidenceView({
   prior,
   onBuild,
   busy = false,
+  reload,
 }: {
   data: AgencyEvidence;
   prior?: AgencyEvidence;
   onBuild?: () => void;
   busy?: boolean;
+  reload?: (signal: AbortSignal) => Promise<AgencyEvidence>;
 }) {
   const [person, setPerson] = useState("");
   const people = [
@@ -276,84 +273,76 @@ export function AgencyEvidenceView({
             </select>
           </label>
         </div>
-        {!visits.length ? (
-          <p className="mt-5 text-sm text-muted">
-            No system-recorded calls for this selection. Attendance and billable
-            work are not inferred.
-          </p>
-        ) : (
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="text-xs text-muted">
-                <tr>
-                  {[
-                    "Staff / store",
-                    "Date",
-                    "Attendance",
-                    "Completion",
-                    "Compliance / next action",
-                  ].map((h) => (
-                    <th
-                      className="border-b border-border py-3 pr-4 font-medium"
-                      key={h}
-                    >
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {[...visits]
-                  .sort(
-                    (a, b) =>
-                      Number(b.issues.length > 0) - Number(a.issues.length > 0),
-                  )
-                  .map((v) => (
-                    <tr key={v.id}>
-                      <td className="border-b border-border py-3 pr-4">
-                        <p>{v.name}</p>
-                        <p className="text-xs text-muted">{v.outlet}</p>
-                      </td>
-                      <td className="border-b border-border py-3 pr-4">
-                        {v.date}
-                      </td>
-                      <td className="border-b border-border py-3 pr-4">
-                        {v.attended ? "Verified" : "Needs review"}
-                      </td>
-                      <td className="border-b border-border py-3 pr-4">
-                        {v.completed ? "Completed" : "Not completed"}
-                      </td>
-                      <td className="border-b border-border py-3 pr-4">
-                        <details>
-                          <summary className="cursor-pointer">
-                            {v.compliant
-                              ? "Evidence complete"
-                              : `Review ${v.issues.length} ${v.issues.length === 1 ? "check" : "checks"}`}
-                          </summary>
-                          <p className="mt-2 text-xs text-muted">
-                            {v.dwellMs === null
-                              ? "Call duration unavailable"
-                              : `${Math.floor(v.dwellMs / 60000)} minutes recorded`}
-                          </p>
-                          <p className="mt-1 text-xs text-muted">
-                            Activities:{" "}
-                            {v.sources?.activities
-                              .map((a) => a.kind.replaceAll("_", " "))
-                              .join(", ") || "No recorded activity evidence"}
-                          </p>
-                          <ul className="mt-2 space-y-1 text-xs text-muted">
-                            {v.issues.map((i) => (
-                              <li key={i}>{i}</li>
-                            ))}
-                          </ul>
-                        </details>
-                      </td>
-                    </tr>
-                  ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+        <SetupRecords
+          id="partner-calls"
+          noun="Staff call evidence"
+          rows={visits}
+          rowKey={(v) => v.id}
+          scope={`${data.partner.id}:${data.from}:${data.to}:${person}`}
+          load={async (signal) => {
+            if (!reload) throw Error("Refresh this view before downloading.");
+            return (await reload(signal)).visits.filter(
+              (v) => !person || v.profileId === person,
+            );
+          }}
+          facts={[
+            ["Staff", (v) => v.name, true],
+            ["Store", (v) => v.outlet, true],
+            ["Date", (v) => v.date, "date"],
+            [
+              "Attendance",
+              (v) => (v.attended ? "Verified" : "Needs review"),
+              true,
+            ],
+            [
+              "Completion",
+              (v) => (v.completed ? "Completed" : "Not completed"),
+              true,
+            ],
+            [
+              "Minutes recorded",
+              (v) => (v.dwellMs === null ? null : v.dwellMs / 60000),
+            ],
+            ["Checks", (v) => v.issues.length],
+            [
+              "Next step",
+              (v) =>
+                v.compliant
+                  ? "Evidence complete"
+                  : `Review ${v.issues.length} checks`,
+            ],
+          ]}
+        >
+          {(v) => (
+            <>
+              <p>
+                Activities:{" "}
+                {v.sources?.activities
+                  .map((a) => a.kind.replaceAll("_", " "))
+                  .join(", ") || "No recorded activity evidence"}
+              </p>
+              <SetupRecords
+                id={`partner-call-checks-${v.id}`}
+                noun="Call checks"
+                rows={v.issues.map((issue, i) => ({ issue, i }))}
+                rowKey={(r) => String(r.i)}
+                load={async (signal) => {
+                  if (!reload)
+                    throw Error("Refresh this view before downloading.");
+                  const fresh = (await reload(signal)).visits.find(
+                    (r) => r.id === v.id,
+                  );
+                  if (!fresh) throw Error("Call is no longer available.");
+                  return fresh.issues.map((issue, i) => ({ issue, i }));
+                }}
+                facts={[
+                  ["Check", (r) => r.issue],
+                  ["Next step", () => "Review evidence"],
+                ]}
+              />
+            </>
+          )}
+        </SetupRecords>
       </section>
       <p className="text-xs text-muted">{data.source}</p>
     </div>
@@ -638,6 +627,12 @@ export function AgencyWorkspace() {
             <AgencyEvidenceView
               data={current.data}
               prior={prior.data}
+              reload={(signal) =>
+                apiFetch<AgencyEvidence>(
+                  `/api/v1/partners/evidence?partnerId=${id}&from=${from}&to=${to}`,
+                  { signal },
+                )
+              }
               busy={busy}
               onBuild={() => void save("billing/build", { from, to })}
             />
@@ -853,16 +848,27 @@ export function AgencyWorkspace() {
                   </p>
                   <details className="text-xs text-muted">
                     <summary>Store access dates</summary>
-                    <ul className="mt-2 space-y-2">
-                      {setup.data?.outlets.map((o) => (
-                        <li key={o.id}>
-                          {o.name} · {effectiveLabel(o.effective_from)} –{" "}
-                          {o.effective_to
-                            ? effectiveLabel(o.effective_to)
-                            : "No scheduled end"}
-                        </li>
-                      ))}
-                    </ul>
+                    <SetupRecords
+                      id="partner-store-access"
+                      noun="Store access"
+                      rows={setup.data?.outlets ?? null}
+                      rowKey={(o) => o.id}
+                      scope={id}
+                      load={async (signal) =>
+                        (
+                          await apiFetch<Setup>(
+                            `/api/v1/partners/setup?partnerId=${id}`,
+                            { signal },
+                          )
+                        ).outlets
+                      }
+                      facts={[
+                        ["Store", (o) => o.name],
+                        ["Effective", (o) => o.effective_from, "date"],
+                        ["Ends", (o) => o.effective_to, "date"],
+                        ["Next step", () => "Review store access"],
+                      ]}
+                    />
                   </details>
                 </form>
                 <form
@@ -983,50 +989,82 @@ export function AgencyWorkspace() {
                   </button>
                   <details className="text-xs text-muted">
                     <summary>Contract history</summary>
-                    <ul className="mt-2 space-y-2">
-                      {setup.data?.contracts.map((k) => (
-                        <li key={k.id}>
-                          Copy {k.version} · {money(Number(k.rate_centavos))} ·
-                          Retail minimum {k.minimum_retail_score}% ·{" "}
-                          {effectiveLabel(k.effective_from)} –{" "}
-                          {k.effective_to
-                            ? effectiveLabel(k.effective_to)
-                            : "No scheduled end"}{" "}
-                          · {k.source_ref}
-                        </li>
-                      ))}
-                    </ul>
+                    <SetupRecords
+                      id="partner-contracts"
+                      noun="Contracts"
+                      rows={setup.data?.contracts ?? null}
+                      rowKey={(k) => k.id}
+                      scope={id}
+                      load={async (signal) =>
+                        (
+                          await apiFetch<Setup>(
+                            `/api/v1/partners/setup?partnerId=${id}`,
+                            { signal },
+                          )
+                        ).contracts
+                      }
+                      facts={[
+                        ["Copy", (k) => k.version],
+                        [
+                          "Day rate",
+                          (k) => money(Number(k.rate_centavos)),
+                          false,
+                          (k) => Number(k.rate_centavos),
+                        ],
+                        ["Minimum calls", (k) => k.minimum_calls],
+                        ["Minimum minutes", (k) => k.minimum_dwell_ms / 60000],
+                        ["Retail minimum %", (k) => k.minimum_retail_score],
+                        ["Effective", (k) => k.effective_from, "date"],
+                        ["Ends", (k) => k.effective_to, "date"],
+                        ["Source", (k) => k.source_ref],
+                        ["Next step", () => "Review contract"],
+                      ]}
+                    />
                   </details>
                 </form>
                 <div>
                   <h3 className="font-medium">Current agency access</h3>
-                  <ul className="mt-3 space-y-3">
-                    {setup.data?.staff.map((p) => (
-                      <li
-                        key={p.id}
-                        className="flex items-center justify-between gap-3 text-sm"
+                  <SetupRecords
+                    id="partner-staff"
+                    noun="Agency access"
+                    rows={setup.data?.staff ?? null}
+                    rowKey={(p) => p.id}
+                    scope={id}
+                    load={async (signal) =>
+                      (
+                        await apiFetch<Setup>(
+                          `/api/v1/partners/setup?partnerId=${id}`,
+                          { signal },
+                        )
+                      ).staff
+                    }
+                    facts={[
+                      ["Name", (p) => p.name],
+                      ["Email", (p) => p.email],
+                      [
+                        "Access",
+                        (p) =>
+                          p.grants.includes("field")
+                            ? "Field staff"
+                            : "Portal coordinator",
+                        true,
+                      ],
+                      ["Status", () => "Active", true],
+                      ["Next step", () => "Review access"],
+                    ]}
+                    actions={(p) => (
+                      <button
+                        type="button"
+                        className={button}
+                        disabled={busy}
+                        onClick={() =>
+                          void save("revoke", { membershipId: p.id })
+                        }
                       >
-                        <div>
-                          {p.name}
-                          <p className="text-xs text-muted">
-                            {p.email} ·{" "}
-                            {p.grants.includes("field")
-                              ? "Field staff"
-                              : "Portal coordinator"}
-                          </p>
-                        </div>
-                        <button
-                          className={button}
-                          disabled={busy}
-                          onClick={() =>
-                            void save("revoke", { membershipId: p.id })
-                          }
-                        >
-                          End access
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
+                        End access
+                      </button>
+                    )}
+                  />
                 </div>
               </>
             ) : null}

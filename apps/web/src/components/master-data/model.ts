@@ -237,6 +237,7 @@ export type DeviceReport = {
   }[];
   assignmentsMore?: boolean;
   history: {
+    id?: string;
     action: string;
     at: number;
     actorName: string | null;

@@ -384,7 +384,7 @@ export function install(router, ctx) {
       const staff =
         await cc.db`select m.id,m.profile_id,p.name,p.email,m.grants,m.effective_from,m.effective_to from distributor_users m join profiles p on p.id=m.profile_id where m.distributor_id=${id} and m.effective_from<=now() and (m.effective_to is null or m.effective_to>now()) order by p.name`;
       const contracts =
-        await cc.db`select * from partner_contracts where distributor_id=${id} order by version desc limit 100`;
+        await cc.db`select * from partner_contracts where distributor_id=${id} order by version desc`;
       const outlets =
         await cc.db`select g.id,g.outlet_id,o.name,g.effective_from,g.effective_to from partner_outlet_assignments g join outlets o on o.id=g.outlet_id
           left join outlet_assignments a on a.outlet_id=o.id and a.deleted_at is null and a.effective_from<=now() and (a.effective_to is null or a.effective_to>now())
@@ -392,7 +392,7 @@ export function install(router, ctx) {
           where g.distributor_id=${id} and o.deleted_at is null and coalesce(own.org_unit_id,o.custodian_org_unit_id)=${agency.org_unit_id}
             and g.effective_from<=now() and (g.effective_to is null or g.effective_to>now()) order by o.name`;
       const periods =
-        await cc.db`select x.id,x.period_from,x.period_to,x.evidence_hash,d.decision from partner_billing_periods x left join partner_billing_decisions d on d.period_id=x.id where x.distributor_id=${id} order by x.created_at desc limit 100`;
+        await cc.db`select x.id,x.period_from,x.period_to,x.evidence_hash,d.decision from partner_billing_periods x left join partner_billing_decisions d on d.period_id=x.id where x.distributor_id=${id} order by x.created_at desc`;
       return { staff, contracts, outlets, periods, outletOptions: candidates };
     }),
   );

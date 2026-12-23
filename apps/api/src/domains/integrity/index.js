@@ -307,25 +307,26 @@ export function install(router, platform) {
   router.get("/api/v1/integrity/fleet", async (/** @type {any} */ c) => {
     await requireCapability(c, "phones.manage");
     const ids = await units(c);
+    const complete = c.url.searchParams.get("complete") === "true";
     const assets =
       await c.db`select f.*,case when p.deleted_at is null and p.status='active' and p.org_unit_id in ${c.db(ids.length ? ids : [null])} then p.name else null end as assigned_name,
       (f.assigned_profile_id is not null and (p.id is null or p.org_unit_id is null or p.deleted_at is not null or p.status<>'active' or p.org_unit_id not in ${c.db(ids.length ? ids : [null])})) as assignment_needs_review
-      from fleet_asset_versions f left join profiles p on p.id=f.assigned_profile_id where f.org_unit_id in ${c.db(ids.length ? ids : [null])} and f.effective_from<=now() and (f.effective_to is null or f.effective_to>now()) order by f.asset_tag limit 501`;
+      from fleet_asset_versions f left join profiles p on p.id=f.assigned_profile_id where f.org_unit_id in ${c.db(ids.length ? ids : [null])} and f.effective_from<=now() and (f.effective_to is null or f.effective_to>now()) order by f.asset_tag limit ${complete ? null : 501}`;
     const devices =
       await c.db`select d.id,d.inventory_tag as label,d.app,d.status,d.profile_id,p.name as person,d.org_unit_id,d.last_seen_at,
       ${sellingDeviceSql(c.db)} as sells,
       (select row_to_json(c) from device_controls c where c.device_id=d.id order by c.created_at desc limit 1) as control,
       (select h.id from device_handovers h where h.from_device_id=d.id and status='reconciling' limit 1) as handover_id,
       (select jsonb_build_object('source',a.source,'rooted',a.rooted,'tampered',a.tampered,'observedAt',a.observed_at,'expiresAt',a.expires_at) from (select distinct on(source) * from device_integrity_assessments where device_id=d.id order by source,observed_at desc,id desc) a order by (a.rooted or a.tampered) desc,a.observed_at desc limit 1) as assessment
-      from registered_devices d join profiles p on p.id=d.profile_id where d.org_unit_id in ${c.db(ids.length ? ids : [null])} and p.org_unit_id in ${c.db(ids.length ? ids : [null])} order by d.created_at desc limit 501`;
+      from registered_devices d join profiles p on p.id=d.profile_id where d.org_unit_id in ${c.db(ids.length ? ids : [null])} and p.org_unit_id in ${c.db(ids.length ? ids : [null])} order by d.created_at desc limit ${complete ? null : 501}`;
     return {
-      assets: assets.slice(0, 500),
-      devices: devices.slice(0, 500),
-      truncated: assets.length > 500 || devices.length > 500,
+      assets: complete ? assets : assets.slice(0, 500),
+      devices: complete ? devices : devices.slice(0, 500),
+      truncated: !complete && (assets.length > 500 || devices.length > 500),
       units:
         await c.db`select id,name from org_units where id in ${c.db(ids.length ? ids : [null])} and deleted_at is null`,
       people:
-        await c.db`select id,name,org_unit_id from profiles where org_unit_id in ${c.db(ids.length ? ids : [null])} and deleted_at is null and status='active' order by name limit 501`,
+        await c.db`select id,name,org_unit_id from profiles where org_unit_id in ${c.db(ids.length ? ids : [null])} and deleted_at is null and status='active' order by name limit ${complete ? null : 501}`,
       waiting: await waitingPhones(c, ids),
       providers:
         c.actor.role === "super_admin"
@@ -496,17 +497,20 @@ export function install(router, platform) {
   router.get("/api/v1/integrity/identity", async (/** @type {any} */ c) => {
     await requireCapability(c, "admin.manage");
     if (c.actor.role !== "super_admin") throw forbidden();
+    const complete = c.url.searchParams.get("complete") === "true";
     const providers =
-      await c.db`select * from identity_providers order by created_at desc limit 501`;
+      await c.db`select * from identity_providers order by created_at desc limit ${complete ? null : 501}`;
     const links =
-      await c.db`select f.id,f.issuer,f.subject,f.effective_from,f.effective_to,f.source_ref,p.name as person from federated_identities f join profiles p on p.user_id=f.user_id order by f.created_at desc limit 501`;
+      await c.db`select f.id,f.issuer,f.subject,f.effective_from,f.effective_to,f.source_ref,p.name as person from federated_identities f join profiles p on p.user_id=f.user_id order by f.created_at desc limit ${complete ? null : 501}`;
     const people =
-      await c.db`select id,name from profiles where user_id is not null and status='active' and deleted_at is null order by name limit 501`;
+      await c.db`select id,name from profiles where user_id is not null and status='active' and deleted_at is null order by name limit ${complete ? null : 501}`;
     return {
-      providers: providers.slice(0, 500),
-      links: links.slice(0, 500),
-      people: people.slice(0, 500),
-      truncated: [providers, links, people].some((rows) => rows.length > 500),
+      providers: complete ? providers : providers.slice(0, 500),
+      links: complete ? links : links.slice(0, 500),
+      people: complete ? people : people.slice(0, 500),
+      truncated:
+        !complete &&
+        [providers, links, people].some((rows) => rows.length > 500),
     };
   });
   router.post("/api/v1/integrity/identity/unlink", (/** @type {any} */ ctx) =>

@@ -1,8 +1,8 @@
 "use client";
-import { formatDateTime } from "../../lib/format";
 
 import { useState, useEffect, type FormEvent } from "react";
-import { mutate, useApi, useLive } from "../../lib/api";
+import { apiFetch, mutate, useApi, useLive } from "../../lib/api";
+import { SetupRecords } from "../list-page/setup-records";
 import { Panel } from "../cockpit/kit";
 import { FiscalAudit } from "./audit";
 import { FiscalPosting, type FiscalSapPosting } from "./posting";
@@ -29,7 +29,8 @@ type Document = {
   document_type: string;
   branch_name: string;
   sap_posting?: FiscalSapPosting | null;
-  journal: { kind: string; reason: string }[];
+  issued_at?: string;
+  journal: { kind: string; reason: string; at?: string }[];
   snapshot: {
     totalMinor: string;
     tax: { vatMinor: string };
@@ -187,18 +188,22 @@ export function FiscalWorkspace({
 }) {
   const [branch, setBranch] = useState("");
   const [day, setDay] = useState("");
+  const registerUrl =
+    "/api/v1/fiscal/register?" +
+    new URLSearchParams({
+      complete: "true",
+      ...(branch ? { branchId: branch } : {}),
+      ...(day ? { day } : {}),
+    }).toString();
+  const readRegister = (signal: AbortSignal) =>
+    apiFetch<Register>(registerUrl, { signal });
   const result = useApi<Register>(
     ["fiscal", "register", branch, day],
-    "/api/v1/fiscal/register?" +
-      new URLSearchParams({
-        ...(branch ? { branchId: branch } : {}),
-        ...(day ? { day } : {}),
-      }).toString(),
+    registerUrl,
   );
   useLive(["fiscal"], [["fiscal"]]);
   const [message, setMessage] = useState("");
   const [approvalGrant, setApprovalGrant] = useState<string | null>(null);
-  const [selected, setSelected] = useState<string | null>(null);
   const [editingRule, setEditingRule] = useState<Row | null>(null);
   useEffect(() => {
     if (editingRule)
@@ -269,7 +274,6 @@ export function FiscalWorkspace({
       ].includes(id),
     )
     .map(([id, label]) => ({ id, label }));
-  const doc = data.documents.find((d) => d.id === selected);
   return (
     <div className="grid gap-4">
       <div className="grid gap-3 md:grid-cols-2">
@@ -336,64 +340,95 @@ export function FiscalWorkspace({
           title="Overrides to decide"
           question="Which transaction needs a second person's authority?"
         >
-          {data.overrides.filter((r) => !r.decision).length === 0 ? (
-            <p className="text-sm text-muted">
-              No overrides waiting in this view.
-            </p>
-          ) : (
-            data.overrides
-              .filter((r) => !r.decision)
-              .map((r) => (
-                <div
-                  key={String(r.id)}
-                  className="grid gap-2 border-b border-border py-3 text-sm"
-                >
-                  <strong>
-                    {overrideWord(r.kind)} · {r.requester} ·{" "}
-                    {formatPhp(r.amount_centavos)}
-                  </strong>
-                  <p>
-                    {r.reason} · {r.channel} ·{" "}
-                    {r.requires_second
-                      ? "Second approval required"
-                      : "Within own limit; reason recorded"}
-                  </p>
-                  <OverrideFacts value={r.facts} />
-                  {data.canDecide ? (
-                    <CommandForm
-                      title="Decision"
-                      fields={[
-                        {
-                          name: "decision",
-                          label: "Decision",
-                          options: [
-                            { id: "approved", label: "Approve" },
-                            { id: "rejected", label: "Refuse" },
-                          ],
-                        },
-                        { name: "reason", label: "Decision reason" },
-                        {
-                          name: "offline",
-                          label: "Use while offline",
-                          value: "false",
-                          options: [
-                            { id: "false", label: "Online approval only" },
-                            {
-                              id: "true",
-                              label:
-                                "Issue exact-cart offline code (policy must allow)",
-                            },
-                          ],
-                        },
-                      ]}
-                      onSubmit={(b) =>
-                        command("overrides/decide", { ...b, id: r.id })
-                      }
-                    />
-                  ) : null}
-                </div>
-              ))
-          )}
+          <SetupRecords
+            id="fiscal-overrides"
+            noun="Overrides"
+            rows={data.overrides.filter((r) => !r.decision)}
+            rowKey={(r) => String(r.id)}
+            scope={`${branch}:${day}`}
+            load={async (signal) =>
+              (await readRegister(signal)).overrides.filter((r) => !r.decision)
+            }
+            facts={[
+              ["Override", (r) => overrideWord(r.kind), true],
+              ["Reference", (r) => String(r.id)],
+              ["Requested by", (r) => String(r.requester), true],
+              [
+                "Branch",
+                (r) => data.units.find((u) => u.id === r.org_unit_id)?.name,
+                true,
+              ],
+              [
+                "Amount",
+                (r) => formatPhp(r.amount_centavos),
+                false,
+                (r) => Number(r.amount_centavos),
+              ],
+              ["Channel", (r) => word(r.channel), true],
+              ["Reason", (r) => String(r.reason)],
+              ["Status", () => "Waiting for approval", true],
+              ["Requested", (r) => String(r.created_at), "date"],
+              [
+                "Next step",
+                (r) =>
+                  r.requires_second
+                    ? "Second approval required"
+                    : "Within own limit; reason recorded",
+              ],
+            ]}
+            actionLabel={data.canDecide ? "Decide" : undefined}
+          >
+            {(r) => (
+              <div
+                key={String(r.id)}
+                className="grid gap-2 border-b border-border py-3 text-sm"
+              >
+                <strong>
+                  {overrideWord(r.kind)} · {r.requester} ·{" "}
+                  {formatPhp(r.amount_centavos)}
+                </strong>
+                <p>
+                  {r.reason} · {r.channel} ·{" "}
+                  {r.requires_second
+                    ? "Second approval required"
+                    : "Within own limit; reason recorded"}
+                </p>
+                <OverrideFacts value={r.facts} />
+                {data.canDecide ? (
+                  <CommandForm
+                    title="Decision"
+                    fields={[
+                      {
+                        name: "decision",
+                        label: "Decision",
+                        options: [
+                          { id: "approved", label: "Approve" },
+                          { id: "rejected", label: "Refuse" },
+                        ],
+                      },
+                      { name: "reason", label: "Decision reason" },
+                      {
+                        name: "offline",
+                        label: "Use while offline",
+                        value: "false",
+                        options: [
+                          { id: "false", label: "Online approval only" },
+                          {
+                            id: "true",
+                            label:
+                              "Issue exact-cart offline code (policy must allow)",
+                          },
+                        ],
+                      },
+                    ]}
+                    onSubmit={(b) =>
+                      command("overrides/decide", { ...b, id: r.id })
+                    }
+                  />
+                ) : null}
+              </div>
+            )}
+          </SetupRecords>
         </Panel>
       ) : null}
       {!decisionsOnly ? (
@@ -428,43 +463,67 @@ export function FiscalWorkspace({
               capped. Narrow the branch and date to review individual entries.
             </p>
           ) : null}
-          {data.canDecide
-            ? data.tenders
-                .filter(
-                  (t) =>
-                    !t.decision &&
-                    !["cash", "credit"].includes(String(t.method)),
+          {data.canDecide ? (
+            <SetupRecords
+              id="fiscal-confirmations"
+              noun="Non-cash confirmations"
+              rows={data.tenders.filter(
+                (t) => !t.decision && !["cash", "credit"].includes(t.method),
+              )}
+              rowKey={(t) => t.id}
+              scope={`${branch}:${day}`}
+              load={async (signal) =>
+                (await readRegister(signal)).tenders.filter(
+                  (t) => !t.decision && !["cash", "credit"].includes(t.method),
                 )
-                .map((t) => (
-                  <details
-                    key={String(t.id)}
-                    className="border-b border-border py-3 text-sm"
-                  >
-                    <summary>
-                      {t.seller} · {word(t.method)} ·{" "}
-                      {formatPhp(t.amount_centavos)} · {t.trip_number}
-                    </summary>
-                    <p>Reference: {t.facts.reference ?? "Missing"}</p>
-                    <CommandForm
-                      title="Confirm against provider statement"
-                      fields={[
-                        {
-                          name: "decision",
-                          label: "Decision",
-                          options: [
-                            { id: "confirmed", label: "Confirmed" },
-                            { id: "rejected", label: "Refused" },
-                          ],
-                        },
-                        { name: "reason", label: "Evidence and reason" },
-                      ]}
-                      onSubmit={(b) =>
-                        command("tenders/confirm", { ...b, paymentId: t.id })
-                      }
-                    />
-                  </details>
-                ))
-            : null}
+              }
+              facts={[
+                ["Salesman", (t) => t.seller, true],
+                ["Trip", (t) => t.trip_number],
+                ["Tender", (t) => word(t.method), true],
+                [
+                  "Amount",
+                  (t) => formatPhp(t.amount_centavos),
+                  false,
+                  (t) => t.amount_centavos,
+                ],
+                ["Reference", (t) => t.facts.reference],
+                ["Status", () => "Waiting for confirmation", true],
+                ["Next step", () => "Check provider statement"],
+              ]}
+              actionLabel="Confirm"
+            >
+              {(t) => (
+                <details
+                  key={String(t.id)}
+                  className="border-b border-border py-3 text-sm"
+                >
+                  <summary>
+                    {t.seller} · {word(t.method)} ·{" "}
+                    {formatPhp(t.amount_centavos)} · {t.trip_number}
+                  </summary>
+                  <p>Reference: {t.facts.reference ?? "Missing"}</p>
+                  <CommandForm
+                    title="Confirm against provider statement"
+                    fields={[
+                      {
+                        name: "decision",
+                        label: "Decision",
+                        options: [
+                          { id: "confirmed", label: "Confirmed" },
+                          { id: "rejected", label: "Refused" },
+                        ],
+                      },
+                      { name: "reason", label: "Evidence and reason" },
+                    ]}
+                    onSubmit={(b) =>
+                      command("tenders/confirm", { ...b, paymentId: t.id })
+                    }
+                  />
+                </details>
+              )}
+            </SetupRecords>
+          ) : null}
         </Panel>
       ) : null}
       {!decisionsOnly && !moneyOnly ? (
@@ -473,101 +532,141 @@ export function FiscalWorkspace({
             title="BIR compliance register"
             question="Can this branch issue documents? Sample registrations are not filed or authorized by BIR."
           >
-            {data.registrations.map((r) => (
-              <div key={r.id} className="border-b border-border py-3 text-sm">
-                <strong>
-                  {r.branch_name} · {word(r.document_type)}
-                </strong>
-                <p>
-                  {word(r.status)} · {r.entity_name}
-                </p>
-                <p>
-                  Applies to:{" "}
-                  {r.device_id
-                    ? String(r.device_name ?? "Retired or unavailable handheld")
-                    : "All handhelds in this branch"}{" "}
-                  · {r.device_app ? word(r.device_app) : "Branch documents"}
-                  <br />
-                  Permit: {r.permit_reference ?? "Not supplied"} · Evidence:{" "}
-                  {r.evidence_reference ?? "Not supplied"}
-                </p>
-                {data.canManage ? (
-                  <details className="mt-2">
-                    <summary>Update filing or verify evidence</summary>
-                    <CommandForm
-                      title="Filing evidence (approval needs a different administrator)"
-                      fields={[
-                        {
-                          name: "status",
-                          label: "Status",
-                          value: r.status,
-                          options: (r.sample
-                            ? ["sample_not_filed"]
-                            : [
-                                "draft",
-                                "filed",
-                                "acknowledged",
-                                "approved",
-                                "suspended",
-                                "expired",
-                              ]
-                          ).map((id) => ({ id, label: word(id) })),
-                        },
-                        {
-                          name: "applicationReference",
-                          label: "Application reference",
-                          value: String(r.application_reference ?? ""),
-                          optional: true,
-                        },
-                        {
-                          name: "permitReference",
-                          label: "Permit reference",
-                          value: String(r.permit_reference ?? ""),
-                          optional: true,
-                        },
-                        {
-                          name: "evidenceReference",
-                          label: "Evidence URL or file reference",
-                          value: String(r.evidence_reference ?? ""),
-                          optional: true,
-                        },
-                        {
-                          name: "filedAt",
-                          label: "Filed on",
-                          type: "datetime-local",
-                          optional: true,
-                        },
-                        {
-                          name: "acknowledgedAt",
-                          label: "Acknowledged on",
-                          type: "datetime-local",
-                          optional: true,
-                        },
-                        {
-                          name: "effectiveTo",
-                          label: "Permit expiry (blank keeps current expiry)",
-                          type: "datetime-local",
-                          optional: true,
-                        },
-                      ]}
-                      onSubmit={(b) =>
-                        command("registrations/save", {
-                          ...b,
-                          id: r.id,
-                          orgUnitId: r.org_unit_id,
-                          entityName: r.entity_name,
-                          branchName: r.branch_name,
-                          tin: r.tin,
-                          address: r.address,
-                          documentType: r.document_type,
-                          effectiveFrom: r.effective_from,
-                        })
-                      }
-                    />
-                  </details>
-                ) : null}
-              </div>
-            ))}
+            <SetupRecords
+              id="fiscal-registrations"
+              noun="Registrations"
+              rows={data.registrations}
+              rowKey={(r) => r.id}
+              scope={`${branch}:${day}`}
+              load={async (signal) =>
+                (await readRegister(signal)).registrations
+              }
+              facts={[
+                ["Branch", (r) => r.branch_name, true],
+                ["Entity", (r) => r.entity_name, true],
+                ["Document", (r) => word(r.document_type), true],
+                ["Status", (r) => word(r.status), true],
+                [
+                  "Phone",
+                  (r) =>
+                    String(r.device_name ?? "All handhelds in this branch"),
+                  true,
+                ],
+                ["Permit", (r) => String(r.permit_reference ?? "Not supplied")],
+                [
+                  "Evidence",
+                  (r) => String(r.evidence_reference ?? "Not supplied"),
+                ],
+                ["Valid from", (r) => String(r.effective_from), "date"],
+                ["Valid until", (r) => r.effective_to as string | null, "date"],
+                [
+                  "Next step",
+                  () =>
+                    data.canManage
+                      ? "Review filing evidence"
+                      : "Review registration",
+                ],
+              ]}
+              actionLabel={data.canManage ? "Edit" : undefined}
+            >
+              {(r) => (
+                <div key={r.id} className="border-b border-border py-3 text-sm">
+                  <strong>
+                    {r.branch_name} · {word(r.document_type)}
+                  </strong>
+                  <p>
+                    {word(r.status)} · {r.entity_name}
+                  </p>
+                  <p>
+                    Applies to:{" "}
+                    {r.device_id
+                      ? String(
+                          r.device_name ?? "Retired or unavailable handheld",
+                        )
+                      : "All handhelds in this branch"}{" "}
+                    · {r.device_app ? word(r.device_app) : "Branch documents"}
+                    <br />
+                    Permit: {r.permit_reference ?? "Not supplied"} · Evidence:{" "}
+                    {r.evidence_reference ?? "Not supplied"}
+                  </p>
+                  {data.canManage ? (
+                    <details className="mt-2">
+                      <summary>Update filing or verify evidence</summary>
+                      <CommandForm
+                        title="Filing evidence (approval needs a different administrator)"
+                        fields={[
+                          {
+                            name: "status",
+                            label: "Status",
+                            value: r.status,
+                            options: (r.sample
+                              ? ["sample_not_filed"]
+                              : [
+                                  "draft",
+                                  "filed",
+                                  "acknowledged",
+                                  "approved",
+                                  "suspended",
+                                  "expired",
+                                ]
+                            ).map((id) => ({ id, label: word(id) })),
+                          },
+                          {
+                            name: "applicationReference",
+                            label: "Application reference",
+                            value: String(r.application_reference ?? ""),
+                            optional: true,
+                          },
+                          {
+                            name: "permitReference",
+                            label: "Permit reference",
+                            value: String(r.permit_reference ?? ""),
+                            optional: true,
+                          },
+                          {
+                            name: "evidenceReference",
+                            label: "Evidence URL or file reference",
+                            value: String(r.evidence_reference ?? ""),
+                            optional: true,
+                          },
+                          {
+                            name: "filedAt",
+                            label: "Filed on",
+                            type: "datetime-local",
+                            optional: true,
+                          },
+                          {
+                            name: "acknowledgedAt",
+                            label: "Acknowledged on",
+                            type: "datetime-local",
+                            optional: true,
+                          },
+                          {
+                            name: "effectiveTo",
+                            label: "Permit expiry (blank keeps current expiry)",
+                            type: "datetime-local",
+                            optional: true,
+                          },
+                        ]}
+                        onSubmit={(b) =>
+                          command("registrations/save", {
+                            ...b,
+                            id: r.id,
+                            orgUnitId: r.org_unit_id,
+                            entityName: r.entity_name,
+                            branchName: r.branch_name,
+                            tin: r.tin,
+                            address: r.address,
+                            documentType: r.document_type,
+                            effectiveFrom: r.effective_from,
+                          })
+                        }
+                      />
+                    </details>
+                  ) : null}
+                </div>
+              )}
+            </SetupRecords>
             {data.canManage ? (
               <details className="mt-4">
                 <summary className="cursor-pointer text-sm font-medium">
@@ -648,16 +747,25 @@ export function FiscalWorkspace({
             title="Tender policy"
             question="Which tenders may each branch accept? Changes are prospective; noncash still needs a provider reference and independent confirmation."
           >
-            {(data.tenderRules ?? []).map((r) => (
-              <p key={r.id} className="border-b border-border py-2 text-sm">
-                {r.branch_name} · {r.label} ·{" "}
-                {r.enabled ? "Enabled" : "Disabled"} ·{" "}
-                {formatDateTime(r.effective_from)}
-                {r.effective_to
-                  ? ` until ${formatDateTime(r.effective_to)}`
-                  : ""}
-              </p>
-            ))}
+            <SetupRecords
+              id="fiscal-tender-rules"
+              noun="Tender policies"
+              rows={data.tenderRules ?? []}
+              rowKey={(r) => r.id}
+              scope={`${branch}:${day}`}
+              load={async (signal) =>
+                (await readRegister(signal)).tenderRules ?? []
+              }
+              facts={[
+                ["Policy", (r) => r.label],
+                ["Branch", (r) => r.branch_name, true],
+                ["Tender", (r) => word(r.method), true],
+                ["Status", (r) => (r.enabled ? "Active" : "Inactive"), true],
+                ["Effective", (r) => r.effective_from, "date"],
+                ["Ends", (r) => r.effective_to, "date"],
+                ["Next step", () => "Review tender authorization"],
+              ]}
+            />
             {data.canManage ? (
               <details className="mt-3">
                 <summary>Schedule a tender policy</summary>
@@ -716,31 +824,65 @@ export function FiscalWorkspace({
             title="Series and offline reconciliation"
             question="Every reserved number stays assigned to its handheld, including unused, voided and spoiled numbers."
           >
-            {data.series.map((s) => (
-              <div
-                key={String(s.id)}
-                className="border-b border-border py-3 text-sm"
-              >
-                <strong>
-                  {s.prefix} · {s.branch_name} · {word(s.document_type)}
-                </strong>
-                <p>
-                  Approved range {s.first_serial}–{s.last_serial} · Next
-                  allocation starts {s.next_allocate}
-                </p>
-                {data.allocations
-                  .filter((a) => a.series_id === s.id)
-                  .map((a) => (
-                    <p key={String(a.id)}>
-                      {a.seller}: reserved {a.first_serial}–{a.last_serial} ·{" "}
-                      {a.accounted} accounted ·{" "}
-                      {a.closure
-                        ? `${word(a.closure.outcome)} · tail ${a.closure.first_unissued}–${a.closure.last_serial} permanently retired`
-                        : `${Number(a.last_serial) - Number(a.next_issue) + 1} still reserved on handheld`}
-                    </p>
-                  ))}
-              </div>
-            ))}
+            <SetupRecords
+              id="fiscal-series"
+              noun="Series"
+              rows={data.series}
+              rowKey={(s) => String(s.id)}
+              scope={`${branch}:${day}`}
+              load={async (signal) => (await readRegister(signal)).series}
+              facts={[
+                ["Series", (s) => String(s.prefix)],
+                ["Branch", (s) => String(s.branch_name), true],
+                ["Document", (s) => word(s.document_type), true],
+                ["Status", (s) => word(s.registration_status), true],
+                ["First serial", (s) => Number(s.first_serial)],
+                ["Last serial", (s) => Number(s.last_serial)],
+                ["Next allocation", (s) => Number(s.next_allocate)],
+                ["Effective", (s) => String(s.effective_from), "date"],
+                ["Next step", () => "Review reserved numbers"],
+              ]}
+            />
+            <SetupRecords
+              id="fiscal-allocations"
+              noun="Reserved ranges"
+              rows={data.allocations}
+              rowKey={(a) => String(a.id)}
+              scope={`${branch}:${day}`}
+              load={async (signal) => (await readRegister(signal)).allocations}
+              facts={[
+                ["Series", (a) => String(a.prefix)],
+                ["Salesman", (a) => String(a.seller), true],
+                ["First serial", (a) => Number(a.first_serial)],
+                ["Last serial", (a) => Number(a.last_serial)],
+                ["Accounted", (a) => Number(a.accounted)],
+                [
+                  "Still reserved",
+                  (a) =>
+                    a.closure
+                      ? 0
+                      : Number(a.last_serial) - Number(a.next_issue) + 1,
+                ],
+                [
+                  "Status",
+                  (a) =>
+                    a.closure
+                      ? word(a.closure.outcome)
+                      : "Reserved on handheld",
+                  true,
+                ],
+                ["Retired from", (a) => a.closure?.first_unissued],
+                ["Retired through", (a) => a.closure?.last_serial],
+                ["Reserved", (a) => String(a.created_at), "date"],
+                [
+                  "Next step",
+                  (a) =>
+                    a.closure
+                      ? "Review reconciliation"
+                      : "Reconcile unused numbers",
+                ],
+              ]}
+            />
             {data.canManage ? (
               <details className="mt-4">
                 <summary className="cursor-pointer text-sm font-medium">
@@ -841,72 +983,136 @@ export function FiscalWorkspace({
             title="Document journal"
             question="Open an invoice to inspect its frozen tax facts and every void or reprint."
           >
-            {data.documents.map((d) => (
-              <button
-                key={d.id}
-                onClick={() => setSelected(d.id)}
-                className="flex w-full justify-between border-b border-border py-3 text-left text-sm"
-              >
-                <span>
-                  {d.document_number} · {d.branch_name} ·{" "}
-                  {word(d.document_type)}
-                </span>
-                <span>
-                  {formatPhp(d.snapshot.totalMinor)} ·{" "}
-                  {d.journal.map((e) => word(e.kind)).join(" / ")}
-                </span>
-              </button>
-            ))}
-            {doc ? (
-              <div className="mt-4 rounded-xl border border-border p-4 text-sm">
-                <h3>{doc.document_number}</h3>
-                <p>
-                  {doc.snapshot.registration.sample
-                    ? "Sample, not filed — not a tax document"
-                    : "Registered document"}
-                </p>
-                <FiscalTaxSummary
-                  documentType={doc.document_type}
-                  tax={doc.snapshot.tax}
-                />
-                <p>
-                  <FiscalPosting posting={doc.sap_posting} />
-                </p>
-                {doc.journal.map((e, i) => (
-                  <p key={i}>
-                    {word(e.kind)} — {e.reason}
-                  </p>
-                ))}
-                <button className={button} onClick={() => setSelected(null)}>
-                  Close
-                </button>
-              </div>
-            ) : null}
+            <SetupRecords
+              id="fiscal-documents"
+              noun="Documents"
+              rows={data.documents}
+              rowKey={(d) => d.id}
+              scope={`${branch}:${day}`}
+              load={async (signal) => (await readRegister(signal)).documents}
+              facts={[
+                ["Document", (d) => d.document_number],
+                ["Branch", (d) => d.branch_name, true],
+                ["Type", (d) => word(d.document_type), true],
+                [
+                  "Amount",
+                  (d) => formatPhp(d.snapshot.totalMinor),
+                  false,
+                  (d) => Number(d.snapshot.totalMinor),
+                ],
+                [
+                  "Status",
+                  (d) =>
+                    d.snapshot.registration.sample
+                      ? "Sample, not filed"
+                      : "Registered document",
+                  true,
+                ],
+                ["Events", (d) => d.journal?.length ?? 0],
+                ["Issued", (d) => d.issued_at, "date"],
+                ["Next step", () => "Review frozen receipt"],
+              ]}
+            >
+              {(d) => (
+                <>
+                  <FiscalTaxSummary
+                    documentType={d.document_type}
+                    tax={d.snapshot.tax}
+                  />
+                  <FiscalPosting posting={d.sap_posting} />
+                  <SetupRecords
+                    id={`fiscal-journal-${d.id}`}
+                    noun="Document events"
+                    rows={(d.journal ?? []).map((e, i) => ({ ...e, index: i }))}
+                    rowKey={(e) => String(e.index)}
+                    load={async (signal) => {
+                      const fresh = (await readRegister(signal)).documents.find(
+                        (r) => r.id === d.id,
+                      );
+                      if (!fresh)
+                        throw Error(
+                          "Document is no longer available. Refresh and try again.",
+                        );
+                      return (fresh.journal ?? []).map((e, i) => ({
+                        ...e,
+                        index: i,
+                      }));
+                    }}
+                    facts={[
+                      ["Event", (e) => word(e.kind), true],
+                      ["Reason", (e) => e.reason],
+                      ["Recorded", (e) => e.at, "date"],
+                      ["Next step", () => "Review event"],
+                    ]}
+                  />
+                </>
+              )}
+            </SetupRecords>
           </Panel>
           <Panel
             title="Price and discount authority"
             question="A reason is always required. Above the value band, a different authorized person must approve."
           >
-            {data.rules.map((r) => (
-              <p
-                key={String(r.id)}
-                className="border-b border-border py-3 text-sm"
-              >
-                {r.branch_name} · {word(r.role)} ·{" "}
-                {r.channel === "*" ? "All channels" : word(r.channel)} ·{" "}
-                {overrideWord(r.kind)}: {formatPhp(r.min_centavos)}–
-                {formatPhp(r.max_centavos)}, own limit{" "}
-                {formatPhp(r.self_limit_centavos)}
-                {data.canManage ? (
-                  <button
-                    className={`${button} ml-3`}
-                    onClick={() => setEditingRule(r)}
-                  >
-                    Schedule replacement
-                  </button>
-                ) : null}
-              </p>
-            ))}
+            <SetupRecords
+              id="fiscal-authority"
+              noun="Authority bands"
+              rows={data.rules}
+              rowKey={(r) => String(r.id)}
+              scope={`${branch}:${day}`}
+              load={async (signal) => (await readRegister(signal)).rules}
+              facts={[
+                ["Override", (r) => overrideWord(r.kind), true],
+                ["Branch", (r) => String(r.branch_name), true],
+                ["Role", (r) => word(r.role), true],
+                [
+                  "Channel",
+                  (r) => (r.channel === "*" ? "All channels" : word(r.channel)),
+                  true,
+                ],
+                [
+                  "Minimum",
+                  (r) => formatPhp(r.min_centavos),
+                  false,
+                  (r) => Number(r.min_centavos),
+                ],
+                [
+                  "Maximum",
+                  (r) => formatPhp(r.max_centavos),
+                  false,
+                  (r) => Number(r.max_centavos),
+                ],
+                [
+                  "Own limit",
+                  (r) => formatPhp(r.self_limit_centavos),
+                  false,
+                  (r) => Number(r.self_limit_centavos),
+                ],
+                ["Effective", (r) => String(r.effective_from), "date"],
+                ["Next step", () => "Review authority"],
+              ]}
+              actionLabel={data.canManage ? "Edit" : undefined}
+            >
+              {(r) => (
+                <p
+                  key={String(r.id)}
+                  className="border-b border-border py-3 text-sm"
+                >
+                  {r.branch_name} · {word(r.role)} ·{" "}
+                  {r.channel === "*" ? "All channels" : word(r.channel)} ·{" "}
+                  {overrideWord(r.kind)}: {formatPhp(r.min_centavos)}–
+                  {formatPhp(r.max_centavos)}, own limit{" "}
+                  {formatPhp(r.self_limit_centavos)}
+                  {data.canManage ? (
+                    <button
+                      className={`${button} ml-3`}
+                      onClick={() => setEditingRule(r)}
+                    >
+                      Schedule replacement
+                    </button>
+                  ) : null}
+                </p>
+              )}
+            </SetupRecords>
             {data.canManage ? (
               <details
                 id="authority-editor"

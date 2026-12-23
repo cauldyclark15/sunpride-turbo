@@ -71,6 +71,7 @@ export function SetupTable<T>({
   children,
   scope = "",
   initialSort,
+  detail,
 }: {
   id: string;
   noun: { one: string; many: string };
@@ -88,6 +89,7 @@ export function SetupTable<T>({
   children?: ReactNode;
   scope?: string;
   initialSort?: { key: string; direction: "asc" | "desc" };
+  detail?: (row: T) => ReactNode;
 }) {
   const location = useTableLocation();
   const key = (name: string) => `${id}.${name}`;
@@ -209,6 +211,7 @@ export function SetupTable<T>({
         {children}
       </ListPage>
       <Drawer
+        key={identity}
         open={openedRow !== null}
         title={noun.one.replace(/^./, (c) => c.toUpperCase())}
         onClose={() => setOpened(null)}
@@ -227,6 +230,7 @@ export function SetupTable<T>({
               ))}
           </dl>
         )}
+        {openedRow !== null && detail?.(openedRow)}
       </Drawer>
     </>
   );
