@@ -14,6 +14,7 @@ import {
 import { today } from "../src/domains/van/model.js";
 import { collectEarlierInvoice } from "./route-day-collections-proof.js";
 import { cancelRouteInvoice } from "./route-day-void-proof.js";
+import { refundRouteSale } from "./route-day-refund-proof.js";
 import { stockCountCode } from "../src/domains/van/approvals.js";
 const accepted = /** @type {string[]} */ ([]);
 const manifest = /** @type {{clientRequestId:string,kind:string}[]} */ ([]);
@@ -374,6 +375,18 @@ test("SP-0380 a collection-only visit settles an earlier bill with no printer, c
 
 test("SP-0380 route cancellation restores stock and cash without an office code, once", async () => {
   await cancelRouteInvoice(
+    h,
+    seller,
+    unit,
+    (await open()).body.tripId,
+    product,
+    accepted,
+    manifest,
+  );
+});
+
+test("SP-0192 a route receipt is refunded with no credit memo range, once", async () => {
+  await refundRouteSale(
     h,
     seller,
     unit,

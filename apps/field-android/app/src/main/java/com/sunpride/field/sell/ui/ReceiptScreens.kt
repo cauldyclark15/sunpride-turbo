@@ -116,7 +116,7 @@ import java.time.format.DateTimeFormatter
         }
     }
     c.refundModel?.let { m -> RefundSheet(m,RefundApprovalKind.CODE,emptyList(),c.busy,c.refundError,onConfirm = { c.confirmRefund(it) },onClose = c::cancelRefund) }
-    c.refundDone?.let { d -> RefundDoneDialog(d.creditNumber,d.receiptNumber,d.plan.totalMinor,d.cashMinor,d.reason.damaged,c.printMessage,c.printing,onPrint = { c.printRefundSlip(d.refundId) },onDone = c::finishRefund) }
+    c.refundDone?.let { d -> RefundDoneDialog(d.creditNumber,d.receiptNumber,d.plan.totalMinor,d.cashMinor,d.reason.damaged,c.printMessage,c.printing,onPrint = { c.printRefundSlip(d.refundId) },onDone = c::finishRefund,creditMemo = d.creditMemo) }
     reprinting?.let { ReprintDialog(it,onPrint = { reason -> c.printReceipt(it.receipt.saleId,reason); reprinting = null },onClose = { reprinting = null }) }
     collecting?.let { CollectionDialog(c,it,onClose={collecting=null}) }
     voiding?.let { saved -> c.policy?.let { policy ->

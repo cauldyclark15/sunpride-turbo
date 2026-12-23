@@ -38,6 +38,8 @@ data class RefundSlipFacts(
     val tin: String? = null,
     val address: String? = null,
     val sample: Boolean = false,
+    /** False for a Route Sales receipt: no invoice series, so this is a plain refund slip (no credit memo, no tax lines). */
+    val creditMemo: Boolean = true,
 ) {
     fun toJson(): JSONObject = JSONObject().put("creditNumber", creditNumber).put("originalNumber", originalNumber)
         .put("customerName", customerName ?: JSONObject.NULL).put("seller", seller ?: JSONObject.NULL).put("place", place ?: JSONObject.NULL)
@@ -47,7 +49,7 @@ data class RefundSlipFacts(
         .put("tenders", JSONArray(tenders.map { JSONObject().put("method", it.method).put("label", it.label).put("amountMinor", it.amountMinor.toString()) }))
         .put("reasonLabel", reasonLabel).put("damaged", damaged).put("note", note ?: JSONObject.NULL).put("at", at.toString())
         .put("supervisorName", supervisorName ?: JSONObject.NULL).put("entityName", entityName ?: JSONObject.NULL).put("tin", tin ?: JSONObject.NULL)
-        .put("address", address ?: JSONObject.NULL).put("sample", sample)
+        .put("address", address ?: JSONObject.NULL).put("sample", sample).put("creditMemo", creditMemo)
 
     companion object {
         private fun JSONObject.text(k: String): String? = if (!has(k) || isNull(k)) null else getString(k)
@@ -57,13 +59,13 @@ data class RefundSlipFacts(
             o.getString("totalMinor").toLong(), o.getString("vatableMinor").toLong(), o.getString("vatMinor").toLong(), o.getString("vatExemptMinor").toLong(),
             o.getString("zeroRatedMinor").toLong(), o.getString("privilegeDiscountMinor").toLong(),
             objects(o.getJSONArray("tenders")).map { RefundTender(it.getString("method"), it.getString("label"), it.getString("amountMinor").toLong()) },
-            o.getString("reasonLabel"), o.getBoolean("damaged"), o.text("note"), o.getString("at").toLong(), o.text("supervisorName"), o.text("entityName"), o.text("tin"), o.text("address"), o.optBoolean("sample"))
+            o.getString("reasonLabel"), o.getBoolean("damaged"), o.text("note"), o.getString("at").toLong(), o.text("supervisorName"), o.text("entityName"), o.text("tin"), o.text("address"), o.optBoolean("sample"), o.optBoolean("creditMemo", true))
 
         fun of(creditNumber: String, originalNumber: String, customerName: String?, seller: String?, place: String?, plan: RefundPlan, tenders: List<RefundTender>,
-            reason: RefundReason, note: String?, at: Long, supervisorName: String? = null, entityName: String? = null, tin: String? = null, address: String? = null, sample: Boolean = false) =
+            reason: RefundReason, note: String?, at: Long, supervisorName: String? = null, entityName: String? = null, tin: String? = null, address: String? = null, sample: Boolean = false, creditMemo: Boolean = true) =
             RefundSlipFacts(creditNumber, originalNumber, customerName, seller, place,
                 plan.lines.map { SlipLine(it.line.name, it.line.uom ?: "PC", it.quantityBase, it.amountMinor) }, plan.totalMinor, plan.vatableMinor, plan.vatMinor,
-                plan.vatExemptMinor, plan.zeroRatedMinor, plan.privilegeDiscountMinor, tenders, reason.label, reason.damaged, note, at, supervisorName, entityName, tin, address, sample)
+                plan.vatExemptMinor, plan.zeroRatedMinor, plan.privilegeDiscountMinor, tenders, reason.label, reason.damaged, note, at, supervisorName, entityName, tin, address, sample, creditMemo)
     }
 }
 
@@ -78,7 +80,7 @@ object RefundSlip {
         f.tin?.takeIf { it.isNotBlank() }?.let { line("TIN $it") }
         f.address?.takeIf { it.isNotBlank() }?.let { line(it) }
         f.place?.takeIf { it.isNotBlank() }?.let { line(it) }
-        line("CREDIT MEMO / REFUND ${f.creditNumber}")
+        line(if (f.creditMemo) "CREDIT MEMO / REFUND ${f.creditNumber}" else "REFUND ${f.creditNumber}")
         if (f.sample) line("SAMPLE SERIES · NOT A BIR CREDIT MEMO")
         if (reprint) line("REPRINT")
         line("Takes back receipt ${f.originalNumber}")
@@ -93,10 +95,12 @@ object RefundSlip {
         e += ReceiptElement.Divider()
         e += ReceiptElement.Columns("REFUND TOTAL", peso(f.totalMinor), true)
         f.tenders.forEach { t -> e += ReceiptElement.Columns("Given back: ${t.label}", peso(t.amountMinor)) }
-        e += ReceiptElement.Columns("VATable", peso(f.vatableMinor))
-        e += ReceiptElement.Columns("VAT", peso(f.vatMinor))
-        e += ReceiptElement.Columns("VAT exempt", peso(f.vatExemptMinor))
-        if (f.zeroRatedMinor != 0L) e += ReceiptElement.Columns("Zero rated", peso(f.zeroRatedMinor))
+        if (f.creditMemo) {
+            e += ReceiptElement.Columns("VATable", peso(f.vatableMinor))
+            e += ReceiptElement.Columns("VAT", peso(f.vatMinor))
+            e += ReceiptElement.Columns("VAT exempt", peso(f.vatExemptMinor))
+            if (f.zeroRatedMinor != 0L) e += ReceiptElement.Columns("Zero rated", peso(f.zeroRatedMinor))
+        }
         if (f.privilegeDiscountMinor != 0L) e += ReceiptElement.Columns("SC/PWD discount returned", peso(f.privilegeDiscountMinor))
         line("Why: ${f.reasonLabel}" + if (f.damaged) " (goods set aside as damaged)" else "")
         f.note?.takeIf { it.isNotBlank() }?.let { line("Note: $it") }

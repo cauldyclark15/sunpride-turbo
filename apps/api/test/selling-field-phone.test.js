@@ -31,6 +31,24 @@ mock.module("../src/domains/orders/pricing.js", () => ({
   }),
   creditCheck: async () => ({ status: "within", limit: 1000000, exposure: 0 }),
 }));
+// Van sales read their price through route-commercial since SP-0317.
+const routeCommercial = {
+  ...(await import("../src/domains/van/route-commercial.js")),
+};
+mock.module("../src/domains/van/route-commercial.js", () => ({
+  ...routeCommercial,
+  resolvePrice: async () => ({
+    unitPriceCentavos: 12525,
+    priceListId: null,
+    source: "office",
+    taxCode: "VAT12",
+    taxBasisPoints: 1200,
+    taxTreatment: "vatable",
+    taxInclusive: true,
+    sourceTaxInclusive: true,
+    sourceUnitPriceCentavos: 12525,
+  }),
+}));
 mock.module("../src/domains/org/scope.js", () => ({
   scopeFilterForActor: async (
     /** @type {any} */ _db,

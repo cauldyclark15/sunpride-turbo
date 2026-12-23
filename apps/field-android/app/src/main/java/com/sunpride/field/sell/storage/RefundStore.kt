@@ -32,7 +32,7 @@ data class RefundRequest(val refundId: String, val saleId: String, val picks: Ma
     val expectedMinor: Long, val approvalCode: String?)
 
 data class RefundResult(val refundId: String, val creditNumber: String, val receiptNumber: String, val customerName: String, val plan: RefundPlan,
-    val tenders: List<RefundTender>, val reason: RefundReason, val note: String?, val createdAt: Long, val replay: Boolean) {
+    val tenders: List<RefundTender>, val reason: RefundReason, val note: String?, val createdAt: Long, val replay: Boolean, val creditMemo: Boolean = true) {
     val cashMinor: Long get() = tenders.filter { it.method == "cash" }.sumOf { it.amountMinor }
 }
 
@@ -159,8 +159,13 @@ class RefundStore(private val store: RoomVanStore) {
         } else approval.put("method", "none")
         val now = store.now()
         val at = maxOf(now, Math.addExact(dao.latestCreatedAt(s, d) ?: 0L, 1L))
-        val issued = try { com.sunpride.field.sell.fiscal.FiscalNumbers.issue(db, store.scope, JSONObject(dao.meta(s, d)!!.policyJson!!), "credit_memo", now) }
+        // A receipt sold without an invoice series (Route Sales) is refunded without a credit memo and numbered like its receipts.
+        val policyJson = JSONObject(dao.meta(s, d)!!.policyJson!!)
+        val plain = db.sellPrints().saleReceipt(s, d, request.saleId)?.let { FrozenReceipts.decode(it.documentJson).first.fiscalJson } == null &&
+            policyJson.optJSONObject("fiscal")?.optBoolean("required", true) == false
+        val issued = if (plain) null else try { com.sunpride.field.sell.fiscal.FiscalNumbers.issue(db, store.scope, policyJson, "credit_memo", now) }
             catch (e: IllegalStateException) { throw RefundNotAllowed(if (e.message?.contains("range") == true) "No credit memo numbers left on this phone. Sync to get more." else "No credit memo numbers on this phone. Sync to get them.") }
+        val number = issued?.number ?: com.sunpride.field.sell.ids.TransactionIds(db, store.scope).issue(ctx.tripId, checkNotNull(dao.trip(s, d)).tripNumber).receiptNumber
         val status = if (reason.damaged) StockStatus.damaged else StockStatus.available
         plan.lines.forEach { l -> store.recordLocalMovement(MovementType.RETURN, l.line.productId, status, l.quantityBase, "refund", key) }
         val payload = JSONObject().put("tripId", ctx.tripId).put("refundId", key)
@@ -168,14 +173,14 @@ class RefundStore(private val store: RoomVanStore) {
             .put("lines", JSONArray(plan.lines.map { JSONObject().put("lineIndex", it.line.index).put("productId", it.line.productId).put("quantityBase", it.quantityBase.toString()) }))
             .put("reasonCode", reason.code).put("expectedMinor", plan.totalMinor.toString())
             .put("tenders", JSONArray(tenders.map { JSONObject().put("method", it.method).put("amountCentavos", it.amountMinor.toString()) }))
-            .put("fiscal", JSONObject().put("allocationId", issued.allocationId).put("serial", issued.serial.toString()))
-            .put("creditNumber", issued.number).put("refundNumber", ctx.refundNumber).put("approval", approval)
+            .apply { issued?.let { put("fiscal", JSONObject().put("allocationId", it.allocationId).put("serial", it.serial.toString())) } }
+            .put("creditNumber", number).put("refundNumber", ctx.refundNumber).put("approval", approval)
             .put("customerName", ctx.customerName).put("deviceTime", at)
             .apply { note?.let { put("note", it) } }
         RouteOpsStore(store).prepare(payload)
         val op = JSONObject().put("kind", REFUND_KIND).put("clientRequestId", key).put("payload", payload).toString()
         dao.insertOutbox(OutboxRow(s, d, key, ctx.tripId, REFUND_KIND, op, at, null, store.capturedStatus))
-        RefundResult(key, issued.number, ctx.receiptNumber, ctx.customerName, plan, tenders, reason, note, at, false)
+        RefundResult(key, number, ctx.receiptNumber, ctx.customerName, plan, tenders, reason, note, at, false, issued != null)
     }
 
     /** Rebuilds a saved refund from its frozen operation only. */
@@ -188,7 +193,7 @@ class RefundStore(private val store: RoomVanStore) {
         mine.forEach { (i, q) -> others[i] = (others[i] ?: 0L) - q }
         val plan = RefundMath.plan(ctx.receipt, others.filterValues { it > 0L }, mine)
         val tenders = VanBootstrapCodec.objects(p.getJSONArray("tenders")).map { t -> RefundTender(t.getString("method"), ctx.tenders.firstOrNull { it.method == t.getString("method") }?.label ?: t.getString("method"), t.getString("amountCentavos").toLong()) }
-        return RefundResult(p.getString("refundId"), p.getString("creditNumber"), ctx.receiptNumber, ctx.customerName, plan, tenders, reason, p.optString("note").ifEmpty { null }, p.getLong("deviceTime"), replay)
+        return RefundResult(p.getString("refundId"), p.getString("creditNumber"), ctx.receiptNumber, ctx.customerName, plan, tenders, reason, p.optString("note").ifEmpty { null }, p.getLong("deviceTime"), replay, p.has("fiscal"))
     }
 
     /** What the slip needs, read back from the saved refund (so a reprint is always the same slip). */
@@ -199,6 +204,6 @@ class RefundStore(private val store: RoomVanStore) {
             ?.let { a -> VanBootstrapCodec.objects(a).firstOrNull { it.getString("documentType") == "credit_memo" } }?.optJSONObject("registration")
         val header = currentReceiptHeader(dao, s, d, dao.trip(s, d))
         RefundSlipFacts.of(r.creditNumber, r.receiptNumber, r.customerName, header.sellerName, header.truck, r.plan, r.tenders, r.reason, r.note, r.createdAt,
-            entityName = fiscal?.optString("entityName"), tin = fiscal?.optString("tin"), address = fiscal?.optString("address"), sample = fiscal?.optBoolean("sample") == true)
+            entityName = fiscal?.optString("entityName"), tin = fiscal?.optString("tin"), address = fiscal?.optString("address"), sample = fiscal?.optBoolean("sample") == true, creditMemo = r.creditMemo)
     }
 }

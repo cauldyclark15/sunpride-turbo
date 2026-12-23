@@ -158,14 +158,14 @@ private fun pesos(minor: Long) = PosMoney.format(minor, "PHP")
 
 /** After Confirm: the refund is saved on this phone. The slip prints by itself; this lets the cashier print it again before moving on. */
 @Composable fun RefundDoneDialog(creditNumber: String, receiptNumber: String, totalMinor: Long, cashMinor: Long, damaged: Boolean, printMessage: String?, printing: Boolean,
-    onPrint: () -> Unit, onDone: () -> Unit) {
+    onPrint: () -> Unit, onDone: () -> Unit, creditMemo: Boolean = true) {
     LookSheet("Refund saved", onDone, tag = "refund-done", dismissible = false, footer = {
         PillButton("Print refund slip again", onPrint, Modifier.testTag("refund-print"), enabled = !printing, filled = false, height = 56.dp)
         PillButton("Done", onDone, Modifier.testTag("refund-done-button"), height = 64.dp, fontSize = 22.sp)
     }) {
         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(pesos(totalMinor), fontSize = 40.sp, fontWeight = FontWeight.ExtraBold, color = Look.ink, modifier = Modifier.testTag("refund-done-total"))
-            Text("Credit memo $creditNumber", fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.testTag("refund-done-number"))
+            Text(if (creditMemo) "Credit memo $creditNumber" else "Refund $creditNumber", fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.testTag("refund-done-number"))
             Text("Takes back receipt $receiptNumber", fontSize = 15.sp, color = Look.muted)
             if (cashMinor > 0) Text("Give the customer ${pesos(cashMinor)} in cash.", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("refund-done-cash"))
             if (totalMinor - cashMinor > 0) Text("${pesos(totalMinor - cashMinor)} goes back by the way they paid.", fontSize = 15.sp)

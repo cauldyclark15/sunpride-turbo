@@ -36,16 +36,19 @@ export async function tripRefunds(db, tripId) {
     await db`select r.id,r.sale_id,r.credit_number,r.total_centavos::text as total,r.tenders,r.refunded_at,r.reason_code,(select coalesce(jsonb_agg(jsonb_build_object('lineIndex',l.line_index,'quantityBase',l.quantity_base::text,'amountCentavos',l.amount_centavos::text) order by l.line_index),'[]'::jsonb) from sale_refund_lines l where l.refund_id=r.id) as lines from sale_refunds r where r.trip_id=${tripId} order by r.refunded_at desc limit 501`;
   // Most recent 500 (oldest first, as before); past that the phone is told the list is not complete (`madeComplete:false`).
   const complete = rows.length <= 500;
-  const made = rows.slice(0, 500).reverse().map((/** @type {any} */ x) => ({
-    id: x.id,
-    saleId: x.sale_id,
-    creditNumber: x.credit_number,
-    totalMinor: x.total,
-    reasonCode: x.reason_code,
-    tenders: x.tenders,
-    lines: x.lines,
-    at: +new Date(x.refunded_at),
-  }));
+  const made = rows
+    .slice(0, 500)
+    .reverse()
+    .map((/** @type {any} */ x) => ({
+      id: x.id,
+      saleId: x.sale_id,
+      creditNumber: x.credit_number,
+      totalMinor: x.total,
+      reasonCode: x.reason_code,
+      tenders: x.tenders,
+      lines: x.lines,
+      at: +new Date(x.refunded_at),
+    }));
   return { made, madeComplete: complete };
 }
 
@@ -124,9 +127,7 @@ export async function vanRefund(db, trip, actor, env, p, opId) {
   let approvalId = null;
   const [{ n: made }] =
     await db`select count(*)::int as n from sale_refunds where sale_id=${saleId}`;
-  if (
-    needsSupervisor(plan.total, policy.supervisorOverCentavos, prior.total)
-  ) {
+  if (needsSupervisor(plan.total, policy.supervisorOverCentavos, prior.total)) {
     if (p.refundNumber !== made + 1)
       refuse("Refunds of this receipt arrived out of order", "stock_conflict");
     approvalId = await consumeApproval(
@@ -151,7 +152,10 @@ export async function vanRefund(db, trip, actor, env, p, opId) {
   // The phone says where it thinks the money goes (it lowers its own expected cash by the cash part); the two must agree.
   if (Array.isArray(p.tenders)) {
     const mine = canonicalJson(
-      tenders.map((t) => ({ method: t.method, amountCentavos: String(t.amountCentavos) })),
+      tenders.map((t) => ({
+        method: t.method,
+        amountCentavos: String(t.amountCentavos),
+      })),
     );
     const theirs = canonicalJson(
       p.tenders.map((/** @type {any} */ t) => ({
@@ -165,35 +169,53 @@ export async function vanRefund(db, trip, actor, env, p, opId) {
         "stock_conflict",
       );
   }
-  const [registration] =
-    await db`select r.org_unit_id from fiscal_allocations a join fiscal_series s on s.id=a.series_id join fiscal_registrations r on r.id=s.registration_id where a.id=${uuid(p.fiscal?.allocationId)}`;
-  if (!registration || registration.org_unit_id !== trip.org_unit_id)
-    refuse("Credit memo range belongs to another branch");
-  const document = await issueDocument(db, {
-    actor,
-    deviceId: trip.started_device_id,
-    vehicleId: trip.vehicle_id,
-    allocationId: p.fiscal.allocationId,
-    serial: p.fiscal.serial,
-    documentType: "credit_memo",
-    sourceType: "van_refund",
-    sourceId: id,
-    at: p.deviceTime,
-    snapshot: creditMemoSnapshot({
-      surface: "van",
-      receipt: s.receipt,
-      originalNumber: s.receipt_number,
-      saleId,
-      refundId: id,
-      plan,
-      tenders,
-      reason,
-      cashier: actor.name,
+  // SP-0192: a Route Sales receipt has no invoice series (as at sale and cancel time), so its refund takes no
+  // credit memo range either; the phone numbers it like its receipts.
+  const [invoiced] =
+    await db`select 1 from fiscal_documents where source_type='van_sale' and source_id=${saleId}`;
+  /** @type {any} */ let document = null;
+  if (actor.routeSales && !p.fiscal && !invoiced) {
+    const number = String(p.creditNumber ?? "");
+    const [used] =
+      await db`select 1 from sale_refunds where credit_number=${number}`;
+    if (
+      !number.startsWith(trip.trip_number + "-") ||
+      !/-[0-9A-F]{8}-\d{4,9}$/.test(number) ||
+      used
+    )
+      refuse("Invalid refund number", "invalid_request");
+  } else {
+    const [registration] =
+      await db`select r.org_unit_id from fiscal_allocations a join fiscal_series s on s.id=a.series_id join fiscal_registrations r on r.id=s.registration_id where a.id=${uuid(p.fiscal?.allocationId)}`;
+    if (!registration || registration.org_unit_id !== trip.org_unit_id)
+      refuse("Credit memo range belongs to another branch");
+    document = await issueDocument(db, {
+      actor,
+      deviceId: trip.started_device_id,
+      vehicleId: trip.vehicle_id,
+      allocationId: p.fiscal.allocationId,
+      serial: p.fiscal.serial,
+      documentType: "credit_memo",
+      sourceType: "van_refund",
+      sourceId: id,
       at: p.deviceTime,
-    }),
-  });
-  if (document.document_number !== p.creditNumber)
-    refuse("Credit memo number differs from its fiscal allocation");
+      snapshot: creditMemoSnapshot({
+        surface: "van",
+        receipt: s.receipt,
+        originalNumber: s.receipt_number,
+        saleId,
+        refundId: id,
+        plan,
+        tenders,
+        reason,
+        cashier: actor.name,
+        at: p.deviceTime,
+      }),
+    });
+    if (document.document_number !== p.creditNumber)
+      refuse("Credit memo number differs from its fiscal allocation");
+  }
+  const creditNumber = document?.document_number ?? p.creditNumber;
   const status = reason.destination === "damaged" ? "damaged" : "available";
   /** @type {any[]} */ const stock = [];
   for (const o of plan.lines) {
@@ -254,7 +276,7 @@ export async function vanRefund(db, trip, actor, env, p, opId) {
       "refund",
       saleId,
     );
-  await enqueueSapPosting(db, document);
+  if (document) await enqueueSapPosting(db, document);
   await insertRefund(db, {
     id,
     surface: "van",
@@ -264,8 +286,8 @@ export async function vanRefund(db, trip, actor, env, p, opId) {
     tripId: trip.id,
     deviceId: trip.started_device_id,
     requestedBy: actor.profileId,
-    creditNumber: document.document_number,
-    documentId: document.id,
+    creditNumber,
+    documentId: document?.id ?? null,
     reason,
     plan,
     lines: plan.lines.map((o) => ({
@@ -286,7 +308,7 @@ export async function vanRefund(db, trip, actor, env, p, opId) {
   });
   await audit(db, trip, actor, "van.refund.recorded", id, {
     receiptNumber: s.receipt_number,
-    creditNumber: document.document_number,
+    creditNumber,
     totalMinor: String(plan.total),
     reasonCode: reason.code,
     approvalId,
