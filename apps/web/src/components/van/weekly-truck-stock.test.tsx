@@ -181,10 +181,8 @@ describe("SP-0227 weekly truck stock", () => {
     const html = renderToStaticMarkup(<WeeklyTruckStock />);
     expect(html).toContain("SAMPLE seller");
     expect(html).toContain("2 missing");
-    expect(html).toContain("Reasons 1");
-    expect(html).toContain("Sold 48");
-    expect(html).toContain("Counted 30");
-    expect(html).toContain("format=csv");
+    expect(html).toContain("1 without reason");
+    expect(html).toContain("Download");
   });
   it("shows the four authorized print links and keeps stock value separate from cash due", () => {
     const html = renderToStaticMarkup(

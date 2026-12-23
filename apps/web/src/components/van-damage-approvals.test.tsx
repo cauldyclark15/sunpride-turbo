@@ -21,9 +21,9 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock("../lib/api", () => ({
-  useApiPages: (key: unknown) => {
+  useApi: (key: unknown) => {
     state.paginated.push({ key });
-    return { items: state.rows, status: state.status, loadMore: vi.fn() };
+    return { data: state.rows, refetch: vi.fn() };
   },
   useLive: vi.fn(),
   apiFetch: vi.fn(),
@@ -41,9 +41,9 @@ vi.mock("react", async (original) => {
   return {
     ...actual,
     useState: (initial: unknown) =>
-      initial !== null && typeof initial === "object"
-        ? [state.notes, vi.fn()]
-        : [initial, vi.fn()],
+      initial === ""
+        ? [state.notes.d1 ?? "", vi.fn()]
+        : [typeof initial === "function" ? initial() : initial, vi.fn()],
   };
 });
 vi.mock("@heroui/react", () => ({
@@ -126,7 +126,7 @@ describe("truck damage approvals (VAN-020)", () => {
     const html = render();
     expect(state.paginated).toEqual([
       {
-        key: ["van", "damage"],
+        key: ["van", "damage", "waiting", "complete"],
       },
     ]);
     expect(html).toContain("Truck damage");
@@ -136,7 +136,7 @@ describe("truck damage approvals (VAN-020)", () => {
     expect(html).toContain("Juan Seller");
     expect(html).toContain("TRIP-001");
     expect(html).toContain("Sour smell");
-    expect(html).toContain('src="https://files.example/photo.jpg"');
+    expect(html).toContain('href="https://files.example/photo.jpg"');
     expect(html).toContain("Decision note for SP-PJ-1L");
     state.buttons.find((button) => button.label === "Approve")!.onPress();
     await Promise.resolve();
@@ -177,7 +177,7 @@ describe("truck damage approvals (VAN-020)", () => {
     expect(html).toContain("Show older");
     state.rows = [];
     state.status = "exhausted";
-    expect(render()).toContain("No truck damage waiting");
+    expect(render()).toContain("No damage records yet");
   });
 
   it("WEB-112: Show older reveals decided records with outcome and who decided", () => {
@@ -205,10 +205,13 @@ describe("truck damage approvals (VAN-020)", () => {
       }),
     ];
     const decided = renderToStaticMarkup(createElement(DecidedDamage));
-    expect(state.paginated).toEqual([{ key: ["van", "damage", "decided"] }]);
-    expect(decided).toContain("Approved by Maria Manager");
+    expect(state.paginated).toEqual([
+      { key: ["van", "damage", "decided", "complete"] },
+    ]);
+    expect(decided).toContain("Approved");
+    expect(decided).toContain("Maria Manager");
     expect(decided).toContain("Seen on photo");
-    expect(decided).toContain("Rejected by Maria Manager");
+    expect(decided).toContain("Rejected");
     expect(decided).toContain("Good stock");
     expect(decided).not.toContain("Decision note for");
   });

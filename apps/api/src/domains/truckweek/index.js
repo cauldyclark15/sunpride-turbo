@@ -408,7 +408,7 @@ export async function listWeeks(c) {
     canApproveLoading: canApproveLoading(c.actor),
     rows: rows.map((r) => ({
       ...r,
-      lines: undefined,
+      lines: r.lines,
       lineCount: r.lines.length,
     })),
     sellers,

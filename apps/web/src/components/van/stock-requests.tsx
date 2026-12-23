@@ -2,8 +2,15 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Card, FormField, Notice, Pager } from "@sunpride/ui";
-import { mutate, useApi, useLive } from "../../lib/api";
+import { Card, FormField, Notice } from "@sunpride/ui";
+import { apiFetch, mutate, useApi, useLive } from "../../lib/api";
+import { RecordsTable } from "../list-page/records-table";
+import { collectTablePages } from "../list-page/table-model";
+import { stockRequestColumns } from "./table-columns";
+import {
+  setTableLocation,
+  useTableLocation,
+} from "../list-page/table-location";
 import { formatDate, formatDateTime } from "../../lib/format";
 import type { TruckWeek, LeftoverFacts } from "./weekly-truck-stock-model";
 import { stockQuantity } from "./weekly-truck-stock-model";
@@ -77,93 +84,87 @@ export function LeftoverTable({ facts }: { facts?: LeftoverFacts | null }) {
   );
 }
 
+export async function readRequestQueue(
+  signal: AbortSignal,
+): Promise<RequestQueue> {
+  let first: RequestQueue | undefined;
+  const rows = await collectTablePages(
+    async (before) => {
+      const page = await apiFetch<RequestQueue>("/api/v1/stock-requests", {
+        query: { before },
+        signal,
+      });
+      first ??= page;
+      return { rows: page.rows, next: page.nextCursor };
+    },
+    (row) => row.id,
+    signal,
+  );
+  return { ...first!, rows, nextCursor: null };
+}
+
 export function StockRequests() {
-  const [cursors, setCursors] = useState<string[]>([]);
-  const cursor = cursors.at(-1);
   const queue = useApi<RequestQueue>(
-    ["stock-requests", cursor ?? "first"],
-    `/api/v1/stock-requests${cursor ? `?before=${encodeURIComponent(cursor)}` : ""}`,
+    ["stock-requests", "complete"],
+    ({ signal }) => readRequestQueue(signal),
   );
-  const [open, setOpen] = useState<string | null>(() =>
-    typeof window === "undefined"
-      ? null
-      : new URLSearchParams(window.location.search).get("stockRequest"),
-  );
+  const params = useTableLocation();
+  const open = params.get("stockRequest");
+  const data = queue.error ? undefined : queue.data;
+  const current = data?.rows.find((w) => w.id === open);
   useLive(["van"], [["stock-requests"], ["truck-weeks"]]);
-  if (queue.error)
-    return <Notice title={queue.error.userMessage} tone="danger" />;
-  if (!queue.data) return <p>Loading requests…</p>;
-  const data = queue.data;
-  const waiting = data.totals.waiting;
-  const encoding = data.totals.preparing;
   return (
-    <div className="grid gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-muted">
-          Your Channel Development Manager reviews submitted requests.
+    <div className="grid min-w-0 gap-4">
+      <p className="text-sm text-muted">
+        Your Channel Development Manager reviews submitted requests.
+      </p>
+      {data && (
+        <p>
+          {data.totals.waiting} to approve · {data.totals.preparing} to prepare
         </p>
-        <p className="text-sm text-muted">
-          {waiting} to approve · {encoding} to prepare
-        </p>
-        {data.canManage && (
-          <Link
-            className={button + " inline-flex items-center"}
-            href="/van-trips"
-          >
-            New request
-          </Link>
-        )}
-      </div>
-      <Card label="Requests">
-        <div className="grid divide-y divide-border">
-          {!data.rows.length && (
-            <p className="py-4 text-sm text-muted">No approved requests yet</p>
-          )}
-          {data.rows.map((w) => (
-            <div
-              key={w.id}
-              className="flex items-center justify-between gap-4 py-3"
-            >
-              <div>
-                <p className="text-sm font-medium">{w.seller}</p>
-                <p className="text-xs text-muted">
-                  {w.requestFacts?.depot} · {formatDate(w.weekStart)} ·{" "}
-                  {w.requestStatus}
-                </p>
-              </div>
-              <button
-                className={button}
-                onClick={() => setOpen(open === w.id ? null : w.id)}
-              >
-                Open
-              </button>
-            </div>
-          ))}
-        </div>
-        <Pager
-          label="Request pages"
-          page={cursors.length + 1}
-          canPrevious={cursors.length > 0}
-          canNext={!!data.nextCursor}
-          onPrevious={() => {
-            setOpen(null);
-            setCursors((all) => all.slice(0, -1));
-          }}
-          onNext={() => {
-            setOpen(null);
-            if (data.nextCursor)
-              setCursors((all) => [...all, data.nextCursor!]);
-          }}
-        />
-      </Card>
-      {open && data.rows.find((w) => w.id === open) && (
-        <RequestEditor
-          key={open + data.rows.find((w) => w.id === open)!.updatedAt}
-          week={data.rows.find((w) => w.id === open)!}
-          permissions={data}
-        />
       )}
-      {data.canConfigure && (
+      <RecordsTable
+        id="stock-requests"
+        noun={{ one: "request", many: "requests" }}
+        rows={data?.rows ?? null}
+        columns={stockRequestColumns}
+        rowKey={(w) => w.id}
+        load={async (signal) => (await readRequestQueue(signal)).rows}
+        error={queue.error?.userMessage}
+        onRetry={() => void queue.refetch()}
+        onRow={(w) => setTableLocation({ stockRequest: w.id })}
+        rowEnd={(w) =>
+          data?.canApprove && w.requestStatus === "submitted" ? (
+            <button
+              className={button}
+              onClick={() => setTableLocation({ stockRequest: w.id })}
+            >
+              Review
+            </button>
+          ) : null
+        }
+      />
+      {current && data && (
+        <section aria-label="Selected stock request" className="grid gap-3">
+          <button
+            className={button + " justify-self-start"}
+            onClick={() => setTableLocation({ stockRequest: null })}
+          >
+            Back to requests
+          </button>
+          <RequestEditor
+            key={current.id + current.updatedAt}
+            week={current}
+            permissions={data}
+          />
+        </section>
+      )}
+      {data?.canManage && (
+        <Link className={button + " justify-self-start"} href="/van-trips">
+          Add
+        </Link>
+      )}
+      {data?.canConfigure && (
         <Link
           className="text-sm underline"
           href="/admin?section=stock-request-series"

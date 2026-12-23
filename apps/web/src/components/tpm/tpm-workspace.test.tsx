@@ -124,7 +124,7 @@ const trade = (search = "") => {
 };
 it("F-501 campaigns are a plain list: Add campaign, row Edit, no KPI cards", () => {
   const html = trade();
-  for (const text of ["Sample Cebu launch", "Add campaign", ">Edit<", "Oct"])
+  for (const text of ["Sample Cebu launch", ">Add<", ">Edit<", "Oct"])
     expect(html).toContain(text);
   expect(html.indexOf('data-testid="list-add"')).toBeGreaterThan(-1);
   expect(html.indexOf('data-testid="list-add"')).toBeLessThan(
@@ -199,7 +199,7 @@ it("F-501 F-507 read-only viewers never receive master or claims write controls"
   expect(finance).not.toContain("Submit claim");
 });
 it("F-509 separates SAP write-off from recovery and exposes independent pending-resolution controls", () => {
-  state.search = "tab=deductions";
+  state.search = "tab=deductions&deductions.record=case";
   state.values.deductions = {
     rows: [
       {
@@ -280,7 +280,8 @@ it("WEB-142 claims read as words and the Finance tab lives in the URL", () => {
   expect(html).toContain("Needs evidence");
   expect(html).not.toContain("needs_evidence");
   expect(html).not.toMatch(/>needs evidence</);
-  expect(html).toContain("Oct 1 – Oct 20, 2026");
+  expect(html).toContain("Oct 1, 2026");
+  expect(html).toContain("Oct 20, 2026");
   expect(html).not.toContain("2026-10-01");
   expect(html).toMatch(/aria-pressed="true"[^>]*>Claims</);
   state.search = "tab=liability";

@@ -211,9 +211,7 @@ export async function listRemittances(ctx) {
     ${status ? db`and r.status=${status}` : db``}
     ${from ? db`and r.remitted_at >= (${from}::date::timestamp at time zone 'Asia/Manila')` : db``}
     ${to ? db`and r.remitted_at < ((${to}::date + 1)::timestamp at time zone 'Asia/Manila')` : db``}
-    order by r.remitted_at desc, r.id limit 1001`;
-  if (rows.length > 1000)
-    throw invalid("Too many remittances; narrow the dates", "too_many");
+    order by r.remitted_at desc, r.id`;
   const items = rows.map(dto);
   const people = new Map(),
     branches = new Map();

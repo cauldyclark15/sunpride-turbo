@@ -4,6 +4,7 @@ export type Partner = {
   name: string;
   status: string;
   source: string;
+  branch?: string;
   grants?: string[];
 };
 export type CatalogProduct = {

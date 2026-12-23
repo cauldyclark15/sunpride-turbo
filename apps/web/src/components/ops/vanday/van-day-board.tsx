@@ -2,7 +2,8 @@
 import { formatDate } from "../../../lib/format";
 
 import { Button } from "@heroui/react";
-import { Card, Notice } from "@sunpride/ui";
+import { Notice } from "@sunpride/ui";
+import { VanDayRecords } from "./table";
 import { ItemDetails, VisualSummary } from "../visual-summary";
 import { formatPeso } from "../peso";
 import { useState } from "react";
@@ -135,6 +136,7 @@ export function BoardRowCard({
 /** The whole day for one depot. Pure: data in, callbacks out. */
 export function VanDayBoardView({
   board,
+  unitId,
   pendingTrip,
   bulkPending,
   error,
@@ -145,6 +147,7 @@ export function VanDayBoardView({
   canManage = true,
 }: {
   board: DayBoard;
+  unitId?: string;
   pendingTrip?: string | null;
   bulkPending?: boolean;
   error?: string | null;
@@ -261,28 +264,12 @@ export function VanDayBoardView({
       {error ? (
         <Notice tone="danger" title="That could not be done." meta={error} />
       ) : null}
-      {stages.length ? (
-        stages.map((s) => (
-          <Card key={s.id} label={s.label} count={s.rows.length} flush>
-            <ul className="divide-y divide-separator">
-              {s.rows.map((r) => (
-                <BoardRowCard
-                  key={r.tripId ?? r.vehicleId}
-                  row={r}
-                  pending={pendingTrip === (r.tripId ?? r.vehicleId)}
-                  onAction={onAction}
-                />
-              ))}
-            </ul>
-          </Card>
-        ))
-      ) : (
-        <Notice
-          tone="neutral"
-          title="No trucks are rostered for this day."
-          meta="Add them in the roster, then plan the day."
-        />
-      )}
+      <VanDayRecords
+        board={board}
+        onAction={onAction}
+        pendingTrip={pendingTrip}
+        unitId={unitId}
+      />
     </div>
   );
 }
@@ -344,6 +331,7 @@ export function VanDayBoard({
   return (
     <VanDayBoardView
       board={board.data}
+      unitId={unitId}
       pendingTrip={pendingTrip}
       bulkPending={write.pending && pendingTrip === "bulk"}
       error={error}

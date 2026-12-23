@@ -1,7 +1,9 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { mutate, useApi, useLive } from "../../lib/api";
+import { apiFetch, mutate, useApi, useLive } from "../../lib/api";
+import { RecordsTable, fact } from "../list-page/records-table";
+import { collectTablePages } from "../list-page/table-model";
 import { useSession } from "../../lib/auth/session";
 import { Accreditation, Claims, Documents, Money } from "./finance";
 import { Ordering, Overview, Stock } from "./commercial";
@@ -12,7 +14,6 @@ import { VanArrangement, type PartnerVanData } from "./van-arrangement";
 import type { Partner, Workspace } from "./types";
 import { Drawer } from "../cockpit/kit/drawer";
 import { useUrlState } from "../cockpit/use-url-state";
-import { ListPage, PAGE_SIZE, readPage } from "../list-page/list-page";
 import {
   buttonClass,
   Empty,
@@ -64,10 +65,24 @@ export function DistributorWorkspace({ portal = false }: { portal?: boolean }) {
     );
   return <AllowedWorkspace portal={portal} />;
 }
+export async function readPartners(signal: AbortSignal) {
+  const rows = await collectTablePages<Partner>(
+    async (after) => {
+      const page = await apiFetch<{ rows: Partner[]; next: string | null }>(
+        "/api/v1/distributors",
+        { query: { after }, signal },
+      );
+      return page;
+    },
+    (row) => row.id,
+    signal,
+  );
+  return { rows, next: null };
+}
 function AllowedWorkspace({ portal }: { portal: boolean }) {
   const partners = useApi<{ rows: Partner[]; next: string | null }>(
     ["distributors", "list"],
-    "/api/v1/distributors",
+    ({ signal }) => readPartners(signal),
   );
   const [selected, setSelected] = useState("");
   if (!portal) return <OfficeDistributors partners={partners} />;
@@ -167,75 +182,50 @@ function OfficeDistributors({
         </State>
       </div>
     );
-  const q = params.get("q") ?? "";
-  const status = params.get("status");
-  const page = readPage(params);
-  const hits = filterPartners(rows ?? [], q, status);
-  const statuses = [...new Set((rows ?? []).map((p) => p.status))].sort();
   return (
     <div className="grid min-w-0 gap-5">
-      <ListPage<Partner>
+      <RecordsTable<Partner>
+        id="distributors"
+        statePrefix=""
+        initialParams={params}
         noun={{ one: "distributor", many: "distributors" }}
-        rows={
-          rows ? hits.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE) : null
-        }
-        total={rows ? hits.length : null}
-        loading={!rows && !partners.error}
-        page={page}
-        onPage={(n) => set({ page: n > 1 ? String(n) : null })}
-        q={q}
-        onSearch={(v) => set({ q: v || null, page: null }, { replace: true })}
-        searchPlaceholder="Search by name or code"
-        onAdd={canAdd ? (name) => setAdding(name) : undefined}
-        filters={statuses.map((s) => ({
-          id: s,
-          label: words(s),
-          count: (rows ?? []).filter((p) => p.status === s).length,
-        }))}
-        filter={status}
-        onFilter={(v) => set({ status: v, page: null })}
+        rows={partners.error ? null : rows}
         rowKey={(p) => p.id}
-        rowHref={(p) =>
-          hrefWith({ id: p.id, q: null, page: null, status: null })
-        }
+        scope={session.profile?.id}
+        load={async (signal) => (await readPartners(signal)).rows}
+        error={partners.error?.userMessage}
+        onRetry={() => void partners.refetch()}
+        onAdd={canAdd ? setAdding : undefined}
+        rowHref={(p) => hrefWith({ id: p.id })}
         columns={[
-          {
-            key: "name",
-            label: "Distributor",
-            primary: true,
-            render: (p) => p.name,
-            text: (p) => p.name,
-          },
-          {
-            key: "code",
-            label: "Code",
-            render: (p) => p.code,
-            text: (p) => p.code,
-          },
-          {
-            key: "status",
-            label: "Status",
-            render: (p) => words(p.status),
-            text: (p) => words(p.status),
-          },
-          {
-            key: "edit",
-            label: "",
-            align: "right",
-            render: () =>
-              canAdd ? (
-                <span className="inline-flex min-h-9 items-center rounded-[10px] border border-border px-3 text-sm font-medium">
-                  Edit
-                </span>
-              ) : null,
-          },
+          fact("name", "Distributor", (p) => p.name, { primary: true }),
+          fact("code", "Code", (p) => p.code),
+          fact("status", "Status", (p) => words(p.status), {
+            filter: "select",
+          }),
+          fact("branch", "Branch", (p) => p.branch ?? "Not assigned", {
+            filter: "select",
+          }),
+          fact("source", "Data", (p) => words(p.source), { filter: "select" }),
+          fact("next", "Next step", (p) =>
+            p.status === "accredited"
+              ? "Review orders and balances"
+              : "Review accreditation",
+          ),
         ]}
+        rowEnd={
+          canAdd
+            ? (p) => (
+                <Link
+                  className={buttonClass}
+                  href={hrefWith({ id: p.id, tab: "setup" })}
+                >
+                  Edit
+                </Link>
+              )
+            : undefined
+        }
       />
-      {partners.data?.next ? (
-        <p className="text-sm text-muted">
-          Showing the first 200 distributors.
-        </p>
-      ) : null}
       <Drawer
         open={adding !== null}
         title="Add distributor"

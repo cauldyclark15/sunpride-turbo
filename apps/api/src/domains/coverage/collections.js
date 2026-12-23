@@ -581,9 +581,9 @@ export async function readCollections(ctx) {
         (/** @type {any} */ q) => q.status === "bounced",
       ).length,
     },
-    actions: actions.slice(0, 200),
+    actions,
     actionsTotal: actions.length,
-    customers: customers.slice(0, 300),
+    customers,
     customersTotal: customers.length,
     promises: promises.map((/** @type {any} */ p) => ({
       id: p.id,

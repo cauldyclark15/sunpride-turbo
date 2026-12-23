@@ -1,8 +1,15 @@
 "use client";
-import { ItemDetails, VisualSummary, ageBuckets } from "../ops/visual-summary";
-import { CompactQueueRow } from "@sunpride/ui";
+import { VisualSummary, ageBuckets } from "../ops/visual-summary";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
-import { mutate, useApi, useLive } from "../../lib/api";
+import { apiFetch, mutate, useApi, useLive } from "../../lib/api";
+import { RecordsTable } from "../list-page/records-table";
+import {
+  campaignColumns,
+  claimColumns,
+  liabilityColumns,
+  deductionColumns,
+  statementColumns,
+} from "./table-columns";
 import { usePermissions } from "../../lib/auth";
 import Link from "next/link";
 import { Drawer } from "../cockpit/kit/drawer";
@@ -10,8 +17,7 @@ import { TrendChart } from "../cockpit/kit/trend-chart";
 import { useUrlState } from "../cockpit/use-url-state";
 import { formatDate, formatPeriod, formatStatus } from "../../lib/format";
 import { useUrlTab } from "../../lib/use-url-tab";
-import { ListPage, PAGE_SIZE, readPage } from "../list-page/list-page";
-import { PageTabs, rowButton, shortDate } from "../pricing/page-tabs";
+import { PageTabs, rowButton } from "../pricing/page-tabs";
 import {
   ClaimEvidencePreview,
   type EvidencePreview,
@@ -204,20 +210,11 @@ export function readTpmTab(params: URLSearchParams): TpmTab {
   const t = params.get("tab");
   return TPM_TABS.some((x) => x.id === t) ? (t as TpmTab) : "campaigns";
 }
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-const CAMPAIGN_FILTERS = [
-  { id: "draft", label: "Draft" },
-  { id: "active", label: "Active" },
-  { id: "closed", label: "Closed" },
-];
 export function TradeMarketingWorkspace() {
   const permissions = usePermissions(),
     canEdit = permissions.can("masterdata.manage");
   const { params, set, hrefWith } = useUrlState();
   const tab = readTpmTab(params);
-  const q = params.get("q") ?? "";
-  const status = params.get("status");
-  const page = readPage(params);
   const editId = params.get("campaign");
   const [adding, setAdding] = useState(false);
   const summary = useApi<Summary>(["tpm", "summary"], "/api/v1/tpm/summary");
@@ -251,13 +248,6 @@ export function TradeMarketingWorkspace() {
   }>(["tpm", "roi-policies"], "/api/v1/tpm/roi/policies");
   useLive(["tpm"], [["tpm"]]);
   const editing = campaigns.data?.rows.find((c) => c.versionId === editId);
-  const needle = q.trim().toLowerCase();
-  const matched = campaigns.data?.rows.filter(
-    (c) =>
-      (!status || c.status === status) &&
-      (!needle ||
-        `${c.name} ${c.code} ${c.mechanic}`.toLowerCase().includes(needle)),
-  );
   const tabHref = (id: string) =>
     hrefWith({
       tab: id === "campaigns" ? null : id,
@@ -298,88 +288,38 @@ export function TradeMarketingWorkspace() {
         </>
       ) : null}
       {tab === "campaigns" ? (
-        <ListPage<Campaign>
+        <RecordsTable<Campaign>
+          id="campaigns"
+          statePrefix=""
+          initialParams={params}
           noun={{ one: "campaign", many: "campaigns" }}
-          rows={
-            matched
-              ? matched.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
-              : campaigns.error
-                ? []
-                : null
-          }
-          total={matched?.length ?? null}
-          loading={!campaigns.data && !campaigns.error}
-          page={page}
-          onPage={(n) => set({ page: n > 1 ? String(n) : null })}
-          q={q}
-          onSearch={(next) =>
-            set({ q: next || null, page: null }, { replace: true })
-          }
-          searchPlaceholder="Search by campaign name or code"
-          onAdd={canEdit ? () => setAdding(true) : undefined}
-          filters={CAMPAIGN_FILTERS}
-          filter={status}
-          onFilter={(id) => set({ status: id, page: null })}
+          rows={campaigns.data?.rows ?? null}
+          columns={campaignColumns}
           rowKey={(c) => c.versionId}
-          columns={[
-            {
-              key: "name",
-              label: "Campaign",
-              primary: true,
-              text: (c) => c.name,
-              render: (c) => (
-                <>
-                  {c.name}
-                  {c.source === "sample" ? (
-                    <span className="ml-2 text-[12px] font-normal text-muted">
-                      Sample
-                    </span>
-                  ) : null}
-                </>
-              ),
-            },
-            {
-              key: "status",
-              label: "Status",
-              text: (c) => cap(words(c.status)),
-              render: (c) => cap(words(c.status)),
-            },
-            {
-              key: "period",
-              label: "Period",
-              text: (c) =>
-                `${shortDate(c.effectiveFrom)} – ${shortDate(c.effectiveTo)}`,
-              render: (c) =>
-                `${shortDate(c.effectiveFrom)} – ${shortDate(c.effectiveTo)}`,
-            },
-            {
-              key: "budget",
-              label: "Spent / budget",
-              text: (c) =>
-                `${peso(c.committedCentavos)} / ${peso(c.budgetCentavos)}`,
-              render: (c) =>
-                `${peso(c.committedCentavos)} / ${peso(c.budgetCentavos)}`,
-            },
-            ...(canEdit
-              ? [
-                  {
-                    key: "edit",
-                    label: "",
-                    align: "right" as const,
-                    render: (c: Campaign) => (
-                      <Link
-                        href={hrefWith({ campaign: c.versionId })}
-                        scroll={false}
-                        className={rowButton}
-                        aria-label={`Edit ${c.name}`}
-                      >
-                        Edit
-                      </Link>
-                    ),
-                  },
-                ]
-              : []),
-          ]}
+          error={campaigns.error?.userMessage}
+          onRetry={() => void campaigns.refetch()}
+          load={async (signal) =>
+            (
+              await apiFetch<{ rows: Campaign[] }>("/api/v1/tpm/campaigns", {
+                signal,
+              })
+            ).rows
+          }
+          onAdd={canEdit ? () => setAdding(true) : undefined}
+          rowEnd={
+            canEdit
+              ? (c) => (
+                  <Link
+                    href={hrefWith({ campaign: c.versionId })}
+                    scroll={false}
+                    className={rowButton}
+                    aria-label={`Edit ${c.name}`}
+                  >
+                    Edit
+                  </Link>
+                )
+              : undefined
+          }
         />
       ) : null}
       {canEdit ? (
@@ -1093,6 +1033,7 @@ const FINANCE_TABS = [
 const FINANCE_TAB_IDS = FINANCE_TABS.map((t) => t.id);
 
 export function FinanceClaimsWorkspace() {
+  const { params } = useUrlState();
   const { can } = usePermissions(),
     canIntake = can("order.encode"),
     canApprove = can("order.approve");
@@ -1207,28 +1148,28 @@ export function FinanceClaimsWorkspace() {
       {tab === "Claims" ? (
         <>
           <Panel title="Items to review">
-            <div className="divide-y divide-separator">
-              {claims.data?.rows.map((r) => (
-                <CompactQueueRow
-                  key={r.id}
-                  name={r.partyName}
-                  meta={formatPeriod(r.periodFrom, r.periodTo)}
-                  amount={peso(r.amountCentavos)}
-                  age={formatStatus(r.status)}
-                  action={
-                    <button
-                      className={rowButton}
-                      onClick={() => setSelected(r)}
-                    >
-                      Review claim
-                    </button>
-                  }
-                />
-              ))}
-              {claims.data?.rows.length === 0 ? (
-                <p className="text-sm text-muted">No claims yet</p>
-              ) : null}
-            </div>
+            <RecordsTable
+              id="claims"
+              noun={{ one: "claim", many: "claims" }}
+              rows={claims.data?.rows ?? null}
+              columns={claimColumns}
+              rowKey={(r) => r.id}
+              error={claims.error?.userMessage}
+              onRetry={() => void claims.refetch()}
+              load={async (signal) =>
+                (
+                  await apiFetch<{ rows: Claim[] }>("/api/v1/tpm/claims", {
+                    signal,
+                  })
+                ).rows
+              }
+              onRow={setSelected}
+              rowEnd={(r) => (
+                <button className={rowButton} onClick={() => setSelected(r)}>
+                  Review claim
+                </button>
+              )}
+            />
             <p className="text-xs text-muted">
               Rejection rate{" "}
               {summary.data?.rejectionBps == null
@@ -1402,56 +1343,46 @@ export function FinanceClaimsWorkspace() {
       ) : null}
       {tab === "Liability" ? (
         <Panel title="Open promotion liability · SAP reconciliation">
-          <div className="grid gap-3">
-            {liabilities.data?.rows.map((r) => (
-              <ItemDetails
-                key={r.id}
-                name={r.campaignName}
-                meta={r.accountKey}
-                amount={peso(r.openCentavos)}
-                age={r.pendingSap ? "Pending" : "Confirmed"}
-              >
-                <h3 className="font-medium">
-                  {r.campaignName} · {r.accountKey}
-                </h3>
-                {r.openCentavos == null ? (
-                  <p className="text-sm">
-                    SAP acknowledgement has not been confirmed. Operational
-                    exposure: {peso(r.operationalOpenCentavos)}.
-                  </p>
-                ) : (
-                  <p className="text-sm">
-                    SAP-earned {peso(r.acknowledgedEarnedCentavos)} −
-                    SAP-reversed {peso(r.acknowledgedReversedCentavos)} −
-                    SAP-released {peso(r.releasedCentavos)} = open{" "}
-                    {peso(r.openCentavos)}
-                  </p>
-                )}
-                <p className="text-xs text-muted">
-                  {r.pendingSap
-                    ? "Next: connect or retry the SAP posting instruction."
-                    : "Review reconciliation with SAP."}
-                </p>
-              </ItemDetails>
-            ))}
-          </div>
+          <RecordsTable
+            id="liabilities"
+            noun={{ one: "liability", many: "liabilities" }}
+            rows={liabilities.data?.rows ?? null}
+            columns={liabilityColumns}
+            rowKey={(r) => r.id}
+            error={liabilities.error?.userMessage}
+            onRetry={() => void liabilities.refetch()}
+            load={async (signal) =>
+              (
+                await apiFetch<{ rows: Liability[] }>(
+                  "/api/v1/tpm/liabilities",
+                  { signal },
+                )
+              ).rows
+            }
+          />
         </Panel>
       ) : null}
       {tab === "Deductions" ? (
         <Panel title="Classified deductions · named owners">
-          <div className="grid gap-4">
-            {deductions.data?.rows.map((r) => (
-              <ItemDetails
-                key={r.id}
-                name={r.accountKey}
-                meta={r.ownerName}
-                amount={peso(
-                  r.amountCentavos -
-                    r.recoveredCentavos -
-                    (r.writtenOffCentavos ?? 0),
-                )}
-                age={`${r.ageDays} days`}
-              >
+          <RecordsTable
+            id="deductions"
+            initialParams={params}
+            noun={{ one: "deduction", many: "deductions" }}
+            rows={deductions.data?.rows ?? null}
+            columns={deductionColumns}
+            rowKey={(r) => r.id}
+            error={deductions.error?.userMessage}
+            onRetry={() => void deductions.refetch()}
+            load={async (signal) =>
+              (
+                await apiFetch<{ rows: Deduction[] }>(
+                  "/api/v1/tpm/deductions",
+                  { signal },
+                )
+              ).rows
+            }
+            record={(r) => (
+              <div className="grid gap-3">
                 <h3 className="font-medium">
                   {r.accountKey} · {words(r.classification)}
                 </h3>
@@ -1508,9 +1439,9 @@ export function FinanceClaimsWorkspace() {
                     </Field>
                   </CommandForm>
                 ) : null}
-              </ItemDetails>
-            ))}
-          </div>
+              </div>
+            )}
+          />
           {canIntake && options.data ? (
             <CommandForm
               path="/api/v1/tpm/deductions/capture"
@@ -1565,93 +1496,101 @@ export function FinanceClaimsWorkspace() {
           <p className="text-sm text-muted">
             Missing figures stay unknown, not zero.
           </p>
-          {incentives.data?.statements.map((s) => (
-            <ItemDetails
-              key={s.id}
-              name={s.personName}
-              meta={s.planName}
-              amount={peso(s.amountCentavos)}
-              age={formatStatus(s.status)}
-            >
-              <h3 className="font-medium">
-                {s.personName} · {s.planName}
-              </h3>
-              <p className="text-sm">
-                {formatPeriod(s.periodFrom, s.periodTo)} ·{" "}
-                {peso(s.amountCentavos)} · {formatStatus(s.status)}
-              </p>
-              <ul className="text-xs text-muted">
-                {s.result.lines.map((l) => (
-                  <li key={l.metric}>
-                    {titleWords(l.metric)}:{" "}
-                    {l.excluded
-                      ? "Excluded by plan"
-                      : `${l.actual ?? "Unknown"} / ${l.target ?? "Unknown"}`}{" "}
-                    → {peso(l.amountCentavos)}
-                  </li>
-                ))}
-              </ul>
-              {canApprove && s.status === "calculated" ? (
-                <CommandForm
-                  path="/api/v1/tpm/incentives/decide"
-                  label="Approve statement"
-                  build={() => ({ id: s.id, action: "approve" })}
-                >
-                  {null}
-                </CommandForm>
-              ) : null}
-              {incentives.data?.adjustments
-                ?.filter((a) => a.statement_id === s.id)
-                .map((a) => (
-                  <div
-                    key={a.id}
-                    className="mt-3 border-l border-border pl-3 text-sm"
+          <RecordsTable
+            id="incentives"
+            initialParams={params}
+            noun={{ one: "statement", many: "statements" }}
+            rows={incentives.data?.statements ?? null}
+            columns={statementColumns}
+            rowKey={(s) => s.id}
+            error={incentives.error?.userMessage}
+            onRetry={() => void incentives.refetch()}
+            load={async (signal) =>
+              (await apiFetch<Incentives>("/api/v1/tpm/incentives", { signal }))
+                .statements
+            }
+            record={(s) => (
+              <div className="grid gap-3">
+                <h3 className="font-medium">
+                  {s.personName} · {s.planName}
+                </h3>
+                <p className="text-sm">
+                  {formatPeriod(s.periodFrom, s.periodTo)} ·{" "}
+                  {peso(s.amountCentavos)} · {formatStatus(s.status)}
+                </p>
+                <ul className="text-xs text-muted">
+                  {s.result.lines.map((l) => (
+                    <li key={l.metric}>
+                      {titleWords(l.metric)}:{" "}
+                      {l.excluded
+                        ? "Excluded by plan"
+                        : `${l.actual ?? "Unknown"} / ${l.target ?? "Unknown"}`}{" "}
+                      → {peso(l.amountCentavos)}
+                    </li>
+                  ))}
+                </ul>
+                {canApprove && s.status === "calculated" ? (
+                  <CommandForm
+                    path="/api/v1/tpm/incentives/decide"
+                    label="Approve statement"
+                    build={() => ({ id: s.id, action: "approve" })}
                   >
-                    <p>
-                      {peso(Number(a.amount_centavos))} adjustment · {a.reason}{" "}
-                      · {formatStatus(a.status)}
-                    </p>
-                    {canApprove && a.status === "pending" ? (
-                      <CommandForm
-                        path="/api/v1/tpm/incentives/approve-adjustment"
-                        label="Independently approve adjustment"
-                        build={() => ({ id: a.id })}
-                      >
-                        {null}
-                      </CommandForm>
-                    ) : null}
-                  </div>
-                ))}
-              {canIntake ? (
-                <CommandForm
-                  path="/api/v1/tpm/incentives/adjust"
-                  label="Request documented adjustment"
-                  build={(d) => ({
-                    id: s.id,
-                    amountCentavos: signedCentavos(d.get("amount")),
-                    reason: d.get("reason"),
-                  })}
-                >
-                  <Field label="Adjustment · PHP (negative reduces)">
-                    <input
-                      name="amount"
-                      className={input}
-                      required
-                      placeholder="0.00"
-                    />
-                  </Field>
-                  <Field label="Source correction and reason">
-                    <textarea
-                      name="reason"
-                      className={input}
-                      required
-                      maxLength={1000}
-                    />
-                  </Field>
-                </CommandForm>
-              ) : null}
-            </ItemDetails>
-          ))}
+                    {null}
+                  </CommandForm>
+                ) : null}
+                {incentives.data?.adjustments
+                  ?.filter((a) => a.statement_id === s.id)
+                  .map((a) => (
+                    <div
+                      key={a.id}
+                      className="mt-3 border-l border-border pl-3 text-sm"
+                    >
+                      <p>
+                        {peso(Number(a.amount_centavos))} adjustment ·{" "}
+                        {a.reason} · {formatStatus(a.status)}
+                      </p>
+                      {canApprove && a.status === "pending" ? (
+                        <CommandForm
+                          path="/api/v1/tpm/incentives/approve-adjustment"
+                          label="Independently approve adjustment"
+                          build={() => ({ id: a.id })}
+                        >
+                          {null}
+                        </CommandForm>
+                      ) : null}
+                    </div>
+                  ))}
+                {canIntake ? (
+                  <CommandForm
+                    path="/api/v1/tpm/incentives/adjust"
+                    label="Request documented adjustment"
+                    build={(d) => ({
+                      id: s.id,
+                      amountCentavos: signedCentavos(d.get("amount")),
+                      reason: d.get("reason"),
+                    })}
+                  >
+                    <Field label="Adjustment · PHP (negative reduces)">
+                      <input
+                        name="amount"
+                        className={input}
+                        required
+                        placeholder="0.00"
+                      />
+                    </Field>
+                    <Field label="Source correction and reason">
+                      <textarea
+                        name="reason"
+                        className={input}
+                        required
+                        maxLength={1000}
+                      />
+                    </Field>
+                  </CommandForm>
+                ) : null}
+              </div>
+            )}
+          />
           {canIntake && incentives.data && options.data ? (
             <CommandForm
               path="/api/v1/tpm/incentives/calculate"

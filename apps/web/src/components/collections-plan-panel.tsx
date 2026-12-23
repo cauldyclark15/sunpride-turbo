@@ -1,16 +1,18 @@
 "use client";
 import { useRef, useState, type ReactNode } from "react";
-import { useApi, useLive, useMutate } from "../lib/api";
+import { useApi, useLive, useMutate, apiFetch } from "../lib/api";
+import { RecordsTable, fact, dateFact } from "./list-page/records-table";
 import { formatDate, formatPhp } from "./cockpit/format";
 import { Drawer } from "./cockpit/kit/drawer";
 import { useUrlState } from "./cockpit/use-url-state";
 import { CollectionEvidence } from "./collection-evidence";
-import { ListPage, PAGE_SIZE, readPage } from "./list-page/list-page";
+import { PAGE_SIZE } from "./list-page/list-page";
 import { UrlTabs } from "./url-tabs";
 
 type Item = {
   ref: string;
-  invoiceDate: string;
+  documentNumber?: string | null;
+  invoiceDate: string | null;
   dueDate: string;
   remainingMinor: number;
 };
@@ -207,8 +209,6 @@ export function chequeNext(q: Pick<Cheque, "status" | "postDated">) {
   if (q.status === "deposited") return ["cleared", "bounced"] as const;
   return [] as const;
 }
-const count = <T,>(rows: T[], group: (r: T) => string, id: string) =>
-  rows.filter((r) => group(r) === id).length;
 
 const field = "grid gap-1 text-sm";
 const input =
@@ -325,18 +325,6 @@ export function CollectionsPlanPanel({ overview }: { overview?: ReactNode }) {
     setDrawer(next);
   };
   const close = () => setDrawer(null);
-  const q = params.get("q") ?? "";
-  const filter = params.get("status");
-  const page = readPage(params);
-  const listProps = {
-    page,
-    onPage: (n: number) => set({ page: n > 1 ? String(n) : null }),
-    q,
-    onSearch: (v: string) =>
-      set({ q: v || null, page: null }, { replace: true }),
-    filter,
-    onFilter: (id: string | null) => set({ status: id, page: null }),
-  };
   const tabs = (
     <UrlTabs
       label="Money"
@@ -410,35 +398,26 @@ export function CollectionsPlanPanel({ overview }: { overview?: ReactNode }) {
       </select>
     </label>
   );
-  const promiseText = (p: Promise_) =>
-    `${p.name} ${p.customerCode} ${p.openItemLabel ?? ""} ${p.note}`;
-  const chequeText = (x: Cheque) =>
-    `${x.name} ${x.customerCode} ${x.bank} ${x.chequeNumber}`;
-  const chequeGroup = (x: Cheque) => x.status;
   return (
     <div className="grid gap-4">
       {tabs}
       {notice && !drawer ? <p role="status">{notice}</p> : null}
       {tab === "promises" ? (
-        <ListPage<Promise_>
-          {...listProps}
-          {...pageOf(d.promises, {
-            q,
-            filter,
-            page,
-            text: promiseText,
-            group: promiseFilter,
-          })}
+        <RecordsTable<Promise_>
+          id="promises"
+          statePrefix=""
+          initialParams={params}
+          rows={d.promises}
+          load={async (signal) =>
+            (
+              await apiFetch<Collections>(
+                `/api/v1/money/collections${routeDate ? `?date=${routeDate}` : ""}`,
+                { signal },
+              )
+            ).promises
+          }
           noun={{ one: "promise", many: "promises" }}
-          searchPlaceholder="Search by store"
           onAdd={d.canPlan ? () => open({ kind: "add-promise" }) : undefined}
-          filters={(["open", "overdue", "kept", "broken"] as const).map(
-            (id) => ({
-              id,
-              label: id[0]!.toUpperCase() + id.slice(1),
-              count: count(d.promises, promiseFilter, id),
-            }),
-          )}
           rowKey={(p) => p.id}
           columns={[
             {
@@ -458,20 +437,30 @@ export function CollectionsPlanPanel({ overview }: { overview?: ReactNode }) {
               key: "amount",
               label: "Amount",
               align: "right",
-              render: (p) => formatPhp(p.amountMinor),
-              text: (p) => (p.amountMinor / 100).toFixed(2),
+              render: (p) => formatPhp(p.amountMinor, { cents: true }),
+              text: (p) => formatPhp(p.amountMinor, { cents: true }),
+              sortValue: (p) => p.amountMinor,
             },
-            {
-              key: "on",
-              label: "Pay by",
-              render: (p) => formatDate(p.promisedOn),
-              text: (p) => p.promisedOn,
-            },
+            dateFact<Promise_>("on", "Pay by", (p) => p.promisedOn),
+            fact<Promise_>("code", "Customer code", (p) => p.customerCode),
+            fact<Promise_>("responsible", "Responsible", (p) => p.createdBy, {
+              filter: "select",
+            }),
+            fact<Promise_>("note", "Note", (p) => p.note),
+            fact<Promise_>(
+              "outcome",
+              "Outcome note",
+              (p) => p.outcomeNote ?? "None",
+            ),
+            fact<Promise_>("next", "Next step", (p) =>
+              p.status === "open" ? "Follow up payment" : "Recorded",
+            ),
             {
               key: "status",
               label: "Status",
-              render: (p) => promiseStatusText(p),
-              text: (p) => promiseStatusText(p),
+              render: (p) => promiseStatus(p),
+              text: (p) => promiseStatus(p),
+              filter: "select",
             },
             {
               key: "edit",
@@ -491,25 +480,21 @@ export function CollectionsPlanPanel({ overview }: { overview?: ReactNode }) {
           ]}
         />
       ) : tab === "cheques" ? (
-        <ListPage<Cheque>
-          {...listProps}
-          {...pageOf(d.cheques, {
-            q,
-            filter,
-            page,
-            text: chequeText,
-            group: chequeGroup,
-          })}
+        <RecordsTable<Cheque>
+          id="cheques"
+          statePrefix=""
+          initialParams={params}
+          rows={d.cheques}
+          load={async (signal) =>
+            (
+              await apiFetch<Collections>(
+                `/api/v1/money/collections${routeDate ? `?date=${routeDate}` : ""}`,
+                { signal },
+              )
+            ).cheques
+          }
           noun={{ one: "cheque", many: "cheques" }}
-          searchPlaceholder="Search by store, bank or cheque number"
           onAdd={d.canPlan ? () => open({ kind: "add-cheque" }) : undefined}
-          filters={(
-            ["received", "deposited", "cleared", "bounced"] as const
-          ).map((id) => ({
-            id,
-            label: id[0]!.toUpperCase() + id.slice(1),
-            count: count(d.cheques, chequeGroup, id),
-          }))}
           rowKey={(x) => x.id}
           columns={[
             {
@@ -519,31 +504,37 @@ export function CollectionsPlanPanel({ overview }: { overview?: ReactNode }) {
               render: (x) => x.name,
               text: (x) => x.name,
             },
-            {
-              key: "cheque",
-              label: "Cheque",
-              render: (x) => `${x.bank} ${x.chequeNumber}`,
-              text: (x) => `${x.bank} ${x.chequeNumber}`,
-            },
+            fact<Cheque>("cheque", "Cheque", (x) => x.chequeNumber),
+            fact<Cheque>("bank", "Bank", (x) => x.bank, { filter: "select" }),
+            fact<Cheque>("code", "Customer code", (x) => x.customerCode),
             {
               key: "amount",
               label: "Amount",
               align: "right",
-              render: (x) => formatPhp(x.amountMinor),
-              text: (x) => (x.amountMinor / 100).toFixed(2),
+              render: (x) => formatPhp(x.amountMinor, { cents: true }),
+              text: (x) => formatPhp(x.amountMinor, { cents: true }),
+              sortValue: (x) => x.amountMinor,
             },
-            {
-              key: "date",
-              label: "Date",
-              render: (x) =>
-                `${formatDate(x.chequeDate)}${x.postDated ? " · post-dated" : ""}`,
-              text: (x) => x.chequeDate,
-            },
+            dateFact<Cheque>("date", "Date", (x) => x.chequeDate),
+            fact<Cheque>(
+              "dated",
+              "Post-dated",
+              (x) => (x.postDated ? "Yes" : "No"),
+              { filter: "select" },
+            ),
+            fact<Cheque>("next", "Next step", (x) =>
+              chequeNext(x).length
+                ? "Update cheque"
+                : x.status === "bounced"
+                  ? "Collect replacement"
+                  : "Recorded",
+            ),
             {
               key: "status",
               label: "Status",
               render: (x) => x.status[0]!.toUpperCase() + x.status.slice(1),
               text: (x) => x.status,
+              filter: "select",
             },
             {
               key: "edit",
@@ -1002,6 +993,69 @@ export function CollectionsPlanPanel({ overview }: { overview?: ReactNode }) {
   );
 }
 
+export function CollectionsInvoiceTable({ data }: { data: Collections }) {
+  const project = (d: Collections) =>
+    d.customers.flatMap((customer) =>
+      customer.openItems.map((item) => ({
+        ...item,
+        customer,
+        late: Math.max(
+          0,
+          Math.floor(
+            (Date.parse(d.asOf) - Date.parse(item.dueDate)) / 86400000,
+          ),
+        ),
+      })),
+    );
+  type Invoice = ReturnType<typeof project>[number];
+  return (
+    <RecordsTable<Invoice>
+      id="collection-invoices"
+      noun={{ one: "invoice", many: "invoices" }}
+      rows={project(data)}
+      rowKey={(r) => `${r.customer.customerCode}:${r.ref}`}
+      load={async (signal) =>
+        project(
+          await apiFetch<Collections>("/api/v1/money/collections", { signal }),
+        )
+      }
+      columns={[
+        fact<Invoice>("name", "Customer", (r) => r.customer.name, {
+          primary: true,
+        }),
+        fact<Invoice>("code", "Customer code", (r) => r.customer.customerCode),
+        fact<Invoice>(
+          "invoice",
+          "Invoice",
+          (r) => r.documentNumber ?? "Not supplied",
+        ),
+        fact<Invoice>(
+          "area",
+          "Area",
+          (r) => r.customer.territory ?? "Not supplied",
+          { filter: "select" },
+        ),
+        dateFact<Invoice>("due", "Due date", (r) => r.dueDate),
+        fact<Invoice>("late", "Days late", (r) => r.late),
+        fact<Invoice>("balance", "Balance", (r) => r.remainingMinor, {
+          text: (r) => formatPhp(r.remainingMinor, { cents: true }),
+          render: (r) => formatPhp(r.remainingMinor, { cents: true }),
+        }),
+        fact<Invoice>(
+          "status",
+          "Status",
+          (r) => (r.late > 0 ? "Overdue" : "Not yet due"),
+          { filter: "select" },
+        ),
+        fact<Invoice>("salesman", "Salesman", () => "Not supplied"),
+        fact<Invoice>("next", "Next step", (r) =>
+          r.late > 0 ? "Follow up payment" : "Monitor due date",
+        ),
+      ]}
+    />
+  );
+}
+
 /** Overview tab: collection figures and what needs action. */
 export function CollectionsSummary({ data: d }: { data: Collections }) {
   const s = d.summary;
@@ -1035,6 +1089,7 @@ export function CollectionsSummary({ data: d }: { data: Collections }) {
           </article>
         ))}
       </div>
+      <CollectionsInvoiceTable data={d} />
       <section aria-label="Needs action" className="grid gap-2">
         <h3 className="font-medium">Needs action ({d.actionsTotal})</h3>
         {d.actions.length === 0 && <p className="text-sm">Nothing overdue.</p>}

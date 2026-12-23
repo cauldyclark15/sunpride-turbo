@@ -1,7 +1,10 @@
 "use client";
 import { formatDate } from "../../lib/format";
 
-import { ItemDetails, VisualSummary } from "../ops/visual-summary";
+import { VisualSummary } from "../ops/visual-summary";
+import { RecordsTable, fact } from "../list-page/records-table";
+import { TripStockTable, TripReceiptTable } from "./detail-tables";
+import { tripColumns } from "./table-columns";
 import { useState } from "react";
 import { DispatchBoard } from "../presell/dispatch-board";
 import Link from "next/link";
@@ -15,7 +18,6 @@ import { VanRefundApproval } from "../van-refund-approval";
 import { VanDamageApprovals } from "../van-damage-approvals";
 import type { TripSettlement, TripsDay } from "./model";
 import { CashHandIn } from "./cash-hand-in";
-import { frozenQuantity } from "./format";
 import { RouteOperationsReview } from "./route-operations";
 import { ReturnPickupReview } from "./return-pickups";
 import { ReconciliationCorrections } from "./reconciliation-corrections";
@@ -125,19 +127,6 @@ export function tripCsv(trip: TripSettlement) {
     "\ufeff" + rows.map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n"
   );
 }
-function downloadTrip(trip: TripSettlement) {
-  const url = URL.createObjectURL(
-    new Blob([tripCsv(trip)], { type: "text/csv;charset=utf-8" }),
-  );
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `${trip.tripNumber}-settlement.csv`;
-  link.click();
-  URL.revokeObjectURL(url);
-}
-const tableClass =
-  "w-full text-left text-sm [&_th]:px-3 [&_th]:py-3 [&_th]:font-medium [&_td]:px-3 [&_td]:py-3 [&_tr]:border-b [&_tr]:border-separator";
-
 export function VanTripDetail({ trip }: { trip: TripSettlement }) {
   return (
     <article
@@ -157,9 +146,6 @@ export function VanTripDetail({ trip }: { trip: TripSettlement }) {
           </p>
         </div>
         <div className="flex gap-2 print:hidden">
-          <Button variant="outline" onPress={() => downloadTrip(trip)}>
-            Export trip CSV
-          </Button>
           <Button variant="outline" onPress={() => window.print()}>
             Print settlement
           </Button>
@@ -183,66 +169,7 @@ export function VanTripDetail({ trip }: { trip: TripSettlement }) {
           Opening load + reloads → net sales and returns → closing count →
           warehouse
         </h3>
-        <table className={tableClass}>
-          <thead>
-            <tr>
-              {[
-                "Product",
-                "Loaded",
-                "Reloaded",
-                "Sold",
-                "Voided",
-                "Returned",
-                "Damaged",
-                "Expected",
-                "Counted",
-                "Warehouse received",
-                "Remaining on truck",
-                "Variance",
-                "Value",
-              ].map((h) => (
-                <th key={h}>{h}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {trip.stock.map((r) => (
-              <tr
-                key={r.productId}
-                className={
-                  r.variance?.base !== "0" && r.variance ? "bg-warning/5" : ""
-                }
-              >
-                <td>
-                  <strong>{r.name}</strong>
-                  <small className="block text-muted">{r.code}</small>
-                </td>
-                <td>{r.loaded.display}</td>
-                <td>{r.reloaded?.display ?? "Not captured"}</td>
-                <td>{r.sold.display}</td>
-                <td>{r.voided.display}</td>
-                <td>{r.returned.display}</td>
-                <td>{r.damaged.display}</td>
-                <td>
-                  {r.expected.display}
-                  <small className="block text-muted">
-                    Sellable {r.expectedAvailable.display} · Damaged{" "}
-                    {r.expectedDamaged.display}
-                  </small>
-                </td>
-                <td>{r.counted?.display ?? "Not counted"}</td>
-                <td>{r.unloaded.display}</td>
-                <td>{r.remaining?.display ?? "Not captured"}</td>
-                <td>{r.variance?.display ?? "Not counted"}</td>
-                <td>
-                  {r.varianceCentavos === null
-                    ? "Cost not set"
-                    : pesos(r.varianceCentavos)}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <TripStockTable trip={trip} />
       </section>
       <section aria-label="Cash settlement">
         <h3 className="mb-2 font-medium">
@@ -291,60 +218,47 @@ export function VanTripDetail({ trip }: { trip: TripSettlement }) {
           {pesos(trip.discountsCentavos)}. Receipts keep their original
           sale-time facts.
         </p>
-        <table className={tableClass}>
-          <thead>
-            <tr>
-              <th>Receipt</th>
-              <th>Store</th>
-              <th>Total</th>
-              <th>Decision</th>
-            </tr>
-          </thead>
-          <tbody>
-            {trip.sales.map((s) => (
-              <tr key={s.saleId}>
-                <td>
-                  <details>
-                    <summary>{s.receiptNumber}</summary>
-                    <ul>
-                      {s.receipt.lines.map((l, i) => (
-                        <li key={i}>
-                          {l.name} · {frozenQuantity(l)} ·{" "}
-                          {pesos(Number(l.totalMinor))}
-                        </li>
-                      ))}
-                    </ul>
-                  </details>
-                </td>
-                <td>{s.receipt.customer.name}</td>
-                <td>{pesos(s.totalCentavos)}</td>
-                <td>
-                  {s.voided
-                    ? `Voided · ${s.approvedBy ?? "Approval missing"}`
-                    : "Recorded"}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <TripReceiptTable trip={trip} />
       </section>
       <section aria-label="Customer returns">
         <h3 className="font-medium">Customer returns</h3>
-        {trip.returns.length === 0 ? (
-          <p className="text-sm text-muted">No customer returns recorded</p>
-        ) : (
-          <ul>
-            {trip.returns.map((r) => (
-              <li
-                key={r.returnId}
-                className="border-b border-separator py-2 text-sm"
-              >
-                {r.returnNumber} · {r.lines.length} returned{" "}
-                {r.lines.length === 1 ? "line" : "lines"}
-              </li>
-            ))}
-          </ul>
-        )}
+        <RecordsTable
+          id="trip-returns"
+          noun={{ one: "return", many: "returns" }}
+          rows={trip.returns}
+          columns={[
+            fact<TripSettlement["returns"][number]>(
+              "number",
+              "Return number",
+              (r) => r.returnNumber,
+              { primary: true },
+            ),
+            fact<TripSettlement["returns"][number]>(
+              "lines",
+              "Products",
+              (r) => r.lines.length,
+            ),
+            fact<TripSettlement["returns"][number]>(
+              "date",
+              "Recorded",
+              (r) => r.recordedAt,
+              {
+                text: (r) => formatDate(r.recordedAt),
+                render: (r) => formatDate(r.recordedAt),
+              },
+            ),
+          ]}
+          rowKey={(r) => r.returnId}
+          scope={trip.tripId}
+          load={async (signal) =>
+            (
+              await apiFetch<TripSettlement>("/api/v1/van/trip", {
+                query: { tripId: trip.tripId },
+                signal,
+              })
+            ).returns
+          }
+        />
       </section>
       <p className="text-xs text-muted">
         Check actual stock and cash before closing.
@@ -355,7 +269,6 @@ export function VanTripDetail({ trip }: { trip: TripSettlement }) {
 
 export function VanTripsView({
   data,
-  selected,
   onSelect,
 }: {
   data: TripsDay;
@@ -472,53 +385,24 @@ export function VanTripsView({
           )}
         </section>
       </details>
-      <section
-        aria-label="Trips for the day"
-        className="rounded-xl border border-border bg-surface"
-      >
-        {sorted.map((r) => (
-          <div key={r.tripId} aria-selected={selected === r.tripId}>
-            <ItemDetails
-              name={r.truck}
-              meta={r.seller}
-              amount={pesos(r.salesCentavos)}
-              age={r.unclosed ? "Open" : "Closed"}
-            >
-              <p>
-                {r.tripNumber} · {settlementLabel(r.settlementStatus)}
-              </p>
-              <dl className="grid gap-3 sm:grid-cols-3">
-                <div>
-                  <dt className="text-muted">Expected cash</dt>
-                  <dd>{pesos(r.cash.expectedCentavos)}</dd>
-                </div>
-                <div>
-                  <dt className="text-muted">Remitted</dt>
-                  <dd>{pesos(r.cash.remittedCentavos)}</dd>
-                </div>
-                <div>
-                  <dt className="text-muted">Difference</dt>
-                  <dd>{pesos(r.cash.varianceCentavos)}</dd>
-                </div>
-              </dl>
-              {r.stockCount?.varianceLines ? (
-                <p>Stock count differs · {r.stockCount.varianceLines} lines</p>
-              ) : null}
-              <p>{r.nextAction}</p>
-              <button
-                className="h-8 rounded-[10px] border border-border px-3 text-[13px]"
-                onClick={() => onSelect(r.tripId)}
-              >
-                Open trip
-              </button>
-            </ItemDetails>
-          </div>
-        ))}
-        {data.rows.length === 0 ? (
-          <p className="p-5 text-sm text-muted">
-            No trips planned for this day.
-          </p>
-        ) : null}
+      <section aria-label="Trips for the day" className="min-w-0">
+        <RecordsTable
+          id="trips"
+          noun={{ one: "trip", many: "trips" }}
+          rows={sorted}
+          columns={tripColumns}
+          rowKey={(r) => r.tripId}
+          onRow={(r) => onSelect(r.tripId)}
+          scope={data.date}
+          load={async (signal) =>
+            (
+              await apiFetch<TripsDay>("/api/v1/van/trips", {
+                query: { date: data.date },
+                signal,
+              })
+            ).rows
+          }
+        />
       </section>
       <p className="text-xs text-muted">
         Server-authorized snapshot ·{" "}
@@ -609,12 +493,6 @@ export function VanTripsWorkspace({
                   onChange={(e) => navigate(e.target.value, null)}
                 />
               </label>
-              <a
-                className="text-sm underline"
-                href={`/api/v1/van/trips?date=${date}&format=csv`}
-              >
-                Export day CSV
-              </a>
               <Button variant="outline" onPress={() => window.print()}>
                 Print day
               </Button>

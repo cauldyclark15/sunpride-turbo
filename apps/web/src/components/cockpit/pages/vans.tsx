@@ -1,5 +1,6 @@
 "use client";
 
+import { VansRecords } from "./finance-tables";
 import { csvHref, useAnalytics } from "../api";
 import {
   formatCases,
@@ -10,8 +11,6 @@ import {
 } from "../format";
 import {
   CockpitPage,
-  SharedDrillTable as DrillTable,
-  EmptyState,
   KpiGrid,
   PageData,
   Panel,
@@ -200,19 +199,7 @@ export function VansView({
       </div>
       <KpiGrid kpis={data.kpis} />
       <Panel title="Trips" question="Stock, cash and differences" flush>
-        <DrillTable
-          csvHref={csv}
-          label="Van trips"
-          columns={vanColumns}
-          rows={data.rows}
-          rowKey={(r) => r.tripId}
-          // MOUNT: VanTripsWorkspace (@/components/van) at /van-trips reads ?trip=<tripId>.
-          rowHref={(r) =>
-            link(`/van-trips?trip=${encodeURIComponent(r.tripId)}`)
-          }
-          initialSort={{ key: "variance", dir: "asc" }}
-          empty={<EmptyState variant="zero" title="No van trips on this day" />}
-        />
+        <VansRecords data={data} csv={csv} link={link} />
       </Panel>
     </div>
   );

@@ -38,7 +38,10 @@ vi.mock("../../lib/auth/session", () => ({
 }));
 vi.mock("../../lib/api", () => ({
   useApi: (key: unknown[] | null, path: string) => {
-    if (key) state.calls.push(path);
+    if (key)
+      state.calls.push(
+        typeof path === "string" ? path : "/api/v1/distributors",
+      );
     return {
       data: key
         ? state.values[key.length === 2 ? "list" : String(key[2])]
@@ -281,8 +284,8 @@ it("F-413 overview reconciles target, prior period and weakest component into a 
 it("F-401 F-402 office sees a distributor list with Add distributor; setup only for admins", () => {
   state.role = "super_admin";
   let html = renderToStaticMarkup(createElement(DistributorWorkspace));
-  expect(html).toContain("Search by name or code");
-  expect(html).toContain("Add distributor");
+  expect(html).toContain('placeholder="Search distributors"');
+  expect(html).toContain('data-testid="list-add"');
   expect(html).toContain("Sample Harbour");
   expect(html).toContain('href="/distributors?id=private-partner-id"');
   expect(html).not.toContain("Create applicant organization");
@@ -293,7 +296,7 @@ it("F-401 F-402 office sees a distributor list with Add distributor; setup only 
   nav.search = "";
   state.role = "operations";
   html = renderToStaticMarkup(createElement(DistributorWorkspace));
-  expect(html).not.toContain("Add distributor");
+  expect(html).not.toContain('data-testid="list-add"');
   nav.search = "id=private-partner-id";
   html = renderToStaticMarkup(createElement(DistributorWorkspace));
   expect(html).not.toContain("Partner setup");

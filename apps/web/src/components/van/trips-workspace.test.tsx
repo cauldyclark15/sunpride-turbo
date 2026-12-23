@@ -10,6 +10,7 @@ import {
   tripStageLabel,
 } from "./trips-workspace";
 import type { TripSettlement, TripsDay } from "./model";
+import { TripReceiptTable } from "./detail-tables";
 
 vi.mock("../../lib/api", () => ({
   apiFetch: vi.fn(),
@@ -253,8 +254,16 @@ describe("owner truck settlement", () => {
     expect(html).toContain("3 cases + 5 pieces");
     expect(html).toContain("Maria Supervisor");
     expect(html).toContain("Original shop name");
-    expect(html).toContain("Original product name");
-    expect(html).toContain("Export trip CSV");
+    const receipt = renderToStaticMarkup(
+      <TripReceiptTable
+        trip={trip}
+        initialParams={
+          new URLSearchParams({ "trip-receipts.record": trip.sales[0]!.saleId })
+        }
+      />,
+    );
+    expect(receipt).toContain("Original product name");
+    expect(html).toContain("Download");
     expect(html).toContain("Print settlement");
     expect(html).toContain("₱102.00");
     expect(html).not.toContain("counting_error");
@@ -287,7 +296,7 @@ describe("owner truck settlement", () => {
   });
   it("shows an actionable empty day and no stale trip detail", () => {
     const html = view({ ...data, rows: [], trend: [] });
-    expect(html).toContain("No trips planned for this day");
+    expect(html).toContain("No trips yet");
     expect(html).toContain("No trips in this period");
     expect(html).not.toContain("Maria Supervisor");
     expect(settlementLabel("review_required")).toBe("Needs review");

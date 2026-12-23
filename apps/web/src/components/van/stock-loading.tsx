@@ -1,5 +1,6 @@
 "use client";
 
+import { WeekTable } from "./week-table";
 import { useState } from "react";
 import { Card, FormField, Notice } from "@sunpride/ui";
 import { mutate, useApi } from "../../lib/api";
@@ -80,30 +81,7 @@ export function StockLoading({ list }: { list: TruckWeekList }) {
         <p className="text-sm text-muted">
           {waiting.length} waiting · {closed.length} loaded
         </p>
-        {[...waiting, ...closed].map((w) => (
-          <div
-            key={w.id}
-            className="flex min-h-14 items-center justify-between gap-3 border-b border-border py-2"
-          >
-            <div>
-              <p className="text-sm font-medium">{w.seller}</p>
-              <p className="text-xs text-muted">
-                {w.requestFacts?.vehicle ?? "No van"} ·{" "}
-                {w.loading?.status === "closed"
-                  ? "Loaded"
-                  : w.loading?.status === "loading"
-                    ? "Part loaded"
-                    : w.loading
-                      ? "Approved"
-                      : "To approve"}
-              </p>
-            </div>
-            <button className={button} onClick={() => setId(w.id)}>
-              Open
-            </button>
-          </div>
-        ))}
-        {!waiting.length && !closed.length && <p>No stock requests</p>}
+        <WeekTable id="loading" list={list} onRow={(w) => setId(w.id)} />
         {id && (
           <LoadingRequest
             key={id}

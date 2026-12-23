@@ -279,7 +279,9 @@ describe("van day screens", () => {
     );
     expect(html).toContain("2 trips planned, 1 need attention");
     expect(html).toContain("Planned");
-    expect(html).toContain("2 products, 5 cs 2 pc");
+    for (const label of ["Products", "Cases", "Pieces"])
+      expect(html).toContain(label);
+    for (const value of [">2<", ">5<"]) expect(html).toContain(value);
     expect(html).toContain("Suggested");
     expect(html).toContain("Difference");
     expect(html).toContain("Approve load");
@@ -301,7 +303,7 @@ describe("van day screens", () => {
         onCopyYesterday: noop,
       }),
     );
-    expect(html).toContain("No trucks are rostered for this day.");
+    expect(html).toContain("No vans yet");
     expect(html).toContain("No clean loads to approve");
   });
   it("the suggested load shows each line's reason and edit steppers; an approved load is read-only", () => {
@@ -550,7 +552,11 @@ describe("WEB-083 roster form while editing", () => {
           sellers: [{ profileId: "s", name: "Sam Seller" }],
           routes: [],
         },
-        form: { ...emptyRosterForm("2026-11-07"), rosterId: "r1", vehicleId: "v1" },
+        form: {
+          ...emptyRosterForm("2026-11-07"),
+          rosterId: "r1",
+          vehicleId: "v1",
+        },
         editing: true,
         onForm: noop,
         onSave: save,
@@ -567,12 +573,16 @@ describe("Wave 2c cash summary", () => {
   it("distinguishes a missing hand-in from counted zero", () => {
     const value = (remittedCentavos: number | null) => {
       const truck = row();
-      const html = wrap(createElement(VanDayBoardView, {
-        board: board([{ ...truck, cash: { ...truck.cash, remittedCentavos } }]),
-        onAction: noop,
-        onApproveClean: noop,
-        onCopyYesterday: noop,
-      }));
+      const html = wrap(
+        createElement(VanDayBoardView, {
+          board: board([
+            { ...truck, cash: { ...truck.cash, remittedCentavos } },
+          ]),
+          onAction: noop,
+          onApproveClean: noop,
+          onCopyYesterday: noop,
+        }),
+      );
       return html.match(/Cash handed in<\/dt><dd[^>]*>(.*?)<\/dd>/)?.[1];
     };
     expect(value(null)).toBe("Not counted");
@@ -586,19 +596,31 @@ describe("approve-plan refusals (WEB-082/084)", () => {
       approvalRefusal({
         approved: 0,
         failed: 1,
-        results: [{ tripId: "t", ok: false, message: "Insufficient eligible lot stock" }],
+        results: [
+          {
+            tripId: "t",
+            ok: false,
+            message: "Insufficient eligible lot stock",
+          },
+        ],
       }),
     ).toBe("The load was not approved. Insufficient eligible lot stock.");
     expect(
       approvalRefusal({
         approved: 2,
         failed: 1,
-        results: [{ ok: true }, { ok: true }, { ok: false, message: "No stock." }],
+        results: [
+          { ok: true },
+          { ok: true },
+          { ok: false, message: "No stock." },
+        ],
       }),
     ).toBe("1 load not approved; 2 approved. No stock.");
   });
   it("is quiet when every load was approved", () => {
-    expect(approvalRefusal({ approved: 1, failed: 0, results: [{ ok: true }] })).toBeNull();
+    expect(
+      approvalRefusal({ approved: 1, failed: 0, results: [{ ok: true }] }),
+    ).toBeNull();
     expect(approvalRefusal(undefined)).toBeNull();
   });
 });

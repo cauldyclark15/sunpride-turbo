@@ -93,8 +93,8 @@ describe("Cash remittances (SP-0228)", () => {
     expect(html).toContain("Waiting for Finance");
     expect(html).toContain("Reference not found");
     expect(html).toContain("Confirm");
-    expect(html).toContain("Download CSV");
-    expect(html).toContain("All branches");
+    expect(html).toContain("Download");
+    expect(html).toContain("Branch");
     // Only the one waiting row gets actions.
     expect(html.match(/>Confirm</g)?.length).toBe(1);
     expect(html).toContain("1 waiting for Finance");
@@ -102,9 +102,7 @@ describe("Cash remittances (SP-0228)", () => {
 
   it("hides Confirm / Reject from read-only viewers and shows a plain empty state", () => {
     expect(render(list({ canReview: false }))).not.toContain(">Confirm<");
-    expect(render(list({ items: [] }))).toContain(
-      "No cash remittances for these filters yet",
-    );
+    expect(render(list({ items: [] }))).toContain("No remittances yet");
   });
 
   it("exports a CSV with plain headings and safe cells", () => {
@@ -116,7 +114,9 @@ describe("Cash remittances (SP-0228)", () => {
     expect(lines[0]).toBe(
       "Remitted,Salesman,Branch,Amount (PHP),Sent through,Reference number,Status,Reason rejected,Checked by,Checked,Note",
     );
-    expect(lines[1]).toContain(",50000.00,Palawan Express,007-123-456,Waiting for Finance,");
+    expect(lines[1]).toContain(
+      ",50000.00,Palawan Express,007-123-456,Waiting for Finance,",
+    );
     expect(lines[2]).toContain(`"'=cmd ""x"", y"`);
     expect(lines[2]).toContain("GCash");
   });

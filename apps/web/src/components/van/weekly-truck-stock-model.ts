@@ -123,7 +123,10 @@ export type TruckWeekList = {
   canApproveLoading?: boolean;
   weekStart: string;
   canManage: boolean;
-  rows: (Omit<TruckWeek, "lines"> & { lineCount: number })[];
+  rows: (Omit<TruckWeek, "lines"> & {
+    lineCount: number;
+    lines?: TruckWeekLine[];
+  })[];
   sellers: { id: string; name: string }[];
   products: { id: string; code: string; name: string; uom: string }[];
   vehicles?: { id: string; name: string }[];

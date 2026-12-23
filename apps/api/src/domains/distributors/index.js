@@ -77,7 +77,7 @@ async function partners(c) {
   const { unitIds } = await scopeFilterForActor(c.db, c.actor);
   const after = c.url.searchParams.get("after") ?? "";
   const rows =
-    await c.db`select id,code,name,status,source from distributors where (${unitIds === null} or org_unit_id::text in (select jsonb_array_elements_text(${JSON.stringify(unitIds ?? [])}::text::jsonb))) and code>${after} order by code limit 201`;
+    await c.db`select d.id,d.code,d.name,d.status,d.source,o.name as branch from distributors d left join org_units o on o.id=d.org_unit_id where (${unitIds === null} or d.org_unit_id::text in (select jsonb_array_elements_text(${JSON.stringify(unitIds ?? [])}::text::jsonb))) and d.code>${after} order by d.code limit 201`;
   return {
     rows: rows.slice(0, 200),
     next: rows.length > 200 ? rows[199].code : null,

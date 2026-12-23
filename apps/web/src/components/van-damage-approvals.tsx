@@ -1,25 +1,20 @@
 "use client";
-
 import { Button, Input } from "@heroui/react";
-import { apiFetch, useApiPages, useLive } from "../lib/api";
+import { apiFetch, useApi, useLive } from "../lib/api";
 import { usePermissions } from "../lib/auth";
 import { useVanCommand } from "./van/use-command";
 import type { DamageRow } from "./van/model";
-import { Card, Notice, StatusPill, WorkspaceIcon } from "@sunpride/ui";
-import { ShortRow } from "./page-visuals";
-
+import { Card } from "@sunpride/ui";
 import { useState } from "react";
+import {
+  RecordsTable,
+  fact,
+  dateFact,
+  type RecordColumn,
+} from "./list-page/records-table";
+import { collectTablePages } from "./list-page/table-model";
 import { useUrlParam } from "../lib/use-url-tab";
-
-/**
- * SP-0114 (VAN-020): truck damage records of 12 or more selling units wait here for a
- * supervisor. The stock already left sellable stock on the truck; approving keeps it
- * written off, rejecting returns it to sellable stock through a separate movement.
- */
-
-const inputClass =
-  "h-10 w-full rounded-[10px] border border-field-border bg-field-background px-3 text-sm shadow-none";
-
+import { formatStatus } from "../lib/format";
 const REASONS: Record<string, string> = {
   crushed: "Crushed",
   leaking: "Leaking",
@@ -27,24 +22,18 @@ const REASONS: Record<string, string> = {
   spoiled: "Spoiled",
   other: "Other",
 };
-
 export function damageReasonLabel(reason: string) {
   return REASONS[reason] ?? reason;
 }
-
-/** Base quantity in selling units (base / scale), without floating-point rounding. */
 export function formatDamageQuantity(base: bigint, scale: bigint) {
   if (scale <= 1n) return base.toString();
-  const whole = base / scale;
-  const rest = base % scale;
+  const whole = base / scale,
+    rest = base % scale;
   if (rest === 0n) return whole.toString();
   const digits = scale.toString().length - 1;
-  const exact = 10n ** BigInt(digits) === scale;
-  if (!exact) return `${base.toString()}/${scale.toString()}`;
-  const fraction = rest.toString().padStart(digits, "0").replace(/0+$/, "");
-  return `${whole.toString()}.${fraction}`;
+  if (10n ** BigInt(digits) !== scale) return `${base}/${scale}`;
+  return `${whole}.${rest.toString().padStart(digits, "0").replace(/0+$/, "")}`;
 }
-
 export function damageErrorMessage(error: unknown) {
   if (error instanceof Error) return error.message;
   const data = (error as { data?: unknown } | null)?.data;
@@ -52,242 +41,163 @@ export function damageErrorMessage(error: unknown) {
     ? data.trim()
     : "Action failed. Try again.";
 }
-
-const manilaTime = new Intl.DateTimeFormat("en-PH", {
-  timeZone: "Asia/Manila",
-  dateStyle: "medium",
-  timeStyle: "short",
-});
-
-export function VanDamageApprovals() {
-  const permissions = usePermissions();
-  const { items, status, loadMore, error } = useApiPages<DamageRow>(
-    permissions.can("van.read") ? ["van", "damage"] : null,
-    (cursor, { signal }) =>
-      apiFetch("/api/v1/van/damage", { query: { cursor }, signal }),
+export async function readDamages(signal: AbortSignal, view = "") {
+  return collectTablePages<DamageRow>(
+    async (cursor) => {
+      const page = await apiFetch<{
+        items: DamageRow[];
+        nextCursor: string | null;
+      }>("/api/v1/van/damage", {
+        query: { cursor, view: view || undefined },
+        signal,
+      });
+      return { rows: [...page.items], next: page.nextCursor };
+    },
+    (row) => row.damageId,
+    signal,
   );
-  const results = items ?? [];
-  useLive(["van"], [["van"]]);
+}
+const columns: RecordColumn<DamageRow>[] = [
+  fact("name", "Product", (r) => r.productName, { primary: true }),
+  fact("code", "Code", (r) => r.productCode),
+  fact("trip", "Trip number", (r) => r.tripNumber),
+  fact("seller", "Salesman", (r) => r.sellerName, { filter: "select" }),
+  dateFact("date", "Date", (r) => r.recordedAt),
+  fact(
+    "quantity",
+    "Quantity",
+    (r) =>
+      formatDamageQuantity(BigInt(r.quantityBase), BigInt(r.quantityScale)),
+    { sortValue: (r) => Number(r.quantityBase) / Number(r.quantityScale) },
+  ),
+  fact("uom", "UOM", (r) => r.uomCode, { filter: "select" }),
+  fact("reason", "Reason", (r) => damageReasonLabel(r.reason), {
+    filter: "select",
+  }),
+  fact("note", "Note", (r) => r.note ?? "None"),
+  fact("photo", "Photo", (r) => (r.photoUrl ? "Available" : "No photo"), {
+    render: (r) =>
+      r.photoUrl ? (
+        <a
+          href={r.photoUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="underline"
+        >
+          View photo
+        </a>
+      ) : (
+        "No photo"
+      ),
+  }),
+  fact("status", "Status", (r) => formatStatus(r.status), { filter: "select" }),
+  fact("decider", "Decided by", (r) => r.decidedByName ?? "Not decided", {
+    filter: "select",
+  }),
+  dateFact("decided", "Decided", (r) => r.decidedAt),
+  fact("decision", "Decision note", (r) => r.decisionNote ?? "None"),
+  fact("next", "Next step", (r) =>
+    r.decidedAt
+      ? "Recorded"
+      : r.canDecide
+        ? "Supervisor to decide"
+        : "Another supervisor decides this one",
+  ),
+];
+function DamageActions({ row }: { row: DamageRow }) {
   const decide = useVanCommand<
     { damageId: string; decision: "approve" | "reject"; note?: string },
     unknown
   >("/api/v1/van/damage/decide");
-  const [notes, setNotes] = useState<Record<string, string>>({});
-  const [notice, setNotice] = useState<string | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
-  // r6web5 sweep: "Show decided" is a URL filter (?damage=decided) so a link or reload keeps it.
-  const [damageView, setDamageView] = useUrlParam("damage");
-  const showDecided = damageView === "decided";
-  const setShowDecided = (v: boolean) => setDamageView(v ? "decided" : null);
-
-  async function run(damageId: string, decision: "approve" | "reject") {
-    const note = notes[damageId]?.trim();
-    if (decision === "reject" && !note) {
+  const [note, setNote] = useState(""),
+    [busy, setBusy] = useState(false),
+    [notice, setNotice] = useState("");
+  if (!row.canDecide) return null;
+  async function run(decision: "approve" | "reject") {
+    if (busy) return;
+    if (decision === "reject" && !note.trim()) {
       setNotice("Say why the damage is rejected");
       return;
     }
-    setBusy(damageId);
+    setBusy(true);
     try {
-      await decide({ damageId, decision, ...(note ? { note } : {}) });
-      setNotice(null);
+      await decide({
+        damageId: row.damageId,
+        decision,
+        ...(note.trim() ? { note: note.trim() } : {}),
+      });
+      setNotice("");
     } catch (error) {
       setNotice(damageErrorMessage(error));
     } finally {
-      setBusy(null);
+      setBusy(false);
     }
   }
-
   return (
-    <Card label="Truck damage" icon={<WorkspaceIcon name="inventory" />}>
-      {notice || error ? (
-        <Notice
-          title={notice ?? error?.message ?? "Could not load damage"}
-          tone="danger"
-        />
-      ) : null}
-      <section aria-label="Truck damage waiting" className="grid gap-2">
-        {results.map((row) => (
-          <ShortRow
-            key={row.damageId}
-            name={row.productName}
-            meta={`${row.sellerName} · ${damageReasonLabel(row.reason)}`}
-            amount={`${formatDamageQuantity(BigInt(row.quantityBase), BigInt(row.quantityScale))} ${row.uomCode}`}
-            status="Waiting"
-          >
-            <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
-              <div>
-                <strong className="text-sm font-medium">
-                  {row.productName}{" "}
-                  <span className="font-mono text-xs text-muted">
-                    {row.productCode}
-                  </span>
-                </strong>
-                <small className="block text-[13px] text-muted">
-                  {formatDamageQuantity(
-                    BigInt(row.quantityBase),
-                    BigInt(row.quantityScale),
-                  )}{" "}
-                  {row.uomCode} · {damageReasonLabel(row.reason)} ·{" "}
-                  {row.sellerName} · {row.tripNumber} ·{" "}
-                  {manilaTime.format(row.recordedAt)}
-                </small>
-                {row.note ? (
-                  <small className="block text-[13px]">{row.note}</small>
-                ) : null}
-              </div>
-              <StatusPill tone="warning">Waiting</StatusPill>
-            </div>
-            {row.photoUrl ? (
-              <a
-                href={row.photoUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="w-fit"
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element -- signed, short-lived storage URL */}
-                <img
-                  src={row.photoUrl}
-                  alt={`Damage photo for ${row.productCode}`}
-                  className="h-24 w-24 rounded-[10px] border border-border object-cover"
-                />
-              </a>
-            ) : (
-              <small className="text-[13px] text-muted">No photo</small>
-            )}
-            {row.canDecide ? (
-              <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-2">
-                <Input
-                  className={inputClass}
-                  aria-label={`Decision note for ${row.productCode}`}
-                  placeholder="Note (required to reject)"
-                  maxLength={300}
-                  value={notes[row.damageId] ?? ""}
-                  onChange={(event) =>
-                    setNotes({ ...notes, [row.damageId]: event.target.value })
-                  }
-                />
-                <Button
-                  size="sm"
-                  variant="outline"
-                  isDisabled={busy !== null}
-                  onPress={() => void run(row.damageId, "reject")}
-                >
-                  Reject
-                </Button>
-                <Button
-                  size="sm"
-                  variant="primary"
-                  isDisabled={busy !== null}
-                  onPress={() => void run(row.damageId, "approve")}
-                >
-                  Approve
-                </Button>
-              </div>
-            ) : (
-              <small className="text-[13px] text-muted">
-                Another supervisor decides this one
-              </small>
-            )}
-          </ShortRow>
-        ))}
-        {results.length === 0 && status !== "loading" && !error ? (
-          <p className="text-[13px] text-muted">No truck damage waiting</p>
-        ) : null}
-        {status === "canLoadMore" ? (
-          <Button
-            size="sm"
-            variant="secondary"
-            className="w-fit"
-            onPress={() => void loadMore()}
-          >
-            Show more waiting
-          </Button>
-        ) : null}
-      </section>
-      {showDecided ? (
+    <div className="grid min-w-56 gap-2">
+      <Input
+        aria-label={`Decision note for ${row.productCode}`}
+        placeholder="Note (required to reject)"
+        maxLength={300}
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
+      />
+      <div className="flex flex-wrap gap-2">
+        <Button isDisabled={busy} onPress={() => void run("reject")}>
+          Reject
+        </Button>
+        <Button isDisabled={busy} onPress={() => void run("approve")}>
+          Approve
+        </Button>
+      </div>
+      {notice && <p role="alert">{notice}</p>}
+    </div>
+  );
+}
+function DamageList({ decided = false }: { decided?: boolean }) {
+  const permissions = usePermissions();
+  const query = useApi<DamageRow[]>(
+    permissions.can("van.read")
+      ? ["van", "damage", decided ? "decided" : "waiting", "complete"]
+      : null,
+    ({ signal }) => readDamages(signal, decided ? "decided" : ""),
+  );
+  useLive(["van"], [["van"]]);
+  if (!permissions.can("van.read")) return null;
+  return (
+    <RecordsTable
+      id={decided ? "damage-decided" : "damage"}
+      noun={{ one: "damage record", many: "damage records" }}
+      rows={query.data ?? null}
+      columns={columns}
+      rowKey={(r) => r.damageId}
+      load={(signal) => readDamages(signal, decided ? "decided" : "")}
+      error={query.error?.userMessage}
+      onRetry={() => void query.refetch()}
+      rowEnd={decided ? undefined : (row) => <DamageActions row={row} />}
+    />
+  );
+}
+export function VanDamageApprovals() {
+  const [view, setView] = useUrlParam("damage");
+  return (
+    <Card label="Truck damage">
+      <DamageList />
+      {view === "decided" ? (
         <DecidedDamage />
       ) : (
-        <Button
-          size="sm"
-          variant="secondary"
-          className="mx-4 w-fit"
-          onPress={() => setShowDecided(true)}
-        >
+        <Button className="mt-4 min-h-11" onPress={() => setView("decided")}>
           Show older
         </Button>
       )}
     </Card>
   );
 }
-
-/** WEB-112: damage a supervisor already decided — outcome, who decided, when and their note. */
 export function DecidedDamage() {
-  const { items, status, loadMore, error } = useApiPages<DamageRow>(
-    ["van", "damage", "decided"],
-    (cursor, { signal }) =>
-      apiFetch("/api/v1/van/damage", {
-        query: { cursor, view: "decided" },
-        signal,
-      }),
-  );
-  const rows = items ?? [];
   return (
-    <section
-      aria-label="Truck damage decided"
-      className="grid gap-2 border-t border-separator pt-3"
-    >
-      <h3 className="px-4 text-sm font-medium">Decided</h3>
-      {error ? <Notice title={error.message} tone="danger" /> : null}
-      {rows.map((row) => (
-        <ShortRow
-          key={row.damageId}
-          name={row.productName}
-          meta={row.sellerName}
-          amount={`${formatDamageQuantity(BigInt(row.quantityBase), BigInt(row.quantityScale))} ${row.uomCode}`}
-          status={row.status === "approved" ? "Approved" : "Rejected"}
-        >
-          <div>
-            <strong className="text-sm font-medium">
-              {row.productName}{" "}
-              <span className="font-mono text-xs text-muted">
-                {row.productCode}
-              </span>
-            </strong>
-            <small className="block text-[13px] text-muted">
-              {formatDamageQuantity(
-                BigInt(row.quantityBase),
-                BigInt(row.quantityScale),
-              )}{" "}
-              {row.uomCode} · {damageReasonLabel(row.reason)} · {row.sellerName}{" "}
-              · {row.tripNumber}
-            </small>
-            <small className="block text-[13px]">
-              {row.status === "approved" ? "Approved" : "Rejected"} by{" "}
-              {row.decidedByName ?? "Former user"}
-              {row.decidedAt ? ` · ${manilaTime.format(row.decidedAt)}` : ""}
-              {row.decisionNote ? ` · ${row.decisionNote}` : ""}
-            </small>
-          </div>
-          <StatusPill tone={row.status === "approved" ? "success" : "danger"}>
-            {row.status === "approved" ? "Approved" : "Rejected"}
-          </StatusPill>
-        </ShortRow>
-      ))}
-      {rows.length === 0 && status !== "loading" && !error ? (
-        <p className="px-4 text-[13px] text-muted">
-          No decided truck damage yet
-        </p>
-      ) : null}
-      {status === "canLoadMore" ? (
-        <Button
-          size="sm"
-          variant="secondary"
-          className="mx-4 w-fit"
-          onPress={() => void loadMore()}
-        >
-          Show older
-        </Button>
-      ) : null}
+    <section aria-label="Truck damage decided">
+      <h3>Decided</h3>
+      <DamageList decided />
     </section>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { MoneyRecords } from "./finance-tables";
 import { FiscalWorkspace } from "../../fiscal/fiscal-workspace";
 import {
   CollectionsPlanPanel,
@@ -9,7 +10,6 @@ import { csvHref, useAnalytics } from "../api";
 import { formatPct, formatPhp, formatSince, humanize } from "../format";
 import {
   CockpitPage,
-  SharedDrillTable as DrillTable,
   EmptyState,
   KpiGrid,
   PageData,
@@ -162,13 +162,11 @@ export function moneyColumns(now: number): DrillColumn<MoneyRow>[] {
 export function MoneyView({
   data,
   csv,
-  now: nowProp,
 }: {
   data: MoneyResponse;
   csv: string;
   now?: number;
 }) {
-  const now = nowProp ?? data.freshness.asOf;
   return (
     <div className="grid gap-4">
       <KpiGrid kpis={data.kpis} />
@@ -176,22 +174,7 @@ export function MoneyView({
         <AgingBar aging={data.aging} />
       </Panel>
       <Panel title="Accounts" question="Oldest balances first." flush>
-        <DrillTable
-          csvHref={csv}
-          label="Receivables by account"
-          columns={moneyColumns(now)}
-          rows={data.rows}
-          rowKey={(r) => r.accountId}
-          empty={
-            <EmptyState
-              variant="setup"
-              title="No receivables loaded"
-              action={{ label: "Open Imports", href: "/imports" }}
-            >
-              No invoices received yet.
-            </EmptyState>
-          }
-        />
+        <MoneyRecords data={data} csv={csv} />
       </Panel>
     </div>
   );

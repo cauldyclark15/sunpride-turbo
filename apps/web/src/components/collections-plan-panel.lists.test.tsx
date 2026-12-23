@@ -100,7 +100,7 @@ describe("Money lists", () => {
     const h = html();
     expect(h).toContain('aria-selected="true"');
     expect(h).toMatch(/aria-selected="true"[^>]*>Promises</);
-    const add = h.indexOf("Add promise");
+    const add = h.indexOf('data-testid="list-add"');
     expect(add).toBeGreaterThan(-1);
     expect(add).toBeLessThan(h.indexOf("Store 1"));
     expect(h).not.toContain("Record promise");
@@ -115,9 +115,11 @@ describe("Money lists", () => {
   it("?tab=cheques shows the cheque list with Add cheque", () => {
     nav.search = "tab=cheques";
     const h = html();
-    expect(h).toContain("Add cheque");
-    expect(h).toContain("BDO 0001");
-    expect(h).toContain("Nov 20 · post-dated");
+    expect(h).toContain('data-testid="list-add"');
+    expect(h).toContain("BDO");
+    expect(h).toContain("0001");
+    expect(h).toContain("Nov 20");
+    expect(h).toContain("Post-dated");
     expect(h).not.toContain(">Edit<");
   });
   it("?tab=overview holds the figures", () => {
@@ -163,7 +165,11 @@ describe("Money lists", () => {
 describe("WEB-062 promise row shows the Kept note", () => {
   it("settled promises carry their outcome note; open ones do not", () => {
     expect(
-      promiseStatusText({ status: "kept", overdue: false, outcomeNote: "Paid cash" }),
+      promiseStatusText({
+        status: "kept",
+        overdue: false,
+        outcomeNote: "Paid cash",
+      }),
     ).toBe("Kept · Paid cash");
     expect(
       promiseStatusText({ status: "open", overdue: true, outcomeNote: null }),
