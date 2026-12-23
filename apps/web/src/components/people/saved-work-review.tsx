@@ -2,10 +2,15 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@heroui/react";
-import { DataTable, type DataColumn } from "@sunpride/ui";
 import Image from "next/image";
 import { apiFetch, mutate, normalizeError, useApi } from "../../lib/api";
-import { formatManilaDateTime } from "../devices-admin";
+import { formatDateTime as formatManilaDateTime } from "../../lib/format";
+import {
+  SetupTable,
+  setupColumn,
+  type SetupColumn,
+} from "../list-page/setup-table";
+import { collectTablePages } from "../list-page/table-model";
 import { readableValues } from "./phone-saves";
 
 export type SavedWorkReview = {
@@ -218,83 +223,97 @@ export function InlineEvidence({
   );
 }
 
+/** Every page of received work, reauthorized by the server on each page. */
+export const readSavedWorkReviews = (signal?: AbortSignal) =>
+  collectTablePages<SavedWorkReview>(
+    async (cursor) => {
+      const result = await apiFetch<{
+        rows: SavedWorkReview[];
+        nextCursor: string | null;
+      }>("/api/v1/phone-work-reviews", {
+        query: { show: "all", ...(cursor ? { cursor } : {}) },
+        signal,
+      });
+      return { rows: result.rows, next: result.nextCursor };
+    },
+    (r) => r.id,
+    signal,
+  );
+
+const resultLabel = (status: SavedWorkReview["status"]) =>
+  status === "pending"
+    ? "Waiting for review"
+    : status === "approved"
+      ? "Approved"
+      : "Rejected";
+
+export const savedWorkColumns: SetupColumn<SavedWorkReview>[] = [
+  setupColumn("salesman", "Person", (r) => r.salesman, {
+    primary: true,
+    filter: true,
+  }),
+  setupColumn("phone", "Phone", (r) => r.phone, { filter: true }),
+  setupColumn("store", "Store", (r) => r.store),
+  setupColumn("what", "Saved work", (r) => r.what, { filter: true }),
+  setupColumn("status", "Result", (r) => resultLabel(r.status), {
+    filter: true,
+  }),
+  setupColumn("phoneTime", "Phone's own time", (r) => r.phoneTime, {
+    filter: "date",
+  }),
+  setupColumn("receivedAt", "Arrived at the office", (r) => r.receivedAt, {
+    filter: "date",
+  }),
+  setupColumn("decidedBy", "Decided by", (r) => r.decidedBy, { filter: true }),
+  setupColumn("decidedAt", "Decided", (r) => r.decidedAt, { filter: "date" }),
+  setupColumn("reason", "Reason", (r) => r.reason),
+  setupColumn("next", "Next step", (r) =>
+    r.status === "pending" ? "Approve or reject" : "No action needed",
+  ),
+];
+
 export function SavedWorkReviewTable({
   rows,
   open,
+  error,
+  onRetry,
 }: {
-  rows: SavedWorkReview[];
+  rows: SavedWorkReview[] | null;
   open: (row: SavedWorkReview) => void;
+  error?: string;
+  onRetry?: () => void;
 }) {
-  const columns: DataColumn<SavedWorkReview>[] = [
-    { key: "salesman", label: "Person", render: (r) => r.salesman },
-    { key: "phone", label: "Phone", render: (r) => r.phone },
-    { key: "store", label: "Store", render: (r) => r.store },
-    { key: "what", label: "Saved work", render: (r) => r.what },
-    {
-      key: "phoneTime",
-      label: "Phone's own time",
-      render: (r) => formatManilaDateTime(r.phoneTime),
-    },
-    {
-      key: "receivedAt",
-      label: "Arrived at the office",
-      render: (r) => formatManilaDateTime(r.receivedAt),
-    },
-    {
-      key: "status",
-      label: "Result",
-      render: (r) =>
-        r.status === "pending"
-          ? "Waiting for review"
-          : r.status === "approved"
-            ? "Approved"
-            : "Rejected",
-    },
-    {
-      key: "actions",
-      label: "",
-      render: (r) => (
-        <Button
-          variant="outline"
-          className="min-h-11"
-          data-review-id={r.id}
-          onPress={() => open(r)}
-        >
+  return (
+    <SetupTable
+      id="saved-work"
+      noun={{ one: "saved work item", many: "saved work items" }}
+      rows={rows}
+      columns={savedWorkColumns}
+      rowKey={(r) => r.id}
+      load={readSavedWorkReviews}
+      initialSort={{ key: "status", direction: "desc" }}
+      error={error}
+      onRetry={onRetry}
+      onRow={open}
+      rowEnd={(r) => (
+        <Button variant="outline" className="min-h-11" onPress={() => open(r)}>
           Review saved work
         </Button>
-      ),
-    },
-  ];
-  return (
-    <DataTable
-      columns={columns}
-      rows={rows}
-      empty={
-        <p className="p-4 text-sm text-muted">
-          No switched-off phone work waiting for review.
-        </p>
-      }
+      )}
     />
   );
 }
 
 export function SavedWorkReviews() {
-  const [show, setShow] = useState("open");
-  const [cursors, setCursors] = useState<(string | null)[]>([null]);
   const [selected, setSelected] = useState<SavedWorkReview | null>(null);
   const detail = useRef<HTMLElement>(null);
   useEffect(() => {
     if (selected)
       detail.current?.scrollIntoView({ block: "start", behavior: "smooth" });
   }, [selected]);
-  const cursor = cursors.at(-1);
-  const list = useApi<{ rows: SavedWorkReview[]; nextCursor: string | null }>(
-    ["saved-work-review", show, cursor],
-    ({ signal }) =>
-      apiFetch("/api/v1/phone-work-reviews", {
-        query: { show, cursor },
-        signal,
-      }),
+  const list = useApi<SavedWorkReview[]>(
+    ["saved-work-review", "all"],
+    ({ signal }) => readSavedWorkReviews(signal),
   );
   function refresh() {
     setSelected(null);
@@ -303,7 +322,7 @@ export function SavedWorkReviews() {
   return (
     <section
       aria-label="Work from switched-off phones"
-      className="grid gap-4 rounded-xl border border-border p-4"
+      className="grid min-w-0 grid-cols-1 gap-4 rounded-xl border border-border p-4"
     >
       <div>
         <h2 className="text-lg font-semibold">Work from switched-off phones</h2>
@@ -312,50 +331,12 @@ export function SavedWorkReviews() {
           approves. The phone's own time is not proof of when it was saved.
         </p>
       </div>
-      <div className="flex flex-wrap gap-3">
-        <label>
-          Show{" "}
-          <select
-            aria-label="Show switched-off phone work"
-            value={show}
-            onChange={(e) => {
-              setShow(e.target.value);
-              setCursors([null]);
-            }}
-          >
-            <option value="open">Waiting for review</option>
-            <option value="all">All, including decisions</option>
-          </select>
-        </label>
-        <Button variant="outline" onPress={() => void list.refetch()}>
-          Refresh
-        </Button>
-      </div>
-      {list.error ? (
-        <p role="alert">{normalizeError(list.error).message}</p>
-      ) : list.data ? (
-        <SavedWorkReviewTable rows={list.data.rows} open={setSelected} />
-      ) : (
-        <p>Loading received work…</p>
-      )}
-      <div className="flex gap-3">
-        <Button
-          variant="outline"
-          isDisabled={cursors.length < 2}
-          onPress={() => setCursors((v) => v.slice(0, -1))}
-        >
-          Previous
-        </Button>
-        <Button
-          variant="outline"
-          isDisabled={!list.data?.nextCursor}
-          onPress={() =>
-            setCursors((v) => [...v, list.data?.nextCursor ?? null])
-          }
-        >
-          Next
-        </Button>
-      </div>
+      <SavedWorkReviewTable
+        rows={list.data ?? null}
+        open={setSelected}
+        error={list.error ? normalizeError(list.error).message : undefined}
+        onRetry={() => void list.refetch()}
+      />
       {selected ? (
         <section
           aria-label="Review received work"

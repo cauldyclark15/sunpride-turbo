@@ -26,14 +26,10 @@ describe("Territories and routes guide matches current setup (SP-0212)", () => {
     );
   });
 
-  it("finds territories by name instead of promising a reference in the list", () => {
-    expect(source).toContain("**by name, not by reference**");
-    expect(territory).toContain("title={row.name}");
-    const row = territory.slice(
-      territory.indexOf("function TerritoryListRow"),
-      territory.indexOf("function TerritorySalespersonField"),
-    );
-    expect(row).not.toContain("row.code");
+  it("finds territories by name or reference, with the reference in the list (SP-0422)", () => {
+    expect(source).toContain("The list shows it under **Code**");
+    expect(source).not.toContain("by name, not by reference");
+    expect(territory).toContain('setupColumn("code", "Code", (r) => r.code)');
   });
 
   it("documents the maintained Distribution Channel selector and optional create salesperson", () => {

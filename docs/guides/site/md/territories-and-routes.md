@@ -14,9 +14,9 @@ For the office · Checked 23 December 2026. Pictures show made-up SAMPLE records
 7. Choose **Owning branch**, then **Effective date**, today or later. Leave **End date** blank if no end is planned.
 8. If known, choose **Assign Salesperson**. It lists only active people in the owning branch and the units under it. If you change the branch or date, choose the person again.
 9. Select **Reason (required)**, then **Save**.
-10. Find it **by name**. Click **Edit** to check the owner, dates, coverage, **Ownership history** and **Current salespeople**.
+10. Find it in the list; you can search by name or **Code**. Click **Edit** to check the owner, dates, coverage, **Ownership history** and **Current salespeople**.
 
-The reference is automatic and cannot be edited. Find territories **by name, not by reference**.
+The reference is automatic and cannot be edited. The list shows it under **Code**.
 
 ![Add territory, lower part: Distribution Channel, branch, optional salesperson, dates and required reason.](../img/w-territories-add.png "tall")
 

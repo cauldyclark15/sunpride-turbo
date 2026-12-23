@@ -11,10 +11,7 @@ const state = vi.hoisted(() => ({
 vi.mock("../../lib/api", async (original) => ({
   ...(await original<typeof import("../../lib/api")>()),
   useApi: (key: unknown[]) => ({
-    data:
-      key?.[0] === "saved-work-review"
-        ? { rows: [], nextCursor: null }
-        : state.data,
+    data: key?.[0] === "saved-work-review" ? [] : state.data,
     error: state.error,
     isLoading: false,
     refetch: vi.fn(),
