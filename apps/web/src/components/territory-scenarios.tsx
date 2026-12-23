@@ -318,7 +318,11 @@ export function TerritoryScenarios() {
     }
   }
   if (data.error)
-    return <p role="alert">Territory scenarios could not be loaded.</p>;
+    return (
+      <p role="alert">
+        {data.error.userMessage || "Territory scenarios could not be loaded."}
+      </p>
+    );
   if (!data.data) return <p>Loading territory scenarios…</p>;
   const d = data.data;
   const label = (id: string) =>

@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { apiFetch, useApi } from "../../lib/api";
+import { actionErrorMessage, apiFetch, useApi } from "../../lib/api";
 import { RecordTable, fact, dateFilters } from "../list-page/record-table";
 import { Drawer } from "../cockpit/kit/drawer";
 import { filePayload, downloadDocument } from "./documents";
@@ -225,6 +225,7 @@ export function IntakeEditor({
   const [lines, setLines] = useState(row.lines),
     cmd = useCommand();
   const [headerDirty, setHeaderDirty] = useState(false);
+  const [downloadError, setDownloadError] = useState("");
   const dirty =
     headerDirty || JSON.stringify(lines) !== JSON.stringify(row.lines);
   const editable = canEdit && row.status === "review";
@@ -239,7 +240,17 @@ export function IntakeEditor({
   const grossTotal =
     rawGross !== null && Number.isSafeInteger(rawGross) ? rawGross : null;
   async function original() {
-    await downloadDocument("/api/v1/mt/intake/document", row.id);
+    setDownloadError("");
+    try {
+      await downloadDocument("/api/v1/mt/intake/document", row.id);
+    } catch (error) {
+      setDownloadError(
+        actionErrorMessage(
+          error,
+          "Could not download the original. Try again.",
+        ),
+      );
+    }
   }
   return (
     <div className="grid gap-4">
@@ -251,10 +262,7 @@ export function IntakeEditor({
           <p className="text-sm text-muted">{row.branchLabel}</p>
         </div>
         {canEdit ? (
-          <button
-            className={action}
-            onClick={() => void original().catch(() => undefined)}
-          >
+          <button className={action} onClick={() => void original()}>
             Download original
           </button>
         ) : null}
@@ -264,6 +272,7 @@ export function IntakeEditor({
         <Notice key={i}>{e}</Notice>
       ))}
       {cmd.error ? <Notice>{cmd.error}</Notice> : null}
+      {downloadError ? <Notice>{downloadError}</Notice> : null}
       <Form
         onSubmit={async (f) => {
           await cmd.run("/api/v1/mt/intake/fix", {

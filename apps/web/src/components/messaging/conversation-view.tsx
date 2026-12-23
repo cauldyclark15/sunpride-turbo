@@ -3,6 +3,7 @@
 import { WorkspaceIcon } from "@sunpride/ui";
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { draftKey } from "../../lib/messaging/drafts";
+import { actionErrorMessage } from "../../lib/api/errors";
 import {
   buildTimeline,
   conversationTitle,
@@ -63,13 +64,17 @@ function useHandlers(
     onReact: (message, emoji, mine) => {
       actions
         .react(message, emoji, mine)
-        .catch(() => notify("Could not update the reaction."));
+        .catch((error: unknown) =>
+          notify(actionErrorMessage(error, "Could not update the reaction.")),
+        );
     },
     onEdit: (message, body) => actions.edit(message, body),
     onDelete: (message) => {
       actions
         .remove(message)
-        .catch(() => notify("Could not delete the message."));
+        .catch((error: unknown) =>
+          notify(actionErrorMessage(error, "Could not delete the message.")),
+        );
     },
     onCopyLink: (message) => {
       const url = messageLink(window.location.origin, message);

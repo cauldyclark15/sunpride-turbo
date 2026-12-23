@@ -623,7 +623,8 @@ function PinMapWorkspace() {
       ) : null}
       {pins.error ? (
         <p role="status">
-          Store pins unavailable. People and day trails remain available.
+          {pins.error.userMessage ||
+            "Store pins unavailable. People and day trails remain available."}
         </p>
       ) : null}
       {pins.truncated ? (

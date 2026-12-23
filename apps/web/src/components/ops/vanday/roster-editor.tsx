@@ -306,7 +306,10 @@ export function RosterEditor({
     return (
       <Notice
         tone="danger"
-        title="The roster could not load."
+        title={
+          (list.error ?? choices.error)?.userMessage ||
+          "The roster could not load."
+        }
         meta="Check your connection and try again."
       />
     );

@@ -39,13 +39,13 @@ export function StockCardPicker({
         { signal },
       ),
   );
-  const products = useApi<
-    Array<{ id: string; code: string; name: string }>
-  >(["inventory", "products"], ({ signal }) =>
-    apiFetch<Array<{ id: string; code: string; name: string }>>(
-      "/api/v1/inventory/products",
-      { signal },
-    ),
+  const products = useApi<Array<{ id: string; code: string; name: string }>>(
+    ["inventory", "products"],
+    ({ signal }) =>
+      apiFetch<Array<{ id: string; code: string; name: string }>>(
+        "/api/v1/inventory/products",
+        { signal },
+      ),
   );
   const needle = q.trim().toLowerCase();
   const shown = (products.data ?? [])
@@ -132,7 +132,7 @@ export function ReviewList({ hrefFor }: { hrefFor: (id: string) => string }) {
     return (
       <Notice
         tone="danger"
-        title="The counts to review could not load."
+        title={mine.error.userMessage || "The counts to review could not load."}
         meta="Check your connection and try again."
       />
     );
@@ -156,8 +156,8 @@ export function ReviewList({ hrefFor }: { hrefFor: (id: string) => string }) {
                 </span>
                 <span className="text-sm text-muted">
                   {c.location ?? "A place"} · {c.progress.counted} of{" "}
-                  {c.progress.total} lines counted ·{" "}
-                  {c.progress.needsReview} to decide
+                  {c.progress.total} lines counted · {c.progress.needsReview} to
+                  decide
                 </span>
               </Link>
             </li>
@@ -204,7 +204,7 @@ function LoadsForDay({
     return (
       <Notice
         tone="danger"
-        title="The van day could not load."
+        title={board.error.userMessage || "The van day could not load."}
         meta="Check your connection and try again."
       />
     );
@@ -229,12 +229,11 @@ function LoadsForDay({
                   </span>
                 </span>
                 <span className="text-sm text-muted">
-                  {r.sellerName ?? "No seller yet"} · {r.load.products}{" "}
-                  products · {r.load.cases} cs {r.load.pieces} pc{" "}
+                  {r.sellerName ?? "No seller yet"} · {r.load.products} products
+                  · {r.load.cases} cs {r.load.pieces} pc{" "}
                   {r.load.differenceCentavos ? (
                     <>
-                      · difference{" "}
-                      <Peso centavos={r.load.differenceCentavos} />
+                      · difference <Peso centavos={r.load.differenceCentavos} />
                     </>
                   ) : null}
                 </span>

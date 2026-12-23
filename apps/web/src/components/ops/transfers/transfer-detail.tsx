@@ -264,7 +264,7 @@ export function TransferDetail({ transferId }: { transferId: string }) {
     return (
       <Notice
         tone="danger"
-        title="This transfer could not load."
+        title={detail.error.userMessage || "This transfer could not load."}
         meta="It may be outside your area."
       />
     );

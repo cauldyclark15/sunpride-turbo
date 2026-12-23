@@ -167,7 +167,11 @@ export function DormancyPanel({
     }
   }
   if (data.error)
-    return <p role="alert">Dormant stores could not be loaded.</p>;
+    return (
+      <p role="alert">
+        {data.error.userMessage || "Dormant stores could not be loaded."}
+      </p>
+    );
   if (!data.data) return <p>Loading dormant stores…</p>;
   const d = data.data,
     s = d.summary,

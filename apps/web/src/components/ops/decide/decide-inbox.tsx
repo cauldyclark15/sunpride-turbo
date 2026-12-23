@@ -539,7 +539,7 @@ export function DecideInbox({ heading = true }: { heading?: boolean }) {
     return (
       <Notice
         tone="danger"
-        title="The Decide list could not load."
+        title={inbox.error.userMessage || "The Decide list could not load."}
         meta="Check your connection and try again."
       />
     );

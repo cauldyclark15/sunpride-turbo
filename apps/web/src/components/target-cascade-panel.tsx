@@ -198,7 +198,11 @@ export function TargetCascadePanel() {
     }
   }
   if (data.error)
-    return <p role="alert">Target cascades could not be loaded.</p>;
+    return (
+      <p role="alert">
+        {data.error.userMessage || "Target cascades could not be loaded."}
+      </p>
+    );
   if (!data.data) return <p>Loading target cascades…</p>;
   const d = data.data;
   const levels = allowedLevels(d);

@@ -1,5 +1,5 @@
 "use client";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { mutate, useApi, useLive } from "../../lib/api";
 import { formatDateTime } from "../../lib/format";
 import { usePermissions } from "../../lib/auth";
@@ -534,6 +534,12 @@ export function WaitingPhones() {
   const people = result.data?.people ?? [];
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const messageRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (!message) return;
+    messageRef.current?.focus({ preventScroll: true });
+    messageRef.current?.scrollIntoView({ block: "center" });
+  }, [message]);
   async function send(path: string, body: unknown, done: string) {
     setBusy(true);
     setMessage("");
@@ -729,7 +735,16 @@ export function WaitingPhones() {
           </button>
         </form>
       </details>
-      {message ? <p role="status">{message}</p> : null}
+      {message ? (
+        <p
+          ref={messageRef}
+          tabIndex={-1}
+          role="status"
+          className="rounded-lg border border-border p-3 text-sm"
+        >
+          {message}
+        </p>
+      ) : null}
     </section>
   );
 }

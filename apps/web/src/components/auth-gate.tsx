@@ -20,7 +20,9 @@ export const accessErrorMessage = (error: unknown) => {
     (error instanceof Error && error.message.includes("has not been invited"))
   )
     return "This email address has not been invited yet. Ask your administrator to invite it, or sign out and use the email address your invitation was sent to.";
-  return "Access unavailable. Contact your administrator.";
+  return isApiError(error)
+    ? error.userMessage
+    : "Access unavailable. Contact your administrator.";
 };
 
 export function AuthGate({ children }: { children: ReactNode }) {

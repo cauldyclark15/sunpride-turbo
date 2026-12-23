@@ -1,4 +1,5 @@
 "use client";
+import { actionErrorMessage } from "../../lib/api/errors";
 import { useEffect, useRef, useState } from "react";
 import { reportCsv, type ReportColumn } from "../../lib/report-csv";
 
@@ -113,13 +114,15 @@ export function TableDownloadButton<T>({
         all,
         filtered,
       });
-    } catch {
+    } catch (error) {
       if (!controller.signal.aborted)
         setState((old) => ({
           ...old,
           busy: false,
-          error:
+          error: actionErrorMessage(
+            error,
             "Could not prepare the download. Close Download and try again. No file was downloaded.",
+          ),
         }));
     } finally {
       if (request.current === controller) request.current = null;
@@ -179,7 +182,7 @@ export function TableDownloadButton<T>({
         setState((old) => ({
           ...old,
           busy: false,
-          error: `${e instanceof Error ? e.message : "Download failed. Try again."} No file was downloaded.`,
+          error: `${actionErrorMessage(e, e instanceof Error ? e.message : "Download failed. Try again.")} No file was downloaded.`,
         }));
     } finally {
       if (request.current === controller) request.current = null;

@@ -387,7 +387,9 @@ export function CountReviewScreen({
         ) : null
       ) : head.error ? (
         <Panel>
-          <p role="alert">Could not load this count. Try again.</p>
+          <p role="alert">
+            {head.error.userMessage || "Could not load this count. Try again."}
+          </p>
           <SecondaryButton onClick={() => void head.refetch()}>
             Try again
           </SecondaryButton>

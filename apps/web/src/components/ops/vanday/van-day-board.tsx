@@ -303,7 +303,7 @@ export function VanDayBoard({
     return (
       <Notice
         tone="danger"
-        title="The van day could not load."
+        title={board.error.userMessage || "The van day could not load."}
         meta="Check your connection and try again."
       />
     );

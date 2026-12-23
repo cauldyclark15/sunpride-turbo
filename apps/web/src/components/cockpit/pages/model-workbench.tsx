@@ -1,7 +1,7 @@
 "use client";
 import { formatStatus } from "../../../lib/format";
 import { useState, type FormEvent } from "react";
-import { mutate, useApi, useLive } from "../../../lib/api";
+import { actionErrorMessage, mutate, useApi, useLive } from "../../../lib/api";
 import { usePermissions } from "../../../lib/auth";
 
 type Named = { id: string; name: string; code: string };
@@ -84,9 +84,12 @@ export function ModelWorkbench() {
       });
       await query.refetch();
       setMessage("Saved. Review the refreshed result below.");
-    } catch {
+    } catch (error) {
       setMessage(
-        "Not saved. Check source permissions, required inputs and independent approval.",
+        actionErrorMessage(
+          error,
+          "Not saved. Check source permissions, required inputs and independent approval.",
+        ),
       );
     } finally {
       setBusy(false);
@@ -121,11 +124,7 @@ export function ModelWorkbench() {
     });
   }
   if (query.error)
-    return (
-      <section role="alert">
-        Models unavailable. Try again; existing rules still apply.
-      </section>
-    );
+    return <section role="alert">{query.error.userMessage}</section>;
   if (!query.data) return <p>Loading reviewed model sources…</p>;
   const data = query.data;
   return (
@@ -360,9 +359,7 @@ export function ModelWorkbench() {
             className={field}
           >
             {!data.models.some((m) => m.status === "approved") ? (
-              <option value="">
-                No approved models
-              </option>
+              <option value="">No approved models</option>
             ) : null}
             {data.models
               .filter((m) => m.status === "approved")
@@ -380,9 +377,7 @@ export function ModelWorkbench() {
             className={field}
           >
             {!data.datasets.length ? (
-              <option value="">
-                No saved examples
-              </option>
+              <option value="">No saved examples</option>
             ) : null}
             {data.datasets.map((d) => (
               <option key={d.id} value={d.id}>
@@ -453,7 +448,9 @@ export function ModelWorkbench() {
                       : null,
                   });
                 } catch {
-                  setMessage("Correction unreadable. Check the text, then Save.");
+                  setMessage(
+                    "Correction unreadable. Check the text, then Save.",
+                  );
                 }
               }}
             >

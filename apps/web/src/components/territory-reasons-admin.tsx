@@ -44,7 +44,10 @@ export function TerritoryReasonField() {
       </select>
       {reasons.error ? (
         <>
-          <p role="alert">Could not load reasons. Try again before saving.</p>
+          <p role="alert">
+            {reasons.error.userMessage ||
+              "Could not load reasons. Try again before saving."}
+          </p>
           <button type="button" className={button} onClick={reasons.refetch}>
             Reload reasons
           </button>

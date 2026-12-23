@@ -128,15 +128,27 @@ export function PageData<T>({
     result.error?.status !== 401 &&
     result.error?.status !== 403
   )
-    return <>{children(result.data)}</>;
+    return (
+      <>
+        {result.error ? (
+          <PanelError
+            label={label}
+            message={result.error.userMessage}
+            onRetry={() => void result.refetch()}
+          />
+        ) : null}
+        {children(result.data)}
+      </>
+    );
   if (result.error)
     return (
       <PanelError
         label={label}
         message={
-          result.error.status === 403
+          result.error.userMessage ||
+          (result.error.status === 403
             ? "Figures unavailable. Ask the office for access."
-            : "Figures unavailable. Tap Retry."
+            : "Figures unavailable. Tap Retry.")
         }
         onRetry={() => void result.refetch()}
       />

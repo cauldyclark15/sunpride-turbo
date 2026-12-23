@@ -445,7 +445,11 @@ function CustomersListTab({
       index={index}
       enrollmentFields={enrollmentFields}
       rows={result.error ? null : (result.data?.rows ?? null)}
-      error={result.error ? "Could not load customers" : undefined}
+      error={
+        result.error
+          ? result.error.userMessage || "Could not load customers"
+          : undefined
+      }
       onRetry={() => void result.refetch()}
       statusCounts={result.data?.statusCounts ?? null}
       canManageFrequency={can("outlet.frequency.manage")}

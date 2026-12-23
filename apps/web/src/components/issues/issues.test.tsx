@@ -616,7 +616,7 @@ describe("issue board and list", () => {
     expect(html).toContain('value="suecelle" selected="">Suecelle Licayan');
     state.readError = "/api/v1/issues/reporters";
     html = render(<IssuesPage />);
-    expect(html).toContain("People unavailable. Tap Refresh.");
+    expect(html).toContain("No connection. Check your signal, then try again.");
   });
   it("refreshes the board, assignees and reporters in place from an icon button", async () => {
     const html = render(<IssuesPage />);

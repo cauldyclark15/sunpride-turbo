@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@heroui/react";
+import { actionErrorMessage } from "../lib/api/errors";
 import { formatStatus, platformLabel } from "../lib/format";
 import { api } from "./master-data/api";
 import type { Device, Id } from "./master-data/model";
@@ -416,8 +417,10 @@ export function DevicesAdmin() {
         ...(statusFilter === "all" ? {} : { status: statusFilter }),
       });
       downloadReportCsv("phones.csv", phoneExportColumns, phones);
-    } catch {
-      setExportError("Could not download phones. Try again.");
+    } catch (error) {
+      setExportError(
+        actionErrorMessage(error, "Could not download phones. Try again."),
+      );
     } finally {
       setExporting(false);
     }

@@ -194,7 +194,7 @@ export function PlannedLoad({
     return (
       <Notice
         tone="danger"
-        title="The load could not load."
+        title={detail.error.userMessage || "The load could not load."}
         meta="Check your connection and try again."
       />
     );

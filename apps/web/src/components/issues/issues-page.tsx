@@ -360,7 +360,8 @@ export function IssuesPage() {
       </section>
       {reportersQuery.error ? (
         <p role="alert" className="text-[13px] text-danger">
-          People unavailable. Tap Refresh.
+          {reportersQuery.error.userMessage ||
+            "People unavailable. Tap Refresh."}
         </p>
       ) : null}
       <div className="flex items-center justify-between gap-3 text-[13px] text-muted">

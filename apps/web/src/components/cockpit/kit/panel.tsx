@@ -1,6 +1,7 @@
 "use client";
 
 import { Component, type ReactNode } from "react";
+import { actionErrorMessage } from "../../../lib/api/errors";
 import { reportError } from "../../../lib/telemetry/client";
 import { ExportTools } from "./drill-table";
 
@@ -33,7 +34,10 @@ export class PanelBoundary extends Component<BoundaryProps, BoundaryState> {
       return (
         <PanelError
           label={this.props.label}
-          message="Figures unavailable. Tap Retry."
+          message={actionErrorMessage(
+            this.state.error,
+            "Figures unavailable. Tap Retry.",
+          )}
           onRetry={this.retry}
         />
       );
