@@ -140,7 +140,7 @@ class CustomerTypingPhoneTest {
         assumeTrue("Explicit isolated sample proof input and SP-0428 argument required", requested && input.exists())
         check(BuildConfig.APPLICATION_ID == "com.sunpride.field.dev" && BuildConfig.DEBUG)
         val config = JSONObject(input.readText())
-        check(config.getString("origin") == "http://127.0.0.1:5030")
+        check(config.getString("origin") == "http://127.0.0.1:5023")
         val automation = instrumentation.uiAutomation
         automation.serviceInfo = automation.serviceInfo.apply {
             flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
@@ -188,7 +188,7 @@ class CustomerTypingPhoneTest {
             if (phase == "offline") {
                 hide(); gate("offline")
                 assertTrue("Lane service must really be unreachable", runCatching {
-                    Socket().use { it.connect(InetSocketAddress("127.0.0.1", 5030), 1000) }
+                    Socket().use { it.connect(InetSocketAddress("127.0.0.1", 5023), 1000) }
                 }.isFailure)
             }
             for ((key, value) in fields) {

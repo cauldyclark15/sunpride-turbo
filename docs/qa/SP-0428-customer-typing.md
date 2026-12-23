@@ -12,7 +12,7 @@ The test inventories the screen's editable controls, covers the ordinary and ADP
 
 Use JDK 17 and the existing SDK. Run Android builds only under `flock /tmp/sp-gradle.lock`; never clean. Build the DEV flavor only and supply the explicit lane origin. Install using the signing identity already on the test phone: a different debug certificate must be corrected by signing, never by uninstalling the existing app.
 
-Start the ordinary service with SP_LANE=sp428, the lane URL consumed from its private file, HOST=127.0.0.1, PORT=5030, API_ORIGIN=http://127.0.0.1:5030 and WEB_ORIGIN=http://127.0.0.1:5031. Use the documented database migrations and geography seed only on sunpride_lane_sp428.
+Start the ordinary service with SP_LANE=sp428, the lane URL consumed from its private file, HOST=127.0.0.1, PORT=5023, API_ORIGIN=http://127.0.0.1:5023 and WEB_ORIGIN=http://127.0.0.1:5024. Use the documented database migrations and geography seed only on sunpride_lane_sp428.
 
 Wrap the entire device reservation in:
 
@@ -20,7 +20,7 @@ Wrap the entire device reservation in:
 
 Inside it, every device command must use `/work/android-sdk/platform-tools/adb -s "$PHONE"`. Do not launch an emulator. Preserve the existing DEV APK, test APK and private data before testing. Do not install over, clear or uninstall `com.sunpride.field.beta`.
 
-The private `files/sp428-proof.json` input contains an invented account's email/password and origin `http://127.0.0.1:5030`. Never commit or print it. Use a separate account for each phone. The instrumentation entry point is:
+The private `files/sp428-proof.json` input contains an invented account's email/password and origin `http://127.0.0.1:5023`. Never commit or print it. Use a separate account for each phone. The instrumentation entry point is:
 
     am instrument -w -r \
       -e class com.sunpride.field.census.CustomerTypingPhoneTest \
@@ -42,3 +42,11 @@ The inherited SP-0409 before/after proof distinguishes its demonstrated restore 
 ## Client-source reconciliation
 
 Read Loren's customer guide and draft-completion slides with their reviews, the 18 December SFA flowcharts and Phase 1 approach, the 18 December Gemini/Misha records and the newer 21/22 December reviews. The sources describe customer entry, saved unfinished work and internal evidence before client retesting; they do not prescribe a typing-rate limit. The newer split-name and Save as draft / Submit for approval layout supersedes the older single-name/Save customer pictures. No validation or workflow change belongs to this typing investigation.
+
+## Recorded proof and remaining checks
+
+The retained H10 proof passed 42 input trials per connection state: 34 editable customer answers and 8 reachable search boxes, 84 trials altogether. Automatic encrypted checkpoints and explicit Save as draft followed by a fresh-holder reopen matched every customer answer in both states. Its four screenshots show the correctly entered invented name. The customer screen, draft holder and shared text-box sources are unchanged after rebasing, so this completed phone check was not repeated.
+
+The resumed Redmi attempt installed the DEV artifacts and reached the real sample service, but its USB debugging transport disappeared after the test started and before any verified typing result was recorded. Do not count it as a pass or as an application typing failure. Connected typing, automatic checkpoints, explicit save/reopen, and the entire no-signal phase on the Redmi remain unproved. Retain its interrupted result separately from the completed H10 proof.
+
+The software is ready for QA; the incomplete Redmi matrix is disclosed, not hidden behind a software-blocked verdict. The historical SP-0350 misspelling remains unattributed, so no test-tool diagnosis or completed replacement SP-0350 acceptance pictures are claimed. Evidence and preservation records are under `/home/jc/cnc/_plans/sunpride-lanes/sp-428-evidence/`.
