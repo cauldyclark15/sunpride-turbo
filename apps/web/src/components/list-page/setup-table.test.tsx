@@ -2,7 +2,12 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SetupTable, setupColumn, searchSetupRows } from "./setup-table";
-import { readAfterRows, readOffsetRows, readSetupRows } from "./setup-reader";
+import {
+  readAfterRows,
+  readOffsetRows,
+  readSetupRows,
+  readSetupValue,
+} from "./setup-reader";
 
 const state = vi.hoisted(() => ({ search: "" }));
 const fetcher = vi.hoisted(() => vi.fn());
@@ -122,6 +127,19 @@ describe("SP-0422 Setup uses the complete shared table", () => {
   });
 });
 describe("SP-0422 complete authorized readers", () => {
+  it("reauthorizes detail reads without serializing missing optional dates", async () => {
+    fetcher.mockResolvedValueOnce([]);
+    const signal = new AbortController().signal;
+    await readSetupValue(
+      "outlets/assignments/route-stops",
+      { routeId: "sample-route", asOf: undefined, profileId: null },
+      signal,
+    );
+    expect(fetcher).toHaveBeenCalledWith(
+      "/api/v1/outlets/assignments/route-stops",
+      { signal, query: { routeId: "sample-route", complete: "true" } },
+    );
+  });
   it("follows Setup cursors, including an empty page, and sends filters on each page", async () => {
     fetcher
       .mockResolvedValueOnce({

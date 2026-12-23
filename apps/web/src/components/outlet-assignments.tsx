@@ -7,14 +7,11 @@ import { useMutation, useQuery } from "./master-data/api";
 import type { FunctionArgs } from "./master-data/api";
 import { useEffect, useState, type FormEvent } from "react";
 import { SetupTable, setupColumn } from "./list-page/setup-table";
-import { readSetupRows } from "./list-page/setup-reader";
+import { readSetupRows, readSetupValue } from "./list-page/setup-reader";
+import { SetupRecords } from "./list-page/setup-records";
 import { setTableLocation } from "./list-page/table-location";
 import { useSetupParam } from "./master-data/location";
-import {
-  formatManilaDate,
-  futureManilaDateToUtcMs,
-  manilaDateToUtcMs,
-} from "../lib/manila-date";
+import { futureManilaDateToUtcMs, manilaDateToUtcMs } from "../lib/manila-date";
 
 type Choice = Omit<
   FunctionArgs<typeof api.outlets.assignments.assign>,
@@ -136,6 +133,14 @@ export function OutletAssignments() {
   const batchAssign = useMutation(api.outlets.assignments.batchAssign);
   const reorder = useMutation(api.outlets.assignments.reorder);
   const currentOrder = order ?? stops?.map((row) => row.outletId) ?? [];
+  const orderedStops = currentOrder.map((id, index) => ({
+    outletId: id,
+    index,
+    name:
+      outlets?.page.find((o) => o._id === id)?.name ??
+      stops?.find((row) => row.outletId === id)?.outletName ??
+      "Store unavailable",
+  }));
   async function submit(
     event: FormEvent<HTMLFormElement>,
     action: "assign" | "bulk" | "reorder",
@@ -311,19 +316,35 @@ export function OutletAssignments() {
                 <h3 className="text-[11px] font-medium uppercase tracking-wide text-muted">
                   Assignment history
                 </h3>
-                <ol className="grid gap-1 text-[13px] text-muted">
-                  {history?.map((row) => (
-                    <li key={row._id}>
-                      {formatManilaDate(row.effectiveFrom)} –{" "}
-                      {row.effectiveTo
-                        ? formatManilaDate(row.effectiveTo)
-                        : "Current"}{" "}
-                      · {row.territoryName ?? "Territory unavailable"} /{" "}
-                      {row.routeName ?? "no route"} · {row.sequence ?? "—"} ·{" "}
-                      {row.actorName ?? "Office user"}: {row.reason}
-                    </li>
-                  ))}
-                </ol>
+                <SetupRecords
+                  id="store-assignment-history"
+                  noun="Assignment history"
+                  rows={history ?? null}
+                  rowKey={(r) => r._id}
+                  scope={outletId}
+                  load={(signal) =>
+                    readSetupValue(
+                      "outlets/assignments/history",
+                      { outletId },
+                      signal,
+                    )
+                  }
+                  facts={[
+                    ["Territory", (r) => r.territoryName, true],
+                    ["Route", (r) => r.routeName, true],
+                    ["Sequence", (r) => r.sequence],
+                    [
+                      "Status",
+                      (r) => (r.effectiveTo ? "Ended" : "Current"),
+                      true,
+                    ],
+                    ["Effective", (r) => r.effectiveFrom, "date"],
+                    ["Ends", (r) => r.effectiveTo, "date"],
+                    ["Changed by", (r) => r.actorName ?? "Office user", true],
+                    ["Reason", (r) => r.reason],
+                    ["Next step", () => "Review assignment"],
+                  ]}
+                />
               </>
             )}
             {territoryId && (
@@ -331,14 +352,27 @@ export function OutletAssignments() {
                 <h3 className="text-[11px] font-medium uppercase tracking-wide text-muted">
                   Territory roster
                 </h3>
-                <ul>
-                  {roster?.map((row) => (
-                    <li key={row._id}>
-                      {row.outletName ?? "Store unavailable"} ·{" "}
-                      {row.routeName ?? "no route"} · {row.sequence ?? "—"}
-                    </li>
-                  ))}
-                </ul>
+                <SetupRecords
+                  id="assignment-territory-roster"
+                  noun="Territory roster"
+                  rows={roster ?? null}
+                  rowKey={(r) => r._id}
+                  scope={`${territoryId}:${asOf ?? "now"}`}
+                  load={(signal) =>
+                    readSetupValue(
+                      "outlets/assignments/territory-roster",
+                      { territoryId, asOf },
+                      signal,
+                    )
+                  }
+                  facts={[
+                    ["Store", (r) => r.outletName ?? "Store unavailable"],
+                    ["Route", (r) => r.routeName, true],
+                    ["Sequence", (r) => r.sequence],
+                    ["Effective", (r) => r.effectiveFrom, "date"],
+                    ["Next step", () => "Review store assignment"],
+                  ]}
+                />
               </>
             )}
             {routeId && (
@@ -346,52 +380,79 @@ export function OutletAssignments() {
                 <h3 className="text-[11px] font-medium uppercase tracking-wide text-muted">
                   Route stops
                 </h3>
-                <ol>
-                  {currentOrder.map((id, i) => (
-                    <li key={id}>
-                      {i + 1}.{" "}
-                      {outlets?.page.find((o) => o._id === id)?.name ??
-                        stops?.find((row) => row.outletId === id)?.outletName ??
-                        "Store unavailable"}{" "}
-                      <Button
-                        variant="outline"
-                        className="h-10"
-                        isDisabled={!canAssign || i === 0}
-                        onPress={() =>
-                          setOrder((old) => {
-                            const next = [
-                              ...(old ??
-                                stops?.map((row) => row.outletId) ??
-                                []),
-                            ];
-                            [next[i - 1], next[i]] = [next[i]!, next[i - 1]!];
-                            return next;
-                          })
-                        }
-                      >
-                        Up
-                      </Button>{" "}
-                      <Button
-                        variant="outline"
-                        className="h-10"
-                        isDisabled={!canAssign || i === currentOrder.length - 1}
-                        onPress={() =>
-                          setOrder((old) => {
-                            const next = [
-                              ...(old ??
-                                stops?.map((row) => row.outletId) ??
-                                []),
-                            ];
-                            [next[i + 1], next[i]] = [next[i]!, next[i + 1]!];
-                            return next;
-                          })
-                        }
-                      >
-                        Down
-                      </Button>
-                    </li>
-                  ))}
-                </ol>
+                <SetupRecords
+                  id="assignment-route-stops"
+                  noun="Route stops"
+                  rows={stops ? orderedStops : null}
+                  rowKey={(r) => r.outletId}
+                  scope={`${routeId}:${asOf ?? "now"}`}
+                  load={async (signal) => {
+                    const fresh = await readSetupValue(
+                      "outlets/assignments/route-stops",
+                      { routeId, asOf },
+                      signal,
+                    );
+                    return orderedStops.filter((r) =>
+                      fresh.some((f) => f.outletId === r.outletId),
+                    );
+                  }}
+                  facts={[
+                    ["Store", (r) => r.name],
+                    ["Stop", (r) => r.index + 1],
+                    [
+                      "Next step",
+                      () =>
+                        canAssign
+                          ? "Move up or down, then save stop order"
+                          : "Review stop order",
+                    ],
+                  ]}
+                  actions={(row) => {
+                    const i = row.index;
+                    return (
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          variant="outline"
+                          className="h-10"
+                          isDisabled={!canAssign || i === 0}
+                          onPress={() =>
+                            setOrder((old) => {
+                              const next = [
+                                ...(old ??
+                                  stops?.map((row) => row.outletId) ??
+                                  []),
+                              ];
+                              [next[i - 1], next[i]] = [next[i]!, next[i - 1]!];
+                              return next;
+                            })
+                          }
+                        >
+                          Up
+                        </Button>{" "}
+                        <Button
+                          variant="outline"
+                          className="h-10"
+                          isDisabled={
+                            !canAssign || i === currentOrder.length - 1
+                          }
+                          onPress={() =>
+                            setOrder((old) => {
+                              const next = [
+                                ...(old ??
+                                  stops?.map((row) => row.outletId) ??
+                                  []),
+                              ];
+                              [next[i + 1], next[i]] = [next[i]!, next[i + 1]!];
+                              return next;
+                            })
+                          }
+                        >
+                          Down
+                        </Button>
+                      </div>
+                    );
+                  }}
+                />
               </>
             )}
             {canAssign && (

@@ -3,7 +3,8 @@ import Link from "next/link";
 import { useState } from "react";
 import { apiFetch, mutate, useApi, useLive } from "../../lib/api";
 import { RecordsTable } from "../list-page/records-table";
-import { partnerColumns } from "./table-columns";
+import { SetupRecords } from "../list-page/setup-records";
+import { partnerColumns, readPartner } from "./table-columns";
 import { collectTablePages } from "../list-page/table-model";
 import { useSession } from "../../lib/auth/session";
 import { Accreditation, Claims, Documents, Money } from "./finance";
@@ -482,7 +483,14 @@ function FieldConfig({
   const config = usePartnerQuery<{
       engine: string;
       nativeReady: boolean;
-      outlets: { id: string; name: string }[];
+      outlets: {
+        id: string;
+        name: string;
+        code?: string;
+        channel?: string;
+        classification?: string;
+        grant_until?: string;
+      }[];
     }>(id, "callflow-config", showDsr),
     van = usePartnerQuery<PartnerVanData>(id, "van-context", showVan);
   return (
@@ -497,11 +505,25 @@ function FieldConfig({
               <p className="text-sm">
                 Assigned shared outlets: {c.outlets.length}
               </p>
-              <ul className="grid gap-2 text-sm">
-                {c.outlets.map((o) => (
-                  <li key={o.id}>{o.name}</li>
-                ))}
-              </ul>
+              <SetupRecords
+                id="distributor-field-stores"
+                noun="Assigned stores"
+                rows={c.outlets}
+                rowKey={(o) => o.id}
+                scope={id}
+                load={async (signal) =>
+                  (await readPartner<typeof c>(id, "callflow-config", signal))
+                    .outlets
+                }
+                facts={[
+                  ["Store", (o) => o.name],
+                  ["Code", (o) => o.code],
+                  ["Channel", (o) => o.channel, true],
+                  ["Classification", (o) => o.classification, true],
+                  ["Access ends", (o) => o.grant_until, "date"],
+                  ["Next step", () => "Review assigned store"],
+                ]}
+              />
               <p className="text-sm text-muted">
                 {c.nativeReady
                   ? "Native configuration connected"

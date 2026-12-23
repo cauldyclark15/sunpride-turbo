@@ -11,10 +11,12 @@ export function readSetupValue<P extends keyof ReadMap>(
   return apiFetch<ReadMap[P]>(`/api/v1/${path}`, {
     signal,
     query: Object.fromEntries(
-      Object.entries({ ...query, complete: true }).map(([k, v]) => [
-        k,
-        typeof v === "object" ? JSON.stringify(v) : String(v),
-      ]),
+      Object.entries({ ...query, complete: true })
+        .filter(([, v]) => v !== undefined && v !== null)
+        .map(([k, v]) => [
+          k,
+          typeof v === "object" ? JSON.stringify(v) : String(v),
+        ]),
     ),
   });
 }

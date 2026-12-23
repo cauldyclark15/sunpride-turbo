@@ -107,7 +107,8 @@ it("WEB-145 SAP import names accepted and rejected rows; audits list who and whe
   expect(html).toContain("Capability audits");
   expect(html).toContain("Cold room checked");
   expect(html).toContain("Sample Admin");
-  expect(html).toContain("80 / 100");
+  expect(html).toContain("Infrastructure / 100");
+  expect(html).toContain(">80<");
 });
 let workspace: Workspace;
 beforeEach(() => {

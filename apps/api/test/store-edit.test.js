@@ -543,11 +543,12 @@ test("store edit: a structured address (SP-0220) is checked, built by the server
   });
 });
 
-test("SP-0241: customer edits and later photos save without optional phone/address/GPS, and refresh Draft status", async () => {
+test("SP-0241/SP-0384: customer edits and later photos save without optional phone/address/GPS, and refresh completeness", async () => {
   const rep = await fieldPerson();
   const id = storeIds[4];
-  // A previously complete badge must not survive clearing required sheet details.
-  await h.db`update customer_profiles set completeness='complete' where outlet_id=${id}`;
+  // SP-0384 made these details optional. Clear a stale Draft badge and old
+  // missing-field reasons without bringing back the retired required fields.
+  await h.db`update customer_profiles set completeness='draft',field_missing='[{"field":"mobileNo","label":"Mobile No.","message":"Old required detail"}]'::jsonb where outlet_id=${id}`;
   const p = change(id, {
     name: "Deferred Details Store",
     ownerName: "Ana Cruz",
@@ -573,11 +574,14 @@ test("SP-0241: customer edits and later photos save without optional phone/addre
     address: null,
     mobile_no: null,
     street1: null,
-    completeness: "draft",
+    completeness: "complete",
+    field_missing: null,
   });
   // SP-0255: Street 1 is optional, so it is never listed as missing.
   expect(
-    saved.field_missing.some((/** @type {any} */ f) => f.field === "street1"),
+    (saved.field_missing ?? []).some(
+      (/** @type {any} */ f) => f.field === "street1",
+    ),
   ).toBe(false);
   const [ship] =
     await h.db`select mobile_no from customer_ship_tos where outlet_id=${id} and deleted_at is null order by ordinal limit 1`;
@@ -618,11 +622,16 @@ test("SP-0241: customer edits and later photos save without optional phone/addre
   const [attached] =
     await h.db`select file_id from outlet_photos where outlet_id=${id} and ordinal=0 and deleted_at is null`;
   expect(attached.file_id).toBe(cap.photo_file_id);
-  expect(
-    (
-      await h.db`select mobile_no,completeness from customer_profiles where outlet_id=${id}`
-    )[0],
-  ).toEqual({ mobile_no: "0917", completeness: "draft" });
+  // Optional is not a promise that a supplied, malformed phone is complete.
+  const [laterCustomer] =
+    await h.db`select mobile_no,completeness,field_missing from customer_profiles where outlet_id=${id}`;
+  expect(laterCustomer).toMatchObject({
+    mobile_no: "0917",
+    completeness: "draft",
+  });
+  expect(laterCustomer.field_missing).toEqual(
+    expect.arrayContaining([expect.objectContaining({ field: "mobileNo" })]),
+  );
 
   for (const bad of [
     { name: " " },

@@ -393,7 +393,19 @@ export function FiscalWorkspace({
                     ? "Second approval required"
                     : "Within own limit; reason recorded"}
                 </p>
-                <OverrideFacts value={r.facts} />
+                <OverrideFacts
+                  value={r.facts}
+                  load={async (signal) => {
+                    const fresh = (await readRegister(signal)).overrides.find(
+                      (request) => request.id === r.id,
+                    );
+                    if (!fresh)
+                      throw new Error(
+                        "This request is no longer available. Refresh the list.",
+                      );
+                    return fresh.facts;
+                  }}
+                />
                 {data.canDecide ? (
                   <CommandForm
                     title="Decision"

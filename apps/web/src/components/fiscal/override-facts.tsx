@@ -1,6 +1,7 @@
 "use client";
 import { formatDateTime } from "../../lib/format";
 import { useState } from "react";
+import { SetupRecords, type SetupFact } from "../list-page/setup-records";
 const object = (v: unknown): Record<string, unknown> =>
   v !== null && typeof v === "object" && !Array.isArray(v)
     ? (v as Record<string, unknown>)
@@ -30,8 +31,111 @@ function units(q: unknown, s: unknown) {
     return "Not recorded";
   }
 }
-/** F-110/F-124: the reviewer sees the exact proposed line reductions, not opaque identifiers. */
-export function OverrideFacts({ value }: { value: unknown }) {
+type Line = Record<string, unknown> & { index: number };
+const lineRows = (value: unknown): Line[] => {
+  const lines = object(value).lines;
+  return Array.isArray(lines)
+    ? lines.map((line, index) => ({ ...object(line), index }))
+    : [];
+};
+function OverrideLines({
+  value,
+  load,
+}: {
+  value: unknown;
+  load?: (signal: AbortSignal) => Promise<unknown>;
+}) {
+  const f = object(value),
+    stock = f.kind === "stock",
+    commercial = f.kind === "commercial_discount";
+  const amount = (label: string, key: string): SetupFact<Line> => [
+    label,
+    (l) => money(l[key]),
+    false,
+    (l) => (l[key] == null ? null : String(l[key])),
+  ];
+  const facts: SetupFact<Line>[] = [
+    ["Product", (l) => String(l.productName ?? "Product")],
+    ["Code", (l) => String(l.productCode ?? "")],
+    ...(stock
+      ? ([
+          ["Stock location", (l: Line) => String(l.locationName ?? ""), true],
+          [
+            "Before",
+            (l: Line) => units(l.expectedBase, l.quantityScale),
+            false,
+            (l: Line) => Number(l.expectedBase) / Number(l.quantityScale),
+          ],
+          [
+            "Proposed",
+            (l: Line) => units(l.countedBase, l.quantityScale),
+            false,
+            (l: Line) => Number(l.countedBase) / Number(l.quantityScale),
+          ],
+        ] as SetupFact<Line>[])
+      : [
+          [
+            "Quantity",
+            (l: Line) =>
+              commercial
+                ? String(l.quantity ?? "")
+                : units(l.quantityBase, l.quantityScale),
+            false,
+            (l: Line) =>
+              commercial
+                ? Number(l.quantity)
+                : Number(l.quantityBase) / Number(l.quantityScale),
+          ] as SetupFact<Line>,
+        ]),
+    ["Unit", (l) => String(l.uomCode ?? l.uom ?? ""), true],
+    ...(stock
+      ? [amount("Value for approval", "valueMinor")]
+      : commercial
+        ? [
+            amount("Unit price", "unitPriceCentavos"),
+            amount("Net line value", "totalCentavos"),
+          ]
+        : [
+            ...(f.kind === "price"
+              ? [
+                  amount(
+                    "Original governed unit price",
+                    "originalUnitPriceMinor",
+                  ),
+                ]
+              : []),
+            amount("Unit price", "unitPriceMinor"),
+            amount("Before", "grossMinor"),
+            amount("Reduction", "discountMinor"),
+            amount("After", "totalMinor"),
+          ]),
+    ["Next step", () => "Review proposed facts"],
+  ];
+  return (
+    <SetupRecords
+      id={`override-${String(f.kind)}-lines`}
+      noun="Proposed lines"
+      rows={lineRows(value)}
+      rowKey={(l) => String(l.index)}
+      facts={facts}
+      load={async (signal) => {
+        if (!load) throw new Error("Refresh the request before downloading.");
+        const fresh = await load(signal);
+        if (object(fresh).kind !== f.kind)
+          throw new Error("The request changed. Refresh it.");
+        return lineRows(fresh);
+      }}
+    />
+  );
+}
+/** F-110/F-124: exact proposed line reductions, not opaque identifiers. */
+export function OverrideFacts({
+  value,
+  load,
+}: {
+  value: unknown;
+  load?: (signal: AbortSignal) => Promise<unknown>;
+}) {
   const f = object(value);
   if (f.kind === "commercial_discount")
     return (
@@ -45,16 +149,7 @@ export function OverrideFacts({ value }: { value: unknown }) {
           {money(f.giftValueCentavos)}
         </p>
         <p>Finance checks this quotation; the base price stays unchanged.</p>
-        {Array.isArray(f.lines) &&
-          f.lines.slice(0, 100).map((value: unknown, i: number) => {
-            const l = object(value);
-            return (
-              <p key={i}>
-                {String(l.productName)} · {String(l.quantity)} {String(l.uom)} ·
-                unit {money(l.unitPriceCentavos)} · net {money(l.totalCentavos)}
-              </p>
-            );
-          })}
+        <OverrideLines value={value} load={load} />
       </section>
     );
   if (f.kind === "sap_credit_exception")
@@ -93,35 +188,7 @@ export function OverrideFacts({ value }: { value: unknown }) {
           {String(f.sourceNumber ?? "Stock correction")} · conservative current
           stock valuation for authority only
         </p>
-        <table className="w-full text-left text-xs">
-          <thead>
-            <tr>
-              <th>Product / stock location</th>
-              <th>Before</th>
-              <th>Proposed</th>
-              <th>Value for approval</th>
-            </tr>
-          </thead>
-          <tbody>
-            {f.lines.slice(0, 100).map((value, i) => {
-              const l = object(value);
-              return (
-                <tr key={i}>
-                  <td>
-                    {String(l.productName)} · {String(l.locationName)}
-                  </td>
-                  <td>
-                    {units(l.expectedBase, l.quantityScale)} {String(l.uomCode)}
-                  </td>
-                  <td>
-                    {units(l.countedBase, l.quantityScale)} {String(l.uomCode)}
-                  </td>
-                  <td>{money(l.valueMinor)}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <OverrideLines value={value} load={load} />
         <p>
           Value for approval: {money(f.totalMinor)} · Stock document unchanged
         </p>
@@ -142,44 +209,7 @@ export function OverrideFacts({ value }: { value: unknown }) {
           SAP’s limit or replace its live reservation.
         </p>
       )}
-      <table className="w-full text-left text-xs">
-        <thead>
-          <tr>
-            <th>Product</th>
-            <th>Quantity</th>
-            {f.kind === "price" && <th>Original governed unit price</th>}
-            <th>Unit price</th>
-            <th>Before</th>
-            <th>Reduction</th>
-            <th>After</th>
-          </tr>
-        </thead>
-        <tbody>
-          {f.lines.slice(0, 100).map((v, i) => {
-            const l = object(v);
-            return (
-              <tr key={i}>
-                <td>
-                  {String(l.productName ?? "Product")}
-                  <br />
-                  {String(l.productCode ?? "")}
-                </td>
-                <td>
-                  {units(l.quantityBase, l.quantityScale)}{" "}
-                  {String(l.uomCode ?? "")}
-                </td>
-                {f.kind === "price" && (
-                  <td>{money(l.originalUnitPriceMinor)}</td>
-                )}
-                <td>{money(l.unitPriceMinor)}</td>
-                <td>{money(l.grossMinor)}</td>
-                <td>{money(l.discountMinor)}</td>
-                <td>{money(l.totalMinor)}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+      <OverrideLines value={value} load={load} />
       <p className="mt-2">
         Proposed cart total: {money(f.totalMinor)}. A changed product, quantity,
         price, reduction or reason needs a fresh matching approval.
