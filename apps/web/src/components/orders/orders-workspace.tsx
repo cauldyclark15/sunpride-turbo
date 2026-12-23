@@ -430,6 +430,12 @@ export function OrdersWorkspace({
             <form
               data-telemetry-id="orders_1"
               onSubmit={submit}
+              // Like every other table: picking a choice filters at once.
+              // Dates wait for Apply, so typing one is not interrupted.
+              onChange={(event) => {
+                if ((event.target as HTMLElement).tagName === "SELECT")
+                  event.currentTarget.requestSubmit();
+              }}
               className="grid gap-3 sm:grid-cols-3 lg:grid-cols-4"
               aria-label="Order filters"
               key={JSON.stringify(filters)}

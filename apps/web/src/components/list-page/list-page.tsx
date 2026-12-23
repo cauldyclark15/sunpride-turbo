@@ -751,7 +751,7 @@ export function ListPage<T>({
               (range?.more
                 ? "Try the next page or change your search."
                 : onAdd
-                  ? `Add a ${noun.one} to get started, or change your search.`
+                  ? `Add ${/^[aeiou]/i.test(noun.one) ? "an" : "a"} ${noun.one} to get started, or change your search.`
                   : "Try another search or return to the previous view.")}
           </p>
           <div className="flex flex-wrap gap-2">
