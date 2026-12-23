@@ -6,10 +6,10 @@ import {
   readMoneyTab,
 } from "../../collections-plan-panel";
 import { csvHref, useAnalytics } from "../api";
-import { formatPct, formatPhp, formatSince } from "../format";
+import { formatPct, formatPhp, formatSince, humanize } from "../format";
 import {
   CockpitPage,
-  DrillTable,
+  SharedDrillTable as DrillTable,
   EmptyState,
   KpiGrid,
   PageData,
@@ -102,15 +102,21 @@ export function moneyColumns(now: number): DrillColumn<MoneyRow>[] {
     {
       key: "name",
       label: "Account",
-      render: (r) => (
-        <span className="flex flex-col">
-          <span>{r.name}</span>
-          <span className="text-[12px] font-normal text-muted">
-            {r.code} · {r.channel} · {r.agent ?? "No agent"}
-          </span>
-        </span>
-      ),
+      render: (r) => r.name,
       sort: (r) => r.name,
+    },
+    { key: "code", label: "Code", render: (r) => r.code, sort: (r) => r.code },
+    {
+      key: "channel",
+      label: "Channel",
+      render: (r) => humanize(r.channel),
+      sort: (r) => r.channel,
+    },
+    {
+      key: "agent",
+      label: "Salesman",
+      render: (r) => r.agent ?? "Unassigned",
+      sort: (r) => r.agent,
     },
     money("balance", "Balance"),
     money("current", "Not due"),
@@ -147,6 +153,7 @@ export function moneyColumns(now: number): DrillColumn<MoneyRow>[] {
       key: "status",
       label: "Status",
       render: (r) => <StatusChip status={r.status} />,
+      text: (r) => humanize(r.status),
       sort: (r) => ({ over_limit: 0, overdue: 1 })[r.status] ?? 2,
     },
   ];
@@ -168,13 +175,9 @@ export function MoneyView({
       <Panel title="Money overdue" question="Unpaid invoices by overdue days">
         <AgingBar aging={data.aging} />
       </Panel>
-      <Panel
-        csvHref={csv}
-        title="Accounts"
-        question="Oldest balances first."
-        flush
-      >
+      <Panel title="Accounts" question="Oldest balances first." flush>
         <DrillTable
+          csvHref={csv}
           label="Receivables by account"
           columns={moneyColumns(now)}
           rows={data.rows}
@@ -200,6 +203,7 @@ export function MoneyPage() {
   const overview = readMoneyTab(params) === "overview";
   return (
     <CockpitPage
+      tableOwnsDownload
       title="Money"
       question="Are we collecting?"
       header={result.data}

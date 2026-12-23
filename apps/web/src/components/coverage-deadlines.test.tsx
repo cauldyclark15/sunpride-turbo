@@ -12,7 +12,7 @@ vi.mock("./coverage-data", () => ({
     const name = getFunctionName(ref as never);
     state.calls.push({ name, args });
     if (name === "coverage/away:list") return state.away;
-    if (name !== "coverage/calendar:status") return undefined;
+    if (name !== "coverage:summary") return undefined;
     return {
       deadlines: {
         localMonth: "2026-11",
@@ -23,7 +23,7 @@ vi.mock("./coverage-data", () => ({
         submissionDueAt: 0,
         approvalDueAt: 0,
       },
-      page: [
+      rows: [
         {
           profileId: "a",
           name: "Ana Seller",
@@ -65,9 +65,13 @@ vi.mock("./coverage-data", () => ({
           submittedLate: false,
           approvedLate: true,
         },
-      ],
-      isDone: false,
-      continueCursor: "next",
+      ].map((r) => ({
+        ...r,
+        status: r.planStatus ?? "not_started",
+        awaitsMyApproval: false,
+        action: { label: "Review plan", profileId: r.profileId },
+      })),
+      month: "2026-11",
     };
   },
   useCoverageMutation: () => vi.fn(),
@@ -86,29 +90,33 @@ it("shows the MCP calendar, the reminder list and late approvals", () => {
       canApprove={false}
     />,
   );
-  expect(html).toContain("Master Coverage Plan (MCP) deadlines · November 2026");
+  expect(html).toContain(
+    "Master Coverage Plan (MCP) deadlines · November 2026",
+  );
   expect(html).toContain("Submit between 25 Oct 2026 and 31 Oct 2026");
   expect(html).toContain("approves by 7 Nov 2026");
-  const reminders = html.slice(
-    html.indexOf('aria-label="MCP reminders"'),
-    html.indexOf("Awaiting approval"),
-  );
-  expect(reminders).toContain("Ana Seller");
-  expect(reminders).toContain("No MCP started · supervisor Manager");
-  expect(reminders).toContain("Overdue");
-  expect(reminders).toContain("Ben Draft");
-  expect(reminders).toContain("Draft v1 · supervisor not recorded");
-  expect(reminders).not.toContain("Cy Waiting");
-  expect(html).toContain("v2 · supervisor Manager · submitted late");
-  expect(html).toContain("Approval late");
-  expect(html).toContain("Backup approver (supervisor away)");
-  expect(html).toContain("Approved late");
-  expect(html).toContain("MCP people pages");
-  expect(html).not.toContain("My away periods");
-  const status = state.calls.find((c) => c.name === "coverage/calendar:status");
-  expect(status?.args).toMatchObject({
-    localMonth: "2026-11",
-    paginationOpts: { numItems: 50, cursor: null },
+  for (const label of [
+    "Ana Seller",
+    "Ben Draft",
+    "Cy Waiting",
+    "Di Done",
+    "Not started",
+    "Draft",
+    "Supervisor",
+    "Manager",
+    "Submitted late",
+    "Approval late",
+    "Backup approver (supervisor away)",
+    "Approved late",
+    "Submit by",
+    "Approve by",
+    "Download",
+  ])
+    expect(html.includes(label), label).toBe(true);
+  expect(html.includes('data-report-table="coverage-deadlines"')).toBe(true);
+  expect(html.includes("My away periods")).toBe(false);
+  expect(state.calls.find((c) => c.name === "coverage:summary")?.args).toEqual({
+    month: "2026-11",
   });
 });
 

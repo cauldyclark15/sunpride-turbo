@@ -2,23 +2,24 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, type ReactNode } from "react";
+import { isValidElement, useMemo, useState, type ReactNode } from "react";
+import { apiFetch } from "../../../lib/api";
+import { humanize } from "../format";
+import { StatusChip } from "./status";
+import { ReportTable, type ReportFilter } from "../../list-page/report-table";
 
 export type DrillColumn<T> = {
   key: string;
   label: string;
   align?: "left" | "right";
   render: (row: T) => ReactNode;
-  /** Sort value; omit to make the column unsortable. */
   sort?: (row: T) => number | string | null;
-  /** Hidden in the stacked phone layout (the row's title cell already says it). */
+  /** Plain formatted cell, required for rich components without literal children. */
+  text?: (row: T) => string;
   primary?: boolean;
-  /** Let long text wrap (cells stay on one line otherwise). */
   wrap?: boolean;
 };
-
 export type Crumb = { label: string; href: string; current: boolean };
-
 export function Breadcrumbs({ items }: { items: Crumb[] }) {
   if (items.length <= 1) return null;
   return (
@@ -42,11 +43,9 @@ export function Breadcrumbs({ items }: { items: Crumb[] }) {
     </nav>
   );
 }
-
 const toolClass =
   "inline-flex h-8 items-center rounded-lg border border-border bg-surface px-3 text-[13px] font-medium text-foreground hover:bg-default-soft";
-
-/** F-601 real Excel workbook (same server filters) and print. */
+/** Kept for non-table, multi-sheet report exports. Tables own their Download control. */
 export function ExportTools({ csvHref }: { csvHref: string }) {
   return (
     <span className="ck-noprint inline-flex gap-2">
@@ -69,12 +68,123 @@ export function ExportTools({ csvHref }: { csvHref: string }) {
   );
 }
 
-/** Phone cards show the name, this many figures and the last column (status). */
+/** Unmigrated callers retain their existing phone folding until their source adapter is ready. */
 export const PHONE_CARD_FIGURES = 4;
-
-/** True for a cell folded away on a phone card until "Show all figures". */
 export function phoneExtra(index: number, count: number) {
   return index > PHONE_CARD_FIGURES && index < count - 1;
+}
+
+/** Read literal presentation only. Never execute a component to extract its text. */
+export function literalCellText(node: ReactNode): string {
+  if (node === null || node === undefined || typeof node === "boolean")
+    return "";
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(literalCellText).join("");
+  if (
+    isValidElement<{ status?: string; label?: string }>(node) &&
+    node.type === StatusChip
+  )
+    return node.props.label ?? humanize(node.props.status);
+  if (
+    isValidElement<{ children?: ReactNode; "aria-hidden"?: boolean | "true" }>(
+      node,
+    )
+  ) {
+    if (
+      node.props["aria-hidden"] === true ||
+      node.props["aria-hidden"] === "true"
+    )
+      return "";
+    return literalCellText(node.props.children);
+  }
+  return "";
+}
+
+/** A fresh authorized JSON read of the same report period and scope. */
+export async function readReportRows<T>(
+  href: string,
+  signal: AbortSignal,
+): Promise<T[]> {
+  const url = new URL(href, window.location.origin);
+  url.searchParams.delete("format");
+  const data = await apiFetch<{ rows: T[]; truncated?: boolean }>(
+    `${url.pathname}${url.search}`,
+    { signal },
+  );
+  if (!Array.isArray(data.rows) || data.truncated)
+    throw new Error(
+      "The complete list is unavailable. Change the period and try again.",
+    );
+  return data.rows;
+}
+
+/** Compatibility adapter; rendering, state, paging and downloads belong to SP-0421. */
+export function SharedDrillTable<T>({
+  label,
+  columns,
+  rows,
+  rowKey,
+  rowHref,
+  csvHref,
+  empty,
+  initialSort,
+  footer,
+  loadRows,
+  filters,
+  scope,
+}: {
+  label: string;
+  columns: DrillColumn<T>[];
+  rows: T[];
+  rowKey: (row: T) => string;
+  rowHref?: (row: T) => string | null;
+  csvHref?: string;
+  empty?: ReactNode;
+  initialSort?: { key: string; dir: "asc" | "desc" };
+  footer?: ReactNode;
+  loadRows?: (signal: AbortSignal) => Promise<T[]>;
+  filters?: ReportFilter<T>[];
+  scope?: string;
+}) {
+  const adapted = columns.map((c) => ({
+    ...c,
+    sortValue: c.sort,
+    text: c.text ?? ((row: T) => literalCellText(c.render(row))),
+  }));
+  const choices =
+    filters ??
+    adapted
+      .filter((c) =>
+        /^(status|territory|branch|channel|agent|seller|person|category)$/.test(
+          c.key,
+        ),
+      )
+      .map((c) => ({ key: c.key, label: c.label, text: c.text }));
+  return (
+    <div className="min-w-0 p-4 sm:p-5">
+      <ReportTable
+        id={`report-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}
+        label={label}
+        rows={rows}
+        columns={adapted}
+        rowKey={rowKey}
+        rowHref={rowHref}
+        initialSort={
+          initialSort
+            ? { key: initialSort.key, direction: initialSort.dir }
+            : undefined
+        }
+        loadRows={
+          loadRows ??
+          (csvHref ? (signal) => readReportRows<T>(csvHref, signal) : undefined)
+        }
+        scope={scope ?? csvHref}
+        filters={choices}
+      />
+      {!rows.length && empty ? <div className="mt-3">{empty}</div> : null}
+      {footer}
+    </div>
+  );
 }
 
 function compare(a: number | string | null, b: number | string | null) {
@@ -85,11 +195,7 @@ function compare(a: number | string | null, b: number | string | null) {
   return String(a).localeCompare(String(b));
 }
 
-/**
- * Sortable table whose rows drill down. On a phone the rows stack into
- * labelled cards (`ck-table` in cockpit.css). CSV export and print sit in
- * the toolbar; the CSV is the server's `format=csv` of the same filters.
- */
+/** Existing callers remain unchanged until their complete-report read is wired. */
 export function DrillTable<T>({
   label,
   columns,
@@ -130,7 +236,6 @@ export function DrillTable<T>({
     const out = [...rows].sort((a, b) => compare(pick(a), pick(b)));
     return sort.dir === "desc" ? out.reverse() : out;
   }, [rows, columns, sort]);
-
   return (
     <div className="min-w-0">
       {csvHref ? (
@@ -161,9 +266,7 @@ export function DrillTable<T>({
                             : "descending"
                           : undefined
                       }
-                      className={`${column.wrap ? "" : "whitespace-nowrap"} px-3 py-2 align-bottom text-[11px] font-semibold uppercase leading-tight tracking-wider text-muted first:min-w-44 first:pl-4 last:pr-4 sm:first:pl-5 sm:last:pr-5 ${
-                        column.align === "right" ? "text-right" : ""
-                      }`}
+                      className={`${column.wrap ? "" : "whitespace-nowrap"} px-3 py-2 align-bottom text-[11px] font-semibold uppercase leading-tight tracking-wider text-muted first:min-w-44 first:pl-4 last:pr-4 sm:first:pl-5 sm:last:pr-5 ${column.align === "right" ? "text-right" : ""}`}
                     >
                       {column.sort ? (
                         <button
@@ -198,9 +301,9 @@ export function DrillTable<T>({
             </thead>
             <tbody>
               {sorted.map((row) => {
-                const href = rowHref?.(row) ?? null;
-                const key = rowKey(row);
-                const open = expanded.has(key);
+                const href = rowHref?.(row) ?? null,
+                  key = rowKey(row),
+                  open = expanded.has(key);
                 return (
                   <tr
                     key={key}
@@ -217,9 +320,7 @@ export function DrillTable<T>({
                           }
                         : undefined
                     }
-                    className={`border-b border-separator align-top last:border-b-0 ${
-                      href ? "cursor-pointer hover:bg-default-soft/60" : ""
-                    }`}
+                    className={`border-b border-separator align-top last:border-b-0 ${href ? "cursor-pointer hover:bg-default-soft/60" : ""}`}
                   >
                     {columns.map((column, index) => (
                       <td
@@ -231,9 +332,7 @@ export function DrillTable<T>({
                             ? ""
                             : undefined
                         }
-                        className={`px-3 py-2.5 tabular-nums first:pl-4 last:pr-4 sm:first:pl-5 sm:last:pr-5 ${
-                          column.align === "right" ? "text-right" : ""
-                        } ${index === 0 || column.wrap ? "" : "sm:whitespace-nowrap"}`}
+                        className={`px-3 py-2.5 tabular-nums first:pl-4 last:pr-4 sm:first:pl-5 sm:last:pr-5 ${column.align === "right" ? "text-right" : ""} ${index === 0 || column.wrap ? "" : "sm:whitespace-nowrap"}`}
                       >
                         {index === 0 && href ? (
                           <Link

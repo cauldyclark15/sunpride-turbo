@@ -273,6 +273,30 @@ test("summary includes not-started people, current statuses, late people, my que
   expect(s.awaitingMine).toBeGreaterThan(0);
   expect(s.lateCount).toBeGreaterThan(0);
   expect(s.trend).toHaveLength(4);
+  expect(
+    s.rows.find(/** @param {any} r */ (r) => r.profileId === unused.id),
+  ).toMatchObject({
+    branch: "Cebu",
+    stores: 0,
+    visitsPlanned: 0,
+    visitsDone: 0,
+    approverName: null,
+  });
+  expect(
+    s.rows.find(/** @param {any} r */ (r) => r.profileId === sales.id),
+  ).toMatchObject({
+    branch: "Cebu",
+    stores: 1,
+    visitsPlanned: 1,
+    visitsDone: 0,
+    approverName: supervisor.name,
+  });
+  const own = await read(ctx(sales, localDate("2026-10-15")), "summary", {
+    month: "2026-10",
+  });
+  expect(own.rows.map(/** @param {any} r */ (r) => r.profileId)).toEqual([
+    sales.id,
+  ]);
 });
 test("approved whole interval locks both outlet and route edits, not just visit date", async () => {
   await expect(

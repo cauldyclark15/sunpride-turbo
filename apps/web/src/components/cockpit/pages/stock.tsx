@@ -1,7 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { csvHref, useAnalytics, useValuation, valuationCsvHref } from "../api";
+import {
+  csvHref,
+  useAnalytics,
+  useValuation,
+  valuationCsvHref,
+  fetchAnalytics,
+  fetchValuation,
+} from "../api";
 import {
   formatCases,
   formatCasesPieces,
@@ -12,7 +19,7 @@ import {
 } from "../format";
 import {
   CockpitPage,
-  DrillTable,
+  SharedDrillTable as DrillTable,
   EmptyState,
   KpiGrid,
   PageData,
@@ -44,14 +51,10 @@ export const stockColumns: DrillColumn<StockRow>[] = [
   {
     key: "name",
     label: "Product",
-    render: (r) => (
-      <span className="flex flex-col">
-        <span>{r.name}</span>
-        <span className="text-[12px] font-normal text-muted">{r.code}</span>
-      </span>
-    ),
+    render: (r) => r.name,
     sort: (r) => r.name,
   },
+  { key: "code", label: "Code", render: (r) => r.code, sort: (r) => r.code },
   {
     key: "category",
     label: "Category",
@@ -164,6 +167,7 @@ export const stockColumns: DrillColumn<StockRow>[] = [
     key: "status",
     label: "Status",
     render: (r) => <StatusChip status={r.status} />,
+    text: (r) => humanize(r.status),
     sort: (r) => STATUS_RANK[r.status] ?? 4,
   },
 ];
@@ -313,9 +317,11 @@ export function StockView({
   data,
   csv,
   valuationCsv,
+  loadRows,
 }: {
   data: StockViewData;
   csv: string;
+  loadRows?: (signal: AbortSignal) => Promise<StockRow[]>;
   /** CSV of the valuation (pesos, cost value column first). When set it replaces the analytics Excel link. */
   valuationCsv?: string;
 }) {
@@ -373,24 +379,14 @@ export function StockView({
         )}
       </Panel>
       <Panel
-        {...(valuationCsv
-          ? {
-              actions: (
-                <a
-                  href={valuationCsv}
-                  download
-                  className="ck-noprint inline-flex h-8 items-center rounded-lg border border-border bg-surface px-3 text-[13px] font-medium text-foreground hover:bg-default-soft"
-                >
-                  Download CSV (pesos)
-                </a>
-              ),
-            }
-          : { csvHref: csv })}
         title="Every product"
         question="Low stock and items needing attention"
         flush
       >
         <DrillTable
+          loadRows={loadRows}
+          csvHref={valuationCsv ? undefined : csv}
+          scope={valuationCsv ?? csv}
           label="Stock by product"
           columns={stockColumns}
           rows={data.rows}
@@ -415,6 +411,7 @@ export function StockPage() {
   const sales = useAnalytics("stock", query);
   return (
     <CockpitPage
+      tableOwnsDownload
       title="Products & stock"
       question="Is the right stock in the right place?"
       header={sales.data}
@@ -431,6 +428,13 @@ export function StockPage() {
             data={stockFromValuation(data, sales.data ?? null)}
             csv={csvHref("stock", query)}
             valuationCsv={valuationCsvHref(query)}
+            loadRows={async (signal) => {
+              const [freshStock, freshSales] = await Promise.all([
+                fetchValuation(query, signal),
+                fetchAnalytics("stock", query, signal),
+              ]);
+              return stockFromValuation(freshStock, freshSales).rows;
+            }}
           />
         )}
       </PageData>

@@ -254,12 +254,7 @@ export function SalesForcePanels() {
   const coverageTab = (url.params.get("tab") ??
     (permissions?.role === "sales" ? "plan" : "plans")) as CoverageTab;
   const setCoverageTab = (tab: CoverageTab) =>
-    url.set({
-      tab: tab === "plans" ? null : tab,
-      q: null,
-      page: null,
-      status: null,
-    });
+    url.set({ tab: tab === "plans" ? null : tab });
   const [setupSection, setSetupSection] = useState<SetupSection>("routes");
   // Month, opened plan and its assignee live in the URL so reload and shared
   // links reopen the same plan (WEB-113/114).
@@ -459,9 +454,6 @@ export function SalesForcePanels() {
                     setPlannerNonce((n) => n + 1);
                     url.set({
                       tab: row.awaitsMyApproval ? "review" : "plan",
-                      q: null,
-                      page: null,
-                      status: null,
                       plan:
                         row.approvalPlanId ??
                         row.action.planId ??

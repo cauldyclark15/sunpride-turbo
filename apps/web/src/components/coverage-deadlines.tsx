@@ -1,15 +1,12 @@
 "use client";
 import { formatMonth } from "../lib/format";
 
-import {
-  Card,
-  FormField,
-  ListRow,
-  Pager,
-  StatusPill,
-  WorkspaceIcon,
-} from "@sunpride/ui";
-import { api } from "./coverage-model";
+import { Card, FormField, ListRow, WorkspaceIcon } from "@sunpride/ui";
+import { api, type Summary } from "./coverage-model";
+import { apiFetch } from "../lib/api";
+import { ReportTable } from "./list-page/report-table";
+import { coveragePlanColumns, planStatus } from "./coverage-summary";
+import { NumberOverview } from "./page-visuals";
 import type { Id } from "./coverage-model";
 import { useCoverageMutation, useCoverageQuery } from "./coverage-data";
 import { useState } from "react";
@@ -156,15 +153,13 @@ export function CoverageDeadlines({
   profileId: Id<"profiles">;
   canApprove: boolean;
 }) {
-  const [asOf] = useState(() => Date.now());
-  const [cursor, setCursor] = useState<string | null>(null);
-  const [page, setPage] = useState(1);
-  const result = useCoverageQuery(
-    api.coverage.calendar.status,
-    /^\d{4}-(0[1-9]|1[0-2])$/.test(localMonth)
-      ? { localMonth, asOf, paginationOpts: { numItems: 50, cursor } }
-      : "skip",
+  const summary = useCoverageQuery(
+    api.coverage.summary,
+    /^\d{4}-(0[1-9]|1[0-2])$/.test(localMonth) ? { month: localMonth } : "skip",
   );
+  const result = summary
+    ? { page: summary.rows, deadlines: summary.deadlines, isDone: true }
+    : undefined;
   if (!result)
     return (
       <span className="text-[13px] text-muted">Loading MCP deadlines…</span>
@@ -180,10 +175,6 @@ export function CoverageDeadlines({
   const approved = result.page.filter(
     (row) => row.state === "approved" || row.state === "approved_late",
   );
-  const pill = (state: (typeof result.page)[number]["state"]) => {
-    const { label, tone } = deadlineStateLabel(state);
-    return <StatusPill tone={tone}>{label}</StatusPill>;
-  };
   return (
     <div className="grid gap-4">
       <Card
@@ -207,82 +198,98 @@ export function CoverageDeadlines({
           </li>
         </ul>
       </Card>
-      <Card label="No submitted MCP" icon={<WorkspaceIcon name="field" />}>
-        {reminders.length ? (
-          <ul
-            aria-label="MCP reminders"
-            className="overflow-hidden rounded-xl border border-border"
-          >
-            {reminders.map((row) => (
-              <li key={row.profileId}>
-                <ListRow
-                  icon={<WorkspaceIcon name="field" />}
-                  title={row.name}
-                  meta={`${row.planStatus === "draft" ? `Draft v${row.version}` : "No MCP started"} · supervisor ${row.supervisorName ?? "not recorded"}`}
-                  value={pill(row.state)}
-                />
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-[13px] text-muted">
-            Everyone on this page has submitted an MCP for{" "}
-            {formatMonth(localMonth)}.
-          </p>
-        )}
-      </Card>
-      <Card label="Awaiting approval" icon={<WorkspaceIcon name="field" />}>
-        {awaiting.length ? (
-          <ul className="overflow-hidden rounded-xl border border-border">
-            {awaiting.map((row) => (
-              <li key={row.profileId}>
-                <ListRow
-                  icon={<WorkspaceIcon name="field" />}
-                  title={row.name}
-                  meta={`v${row.version} · supervisor ${row.supervisorName ?? "not recorded"}${row.submittedLate ? " · submitted late" : ""}`}
-                  value={pill(row.state)}
-                />
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-[13px] text-muted">No MCP awaiting approval.</p>
-        )}
-      </Card>
-      <Card label="Approved" icon={<WorkspaceIcon name="field" />}>
-        {approved.length ? (
-          <ul className="overflow-hidden rounded-xl border border-border">
-            {approved.map((row) => (
-              <li key={row.profileId}>
-                <ListRow
-                  icon={<WorkspaceIcon name="field" />}
-                  title={row.name}
-                  meta={`v${row.version}${row.approvalCapacity ? ` · ${capacityLabel(row.approvalCapacity)}` : ""}${row.submittedLate ? " · submitted late" : ""}`}
-                  value={pill(row.state)}
-                />
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-[13px] text-muted">No approved MCP yet.</p>
-        )}
-      </Card>
-      {(cursor !== null || !result.isDone) && (
-        <Pager
-          label="MCP people pages"
-          page={page}
-          canPrevious={cursor !== null}
-          canNext={!result.isDone}
-          onPrevious={() => {
-            setCursor(null);
-            setPage(1);
-          }}
-          onNext={() => {
-            setCursor(result.continueCursor);
-            setPage((old) => old + 1);
-          }}
-        />
-      )}
+      <NumberOverview
+        label="Deadline summary"
+        chart={{
+          label: "Deadline status",
+          data: [
+            { label: "No submitted MCP", value: reminders.length },
+            { label: "Awaiting approval", value: awaiting.length },
+            { label: "Approved", value: approved.length },
+          ],
+        }}
+        tiles={[
+          { label: "No submitted MCP", value: String(reminders.length) },
+          { label: "Awaiting approval", value: String(awaiting.length) },
+          { label: "Approved", value: String(approved.length) },
+        ]}
+      />
+      <ReportTable
+        id="coverage-deadlines"
+        label="Coverage deadlines"
+        rows={result.page}
+        columns={[
+          ...coveragePlanColumns(localMonth),
+          {
+            key: "capacity",
+            label: "Approval type",
+            render: (r) =>
+              r.approvalCapacity
+                ? capacityLabel(r.approvalCapacity)
+                : "Not approved",
+            text: (r) =>
+              r.approvalCapacity
+                ? capacityLabel(r.approvalCapacity)
+                : "Not approved",
+          },
+          {
+            key: "late",
+            label: "Submitted late",
+            render: (r) => (r.submittedLate ? "Yes" : "No"),
+            text: (r) => (r.submittedLate ? "Yes" : "No"),
+            sortValue: (r) => Number(r.submittedLate),
+          },
+          {
+            key: "supervisor",
+            label: "Supervisor",
+            render: (r) => r.supervisorName ?? "Not recorded",
+            text: (r) => r.supervisorName ?? "Not recorded",
+          },
+          {
+            key: "submissionDue",
+            label: "Submit by",
+            render: () => deadlineDate(deadlines.submissionDueDate),
+            text: () => deadlineDate(deadlines.submissionDueDate),
+            sortValue: () => deadlines.submissionDueDate,
+          },
+          {
+            key: "approvalDue",
+            label: "Approve by",
+            render: () => deadlineDate(deadlines.approvalDueDate),
+            text: () => deadlineDate(deadlines.approvalDueDate),
+            sortValue: () => deadlines.approvalDueDate,
+          },
+        ]}
+        filters={[
+          {
+            key: "branch",
+            label: "Branch",
+            text: (r) => r.branch ?? "Not recorded",
+          },
+          { key: "status", label: "Status", text: planStatus },
+          {
+            key: "deadline",
+            label: "Deadline",
+            text: (r) => deadlineStateLabel(r.state).label,
+          },
+          { key: "person", label: "Salesman", text: (r) => r.name },
+        ]}
+        rowKey={(r) => r.profileId}
+        rowHref={(r) =>
+          r.planId
+            ? `/sales-force?tab=review&month=${localMonth}&plan=${r.planId}&person=${r.profileId}`
+            : null
+        }
+        scope={localMonth}
+        loadRows={async (signal) =>
+          (
+            await apiFetch<Summary>(api.coverage.summary.path, {
+              query: { month: localMonth },
+              signal,
+            })
+          ).rows
+        }
+      />
       {canApprove && (
         <Card label="Away periods" icon={<WorkspaceIcon name="field" />}>
           <SupervisorAwayPanel profileId={profileId} label="My away periods" />

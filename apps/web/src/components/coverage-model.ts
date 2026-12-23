@@ -397,6 +397,12 @@ export type Summary = {
   priorMonth: string;
   trend: { month: string; ready: number; target: number }[];
   rows: (DeadlinePerson & {
+    employeeCode?: string | null;
+    branch?: string | null;
+    stores?: number | null;
+    visitsPlanned?: number | null;
+    visitsDone?: number | null;
+    approverName?: string | null;
     status: string;
     awaitsMyApproval: boolean;
     approvalPlanId?: string;

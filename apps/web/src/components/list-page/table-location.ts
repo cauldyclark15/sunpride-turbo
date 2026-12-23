@@ -20,6 +20,8 @@ export function setTableLocation(values: Record<string, string | null>) {
     if (value) url.searchParams.set(key, value);
     else url.searchParams.delete(key);
   }
-  window.history.replaceState(window.history.state, "", url);
+  // Next copies its router state for native history calls. Passing its existing
+  // __NA state marks the call as internal and skips useSearchParams updates.
+  window.history.replaceState(null, "", url);
   window.dispatchEvent(new Event("popstate"));
 }

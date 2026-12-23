@@ -52,6 +52,7 @@ export function CockpitPage({
   bar,
   actions,
   exportQuery,
+  tableOwnsDownload = false,
   children,
 }: {
   title: string;
@@ -60,6 +61,8 @@ export function CockpitPage({
   bar?: ReactNode;
   actions?: ReactNode;
   exportQuery?: Record<string, string | undefined>;
+  /** The shared table owns all/filtered/selected downloads on migrated pages. */
+  tableOwnsDownload?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -89,7 +92,7 @@ export function CockpitPage({
           {header ? <FreshnessNote freshness={header.freshness} /> : null}
           <div className="flex flex-wrap items-center gap-2 empty:hidden">
             {actions}
-            {header ? (
+            {header && !tableOwnsDownload ? (
               <button
                 type="button"
                 className="ck-noprint rounded-lg border border-border px-3 py-1 text-[13px] hover:bg-default-soft"
@@ -120,7 +123,12 @@ export function PageData<T>({
   label: string;
   children: (data: T) => ReactNode;
 }) {
-  if (result.data !== undefined) return <>{children(result.data)}</>;
+  if (
+    result.data !== undefined &&
+    result.error?.status !== 401 &&
+    result.error?.status !== 403
+  )
+    return <>{children(result.data)}</>;
   if (result.error)
     return (
       <PanelError

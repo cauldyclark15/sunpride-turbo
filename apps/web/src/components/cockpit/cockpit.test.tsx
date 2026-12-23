@@ -35,7 +35,7 @@ import { StockView, stockColumns, stockFromValuation } from "./pages/stock";
 import { StoresView, StoreView } from "./pages/stores";
 import { TodayView } from "./pages/today";
 import { canAccessWebModule } from "@/lib/module-access";
-import { VansView } from "./pages/vans";
+import { VansView, vanColumns } from "./pages/vans";
 import type { Kpi } from "./types";
 
 const NOW = fixtureNow(Date.parse("2026-10-19T12:00:00+08:00"));
@@ -123,10 +123,19 @@ describe("pages render their contract fixture", () => {
       ],
     }));
     const out = html(<VansView data={data} csv="/csv" />);
-    expect(out).toContain(
-      "Customer returns: Sample Sardines · 0 cases + 1 pieces",
-    );
-    expect(out).toContain("10 cs");
+    expect(out).toContain("Sample Sardines: 0 cases + 1 pieces");
+    expect(out.includes("Returned cases")).toBe(true);
+    expect(out.includes("Customer returns")).toBe(true);
+    expect(
+      vanColumns.find((c) => c.key === "returned")!.sort!(data.rows[0]!),
+    ).toBe(10);
+    expect(
+      html(
+        <>
+          {vanColumns.find((c) => c.key === "returned")!.render(data.rows[0]!)}
+        </>,
+      ),
+    ).toBe("10");
     expect(out).not.toContain("Customer returns: 0 cs");
   });
   it("zero cash and stock differences are Balanced, not zero over or extra", () => {
@@ -467,13 +476,16 @@ describe("F-601 Excel export", () => {
     });
   });
 
-  it("the drill table offers that link", () => {
+  it("the drill table offers the shared Download control rather than a separate Excel link", () => {
     const csv = csvHref("stock", { ...MTD, channel: "gt" });
     const out = html(
       <StockView data={analyticsFixture("stock", MTD, NOW)} csv={csv} />,
     );
-    expect(out).toContain(`href="${csv}"`);
-    expect(out).toContain("Download Excel");
+    expect(out.includes('data-report-table="report-stock-by-product"')).toBe(
+      true,
+    );
+    expect(out.includes(">Download</button>")).toBe(true);
+    expect(out.includes(`href="${csv}"`)).toBe(false);
   });
 });
 
@@ -697,7 +709,12 @@ describe("IP-INT2: Products & stock reads the stock valuation, cost value first"
       "Selling value",
     ]);
     const out = html(
-      <StockView data={view} csv="" valuationCsv={valuationCsvHref(MTD)} />,
+      <StockView
+        data={view}
+        csv=""
+        valuationCsv={valuationCsvHref(MTD)}
+        loadRows={async () => view.rows}
+      />,
     );
     const labels = stockColumns.map((c) => c.label);
     expect(labels.indexOf("Cost value")).toBeGreaterThan(-1);
@@ -706,8 +723,8 @@ describe("IP-INT2: Products & stock reads the stock valuation, cost value first"
     );
     expect(out).toContain("Cost value");
     expect(out).toContain("4 cs 3 pc");
-    expect(out).toContain("Download CSV (pesos)");
-    expect(out).not.toContain("Download Excel");
+    expect(out.includes(">Download</button>")).toBe(true);
+    expect(out.includes("Download CSV (pesos)")).toBe(false);
   });
 
   it("stock with no cost or price says so instead of showing zero; products in two places are summed", () => {

@@ -1,4 +1,9 @@
-export { Breadcrumbs, DrillTable, ExportTools } from "./drill-table";
+export {
+  Breadcrumbs,
+  DrillTable,
+  SharedDrillTable,
+  ExportTools,
+} from "./drill-table";
 export type { DrillColumn, Crumb as BreadcrumbItem } from "./drill-table";
 export { closeOnEscape, Drawer } from "./drawer";
 export { EmptyState } from "./empty-state";

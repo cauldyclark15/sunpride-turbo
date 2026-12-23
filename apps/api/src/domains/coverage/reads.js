@@ -61,9 +61,33 @@ export async function summary(ctx, month) {
       const v = await approvalView(ctx, p);
       if (v.viewerCapacity) waiting.push(p.id);
     }
+    const [branch] =
+      await db`select u.name,s.name as supervisor_name from org_units u left join profiles s on s.id=${person.supervisor_id ?? null} and s.deleted_at is null where u.id=${person.current_unit_id} and u.deleted_at is null`;
+    let planFacts = null;
+    if (display) {
+      try {
+        // Expanded facts have the same current plan access check as its detail.
+        await access(ctx, display);
+        const [facts] = await db`select
+          (select count(distinct outlet_id)::int from coverage_plan_outlets where plan_id=${display.id}) as stores,
+          (select count(*)::int from coverage_plan_slots where plan_id=${display.id} and kind='outlet_visit' and deleted_at is null) as planned,
+          (select count(distinct v.planned_visit_id)::int from visit_executions v join planned_visits p on p.id=v.planned_visit_id where p.plan_id=${display.id} and p.deleted_at is null and p.status='planned' and v.deleted_at is null and v.state in ('checked-out','completed')) as done,
+          (select name from profiles where id=${display.approver_profile_id ?? null} and deleted_at is null) as approver`;
+        planFacts = facts;
+      } catch (error) {
+        if (!(error instanceof ApiError && error.status === 403)) throw error;
+      }
+    }
     rows.push({
       profileId: person.id,
       name: person.name,
+      employeeCode: person.employee_code ?? null,
+      branch: branch?.name ?? null,
+      supervisorName: branch?.supervisor_name ?? undefined,
+      stores: planFacts?.stores ?? (display ? null : 0),
+      visitsPlanned: planFacts?.planned ?? (display ? null : 0),
+      visitsDone: planFacts?.done ?? (display ? null : 0),
+      approverName: planFacts?.approver ?? null,
       orgUnitId: person.current_unit_id,
       planId: display?.id,
       version: display?.version,

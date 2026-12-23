@@ -4,11 +4,17 @@ import Link from "next/link";
 import { useState } from "react";
 import { csvHref, useAnalytics } from "../api";
 import { breadcrumbs, decodeCrumbs, drillHref, GROUP_LABEL } from "../drill";
-import { formatCount, formatDelta, formatPct, formatPhp } from "../format";
+import {
+  formatCount,
+  formatDelta,
+  formatPct,
+  formatPhp,
+  humanize,
+} from "../format";
 import {
   Breadcrumbs,
   CockpitPage,
-  DrillTable,
+  SharedDrillTable as DrillTable,
   EmptyState,
   KpiGrid,
   PageData,
@@ -141,6 +147,7 @@ export function salesColumns(
       key: "status",
       label: "Status",
       render: (r) => <StatusChip status={r.status} />,
+      text: (r) => humanize(r.status),
       sort: (r) => ({ behind: 0, watch: 1, ok: 2, unknown: 3 })[r.status],
     },
   ];
@@ -313,7 +320,6 @@ export function SalesView({
         <KpiGrid kpis={data.kpis} canSetTarget={canSetTarget} />
       </ReportDetails>
       <Panel
-        csvHref={csv}
         title={`Sales by ${GROUP_LABEL[groupBy].toLowerCase()}`}
         question="Behind first. Click a row to drill down."
         flush
@@ -341,6 +347,7 @@ export function SalesView({
           <Breadcrumbs items={crumbs} />
         </div>
         <DrillTable
+          csvHref={csv}
           label={`Sales by ${GROUP_LABEL[groupBy].toLowerCase()}`}
           columns={salesColumns(groupBy, { canSetTarget, link })}
           rows={data.rows}
@@ -380,6 +387,7 @@ export function SalesPage() {
   );
   return (
     <CockpitPage
+      tableOwnsDownload
       title="Sales & targets"
       question="Sales against target"
       header={tab === "performance" ? result.data : undefined}

@@ -1,6 +1,6 @@
 "use client";
-import { Card, CompactQueueRow, WorkspaceIcon } from "@sunpride/ui";
-import { NumberOverview, PlanDoneChart, rowActionClass } from "./page-visuals";
+import { Card, WorkspaceIcon } from "@sunpride/ui";
+import { NumberOverview, PlanDoneChart } from "./page-visuals";
 import { apiFetch, useApi, useLive } from "../lib/api";
 import type { CoverageResponse } from "./cockpit/types";
 import { api, type Summary, type Review } from "./coverage-model";
@@ -9,7 +9,8 @@ import { coverageStatusLabel } from "../lib/coverage-view-model";
 import { deadlineDate, deadlineStateLabel } from "../lib/mcp-deadlines";
 import { formatDate } from "./cockpit/format";
 import { countOf } from "../lib/format";
-import { ListPage, PAGE_SIZE } from "./list-page/list-page";
+import { ListPage, type ListColumn } from "./list-page/list-page";
+import { setTableLocation, useTableLocation } from "./list-page/table-location";
 
 /** `Oct 2026` for a `YYYY-MM` month. */
 export function monthLabel(month: string) {
@@ -36,7 +37,89 @@ export function planAction(
   return canPlan ? "Edit" : "Open";
 }
 
-/** Coverage plans: one row per person for the month (search · status chips · pages). */
+export function coveragePlanColumns(
+  month: string,
+  canPlan = false,
+): ListColumn<Person>[] {
+  const count = (value: number | null | undefined) =>
+    value == null ? "Not available" : value.toLocaleString("en-PH");
+  const next = (row: Person) =>
+    row.status === "not_started" && !canPlan
+      ? "No plan yet"
+      : row.action.label.replace("Start plan", "Add plan");
+  return [
+    {
+      key: "name",
+      label: "Salesman",
+      primary: true,
+      render: (r) => r.name,
+      text: (r) => r.name,
+    },
+    {
+      key: "code",
+      label: "Code",
+      render: (r) => r.employeeCode ?? "Not recorded",
+      text: (r) => r.employeeCode ?? "Not recorded",
+    },
+    {
+      key: "month",
+      label: "Month",
+      render: () => monthLabel(month),
+      text: () => monthLabel(month),
+      sortValue: () => month,
+    },
+    {
+      key: "branch",
+      label: "Branch",
+      render: (r) => r.branch ?? "Not recorded",
+      text: (r) => r.branch ?? "Not recorded",
+    },
+    {
+      key: "stores",
+      label: "Stores",
+      render: (r) => count(r.stores),
+      text: (r) => count(r.stores),
+      sortValue: (r) => r.stores,
+    },
+    {
+      key: "planned",
+      label: "Visits planned",
+      render: (r) => count(r.visitsPlanned),
+      text: (r) => count(r.visitsPlanned),
+      sortValue: (r) => r.visitsPlanned,
+    },
+    {
+      key: "done",
+      label: "Visits done",
+      render: (r) => count(r.visitsDone),
+      text: (r) => count(r.visitsDone),
+      sortValue: (r) => r.visitsDone,
+    },
+    { key: "status", label: "Status", render: planStatus, text: planStatus },
+    {
+      key: "version",
+      label: "Copy",
+      render: (r) => count(r.version),
+      text: (r) => count(r.version),
+      sortValue: (r) => r.version,
+    },
+    {
+      key: "approver",
+      label: "Approver",
+      render: (r) => r.approverName ?? "Not approved",
+      text: (r) => r.approverName ?? "Not approved",
+    },
+    {
+      key: "deadline",
+      label: "Deadline",
+      render: (r) => deadlineStateLabel(r.state).label,
+      text: (r) => deadlineStateLabel(r.state).label,
+    },
+    { key: "next", label: "Next step", render: next, text: next },
+  ];
+}
+
+/** Coverage plans: the complete permitted month, sorted and filtered before paging. */
 export function CoveragePlansListView({
   data,
   canPlan = false,
@@ -62,14 +145,25 @@ export function CoveragePlansListView({
   onOpen: (person: Person) => void;
   onAdd?: () => void;
 }) {
+  const location = useTableLocation();
+  const branch = location.get("planBranch") ?? "";
+  const person = location.get("planPerson") ?? "";
+  const columns = coveragePlanColumns(data.month, canPlan);
   const needle = q.trim().toLowerCase();
-  const hits = data.rows.filter(
-    (r) =>
-      (!status || r.status === status) &&
-      (!needle || r.name.toLowerCase().includes(needle)),
-  );
+  const matches = (rows: Person[], filtered: boolean) =>
+    rows.filter(
+      (r) =>
+        !filtered ||
+        ((!status || r.status === status) &&
+          (!branch || r.branch === branch) &&
+          (!person || r.name === person) &&
+          (!needle ||
+            columns.some((c) => c.text?.(r).toLowerCase().includes(needle)))),
+    );
+  const hits = matches(data.rows, true);
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(hits.length / 50)));
   return (
-    <div className="grid gap-4">
+    <div className="grid gap-4" data-report-table="coverage-plans">
       {!data.rows.length && (
         <p className="text-sm text-muted">Assign people in Setup</p>
       )}
@@ -101,14 +195,92 @@ export function CoveragePlansListView({
       </NumberOverview>
       <ListPage<Person>
         noun={{ one: "plan", many: "plans" }}
-        rows={hits.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)}
+        rows={hits}
+        paginate
         total={hits.length}
-        page={page}
+        page={currentPage}
         onPage={onPage}
         q={q}
         onSearch={onSearch}
         searchPlaceholder="Search by person"
         onAdd={canPlan && onAdd ? () => onAdd() : undefined}
+        addLabel="Add plan"
+        tableFilters={[
+          {
+            key: "branch",
+            label: "Branch",
+            value: branch,
+            options: [
+              ...new Set(
+                data.rows.map((r) => r.branch).filter((b): b is string => !!b),
+              ),
+            ]
+              .sort()
+              .map((b) => ({ value: b, label: b })),
+            onChange: (value) =>
+              setTableLocation({ planBranch: value || null, page: null }),
+            match: (r, value) => r.branch === value,
+          },
+          {
+            key: "person",
+            label: "Salesman",
+            value: person,
+            options: [
+              ...new Set(
+                data.rows
+                  .filter(
+                    (r) =>
+                      !needle ||
+                      columns.some((c) =>
+                        c.text?.(r).toLowerCase().includes(needle),
+                      ),
+                  )
+                  .map((r) => r.name),
+              ),
+            ]
+              .sort()
+              .map((name) => ({ value: name, label: name })),
+            onChange: (value) =>
+              setTableLocation({ planPerson: value || null, page: null }),
+            match: (r, value) => r.name === value,
+          },
+        ]}
+        onClearAll={() =>
+          setTableLocation({
+            q: null,
+            status: null,
+            planBranch: null,
+            planPerson: null,
+            page: null,
+          })
+        }
+        selectionScope={JSON.stringify([
+          data.month,
+          q,
+          status,
+          branch,
+          person,
+          data.rows,
+        ])}
+        download={{
+          scope: JSON.stringify([
+            data.month,
+            q,
+            status,
+            branch,
+            person,
+            data.rows,
+          ]),
+          filtered: !!q || !!status || !!branch || !!person,
+          load: async (kind, signal) => {
+            const fresh = await apiFetch<Summary>(api.coverage.summary.path, {
+              query: { month: data.month },
+              signal,
+            });
+            return matches(fresh.rows, kind === "filtered");
+          },
+        }}
+        exportName={`coverage-plans-${data.month}`}
         filters={Object.entries(data.counts).map(([id, count]) => ({
           id,
           label: planStatus({ status: id }),
@@ -116,65 +288,17 @@ export function CoveragePlansListView({
         }))}
         filter={status}
         onFilter={onFilter}
-        rowKey={(r) => `${r.name}·${data.rows.indexOf(r)}`}
-        compactRow={(r) => {
-          const calls = progress?.rows.find((p) => p.key === r.profileId);
-          const action = planAction(r, canPlan);
-          return (
-            <div className="min-w-0">
-              <CompactQueueRow
-                name={r.name}
-                meta={deadlineStateLabel(r.state).label}
-                amount={
-                  calls ? `${calls.visited} / ${calls.planned} visits` : "—"
-                }
-                age={planStatus(r)}
-                action={
-                  action ? (
-                    <button
-                      type="button"
-                      className={rowActionClass}
-                      onClick={() => onOpen(r)}
-                    >
-                      {action}
-                    </button>
-                  ) : (
-                    <span className="text-[12px] text-muted">No plan</span>
-                  )
-                }
-              />
-            </div>
-          );
-        }}
+        rowKey={(r) => r.profileId}
+        onRow={onOpen}
         columns={[
-          {
-            key: "name",
-            label: "Person",
-            primary: true,
-            render: (r) => r.name,
-            text: (r) => r.name,
-          },
-          {
-            key: "status",
-            label: "Plan",
-            render: (r) =>
-              `${planStatus(r)}${r.version ? ` · v${r.version}` : ""}`,
-            text: (r) => planStatus(r),
-          },
-          {
-            key: "deadline",
-            label: "Deadline",
-            render: (r) =>
-              `${deadlineStateLabel(r.state).label}${r.submittedLate ? " · late" : ""}`,
-            text: (r) => deadlineStateLabel(r.state).label,
-          },
+          ...columns,
           {
             key: "action",
             label: "",
             align: "right",
             render: (r) => {
               const label = planAction(r, canPlan);
-              return label ? (
+              return label && label !== "Open" ? (
                 <button
                   type="button"
                   className="h-10 rounded-[10px] border border-border px-3 text-sm font-medium"

@@ -8,8 +8,12 @@ import {
   ReportDetails,
   SummaryStrip,
 } from "../../visual-summary";
+import {
+  setTableLocation,
+  useTableLocation,
+} from "../../list-page/table-location";
 import { manilaToday } from "../period";
-import { useAnalytics } from "../api";
+import { csvHref, fetchAnalytics, useAnalytics } from "../api";
 import {
   formatAge,
   formatCount,
@@ -21,7 +25,7 @@ import {
 import {
   CockpitPage,
   cumulative,
-  DrillTable,
+  SharedDrillTable as DrillTable,
   EmptyState,
   ExceptionList,
   KpiGrid,
@@ -85,6 +89,8 @@ export function TodayView({
   canOpenDecide = true,
   fieldFirst = false,
   orders,
+  loadPeople,
+  scope,
 }: {
   data: TodayResponse;
   now?: number;
@@ -95,14 +101,20 @@ export function TodayView({
   /** SP-0175: put "Field right now" above the sales cards (office roles). */
   fieldFirst?: boolean;
   orders?: { value: number | null; deltaPct: number | null };
+  loadPeople?: (signal: AbortSignal) => Promise<Person[]>;
+  scope?: string;
 }) {
   const now = nowProp ?? data.freshness.asOf;
-  const [field, setField] = useState<FieldStatus | null>(null);
+  const tableLocation = useTableLocation();
+  const field =
+    FIELD.find(
+      (f) =>
+        humanize(f.status) ===
+        tableLocation.get("report-people-in-the-field.status"),
+    )?.status ?? null;
   const [trendMode, setTrendMode] = useState<"daily" | "cumulative">("daily");
   const date = data.period.to;
-  const people = field
-    ? data.field.people.filter((p) => p.status === field)
-    : data.field.people;
+  const people = data.field.people;
   const order: Record<FieldStatus, number> = {
     not_started: 0,
     idle: 1,
@@ -128,6 +140,7 @@ export function TodayView({
       key: "status",
       label: "Status",
       render: (p) => <StatusChip status={p.status} />,
+      text: (p) => humanize(p.status),
       sort: (p) => order[p.status],
     },
     {
@@ -140,14 +153,18 @@ export function TodayView({
       sort: (p) => p.lastSeenAt ?? 0,
     },
     {
-      key: "stops",
-      label: "Stops",
+      key: "planned",
+      label: "Visits planned",
       align: "right",
-      render: (p) =>
-        p.planned
-          ? `${formatCount(p.visited)} of ${formatCount(p.planned)}`
-          : "—",
-      sort: (p) => (p.planned ? p.visited / p.planned : -1),
+      render: (p) => formatCount(p.planned),
+      sort: (p) => p.planned,
+    },
+    {
+      key: "visited",
+      label: "Visits done",
+      align: "right",
+      render: (p) => formatCount(p.visited),
+      sort: (p) => p.visited,
     },
     {
       key: "productive",
@@ -193,7 +210,14 @@ export function TodayView({
               key={item.status}
               type="button"
               aria-pressed={on}
-              onClick={() => setField(on ? null : item.status)}
+              onClick={() =>
+                setTableLocation({
+                  "report-people-in-the-field.status": on
+                    ? null
+                    : humanize(item.status),
+                  "report-people-in-the-field.page": null,
+                })
+              }
               className={`rounded-xl border px-2 py-2 text-left transition-colors sm:px-3 ${
                 on
                   ? "border-foreground bg-default-soft"
@@ -212,6 +236,8 @@ export function TodayView({
       </div>
       <DrillTable
         label="People in the field"
+        loadRows={loadPeople}
+        scope={scope}
         columns={peopleColumns}
         rows={people}
         rowKey={(p) => p.profileId}
@@ -569,6 +595,7 @@ export function TodayPage() {
   });
   return (
     <CockpitPage
+      tableOwnsDownload
       title="Today"
       question={
         access.isSales
@@ -582,6 +609,10 @@ export function TodayPage() {
         {(data) => (
           <TodayView
             data={data}
+            loadPeople={async (signal) =>
+              (await fetchAnalytics("today", query, signal)).field.people
+            }
+            scope={csvHref("today", query)}
             orders={daySales.data?.kpis.find((k) => k.key === "orders")}
             link={link}
             canSetTarget={access.canSetTarget}

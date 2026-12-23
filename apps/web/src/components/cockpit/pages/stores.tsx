@@ -48,6 +48,7 @@ import {
 import {
   CockpitPage,
   DrillTable,
+  SharedDrillTable,
   EmptyState,
   KpiGrid,
   PageData,
@@ -65,20 +66,27 @@ export function storeColumns(now: number): DrillColumn<StoreRow>[] {
     {
       key: "name",
       label: "Store",
-      render: (r) => (
-        <span className="flex flex-col">
-          <span>{r.name}</span>
-          <span className="text-[12px] font-normal text-muted">
-            {r.code} · {humanize(r.channel)} · {r.territory}
-          </span>
-        </span>
-      ),
+      render: (r) => r.name,
       sort: (r) => r.name,
+    },
+    { key: "code", label: "Code", render: (r) => r.code, sort: (r) => r.code },
+    {
+      key: "channel",
+      label: "Channel",
+      render: (r) => humanize(r.channel),
+      sort: (r) => r.channel,
+    },
+    {
+      key: "territory",
+      label: "Territory",
+      render: (r) => r.territory,
+      sort: (r) => r.territory,
     },
     {
       key: "status",
       label: "Status",
       render: (r) => <StatusChip status={r.status} />,
+      text: (r) => humanize(r.status),
       sort: (r) => r.status,
     },
     {
@@ -191,8 +199,9 @@ export function StoresView({
           ]}
         />
       </Panel>
-      <Panel csvHref={csv} title="Sales by store" flush>
-        <DrillTable
+      <Panel title="Sales by store" flush>
+        <SharedDrillTable
+          csvHref={csv}
           label="Sales by store"
           initialSort={{ key: "sales", dir: "desc" }}
           columns={storeColumns(now)}

@@ -285,6 +285,8 @@ export function ListPage<T>({
   compactRow,
   empty,
   paginate = false,
+  stateKey,
+  initialSort,
   tableFilters = [],
   activeFilters = [],
   download,
@@ -293,6 +295,7 @@ export function ListPage<T>({
   onRetry,
   totals,
   children,
+  legacySelectedExport = true,
 }: {
   noun: { one: string; many: string };
   rows: T[] | null;
@@ -320,7 +323,7 @@ export function ListPage<T>({
   /** Separate report fields when a display cell groups several values. */
   exportColumns?: ReportColumn<T>[];
   rowKey: (row: T) => string;
-  rowHref?: (row: T) => string;
+  rowHref?: (row: T) => string | null;
   /** Always-visible control at the row end (e.g. an Edit button); sits outside the row link. */
   rowEnd?: (row: T) => ReactNode;
   bulkActions?: BulkAction<T>[];
@@ -343,6 +346,9 @@ export function ListPage<T>({
   empty?: { title: string; detail: string; action?: ReactNode };
   /** Complete authorized result. Shared sorting/filtering runs BEFORE paging. */
   paginate?: boolean;
+  /** Independent URL state for pages with several tables. Existing lists keep their keys. */
+  stateKey?: string;
+  initialSort?: { key: string; direction: "asc" | "desc" };
   tableFilters?: TableFilter<T>[];
   activeFilters?: ActiveFilter[];
   download?: TableDownload<T>;
@@ -353,14 +359,20 @@ export function ListPage<T>({
   totals?: ReactNode;
   /** Summary tiles/charts stay above the toolbar and table. */
   children?: ReactNode;
+  /** Legacy page-local CSV is disabled by complete-report adapters. */
+  legacySelectedExport?: boolean;
 }) {
   const location = useTableLocation();
+  const sortKey = stateKey ? `${stateKey}.sortBy` : "sortBy";
+  const directionKey = stateKey ? `${stateKey}.sortDirection` : "sortDirection";
+  const pageKey = stateKey ? `${stateKey}.page` : "page";
   const sort = {
-    key: location.get("sortBy") ?? "",
-    direction:
-      location.get("sortDirection") === "desc"
+    key: location.get(sortKey) ?? initialSort?.key ?? "",
+    direction: location.has(directionKey)
+      ? location.get(directionKey) === "desc"
         ? ("desc" as const)
-        : ("asc" as const),
+        : ("asc" as const)
+      : (initialSort?.direction ?? ("asc" as const)),
   };
   const filteredRows = rows ? filterTableRows(rows, tableFilters) : null;
   if (paginate) {
@@ -434,7 +446,9 @@ export function ListPage<T>({
       : undefined;
   const pages = total ? Math.max(1, Math.ceil(total / pageSize)) : 1;
   const actions: BulkAction<T>[] = [
-    ...(!download && (exportColumns?.length ?? columns.some((c) => c.text))
+    ...(!download &&
+    legacySelectedExport &&
+    (exportColumns?.length ?? columns.some((c) => c.text))
       ? [
           {
             label: "Export selected",
@@ -673,9 +687,9 @@ export function ListPage<T>({
             onChange={(e) => {
               const [key, direction] = e.target.value.split(":");
               setTableLocation({
-                sortBy: key ?? null,
-                sortDirection: direction ?? null,
-                page: null,
+                [sortKey]: key ?? null,
+                [directionKey]: direction ?? null,
+                [pageKey]: null,
               });
             }}
           >
@@ -843,12 +857,12 @@ export function ListPage<T>({
                       className="min-h-10 text-left font-medium"
                       onClick={() => {
                         setTableLocation({
-                          sortBy: c.key,
-                          sortDirection:
+                          [sortKey]: c.key,
+                          [directionKey]:
                             sort.key === c.key && sort.direction === "asc"
                               ? "desc"
                               : "asc",
-                          page: null,
+                          [pageKey]: null,
                         });
                       }}
                     >
@@ -869,14 +883,15 @@ export function ListPage<T>({
             <ul className={`divide-y divide-separator sm:grid ${subgrid}`}>
               {rows.map((r) => {
                 const key = rowKey(r);
+                const href = rowHref?.(r);
                 const body = (
                   <>
                     <span className="col-span-2 min-w-0 break-words text-[15px] font-medium text-foreground sm:col-span-1 sm:sticky sm:left-0 sm:z-10 sm:bg-surface">
                       <span className="block text-xs font-normal text-muted sm:hidden">
                         {primary.label}
                       </span>
-                      {rowHref ? (
-                        <Link href={rowHref(r)} className="hover:underline">
+                      {href ? (
+                        <Link href={href} className="hover:underline">
                           {primary.render(r)}
                         </Link>
                       ) : onRow ? (
@@ -913,7 +928,7 @@ export function ListPage<T>({
                     onClick={(event) => {
                       if (
                         (event.target as HTMLElement).closest(
-                          "a,button,input,select,textarea,label",
+                          "a,button,input,select,textarea,label,summary,[role=button]",
                         )
                       )
                         return;
