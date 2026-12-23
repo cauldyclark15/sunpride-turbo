@@ -1,4 +1,11 @@
 "use client";
+import { RecordsTable } from "../list-page/records-table";
+import {
+  readPartner,
+  partnerClaimColumns,
+  partnerStatementColumns,
+  partnerRemittanceColumns,
+} from "./table-columns";
 import type {
   Claim,
   Command,
@@ -299,68 +306,53 @@ export function Claims({
       <State query={query}>
         {(q) => (
           <Panel title="Claim status and settlement">
-            {q.rows.length ? (
-              <Table
-                headers={[
-                  "Reference",
-                  "Type / reason",
-                  "Amount",
-                  "Status",
-                  "Settlement",
-                ]}
-              >
-                {q.rows.map((c) => (
-                  <tr key={c.id}>
-                    <Cell>{c.claim_number}</Cell>
-                    <Cell>
-                      {words(c.kind)}
-                      <p className="mt-1 text-xs text-muted">{c.reason}</p>
-                    </Cell>
-                    <Cell>{money(c.amount_centavos)}</Cell>
-                    <Cell>
-                      {words(c.status)}
-                      {office && canWrite ? (
-                        <ActionForm
-                          title="Intake review"
-                          submitLabel="Save decision"
-                          onSubmit={(f) =>
-                            command("claims/review", {
-                              claimId: c.id,
-                              status: value(f, "status"),
-                              reason: value(f, "reason"),
-                            })
-                          }
-                        >
-                          <Field label="Decision">
-                            <select name="status" className={fieldClass}>
-                              <option value="under_review">Under review</option>
-                              <option value="evidence_requested">
-                                More evidence required
-                              </option>
-                              <option value="rejected">Rejected</option>
-                            </select>
-                          </Field>
-                          <Field label="Review reason">
-                            <input
-                              name="reason"
-                              required
-                              className={fieldClass}
-                            />
-                          </Field>
-                        </ActionForm>
-                      ) : null}
-                    </Cell>
-                    <Cell>
-                      {c.settlement_reference
-                        ? `${c.settlement_reference} · ${money(c.settled_centavos)}`
-                        : "Not settled"}
-                    </Cell>
-                  </tr>
-                ))}
-              </Table>
-            ) : (
-              <Empty>No claims submitted.</Empty>
-            )}
+            <RecordsTable
+              id="partner-claims"
+              noun={{ one: "claim", many: "claims" }}
+              rows={q.rows}
+              columns={partnerClaimColumns}
+              rowKey={(r) => r.id}
+              scope={workspace.distributor.id}
+              load={async (signal) =>
+                (
+                  await readPartner<{ rows: Claim[] }>(
+                    workspace.distributor.id,
+                    "claims",
+                    signal,
+                  )
+                ).rows
+              }
+              rowEnd={(c) => (
+                <>
+                  {office && canWrite ? (
+                    <ActionForm
+                      title="Intake review"
+                      submitLabel="Save decision"
+                      onSubmit={(f) =>
+                        command("claims/review", {
+                          claimId: c.id,
+                          status: value(f, "status"),
+                          reason: value(f, "reason"),
+                        })
+                      }
+                    >
+                      <Field label="Decision">
+                        <select name="status" className={fieldClass}>
+                          <option value="under_review">Under review</option>
+                          <option value="evidence_requested">
+                            More evidence required
+                          </option>
+                          <option value="rejected">Rejected</option>
+                        </select>
+                      </Field>
+                      <Field label="Review reason">
+                        <input name="reason" required className={fieldClass} />
+                      </Field>
+                    </ActionForm>
+                  ) : null}
+                </>
+              )}
+            />
           </Panel>
         )}
       </State>
@@ -408,21 +400,24 @@ export function Money({
               title="Statement of account"
               detail="SAP open items and due dates are visible to both parties. A pending remittance is not an applied bank receipt."
             >
-              {f.items.length ? (
-                <Table headers={["Invoice", "Due date", "Balance", "Source"]}>
-                  {f.items.map((i) => (
-                    <tr key={i.id}>
-                      <Cell>{i.invoice_number}</Cell>
-                      <Cell>{when(i.due_date)}</Cell>
-                      <Cell>{money(i.balance_centavos)}</Cell>
-                      <Cell>
-                        {i.source === "sample" ? "Mock SAP" : "SAP"} · copy{" "}
-                        {i.version}
-                      </Cell>
-                    </tr>
-                  ))}
-                </Table>
-              ) : (
+              <RecordsTable
+                id="partner-statement"
+                noun={{ one: "invoice", many: "invoices" }}
+                rows={f.items}
+                columns={partnerStatementColumns}
+                rowKey={(r) => r.id}
+                scope={workspace.distributor.id}
+                load={async (signal) =>
+                  (
+                    await readPartner<Finance>(
+                      workspace.distributor.id,
+                      "finance",
+                      signal,
+                    )
+                  ).items
+                }
+              />
+              {!f.items.length && (
                 <Empty>
                   No statement items received. This is unknown, not a certified
                   zero AR balance.
@@ -430,107 +425,94 @@ export function Money({
               )}
             </Panel>
             <Panel title="Remittances to match">
-              {f.remittances.length ? (
-                <Table
-                  headers={[
-                    "Bank reference",
-                    "Deposit",
-                    "Status",
-                    "Next action",
-                  ]}
-                >
-                  {f.remittances.map((r) => (
-                    <tr key={r.id}>
-                      <Cell>
-                        {r.deposit_reference}
-                        <p className="text-xs text-muted">
-                          {when(r.deposit_date)}
-                        </p>
-                      </Cell>
-                      <Cell>{money(r.amount_centavos)}</Cell>
-                      <Cell>
-                        {words(r.status)}
-                        {r.dispute ? (
-                          <p className="text-xs">{r.dispute}</p>
-                        ) : null}
-                      </Cell>
-                      <Cell>
-                        {office &&
-                        canWrite &&
-                        ["submitted", "matched"].includes(r.status) ? (
-                          <ActionForm
-                            title="Match to a SAP open item"
-                            submitLabel="Record allocation"
-                            onSubmit={(data) =>
-                              command("remittances/match", {
-                                remittanceId: r.id,
-                                allocations: [
-                                  {
-                                    itemId: value(data, "item"),
-                                    amountCentavos: Math.round(
-                                      number(data, "amount") * 100,
-                                    ),
-                                  },
-                                ],
-                              })
-                            }
-                          >
-                            <Field label="Statement invoice">
-                              <select name="item" className={fieldClass}>
-                                {f.items.map((i) => (
-                                  <option key={i.id} value={i.id}>
-                                    {i.invoice_number} ·{" "}
-                                    {money(i.balance_centavos)}
-                                  </option>
-                                ))}
-                              </select>
-                            </Field>
-                            <Field label="Allocation amount (₱)">
-                              <input
-                                type="number"
-                                name="amount"
-                                min="0.01"
-                                step="0.01"
-                                required
-                                className={fieldClass}
-                              />
-                            </Field>
-                          </ActionForm>
-                        ) : null}
-                        {canWrite &&
-                        ["submitted", "matched"].includes(r.status) ? (
-                          <ActionForm
-                            title="Flag a dispute"
-                            submitLabel="Send for reconciliation"
-                            onSubmit={(data) =>
-                              command("remittances/dispute", {
-                                remittanceId: r.id,
-                                reason: value(data, "reason"),
-                              })
-                            }
-                          >
-                            <Field label="Dispute reason">
-                              <input
-                                name="reason"
-                                required
-                                className={fieldClass}
-                              />
-                            </Field>
-                          </ActionForm>
-                        ) : (
-                          <p className="text-xs text-muted">
-                            {r.status === "acknowledged"
-                              ? "SAP acknowledged; await refreshed statement"
-                              : "Finance follow-up"}
-                          </p>
-                        )}
-                      </Cell>
-                    </tr>
-                  ))}
-                </Table>
-              ) : (
-                <Empty>No remittance advices yet.</Empty>
-              )}
+              <RecordsTable
+                id="partner-remittances"
+                noun={{ one: "remittance", many: "remittances" }}
+                rows={f.remittances}
+                columns={partnerRemittanceColumns}
+                rowKey={(r) => r.id}
+                scope={workspace.distributor.id}
+                load={async (signal) =>
+                  (
+                    await readPartner<Finance>(
+                      workspace.distributor.id,
+                      "finance",
+                      signal,
+                    )
+                  ).remittances
+                }
+                rowEnd={(r) => (
+                  <>
+                    {office &&
+                    canWrite &&
+                    ["submitted", "matched"].includes(r.status) ? (
+                      <ActionForm
+                        title="Match to a SAP open item"
+                        submitLabel="Record allocation"
+                        onSubmit={(data) =>
+                          command("remittances/match", {
+                            remittanceId: r.id,
+                            allocations: [
+                              {
+                                itemId: value(data, "item"),
+                                amountCentavos: Math.round(
+                                  number(data, "amount") * 100,
+                                ),
+                              },
+                            ],
+                          })
+                        }
+                      >
+                        <Field label="Statement invoice">
+                          <select name="item" className={fieldClass}>
+                            {f.items.map((i) => (
+                              <option key={i.id} value={i.id}>
+                                {i.invoice_number} · {money(i.balance_centavos)}
+                              </option>
+                            ))}
+                          </select>
+                        </Field>
+                        <Field label="Allocation amount (₱)">
+                          <input
+                            type="number"
+                            name="amount"
+                            min="0.01"
+                            step="0.01"
+                            required
+                            className={fieldClass}
+                          />
+                        </Field>
+                      </ActionForm>
+                    ) : null}
+                    {canWrite && ["submitted", "matched"].includes(r.status) ? (
+                      <ActionForm
+                        title="Flag a dispute"
+                        submitLabel="Send for reconciliation"
+                        onSubmit={(data) =>
+                          command("remittances/dispute", {
+                            remittanceId: r.id,
+                            reason: value(data, "reason"),
+                          })
+                        }
+                      >
+                        <Field label="Dispute reason">
+                          <input
+                            name="reason"
+                            required
+                            className={fieldClass}
+                          />
+                        </Field>
+                      </ActionForm>
+                    ) : (
+                      <p className="text-xs text-muted">
+                        {r.status === "acknowledged"
+                          ? "SAP acknowledged; await refreshed statement"
+                          : "Finance follow-up"}
+                      </p>
+                    )}
+                  </>
+                )}
+              />
             </Panel>
           </>
         )}

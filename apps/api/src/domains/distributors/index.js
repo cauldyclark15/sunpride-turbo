@@ -77,7 +77,7 @@ async function partners(c) {
   const { unitIds } = await scopeFilterForActor(c.db, c.actor);
   const after = c.url.searchParams.get("after") ?? "";
   const rows =
-    await c.db`select d.id,d.code,d.name,d.status,d.source,o.name as branch from distributors d left join org_units o on o.id=d.org_unit_id where (${unitIds === null} or d.org_unit_id::text in (select jsonb_array_elements_text(${JSON.stringify(unitIds ?? [])}::text::jsonb))) and d.code>${after} order by d.code limit 201`;
+    await c.db`select d.id,d.code,d.name,d.status,d.source,d.updated_at as "updatedAt",o.name as branch from distributors d left join org_units o on o.id=d.org_unit_id where (${unitIds === null} or d.org_unit_id::text in (select jsonb_array_elements_text(${JSON.stringify(unitIds ?? [])}::text::jsonb))) and d.code>${after} order by d.code limit 201`;
   return {
     rows: rows.slice(0, 200),
     next: rows.length > 200 ? rows[199].code : null,
@@ -385,7 +385,7 @@ export function install(router, platform) {
   post("claims", "claim", submitClaim);
   post("claims/review", "claim", reviewClaim, true);
   get("claims", "claim", async (c, d) => ({
-    rows: await c.db`select i.*,q.id as shared_claim_id,case when q.status in ('validated','approved','part_settled','settled','needs_evidence','rejected') then q.status else i.status end as status from distributor_claims i left join claims q on q.id=i.id where i.distributor_id=${d.id} order by i.created_at desc limit 200`,
+    rows: await c.db`select i.*,q.id as shared_claim_id,case when q.status in ('validated','approved','part_settled','settled','needs_evidence','rejected') then q.status else i.status end as status from distributor_claims i left join claims q on q.id=i.id where i.distributor_id=${d.id} order by i.created_at desc,i.id`,
     notifications:
       await c.db`select id,claim_id,message,created_at from claim_notifications where party_type='distributor' and party_id=${d.id} order by created_at desc limit 200`,
   }));

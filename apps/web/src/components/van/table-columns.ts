@@ -39,6 +39,7 @@ export function requestNext(
   w: Pick<TruckWeek, "requestStatus" | "status" | "loading">,
 ) {
   if (w.status === "reviewed") return "Closed";
+  if (w.status === "counted") return "Office to check";
   if (w.requestStatus === "submitted") return "CDM to review";
   if (w.requestStatus === "rejected") return "Salesman to revise";
   if (w.requestStatus !== "approved") return "Salesman to submit";

@@ -8,7 +8,15 @@ import {
   type RecordColumn,
 } from "../../list-page/records-table";
 import type { MoneyResponse, MoneyRow, VanRow, VansResponse } from "../types";
-import { formatPhp } from "../format";
+import { formatPhp, formatCases, formatCount } from "../format";
+const difference = (value: number | null, unit: "php" | "cases") =>
+  value == null
+    ? "Not yet"
+    : value === 0
+      ? "Balanced"
+      : unit === "php"
+        ? `${formatPhp(Math.abs(value), { cents: true })} ${value < 0 ? "short" : "over"}`
+        : `${formatCases(Math.abs(value))} ${value > 0 ? "missing" : "extra"}`;
 /** Reauthorize the same report period/scope, without using a cached download or a file endpoint. */
 async function reportRows<T>(href: string, signal: AbortSignal): Promise<T[]> {
   const url = new URL(href, window.location.origin);
@@ -89,17 +97,50 @@ export function VansRecords({
       [
         ["loadedCases", "Loaded cases"],
         ["soldCases", "Sold cases"],
-        ["returnedCases", "Returned cases"],
-        ["stockVarianceCases", "Stock difference"],
         ["voids", "Voids"],
       ] as const
     ).map(([key, label]) => fact<VanRow>(key, label, (r) => r[key])),
+    fact<VanRow>("returnedCases", "Returned to depot", (r) => r.returnedCases, {
+      text: (r) =>
+        r.returnedCases == null
+          ? "On route"
+          : `${formatCount(r.returnedCases)} cs`,
+      render: (r) =>
+        r.returnedCases == null
+          ? "On route"
+          : `${formatCount(r.returnedCases)} cs`,
+    }),
+    fact<VanRow>(
+      "customer-return-products",
+      "Customer returns: products",
+      (r) =>
+        r.customerReturns === undefined
+          ? "Not recorded"
+          : r.customerReturns.map((p) => p.name).join("; ") || "None",
+    ),
+    fact<VanRow>(
+      "customer-return-quantities",
+      "Customer returns: quantities",
+      (r) =>
+        r.customerReturns === undefined
+          ? "Not recorded"
+          : r.customerReturns.map((p) => p.quantity.display).join("; ") ||
+            "None",
+    ),
+    fact<VanRow>(
+      "stockVarianceCases",
+      "Stock difference",
+      (r) => r.stockVarianceCases,
+      {
+        text: (r) => difference(r.stockVarianceCases, "cases"),
+        render: (r) => difference(r.stockVarianceCases, "cases"),
+      },
+    ),
     ...(
       [
         ["salesCentavos", "Sales"],
         ["cashExpected", "Expected cash"],
         ["cashRemitted", "Remitted"],
-        ["variance", "Cash difference"],
         ["discountsCentavos", "Discounts"],
       ] as const
     ).map(([key, label]) =>
@@ -108,6 +149,10 @@ export function VansRecords({
         render: (r) => formatPhp(r[key], { cents: true }),
       }),
     ),
+    fact<VanRow>("variance", "Cash difference", (r) => r.variance, {
+      text: (r) => difference(r.variance, "php"),
+      render: (r) => difference(r.variance, "php"),
+    }),
     dateFact("closed", "Closed", (r) => r.closedAt),
     fact("next", "Next step", (r) =>
       r.closedAt == null

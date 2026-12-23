@@ -57,7 +57,7 @@ export async function readDamages(signal: AbortSignal, view = "") {
     signal,
   );
 }
-const columns: RecordColumn<DamageRow>[] = [
+export const damageColumns: RecordColumn<DamageRow>[] = [
   fact("name", "Product", (r) => r.productName, { primary: true }),
   fact("code", "Code", (r) => r.productCode),
   fact("trip", "Trip number", (r) => r.tripNumber),
@@ -169,7 +169,7 @@ function DamageList({ decided = false }: { decided?: boolean }) {
       id={decided ? "damage-decided" : "damage"}
       noun={{ one: "damage record", many: "damage records" }}
       rows={query.data ?? null}
-      columns={columns}
+      columns={damageColumns}
       rowKey={(r) => r.damageId}
       load={(signal) => readDamages(signal, decided ? "decided" : "")}
       error={query.error?.userMessage}

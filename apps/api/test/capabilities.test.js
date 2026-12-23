@@ -144,6 +144,7 @@ const EXPECTED = {
     "approver",
   ],
   "van.load.approve": ["super_admin", "manager", "approver"],
+  "van.load.record": ["super_admin", "admin", "operations", "checker"],
   "van.damage.approve": ["super_admin", "manager", "approver"],
   "van.void.approve": ["super_admin", "manager", "approver"],
   "van.refund.approve": ["super_admin", "manager", "approver"],

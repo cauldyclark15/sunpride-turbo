@@ -27,6 +27,21 @@ const list = {
       reviewNote: null,
       updatedAt: "v",
       lineCount: 1,
+      lines: [
+        {
+          productId: "p1",
+          name: "SAMPLE corned beef",
+          code: "SAMPLE-A",
+          uom: "PC",
+          requestedBase: 100,
+          approvedBase: 100,
+          servedBase: 80,
+          shortfallBase: 20,
+          soldBase: 48,
+          countedBase: 30,
+          varianceBase: 2,
+        },
+      ],
       totals: {
         requestedBase: 100,
         servedBase: 80,
@@ -183,6 +198,10 @@ describe("SP-0227 weekly truck stock", () => {
     expect(html).toContain("2 missing");
     expect(html).toContain("1 without reason");
     expect(html).toContain("Download");
+    for (const label of ["Requested", "Loaded", "Sold", "Counted"])
+      expect(html).toContain(label);
+    expect(html).toContain("48 PC");
+    expect(html).toContain("30 PC");
   });
   it("shows the four authorized print links and keeps stock value separate from cash due", () => {
     const html = renderToStaticMarkup(

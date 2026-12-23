@@ -2,7 +2,8 @@
 import Link from "next/link";
 import { useState } from "react";
 import { apiFetch, mutate, useApi, useLive } from "../../lib/api";
-import { RecordsTable, fact } from "../list-page/records-table";
+import { RecordsTable } from "../list-page/records-table";
+import { partnerColumns } from "./table-columns";
 import { collectTablePages } from "../list-page/table-model";
 import { useSession } from "../../lib/auth/session";
 import { Accreditation, Claims, Documents, Money } from "./finance";
@@ -197,22 +198,7 @@ function OfficeDistributors({
         onRetry={() => void partners.refetch()}
         onAdd={canAdd ? setAdding : undefined}
         rowHref={(p) => hrefWith({ id: p.id })}
-        columns={[
-          fact("name", "Distributor", (p) => p.name, { primary: true }),
-          fact("code", "Code", (p) => p.code),
-          fact("status", "Status", (p) => words(p.status), {
-            filter: "select",
-          }),
-          fact("branch", "Branch", (p) => p.branch ?? "Not assigned", {
-            filter: "select",
-          }),
-          fact("source", "Data", (p) => words(p.source), { filter: "select" }),
-          fact("next", "Next step", (p) =>
-            p.status === "accredited"
-              ? "Review orders and balances"
-              : "Review accreditation",
-          ),
-        ]}
+        columns={partnerColumns}
         rowEnd={
           canAdd
             ? (p) => (

@@ -6,10 +6,12 @@ import type { TruckWeekList } from "./weekly-truck-stock-model";
 export function WeekTable({
   list,
   onRow,
+  onAdd,
   id = "van-weeks",
 }: {
   list: TruckWeekList;
   onRow: (row: WeekSummary) => void;
+  onAdd?: () => void;
   id?: string;
 }) {
   return (
@@ -20,6 +22,7 @@ export function WeekTable({
       columns={weekColumns}
       rowKey={(w) => w.id}
       onRow={onRow}
+      onAdd={onAdd}
       scope={list.weekStart}
       load={async (signal) =>
         (

@@ -1,5 +1,8 @@
 "use client";
 
+import { WeekTable } from "./week-table";
+import { Drawer } from "../cockpit/kit/drawer";
+import { setTableLocation } from "../list-page/table-location";
 import { useState } from "react";
 import Link from "next/link";
 import { Card, FormField, Notice } from "@sunpride/ui";
@@ -12,7 +15,6 @@ import {
   addDays,
   mondayOf,
   shiftWeek,
-  varianceText,
   weekSaveBody,
   type DraftLine,
   type TruckWeek,
@@ -41,12 +43,6 @@ export function WeeklyTruckStock() {
             <Link href="/stock-requests" className={button}>
               Stock requests
             </Link>
-            <a
-              className={button}
-              href={`/api/v1/truck-weeks?weekStart=${week}&format=csv`}
-            >
-              Download CSV
-            </a>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -77,62 +73,21 @@ export function WeeklyTruckStock() {
             <p>Loading vans…</p>
           ) : (
             <>
-              <div className="grid divide-y divide-border">
-                {list.data.rows.map((r) => (
-                  <div
-                    key={r.id}
-                    className="grid gap-3 py-3 sm:grid-cols-[1fr_auto]"
-                  >
-                    <div>
-                      <strong className="text-sm">
-                        {r.seller} · {r.requestFacts?.vehicle}
-                      </strong>
-                      <p className="text-xs text-muted">
-                        {r.status === "reviewed"
-                          ? "Closed"
-                          : r.status === "counted"
-                            ? "Counted"
-                            : r.loading?.status === "closed"
-                              ? "Loaded"
-                              : "To load"}
-                      </p>
-                      <div className="mt-2 flex flex-wrap gap-4 text-sm">
-                        <span>Requested {r.totals.requestedBase}</span>
-                        <span>Loaded {r.totals.servedBase}</span>
-                        <span>{varianceText(r.totals.varianceBase)}</span>
-                        <span>Sold {r.totals.soldBase}</span>
-                        <span>Counted {r.totals.countedBase ?? "—"}</span>
-                        {r.totals.missingReasons > 0 && (
-                          <span>Reasons {r.totals.missingReasons}</span>
-                        )}
-                      </div>
-                    </div>
-                    <button
-                      className={button}
-                      onClick={() => {
-                        setOpen(r.id);
-                        setEditing(null);
-                      }}
-                    >
-                      Open {r.seller}
-                    </button>
-                  </div>
-                ))}
-              </div>
-              {!list.data.rows.length && (
-                <p className="text-sm text-muted">No vans yet</p>
-              )}
-              {list.data.canManage && (
-                <button
-                  className={`${button} w-fit`}
-                  onClick={() => {
-                    setEditing("new");
-                    setOpen(null);
-                  }}
-                >
-                  Add stock request
-                </button>
-              )}
+              <WeekTable
+                list={list.data}
+                onAdd={
+                  list.data.canManage
+                    ? () => {
+                        setEditing("new");
+                        setOpen(null);
+                      }
+                    : undefined
+                }
+                onRow={(r) => {
+                  setOpen(r.id);
+                  setEditing(null);
+                }}
+              />
               {editing && (
                 <WeekForm
                   key={editing === "new" ? "new" : editing.updatedAt}
@@ -145,14 +100,24 @@ export function WeeklyTruckStock() {
                   }}
                 />
               )}
-              {(open || selected) && !editing && (
-                <WeekDetail
-                  id={(open || selected)!}
-                  canManage={!!list.data.canLoad}
-                  canApprove={!!list.data.canApproveLoading}
-                  onEdit={setEditing}
-                />
-              )}
+              <Drawer
+                open={!!(open || selected) && !editing}
+                title="Van week"
+                wide
+                onClose={() => {
+                  setOpen(null);
+                  setTableLocation({ weekId: null });
+                }}
+              >
+                {(open || selected) && !editing && (
+                  <WeekDetail
+                    id={(open || selected)!}
+                    canManage={!!list.data.canLoad}
+                    canApprove={!!list.data.canApproveLoading}
+                    onEdit={setEditing}
+                  />
+                )}
+              </Drawer>
             </>
           )}
         </div>
