@@ -1617,7 +1617,9 @@ describe("Phones admin", () => {
     expect(view).toContain(
       "Phone blocked. Check received work before entering it again.",
     );
-    expect(view).toContain("Its saved work waits in Setup → People → Phone saves");
+    expect(view).toContain(
+      "Its saved work waits in Setup → People → Phone saves",
+    );
     expect(view).toContain("Saved before phone paused");
     expect(view).toContain("Check-in");
     expect(view).toContain("Maria Santos");

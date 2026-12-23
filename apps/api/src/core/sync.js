@@ -548,9 +548,17 @@ async function push(ctx) {
       // if the following business transaction is refused or its reply is lost.
       // No new deadline or permission is derived from the phone's wall clock.
       await tx(ctx.db, async (t) => {
-        const verified=await reauthorizeDevice(t, actor, device.id);
-        const [profile]=await t`select selling from profiles where id=${verified.actor.profileId}`;
-        const witnessActor={userId:verified.actor.userId,profileId:verified.actor.profileId,role:verified.actor.role,orgUnitId:verified.actor.orgUnitId,scopeEpoch:verified.actor.scopeEpoch,selling:profile?.selling===true};
+        const verified = await reauthorizeDevice(t, actor, device.id);
+        const [profile] =
+          await t`select selling from profiles where id=${verified.actor.profileId}`;
+        const witnessActor = {
+          userId: verified.actor.userId,
+          profileId: verified.actor.profileId,
+          role: verified.actor.role,
+          orgUnitId: verified.actor.orgUnitId,
+          scopeEpoch: verified.actor.scopeEpoch,
+          selling: profile?.selling === true,
+        };
         const digest = sha256Hex(
           canonicalJson({
             opType: op.opType,

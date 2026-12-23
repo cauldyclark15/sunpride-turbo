@@ -196,15 +196,6 @@ export function deviceHistoryReason(reason: unknown): string | null {
 }
 
 const operationLabel: Record<string, string> = {
-  "truckweek.request": "Stock request",
-  "truckweek.load": "Stock received",
-  "truckweek.check": "Stock count",
-  "sale.record": "Sale",
-  "payment.record": "Payment",
-  "cash.reconcile": "Cash count",
-  "stock.reconcile": "Stock count",
-  "trip.start": "Start day",
-  "trip.close": "End day",
   "visit.checkIn": "Check-in",
   "visit.activity": "Visit activity",
   "visit.checkOut": "Check-out",
