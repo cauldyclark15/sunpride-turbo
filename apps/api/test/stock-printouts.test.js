@@ -204,6 +204,7 @@ test("SP-0427 cashier print separates cash from stock value and reads signed pay
   ])
     expect(html).toContain(text);
   expect(html).not.toContain("LATER-NOT-SIGNED");
+  expect(html).toContain("h2,h3,h2+p{break-after:avoid}");
   expect(html).not.toMatch(
     /<th>(Asked|Approved|Load difference|Checker count)<\/th>/,
   );
