@@ -131,11 +131,6 @@ const refusalMessages: ReadonlyArray<readonly [string, string, string]> = [
     "Some linked trips are still open. Finish those trips, then close the week.",
   ],
   [
-    "conflict",
-    "This van has another open day.",
-    "This van has another open day. Open that day and finish it before starting this load.",
-  ],
-  [
     "device_unavailable",
     "This phone is assigned to another person. Ask the office to check Setup > Phones.",
     "This phone is assigned to another person. Ask the office to check Setup > Phones.",

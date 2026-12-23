@@ -111,7 +111,7 @@ describe("website refusal sweep (SP-0414)", () => {
       409,
       "conflict",
       "This van has another open day.",
-      "This van has another open day. Open that day and finish it before starting this load.",
+      "This van has another open day. Finish that day in Van trips, then start loading.",
     ],
     [
       422,
