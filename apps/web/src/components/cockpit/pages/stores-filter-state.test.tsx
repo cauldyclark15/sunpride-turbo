@@ -62,7 +62,20 @@ const fixtureRow = {
   status: "active",
   enrolmentStatus: null,
   completeness: "complete",
+  branchName: "sample-branch",
+  responsibleNames: "sample-responsible",
 };
+// The list hook now returns the complete server-filtered result; the shared
+// table applies branch/person filters before slicing its 50-row screen pages.
+const fixtureRows = [
+  ...Array.from({ length: 111 }, (_, index) => ({
+    ...fixtureRow,
+    id: `sample-customer-${index}`,
+    code: `SAMPLE-${String(index).padStart(4, "0")}`,
+  })),
+  { ...fixtureRow, id: "other-branch", branchName: "Other branch" },
+  { ...fixtureRow, id: "other-person", responsibleNames: "Other person" },
+];
 
 function navigate(href: string) {
   const url = new URL(href, "http://localhost");
@@ -96,7 +109,8 @@ beforeEach(() => {
   vi.mocked(useApi).mockImplementation((input) => {
     const key = Array.isArray(input) ? input : [];
     let data: unknown;
-    if (key[0] === "customers") data = { rows: [fixtureRow], total: 61 };
+    if (key[0] === "customers")
+      data = { rows: fixtureRows, total: fixtureRows.length, nextCursor: null };
     if (key[0] === "org") data = [];
     if (key[0] === "analytics") {
       data = analyticsFixture(key[1] as "store" | "stores", {}, NOW);
@@ -120,6 +134,8 @@ describe("SP-0258 customer list round trip", () => {
         tab,
         q: "Sample & Co + Cebu",
         page: "3",
+        sortBy: "code",
+        sortDirection: "desc",
       });
       if (tab === "list") initial.set("status", "active");
       for (const key of LIST_FILTER_KEYS) initial.set(key, `sample-${key}`);
@@ -127,10 +143,18 @@ describe("SP-0258 customer list round trip", () => {
       initial.set("distributionChannelCode", "30");
       navigate(`/customers?${initial}`);
       const before = renderPage();
+      expect(before).toContain("Showing 101–111 of 111 customers");
+      expect(before.match(/<li role="row"/g)).toHaveLength(11);
       const requestBefore = listRequest();
-      const record = [...before.matchAll(/href="([^"]*)"/g)]
+      const records = [...before.matchAll(/href="([^"]*)"/g)]
         .map((match) => match[1]!)
-        .find((href) => href.startsWith("/customers/customer?"));
+        .filter((href) => href.startsWith("/customers/customer?"));
+      expect(
+        records.map((href) =>
+          new URL(href, "http://localhost").searchParams.get("storeId"),
+        ),
+      ).toEqual(fixtureRows.slice(100, 111).map((row) => row.id));
+      const record = records[0];
       expect(record).toBeTruthy();
       navigate(record!);
       const detail = renderPage();
@@ -143,6 +167,9 @@ describe("SP-0258 customer list round trip", () => {
         Object.fromEntries(initial),
       );
       expect(listRequest()).toEqual(requestBefore);
+      expect(after).toContain("Showing 101–111 of 111 customers");
+      expect(after.match(/<li role="row"/g)).toHaveLength(11);
+      expect(after).toContain(`href="${record}"`);
       expect(after).toContain('value="Sample & Co + Cebu"');
       expect(after).toContain(
         '<option value="30" selected="">Sample channel (30)</option>',
