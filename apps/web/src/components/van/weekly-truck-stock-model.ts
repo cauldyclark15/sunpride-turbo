@@ -1,6 +1,36 @@
 /** SP-0227 weekly truck stock DTOs and pure helpers (shared with tests; no React). */
 import type { Loading } from "./stock-loading";
 import { formatDate, formatStatus, toInstant } from "../../lib/format";
+import { routeMoney, routeQuantity, routeBase } from "./route-format";
+
+export function stockCountBase(value: string, scale: string) {
+  try {
+    const base = Number(routeBase(value, scale));
+    return Number.isSafeInteger(base) ? base : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Render persisted base quantities, never their internal scale. */
+export function stockQuantity(
+  value: number | null | undefined,
+  line: { quantityScale?: string; uom: string },
+) {
+  if (value == null) return "Not counted";
+  if (!/^10*$/.test(line.quantityScale ?? "1")) return "Unit needs review";
+  return `${value < 0 ? "−" : ""}${routeQuantity(String(Math.abs(value)), line.quantityScale ?? "1", "0", line.uom)}`;
+}
+export function stockDifference(
+  value: number | null | undefined,
+  line: { quantityScale?: string; uom: string },
+) {
+  return value == null
+    ? "Not counted"
+    : value === 0
+      ? "Balanced"
+      : `${stockQuantity(Math.abs(value), line)} ${value > 0 ? "missing" : "extra"}`;
+}
 
 export type LeftoverFacts = {
   sourceWeekId: string | null;
@@ -110,8 +140,7 @@ export type TruckWeekList = {
 export function stockMoney(value: string | null | undefined): string {
   if (value == null)
     return "Unavailable until every price and count is recorded";
-  const n = BigInt(value);
-  return `PHP ${n / 100n}.${String(n % 100n).padStart(2, "0")}`;
+  return routeMoney(value);
 }
 
 export const STATUS_LABELS: Record<TruckWeek["status"], string> = {

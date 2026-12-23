@@ -5,7 +5,15 @@ import { FormField, Notice } from "@sunpride/ui";
 import { mutate, useApi } from "../../lib/api";
 import { formatTime, manilaDay } from "../../lib/format";
 import { LoadingForm } from "./stock-loading";
-import { expectedLeftText, stockMoney } from "./weekly-truck-stock-model";
+import {
+  expectedLeftText,
+  stockMoney,
+  stockQuantity,
+  stockDifference,
+  stockCountBase,
+} from "./weekly-truck-stock-model";
+import { routeBase } from "./route-format";
+import { channelLabel } from "../remittances/channels";
 import type { TruckWeek } from "./weekly-truck-stock-model";
 
 const button =
@@ -119,7 +127,17 @@ export type OfficeAuditData = {
   canClose: boolean;
   check: { id: string } | null;
   basis: { lines: OfficeAuditLine[]; cashMinor: string } | null;
-  facts: { lines: OfficeAuditLine[]; cashMinor: string } | null;
+  facts: {
+    lines: OfficeAuditLine[];
+    cashMinor: string;
+    remittances?: {
+      id: string;
+      channel: string;
+      channel_other: string | null;
+      reference_number: string;
+      amount_minor: string;
+    }[];
+  } | null;
   cashReceipt: {
     expectedMinor: string;
     receivedMinor: string;
@@ -161,9 +179,9 @@ export function OfficeAuditForm({ audit: a }: { audit: OfficeAuditData }) {
       (source?.lines ?? []).map((l) => [
         l.productId,
         l.checkerBase != null
-          ? String(l.checkerBase)
+          ? stockQuantity(l.checkerBase, { ...l, uom: "" }).trim()
           : l.salesmanBase != null
-            ? String(l.salesmanBase)
+            ? stockQuantity(l.salesmanBase, { ...l, uom: "" }).trim()
             : "",
       ]),
     ),
@@ -181,13 +199,19 @@ export function OfficeAuditForm({ audit: a }: { audit: OfficeAuditData }) {
     try {
       let details: Record<string, unknown> = {};
       if (kind === "check") {
-        if (source.lines.some((l) => !/^\d+$/.test(counts[l.productId] ?? "")))
+        if (
+          source.lines.some(
+            (l) => !/^\d+(?:\.\d+)?$/.test(counts[l.productId] ?? ""),
+          )
+        )
           throw new Error("Count every product.");
         details = {
           basisHash: a.basisHash,
           lines: source.lines.map((l) => ({
             productId: l.productId,
-            countedBase: Number(counts[l.productId]),
+            countedBase: Number(
+              routeBase(counts[l.productId]!, l.quantityScale),
+            ),
             unsoldBase: 0,
             damagedBase: 0,
             expiredBase: 0,
@@ -248,7 +272,9 @@ export function OfficeAuditForm({ audit: a }: { audit: OfficeAuditData }) {
       <div className="grid gap-3">
         {source.lines.map((l) => {
           const expected = l.loadedBase - l.soldBase;
-          const count = a.locked ? l.checkerBase : Number(counts[l.productId]);
+          const count = a.locked
+            ? l.checkerBase
+            : stockCountBase(counts[l.productId] ?? "", l.quantityScale);
           const difference =
             (a.locked || counts[l.productId] !== "") && count != null
               ? count - expected
@@ -267,13 +293,13 @@ export function OfficeAuditForm({ audit: a }: { audit: OfficeAuditData }) {
               <div className="grid grid-cols-3 gap-3 text-sm">
                 <div>
                   <span className="block text-xs text-muted">Expected</span>
-                  {expected}
+                  {stockQuantity(expected, l)}
                 </div>
                 <div>
                   <span className="block text-xs text-muted">
                     Salesman count
                   </span>
-                  {l.salesmanBase ?? "—"}
+                  {stockQuantity(l.salesmanBase, l)}
                 </div>
                 <div
                   className={
@@ -281,17 +307,11 @@ export function OfficeAuditForm({ audit: a }: { audit: OfficeAuditData }) {
                   }
                 >
                   <span className="block text-xs text-muted">Difference</span>
-                  {difference == null
-                    ? "—"
-                    : difference === 0
-                      ? "Balanced"
-                      : difference > 0
-                        ? `${difference} extra`
-                        : `${-difference} missing`}
+                  {stockDifference(difference == null ? null : -difference, l)}
                 </div>
               </div>
               {a.canCheck && !a.locked ? (
-                <FormField label="Checker count">
+                <FormField label={`Checker count (${l.uom})`}>
                   <input
                     aria-label={`Counted ${l.name}`}
                     inputMode="numeric"
@@ -305,7 +325,9 @@ export function OfficeAuditForm({ audit: a }: { audit: OfficeAuditData }) {
                   />
                 </FormField>
               ) : (
-                <p className="text-sm">Checker count {l.checkerBase ?? "—"}</p>
+                <p className="text-sm">
+                  Checker count {stockQuantity(l.checkerBase, l)}
+                </p>
               )}
             </div>
           );
@@ -383,6 +405,32 @@ export function OfficeAuditForm({ audit: a }: { audit: OfficeAuditData }) {
           </div>
         )}
       </div>
+      {a.locked && a.facts?.remittances && (
+        <section
+          className="grid gap-2 text-sm"
+          aria-label="Signed cash remittances"
+        >
+          <h4 className="font-medium">Cash remittances</h4>
+          {a.facts.remittances.map((r) => (
+            <p key={r.id}>
+              {channelLabel({
+                channel: r.channel,
+                channelOther: r.channel_other,
+              })}{" "}
+              · {r.reference_number} · {officeMoney(r.amount_minor)}
+            </p>
+          ))}
+          {!a.facts.remittances.length && <p>No cash remittances linked</p>}
+        </section>
+      )}
+      <a
+        className={`${button} w-fit`}
+        href={`/api/v1/truck-weeks/audit?id=${a.weekId}&format=print`}
+        target="_blank"
+        rel="noreferrer"
+      >
+        Print weekly check
+      </a>
       {a.canClose && !a.locked && (
         <button
           className={`${button} bg-accent text-accent-foreground`}
@@ -444,9 +492,9 @@ export function OfficeWeek({
           {(
             [
               ["request", "Stock request"],
-              ["loading", "Loading"],
-              ["count", "Stock count"],
-              ["cashier", "Stock value"],
+              ["loading", "Actual stock served"],
+              ["count", "Saturday count"],
+              ["cashier", "Cashier report"],
             ] as const
           ).map(([report, label]) => (
             <a

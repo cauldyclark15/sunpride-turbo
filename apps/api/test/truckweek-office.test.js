@@ -214,6 +214,28 @@ test("SP-0383 office request revision, adjusted approval, loading, count, cash d
   expect(frozenReceipt.receivedBy).toBe(receiptBefore.receivedBy);
   await h.db`update profiles set name=${receiptBefore.receivedBy} where id=${f.people.approver.id}`;
   expect((await detail()).status).toBe("reviewed");
+  for (const report of ["request", "loading", "count", "cashier"]) {
+    const printed = await f.call(
+      "checker",
+      `?id=${f.id}&format=print&report=${report}`,
+    );
+    expect(printed.status).toBe(200);
+    expect(printed.body).not.toMatch(/numerator|legacy weekly sheet|centavos/);
+    expect(printed.body).toContain("SAMPLE-SO-383");
+    if (report === "request")
+      expect(printed.body).toContain(
+        '<td>10</td><td class="approved"><strong>8</strong></td>',
+      );
+    if (report === "count") {
+      expect(printed.body).toContain("Checker count");
+      expect(printed.body).toContain("1 PC missing");
+    }
+    if (report === "cashier") {
+      expect(printed.body).toContain("Cash received");
+      expect(printed.body).toContain("₱1.00");
+      expect(printed.body).toContain(receiptBefore.receivedBy);
+    }
+  }
   expect(
     (
       await f.call("checker", "/check", {

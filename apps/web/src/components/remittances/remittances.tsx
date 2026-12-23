@@ -24,14 +24,8 @@ import { formatPhp } from "../cockpit/format";
  * use the confirmed amounts later.)
  */
 
-/** Mirrors `CHANNELS` in apps/api/src/domains/remittances/index.js (parity-tested). */
-export const REMITTANCE_CHANNELS = [
-  { code: "palawan", label: "Palawan Express" },
-  { code: "cebuana", label: "Cebuana Lhuillier" },
-  { code: "gcash", label: "GCash" },
-  { code: "bank_deposit", label: "Bank deposit" },
-  { code: "other", label: "Other" },
-] as const;
+import { channelLabel } from "./channels";
+export { REMITTANCE_CHANNELS, channelLabel } from "./channels";
 
 export const REMITTANCE_STATUS = {
   submitted: "Waiting for Finance",
@@ -75,14 +69,6 @@ export type RemittanceFilters = {
   salesman: string;
   status: string;
 };
-
-export function channelLabel(r: Pick<Remittance, "channel" | "channelOther">) {
-  if (r.channel === "other" && r.channelOther) return r.channelOther;
-  return (
-    REMITTANCE_CHANNELS.find((c) => c.code === r.channel)?.label ??
-    formatStatus(r.channel)
-  );
-}
 
 export function statusLabel(status: string) {
   return formatStatus(status, REMITTANCE_STATUS);

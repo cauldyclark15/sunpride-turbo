@@ -361,11 +361,11 @@ test("SP-0227 weekly truck stock: served basis, sold from van sales, Saturday co
         expect(html).toContain("Additional stock");
         expect(html).toContain("Leftover / carried over");
       } else {
-        expect(html).toContain("QUANTITY RECORD ONLY");
+        expect(html).toContain("This report does not move stock");
         expect(html).toContain("SAMPLE-T1");
       }
       if (kind === "cashier") {
-        expect(html).toContain("PHP 1250.00");
+        expect(html).toContain("₱1,250.00");
         if (process.env.SP_REPORT_PROOF_PATH)
           await Bun.write(process.env.SP_REPORT_PROOF_PATH, html);
       }

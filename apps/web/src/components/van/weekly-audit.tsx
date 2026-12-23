@@ -1,9 +1,12 @@
 "use client";
 
 import { useState, type PointerEvent } from "react";
+import { stockQuantity, stockMoney } from "./weekly-truck-stock-model";
+import { channelLabel } from "../remittances/channels";
 import { mutate, useApi } from "../../lib/api";
 
 type Pen = { strokes: number[][][] };
+type Signature = Pen | { confirmedBy: string; name: string; at: number };
 type AuditLine = {
   productId: string;
   name: string;
@@ -32,9 +35,9 @@ type Facts = {
   cashMinor: string;
   checker?: string;
   manager?: string;
-  salesmanSignature?: Pen;
-  checkerSignature?: Pen;
-  managerSignature?: Pen;
+  salesmanSignature?: Signature;
+  checkerSignature?: Signature;
+  managerSignature?: Signature;
   remittances?: {
     id: string;
     amount_minor: string;
@@ -51,7 +54,7 @@ export type WeekAudit = {
   contentHash: string | null;
   facts: Facts | null;
   basis: Facts | null;
-  check: { id: string; signature: Pen } | null;
+  check: { id: string; signature: Signature } | null;
   remittances: {
     id: string;
     amountMinor: string;
@@ -67,13 +70,13 @@ export function DrawnSignature({
   sign,
   label,
 }: {
-  sign?: Pen | null;
+  sign?: Signature | null;
   label: string;
 }) {
   return (
     <div>
       <p className="text-sm font-medium">{label}</p>
-      {sign ? (
+      {sign && "strokes" in sign ? (
         <svg
           viewBox="0 0 10000 10000"
           preserveAspectRatio="none"
@@ -90,6 +93,8 @@ export function DrawnSignature({
             />
           ))}
         </svg>
+      ) : sign && "confirmedBy" in sign ? (
+        <p className="text-sm text-muted">Confirmed by {sign.name}</p>
       ) : (
         <p className="text-sm text-muted">Not signed</p>
       )}
@@ -213,7 +218,7 @@ export function VarianceFacts({ audit }: { audit: WeekAudit }) {
                 <td>
                   <span className="block text-left">{l.name}</span>
                   <small className="block text-left text-muted">
-                    {l.code} · {l.uom} / {l.quantityScale}
+                    {l.code} · {l.uom}
                   </small>
                 </td>
                 {[
@@ -225,7 +230,7 @@ export function VarianceFacts({ audit }: { audit: WeekAudit }) {
                   l.salesmanBase,
                   l.checkerBase,
                 ].map((v, i) => (
-                  <td key={i}>{v ?? "—"}</td>
+                  <td key={i}>{stockQuantity(v, l)}</td>
                 ))}
                 <td>{l.reason || "—"}</td>
               </tr>
@@ -264,7 +269,11 @@ export function VarianceFacts({ audit }: { audit: WeekAudit }) {
                     l.empties,
                     l.postedReturnedBase,
                   ].map((v, i) => (
-                    <td key={i}>{v ?? "—"}</td>
+                    <td key={i}>
+                      {i === 4
+                        ? `${v ?? "Not counted"} containers`
+                        : stockQuantity(v, l)}
+                    </td>
                   ))}
                 </tr>
               ))}
@@ -278,11 +287,14 @@ export function VarianceFacts({ audit }: { audit: WeekAudit }) {
           aria-label="Signed cash remittances"
         >
           <h4 className="font-medium">Cash remittance</h4>
-          <p>Cash collected · {f.cashMinor} centavos</p>
+          <p>Cash collected · {stockMoney(f.cashMinor)}</p>
           {f.remittances?.map((r) => (
             <p key={r.id}>
-              {r.channel_other || r.channel} · {r.reference_number} ·{" "}
-              {r.amount_minor} centavos
+              {channelLabel({
+                channel: r.channel,
+                channelOther: r.channel_other,
+              })}{" "}
+              · {r.reference_number} · {stockMoney(r.amount_minor)}
             </p>
           ))}
           {!f.remittances && <p>Remittance details not recorded</p>}
@@ -377,7 +389,8 @@ function AuditForm({ audit: a, weekId }: { audit: WeekAudit; weekId: string }) {
         <div className="grid gap-3">
           <h4 className="font-medium">Cash remittance</h4>
           <p className="text-sm">
-            Cash collected · {a.facts?.cashMinor ?? a.basis?.cashMinor} centavos
+            Cash collected ·{" "}
+            {stockMoney(a.facts?.cashMinor ?? a.basis?.cashMinor)}
           </p>
           {a.remittances.map((r) => (
             <label className="flex gap-3 text-sm" key={r.id}>
@@ -392,7 +405,7 @@ function AuditForm({ audit: a, weekId }: { audit: WeekAudit; weekId: string }) {
                   )
                 }
               />
-              {r.channel} · {r.reference} · {r.amountMinor} centavos
+              {channelLabel(r)} · {r.reference} · {stockMoney(r.amountMinor)}
             </label>
           ))}
           {a.remittancesTruncated && (

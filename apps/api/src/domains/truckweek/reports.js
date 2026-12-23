@@ -1,4 +1,3 @@
-import { printStockRequest } from "./request-print.js";
 import { requireCapability } from "../../core/capabilities.js";
 import { invalid } from "../../core/errors.js";
 import { uuid } from "../org/model.js";
@@ -164,46 +163,5 @@ export function cashierFacts(week, lines) {
   };
 }
 
-/** @param {any} value */
-const escape = (value) =>
-  String(value ?? "—").replace(
-    /[&<>"']/g,
-    (s) =>
-      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
-        s
-      ] ?? s,
-  );
-/** @param {any} n */
-const money = (n) =>
-  n == null
-    ? "Unavailable"
-    : `PHP ${BigInt(n) / 100n}.${String(BigInt(n) % 100n).padStart(2, "0")}`;
-/** Exact scaled integer display, no mixed-unit totals. @param {number|null} n @param {any} scale */
-export function quantityText(n, scale = "1") {
-  if (n === null) return "Not counted";
-  return `${n} / ${scale}`;
-}
-/** Authorized persisted projection only. No scripts, external assets or interpolated markup.
- * @param {any} d @param {string} kind */
-export function printReport(d, kind) {
-  if (!["request", "loading", "count", "cashier"].includes(kind))
-    throw invalid("Choose a stock report.");
-  if (kind === "request" && !d.requestFacts)
-    throw invalid("Prepare the stock request first.");
-  if (kind === "request") return printStockRequest(d);
-  const title = {
-    request: "Weekly stock request",
-    loading: "Actual stock served",
-    count: "Saturday count sheet",
-    cashier: "Cashier stock reconciliation",
-  }[kind];
-  const f = d.requestFacts;
-  const body = d.lines
-    .map((/** @type {any} */ l) => {
-      const q = (/** @type {number|null} */ n) =>
-        escape(quantityText(n, l.quantityScale));
-      return `<tr><td>${escape(l.code)}<br>${escape(l.name)}</td><td>${escape(l.uom)}<br>Scale ${escape(l.quantityScale)}</td><td>${q(l.requestedBase)}</td><td>${q(l.servedBase)}</td><td>${q(l.shortfallBase)}</td><td>${q(l.soldBase)}</td><td>${q(l.countedBase)}</td><td>${q(l.varianceBase)}</td><td>${escape(l.reasonName)}<br>${escape(l.note)}</td>${kind === "cashier" ? `<td>${q(l.accountableBase)}</td><td>${escape(money(l.unitPriceMinor))}</td><td>${escape(money(l.accountableMinor))}</td>` : ""}</tr>`;
-    })
-    .join("");
-  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${escape(title)}</title><style>body{font:13px system-ui;margin:28px;color:#111}table{border-collapse:collapse;width:100%}td,th{padding:7px;border:1px solid #999;text-align:left}thead{display:table-header-group}tr{break-inside:avoid}p{line-height:1.5}.warning{border:2px solid #333;padding:10px}@page{size:landscape;margin:12mm}@media print{body{margin:0}}</style><h1>${escape(title)}</h1><p>${escape(d.seller)} · Week of ${escape(d.weekStart)} · ${escape(d.status)}<br>Truck: ${escape(f?.vehicle)} · ${escape(f?.plate)} · Issuing depot: ${escape(f?.depot)}<br>SAP sales order reference: ${escape(f?.sapOrderReference)}<br>Approved plan versions: ${escape(f?.plans?.map((/** @type {any} */ p) => p.version).join(", "))}<br>Included POS trips: ${escape(f?.trips?.map((/** @type {any} */ t) => t.number).join(", ") || "None linked")}</p><p class="warning">${d.loading ? `Loading: ${escape(d.loading.number)} · ${escape(d.loading.status)}. Recorded loads move stock from depot to van.` : "QUANTITY RECORD ONLY — this legacy weekly sheet does not move stock into the van or return it to storage."} ${d.status === "reviewed" ? "Closed copy; original report facts retained." : "Provisional; quantities can still change."}</p><p>Quantities are scaled base units: numerator / scale (for example 1250 / 1000 = 1.250 of the named unit). Do not add different products or units.</p><table><thead><tr><th>Product</th><th>Unit / scale</th><th>Requested</th><th>Served</th><th>Shortfall</th><th>Net POS quantity</th><th>Counted remainder</th><th>Difference</th><th>Reason / note</th>${kind === "cashier" ? "<th>To account for</th><th>Price per unit</th><th>Stock accountability value</th>" : ""}</tr></thead><tbody>${body}</tbody></table>${kind === "cashier" ? `<p>Basis: actually served minus counted remainder. Difference: served minus net POS quantity minus counted remainder. Pricing channel: ${escape(f?.priceChannel ?? "Base condition")} at the start of the week. Line amounts rounded half-up to centavos.</p><p>Stock accountability value: <strong>${escape(money(d.cashier.amountMinor))}</strong><br>POS invoices excluding voids: ${escape(money(d.pos?.invoicesMinor))}<br>POS recorded refunds: ${escape(money(d.pos?.refundsMinor))}</p><p>This stock value is not cash due or a receipt for money. Credit, discounts, customer refunds and remittances remain separate. Missing prices or a missing/extra-stock count prevent a complete amount; no partial total is certified. ${d.lines.some((/** @type {any} */ l) => l.priceSource === "sap_sample") ? "SAMPLE PRICES — not client pricing." : ""}</p>` : ""}<p>Counted: ${escape(d.countedAt ? new Date(d.countedAt).toISOString() : null)} · Checked: ${escape(d.reviewedAt ? new Date(d.reviewedAt).toISOString() : null)}<br>Office note: ${escape(d.reviewNote)}</p><p>Salesman ____________________ Warehouse ____________________ Cashier ____________________</p></html>`;
-}
+export { printReport } from "./weekly-print.js";
+export { quantityText } from "./display.js";

@@ -113,7 +113,7 @@ describe("SP-0383 office week", () => {
     for (const text of [
       "Salesman count",
       "Checker count",
-      "1 missing",
+      "1 PC missing",
       "Sample cashier",
       "Cash sales + collections − refunds",
       "₱4.00",
@@ -129,7 +129,7 @@ describe("SP-0383 office week", () => {
     );
     for (const text of [
       "Closed",
-      "1 missing",
+      "1 PC missing",
       "Checker count 16",
       "Sample cashier",
       "₱4.00",

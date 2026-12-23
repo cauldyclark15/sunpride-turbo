@@ -45,46 +45,59 @@ vi.mock("../../lib/api", () => ({
   mutate: vi.fn(),
   useLive: vi.fn(),
   useApi: (key: string[]) => ({
-    data: key[1] === "day" ? {day:"2026-11-16",visits:[],totals:{visits:0,salesMinor:"0",collectionsMinor:"0",returnedBase:"0"}} : key[1] === "audit" ? undefined :
-      key[1] === "detail"
+    data:
+      key[1] === "day"
         ? {
-            ...list.rows[0],
-            cashier: { amountMinor: "125000" },
-            lines: [
-              {
-                productId: "p1",
-                name: "SAMPLE corned beef",
-                code: "SAMPLE-A",
-                uom: "PC",
-                requestedBase: 100,
-                servedBase: 80,
-                shortfallBase: 20,
-                soldBase: 48,
-                expectedLeftBase: 32,
-                countedBase: 30,
-                varianceBase: 2,
-                reasonName: "Missing",
-                note: "Two short",
-              },
-              {
-                productId: "p2",
-                name: "SAMPLE never loaded",
-                code: "SAMPLE-B",
-                uom: "PC",
-                requestedBase: 0,
-                servedBase: 0,
-                shortfallBase: 0,
-                soldBase: 24,
-                expectedLeftBase: -24,
-                countedBase: 0,
-                varianceBase: -24,
-                reasonName: null,
-                needsReason: true,
-                note: null,
-              },
-            ],
+            day: "2026-11-16",
+            visits: [],
+            totals: {
+              visits: 0,
+              salesMinor: "0",
+              collectionsMinor: "0",
+              returnedBase: "0",
+            },
           }
-        : list,
+        : key[1] === "audit"
+          ? undefined
+          : key[1] === "detail"
+            ? {
+                ...list.rows[0],
+                cashier: { amountMinor: "125000" },
+                lines: [
+                  {
+                    productId: "p1",
+                    name: "SAMPLE corned beef",
+                    code: "SAMPLE-A",
+                    uom: "PC",
+                    requestedBase: 100,
+                    servedBase: 80,
+                    shortfallBase: 20,
+                    soldBase: 48,
+                    expectedLeftBase: 32,
+                    countedBase: 30,
+                    varianceBase: 2,
+                    reasonName: "Missing",
+                    note: "Two short",
+                  },
+                  {
+                    productId: "p2",
+                    name: "SAMPLE never loaded",
+                    code: "SAMPLE-B",
+                    uom: "PC",
+                    requestedBase: 0,
+                    servedBase: 0,
+                    shortfallBase: 0,
+                    soldBase: 24,
+                    expectedLeftBase: -24,
+                    countedBase: 0,
+                    varianceBase: -24,
+                    reasonName: null,
+                    needsReason: true,
+                    note: null,
+                  },
+                ],
+              }
+            : list,
     error: null,
   }),
 }));
@@ -179,13 +192,13 @@ describe("SP-0227 weekly truck stock", () => {
     );
     for (const report of ["request", "loading", "count", "cashier"])
       expect(html).toContain(`format=print&amp;report=${report}`);
-    expect(html).toContain("PHP 1250.00");
+    expect(html).toContain("₱1,250.00");
     expect(html).toContain("not cash due");
     expect(html).toContain("SAMPLE corned beef");
   });
   it("never rounds a large centavo total through a floating-point number", () => {
-    expect(stockMoney("90071992547409931")).toBe("PHP 900719925474099.31");
-    expect(stockMoney("0")).toBe("PHP 0.00");
+    expect(stockMoney("90071992547409931")).toBe("₱900,719,925,474,099.31");
+    expect(stockMoney("0")).toBe("₱0.00");
     expect(stockMoney(null)).toContain("Unavailable");
   });
   it("sends stock reason add and retire commands", () => {

@@ -30,7 +30,7 @@ import {
   remainingStock,
   requestAudit,
 } from "./requests.js";
-import { signature, fieldChecks, installAudit } from "./audit.js";
+import { signature, fieldChecks, installAudit, readAudit } from "./audit.js";
 import { writeAudit } from "../org/audit.js";
 import { fieldLoads, installPhoneLoading } from "./phone-loading.js";
 import { installOffice, officeCheck, receiveWeekCash, closeOfficeWeek } from "./office.js";
@@ -421,7 +421,15 @@ export async function weekRead(c) {
         String(c.url.searchParams.get("id")),
         cc.actor.role === "sales_encoder" ? "stock.request.read" : "van.read",
       );
-      return { one: await weekDetail(db, w) };
+      const one = await weekDetail(db, w);
+      const report = c.url.searchParams.get("report") ?? "count";
+      // Read the checker's count and cash receipt in the same authorized transaction.
+      // Locked reports use their frozen facts, not later remittance choices.
+      return {
+        one: c.url.searchParams.get("format") === "print" && ["count", "cashier"].includes(report)
+          ? { ...one, audit: await readAudit(cc, w) }
+          : one,
+      };
     }
     const all = await listWeeks(cc);
     const exportRows = [CSV_HEAD];

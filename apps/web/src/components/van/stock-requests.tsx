@@ -6,6 +6,7 @@ import { Card, FormField, Notice, Pager } from "@sunpride/ui";
 import { mutate, useApi, useLive } from "../../lib/api";
 import { formatDate, formatDateTime } from "../../lib/format";
 import type { TruckWeek, LeftoverFacts } from "./weekly-truck-stock-model";
+import { stockQuantity } from "./weekly-truck-stock-model";
 import { RequestDecision } from "./stock-request-review";
 
 const button =
@@ -52,13 +53,15 @@ export function LeftoverTable({ facts }: { facts?: LeftoverFacts | null }) {
             ).map(([key, label]) => (
               <div key={key}>
                 <dt className="text-xs text-muted">{label}</dt>
-                <dd className="tabular-nums">{l.quantities?.[key] ?? "—"}</dd>
+                <dd className="tabular-nums">
+                  {l.quantities ? stockQuantity(l.quantities[key], l) : "—"}
+                </dd>
               </div>
             ))}
             <div>
               <dt className="text-xs text-muted">Total</dt>
               <dd className="tabular-nums">
-                {l.totalBase}
+                {stockQuantity(l.totalBase, l)}
                 {!l.quantities && (
                   <span className="block text-xs text-muted">Unclassified</span>
                 )}
@@ -256,8 +259,15 @@ export function RequestEditor({
                         {l.code} · {l.uom}
                       </span>
                     </span>
-                    <span className="tabular-nums">
-                      {approved ? (l.approvedBase ?? "—") : l.requestedBase}
+                    <span className="text-right tabular-nums">
+                      <strong className="block">
+                        {!approved || l.approvedBase == null
+                          ? "Not approved"
+                          : `Approved ${stockQuantity(l.approvedBase, l)}`}
+                      </strong>
+                      <span className="block text-xs text-muted">
+                        Asked {stockQuantity(l.requestedBase, l)}
+                      </span>
                     </span>
                   </div>
                 ))}

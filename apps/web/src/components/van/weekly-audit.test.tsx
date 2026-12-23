@@ -84,6 +84,23 @@ it("shows independent counts, server variance, signatures and immutable state wi
   expect(html).not.toContain("contenteditable");
   expect(html).toContain("31");
   expect(html).toContain("30");
+  const confirmed = renderToStaticMarkup(
+    <VarianceFacts
+      audit={{
+        ...sample,
+        facts: {
+          ...sample.facts!,
+          checkerSignature: {
+            confirmedBy: "sample-checker",
+            name: "SAMPLE checker",
+            at: 1,
+          },
+        },
+      }}
+    />,
+  );
+  expect(confirmed).toContain("Confirmed by SAMPLE checker");
+  expect(confirmed.match(/<polyline/g)).toHaveLength(2);
 });
 it("keeps the signed cash details visible after locking, not later remittance choices", () => {
   const html = renderToStaticMarkup(
@@ -114,7 +131,7 @@ it("keeps the signed cash details visible after locking, not later remittance ch
     />,
   );
   expect(html).toContain("Signed cash remittances");
-  expect(html).toContain("Cash collected · 7000 centavos");
+  expect(html).toContain("Cash collected · ₱70.00");
   expect(html).toContain("SAMPLE centre");
   expect(html).toContain("SIGNED-REFERENCE");
   expect(html).not.toContain("LATER-REFERENCE");

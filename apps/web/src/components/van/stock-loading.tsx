@@ -4,6 +4,8 @@ import { useState } from "react";
 import { Card, FormField, Notice } from "@sunpride/ui";
 import { mutate, useApi } from "../../lib/api";
 import type { TruckWeek, TruckWeekList } from "./weekly-truck-stock-model";
+import { stockQuantity } from "./weekly-truck-stock-model";
+import { routeBase } from "./route-format";
 
 export type Loading = {
   number: string;
@@ -30,33 +32,40 @@ const button =
 export function loadingLines(
   values: Record<string, string>,
   photos: Record<string, string> = {},
+  scales: Record<string, string> = {},
 ) {
   const lines = Object.entries(values)
     .filter(([, value]) => value.trim() !== "")
     .map(([productId, value]) => {
-      if (
-        !/^\d+$/.test(value.trim()) ||
-        !Number.isSafeInteger(Number(value)) ||
-        Number(value) > 100000000
-      )
-        throw new Error("Enter whole quantities from zero.");
+      const base = Number(routeBase(value.trim(), scales[productId] ?? "1"));
+      if (!Number.isSafeInteger(base) || base > 100000000)
+        throw new Error("Check the loaded quantity.");
       return {
         productId,
-        loadedBase: Number(value),
+        loadedBase: base,
         ...(photos[productId] ? { photoFileId: photos[productId] } : {}),
       };
     });
   if (!lines.length) throw new Error("Enter at least one loaded quantity.");
   return lines;
 }
-export function loadDifference(value: number | null) {
+export function loadDifference(
+  value: number | null,
+  line?: { quantityScale?: string; uom: string },
+) {
+  const amount =
+    value == null
+      ? ""
+      : line
+        ? stockQuantity(Math.abs(value), line)
+        : String(Math.abs(value));
   return value === null
     ? "Not entered"
     : value === 0
       ? "As approved"
       : value < 0
-        ? `${-value} less`
-        : `${value} more`;
+        ? `${amount} less`
+        : `${amount} more`;
 }
 
 export function StockLoading({ list }: { list: TruckWeekList }) {
@@ -156,7 +165,16 @@ export function LoadingForm({
     try {
       const body = approve
         ? { id: w.id, baseUpdatedAt: w.updatedAt, tripId }
-        : { id: w.id, lines: loadingLines(values, photos) };
+        : {
+            id: w.id,
+            lines: loadingLines(
+              values,
+              photos,
+              Object.fromEntries(
+                w.lines.map((l) => [l.productId, l.quantityScale ?? "1"]),
+              ),
+            ),
+          };
       const requestKey = key ?? crypto.randomUUID();
       setKey(requestKey);
       await mutate(
@@ -264,22 +282,26 @@ export function LoadingForm({
               <div className="grid grid-cols-2 gap-3 text-sm tabular-nums sm:grid-cols-4">
                 <span>
                   <small className="block text-muted">Requested</small>
-                  {l.requestedBase}
+                  {stockQuantity(l.requestedBase, l)}
                 </span>
                 <span>
                   <small className="block text-muted">Approved</small>
-                  {actual?.approvedBase ?? l.approvedBase ?? l.requestedBase}
+                  {actual?.approvedBase == null && l.approvedBase == null
+                    ? "Not approved"
+                    : stockQuantity(actual?.approvedBase ?? l.approvedBase, l)}
                 </span>
                 <span
                   className={
                     actual?.loadedBase != null &&
-                    actual.loadedBase !== l.requestedBase
+                    actual.loadedBase !== actual.approvedBase
                       ? "rounded bg-warning/15 px-2 font-semibold"
                       : ""
                   }
                 >
                   <small className="block text-muted">Loaded</small>
-                  {actual?.loadedBase ?? "—"}
+                  {actual?.loadedBase == null
+                    ? "—"
+                    : stockQuantity(actual.loadedBase, l)}
                 </span>
                 <span
                   className={
@@ -290,14 +312,16 @@ export function LoadingForm({
                   }
                 >
                   <small className="block text-muted">Salesman</small>
-                  {actual?.confirmedBase ?? "Waiting"}
+                  {actual?.confirmedBase == null
+                    ? "Waiting"
+                    : stockQuantity(actual.confirmedBase, l)}
                 </span>
               </div>
               {actual && entered ? (
                 <>
                   <p className="text-sm">
-                    {loadDifference(actual.varianceBase)} · Van stock{" "}
-                    {actual.vanOnHandBase}
+                    {loadDifference(actual.varianceBase, l)} · Van stock{" "}
+                    {stockQuantity(actual.vanOnHandBase, l)}
                   </p>
                   {actual.photoFileId && (
                     <a
@@ -312,7 +336,7 @@ export function LoadingForm({
                 </>
               ) : loading && canManage ? (
                 <>
-                  <FormField label="Loaded quantity">
+                  <FormField label={`Loaded quantity (${l.uom})`}>
                     <input
                       aria-label={`Loaded ${l.name}`}
                       inputMode="numeric"

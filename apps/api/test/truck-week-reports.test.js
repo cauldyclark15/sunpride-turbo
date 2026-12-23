@@ -25,7 +25,7 @@ test("SP-0227 cashier uses served less counted and scaled governed prices with e
     cashierFacts(week, [{ ...line, servedBase: 1, countedBase: 0 }])
       .amountMinor,
   ).toBe("3");
-  expect(quantityText(1250, "1000")).toBe("1250 / 1000");
+  expect(quantityText(1250, "1000")).toBe("1.25");
   expect(quantityText(null)).toBe("Not counted");
 });
 
@@ -75,7 +75,7 @@ test("SP-0227 paper escapes stored text, discloses sample prices and refuses an 
   const html = printReport(d, "cashier");
   expect(html).toContain("&lt;script&gt;");
   expect(html).not.toContain("<script>");
-  expect(html).toContain("PHP 1250.00");
+  expect(html).toContain("₱1,250.00");
   expect(html).toContain("SAMPLE PRICES");
   expect(html).toContain("does not move stock");
   expect(() => printReport({ ...d, requestFacts: null }, "request")).toThrow(
