@@ -5,15 +5,11 @@ import { formatDate } from "../../lib/format";
 
 import Link from "next/link";
 
-import { useState } from "react";
-import {
-  pesoText,
-  teamDailySalesCsv,
-  teamPrioritiesCsv,
-} from "../../lib/daily-sales";
+import { pesoText } from "../../lib/daily-sales";
+import { DataTable, type DataColumn } from "../list-page/data-table";
 import { useReport } from "./report-api";
 import type { TeamCockpit, TeamDsr } from "./depth-model";
-import { metaParts, type SupervisionFilters } from "./supervision-model";
+import type { SupervisionFilters } from "./supervision-model";
 
 export function Sparkline({
   values,
@@ -61,6 +57,119 @@ export function MyTeam({ filters }: { filters: SupervisionFilters }) {
     <p role="status">Loading team priorities…</p>
   );
 }
+
+type PriorityRow = TeamCockpit["rows"][number] & { id: string };
+
+function priorityColumns(canPrepare: boolean): DataColumn<PriorityRow>[] {
+  const count = (
+    key: string,
+    label: string,
+    value: (r: PriorityRow) => number,
+  ): DataColumn<PriorityRow> => ({
+    key,
+    label,
+    align: "right",
+    sortValue: value,
+    render: value,
+  });
+  const report = (r: PriorityRow) =>
+    r.darMissing
+      ? canPrepare
+        ? "Prepare missing DAR"
+        : "View missing DAR"
+      : "View report";
+  return [
+    { key: "name", label: "Person", primary: true, render: (r) => r.name },
+    {
+      key: "position",
+      label: "Position",
+      filter: true,
+      render: (r) => r.position ?? "Position needs setup",
+    },
+    {
+      key: "channel",
+      label: "Channel",
+      filter: true,
+      render: (r) => r.channel,
+    },
+    count("planned", "Planned today", (r) => r.today.planned),
+    count("visited", "Visited today", (r) => r.today.visited),
+    count("productive", "Productive today", (r) => r.today.productive),
+    {
+      key: "standard",
+      label: "Call standard",
+      sortValue: (r) => r.today.standard,
+      render: (r) =>
+        r.today.standard === null
+          ? "Call standard needs setup"
+          : `${r.today.standard} calls required`,
+    },
+    count("week", "Visited this week", (r) => r.week.visited),
+    count("priorWeek", "Visited prior week", (r) => r.week.priorVisited),
+    count("weekPlanned", "Planned this week", (r) => r.week.planned),
+    count("weekProductive", "Productive this week", (r) => r.week.productive),
+    {
+      key: "workWith",
+      label: "Work-With",
+      sortValue: (r) => r.workWith.done,
+      text: (r) =>
+        `${r.workWith.done} / ${r.workWith.required ?? "Needs setup"}`,
+      render: (r) => (
+        <Link href={r.actions.workWith} className="underline">
+          {r.workWith.done} / {r.workWith.required ?? "Needs setup"}
+        </Link>
+      ),
+    },
+    {
+      key: "actions",
+      label: "Actions",
+      sortValue: (r) => r.overdue,
+      text: (r) => `${r.talkActions} open · ${r.overdue} overdue`,
+      render: (r) => (
+        <Link
+          href={r.actions.talk}
+          className={`underline ${r.overdue ? "text-danger" : ""}`}
+        >
+          {r.talkActions} open · {r.overdue} overdue
+        </Link>
+      ),
+    },
+    {
+      key: "perDiem",
+      label: "Per diem",
+      sortValue: (r) => r.perDiemWaiting,
+      text: (r) => `${r.perDiemWaiting} waiting`,
+      render: (r) => (
+        <Link href={r.actions.perDiem} className="underline">
+          {r.perDiemWaiting} waiting
+        </Link>
+      ),
+    },
+    {
+      key: "dar",
+      label: "DAR",
+      filter: true,
+      text: report,
+      render: (r) => (
+        <Link
+          href={r.actions.report}
+          className={`underline ${r.darMissing ? "text-danger" : ""}`}
+        >
+          {report(r)}
+        </Link>
+      ),
+    },
+    {
+      key: "trend",
+      label: "Trend",
+      text: (r) => r.trend.join(", "),
+      render: (r) => (
+        <Sparkline values={r.trend} label={`${r.name}: calls this week`} />
+      ),
+    },
+  ];
+}
+
 export function MyTeamView({
   report,
   canPrepare = false,
@@ -73,10 +182,7 @@ export function MyTeamView({
       className="grid gap-4 rounded-xl border border-border p-5"
       aria-label="My team today and this week"
     >
-      <Toolbar
-        filename={`team-priorities-${report.serviceDate}`}
-        csv={teamPrioritiesCsv(report)}
-      />
+      <PrintButton />
       <div>
         <h2 className="text-lg font-semibold">My team today and this week</h2>
         <p className="text-sm text-muted">
@@ -87,92 +193,14 @@ export function MyTeamView({
       {report.rows.length === 0 ? (
         <p>No active people in this scope. Assign a team in Setup.</p>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr>
-                {[
-                  "Person",
-                  "Today: planned / visited / productive",
-                  "Week / prior week",
-                  "Work-With",
-                  "Actions",
-                  "Per diem",
-                  "DAR",
-                  "Trend",
-                ].map((s) => (
-                  <th key={s} className="p-3 font-medium">
-                    {s}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {report.rows.map((r) => (
-                <tr
-                  key={r.profileId}
-                  className="border-t border-border align-top"
-                >
-                  <td className="p-3">
-                    <Link href={r.actions.day} className="underline">
-                      {r.name}
-                    </Link>
-                    <p className="text-xs text-muted">
-                      {metaParts(
-                        r.position ?? "Position needs setup",
-                        r.channel,
-                      )}
-                    </p>
-                  </td>
-                  <td className="p-3 tabular-nums">
-                    {r.today.planned} / {r.today.visited} / {r.today.productive}
-                    <p className="text-xs text-muted">
-                      {r.today.standard === null
-                        ? "Call standard needs setup"
-                        : `${r.today.standard} calls required`}
-                    </p>
-                  </td>
-                  <td className="p-3 tabular-nums">
-                    {r.week.visited} / {r.week.priorVisited}
-                    <p className="text-xs text-muted">
-                      {r.week.planned} planned · {r.week.productive} productive
-                    </p>
-                  </td>
-                  <td className="p-3">
-                    <Link href={r.actions.workWith} className="underline">
-                      {r.workWith.done} / {r.workWith.required ?? "Needs setup"}
-                    </Link>
-                  </td>
-                  <td className={`p-3 ${r.overdue ? "text-danger" : ""}`}>
-                    <Link href={r.actions.talk} className="underline">
-                      {r.talkActions} open · {r.overdue} overdue
-                    </Link>
-                  </td>
-                  <td className="p-3">
-                    <Link href={r.actions.perDiem} className="underline">
-                      {r.perDiemWaiting} waiting
-                    </Link>
-                  </td>
-                  <td className={`p-3 ${r.darMissing ? "text-danger" : ""}`}>
-                    <Link href={r.actions.report} className="underline">
-                      {r.darMissing
-                        ? canPrepare
-                          ? "Prepare missing DAR"
-                          : "View missing DAR"
-                        : "View report"}
-                    </Link>
-                  </td>
-                  <td className="p-3">
-                    <Sparkline
-                      values={r.trend}
-                      label={`${r.name}: calls this week`}
-                    />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataTable
+          id="team-priorities"
+          noun="person"
+          many="people"
+          rows={report.rows.map((r) => ({ ...r, id: r.profileId }))}
+          columns={priorityColumns(canPrepare)}
+          rowHref={(r) => r.actions.day}
+        />
       )}
       <p className="text-xs text-muted">{report.definition}</p>
     </section>
@@ -192,6 +220,9 @@ export function TeamSales({
     <p role="status">Loading whole-team sales…</p>
   );
 }
+
+type SalesRow = TeamDsr["rows"][number] & { id: string };
+
 export function TeamSalesView({
   report,
   onPerson,
@@ -199,41 +230,83 @@ export function TeamSalesView({
   report: TeamDsr;
   onPerson: (id: string) => void;
 }) {
-  const [sort, setSort] = useState<"mtdSales" | "todaySales" | "prior">(
-    "mtdSales",
-  );
   const trendDates = [
     ...new Set(report.rows.flatMap((r) => r.trend.map((t) => t.date))),
   ].sort();
+  const money = (
+    key: string,
+    label: string,
+    value: (r: SalesRow) => number | null,
+  ): DataColumn<SalesRow> => ({
+    key,
+    label,
+    align: "right",
+    sortValue: value,
+    render: (r) => {
+      const amount = value(r);
+      return amount === null ? "Not set" : pesoText(amount);
+    },
+  });
+  const next = (r: SalesRow) =>
+    r.target === null ? "Set target" : "Review calls";
+  const columns: DataColumn<SalesRow>[] = [
+    { key: "name", label: "Salesman", primary: true, render: (r) => r.name },
+    money("today", "Today", (r) => r.todaySales),
+    money("dailyTarget", "Daily target", (r) => r.dailyTarget),
+    money("mtd", "Month to date", (r) => r.mtdSales),
+    money("target", "Monthly target", (r) => r.target),
+    money("balance", "Balance to sell", (r) => r.balanceToSell),
+    money("prior", "Prior MTD", (r) => r.prior),
+    { key: "calls", label: "Calls", align: "right", render: (r) => r.calls },
+    {
+      key: "productive",
+      label: "Productive calls",
+      align: "right",
+      render: (r) => r.productive,
+    },
+    {
+      key: "trend",
+      label: "MTD trend",
+      text: (r) => r.trend.map((t) => pesoText(t.cumulative)).join(", "),
+      render: (r) => (
+        <Sparkline
+          values={r.trend.map((t) => t.cumulative)}
+          label={`${r.name}: cumulative sales this month`}
+        />
+      ),
+    },
+    {
+      key: "next",
+      label: "Next action",
+      filter: true,
+      text: next,
+      render: (r) => (
+        <Link
+          className="underline"
+          href={
+            r.target === null
+              ? "/analytics?view=sales"
+              : `/activity-reports?profileId=${r.profileId}&date=${report.serviceDate}`
+          }
+        >
+          {next(r)}
+        </Link>
+      ),
+    },
+  ];
   return (
     <section className="grid gap-4" aria-label="Whole team daily sales">
-      <Toolbar
-        filename={`dsr-team-${report.serviceDate}`}
-        csv={teamDailySalesCsv(report)}
-      />
-      <div className="flex flex-wrap justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold">Whole team · daily sales</h2>
-          <p className="text-sm">
-            Today {pesoText(report.totals.todaySales)} · MTD{" "}
-            {pesoText(report.totals.mtdSales)} · Target{" "}
-            {report.totals.target === null
-              ? "Needs setup"
-              : pesoText(report.totals.target)}{" "}
-            · Prior MTD {pesoText(report.totals.prior)}
-          </p>
-        </div>
-        <label>
-          Sort by{" "}
-          <select
-            value={sort}
-            onChange={(e) => setSort(e.target.value as typeof sort)}
-          >
-            <option value="mtdSales">Month to date</option>
-            <option value="todaySales">Today</option>
-            <option value="prior">Prior period</option>
-          </select>
-        </label>
+      <PrintButton />
+      <div>
+        <h2 className="text-lg font-semibold">Whole team · daily sales</h2>
+        <p className="text-sm">
+          Today {pesoText(report.totals.todaySales)} · MTD{" "}
+          {pesoText(report.totals.mtdSales)} · Target{" "}
+          {report.totals.target === null
+            ? "Needs setup"
+            : pesoText(report.totals.target)}{" "}
+          · Prior MTD {pesoText(report.totals.prior)}
+        </p>
       </div>
       <SummaryStrip
         label="Team sales at a glance"
@@ -269,101 +342,24 @@ export function TeamSalesView({
           ]}
         />
       </div>
-      <div className="min-w-0 overflow-x-auto rounded-2xl border border-border">
-        <table className="w-full text-left text-[13px] [&_td]:whitespace-nowrap">
-          <thead>
-            <tr>
-              {[
-                "Salesman",
-                "Today / target",
-                "MTD / target",
-                "Balance to sell",
-                "Prior MTD",
-                "Calls / productive",
-                "MTD trend",
-                "Next action",
-              ].map((s) => (
-                <th className="p-3" key={s}>
-                  {s}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {[...report.rows]
-              .sort((a, b) => b[sort] - a[sort])
-              .map((r) => (
-                <tr key={r.profileId} className="border-t border-border">
-                  <td className="p-3">
-                    <button
-                      type="button"
-                      onClick={() => onPerson(r.profileId)}
-                      className="underline"
-                    >
-                      {r.name}
-                    </button>
-                  </td>
-                  <td className="p-3">
-                    {pesoText(r.todaySales)} /{" "}
-                    {r.dailyTarget === null
-                      ? "Not set"
-                      : pesoText(r.dailyTarget)}
-                  </td>
-                  <td className="p-3">
-                    {pesoText(r.mtdSales)} /{" "}
-                    {r.target === null ? "Not set" : pesoText(r.target)}
-                  </td>
-                  <td className="p-3">{pesoText(r.balanceToSell)}</td>
-                  <td className="p-3">{pesoText(r.prior)}</td>
-                  <td className="p-3">
-                    {r.calls} / {r.productive}
-                  </td>
-                  <td className="p-3">
-                    <Sparkline
-                      values={r.trend.map((t) => t.cumulative)}
-                      label={`${r.name}: cumulative sales this month`}
-                    />
-                  </td>
-                  <td className="p-3">
-                    <Link
-                      className="underline"
-                      href={
-                        r.target === null
-                          ? "/analytics?view=sales"
-                          : `/activity-reports?profileId=${r.profileId}&date=${report.serviceDate}`
-                      }
-                    >
-                      {r.target === null ? "Set target" : "Review calls"}
-                    </Link>
-                  </td>
-                </tr>
-              ))}
-          </tbody>
-        </table>
-      </div>
+      <DataTable
+        id="team-sales"
+        noun="salesman"
+        many="salesmen"
+        rows={[...report.rows]
+          .sort((a, b) => b.mtdSales - a.mtdSales)
+          .map((r) => ({ ...r, id: r.profileId }))}
+        columns={columns}
+        onRow={(r) => onPerson(r.profileId)}
+      />
       <p className="text-xs text-muted">{report.definition}</p>
     </section>
   );
 }
 
-function Toolbar({ filename, csv }: { filename: string; csv: string }) {
+function PrintButton() {
   return (
     <div className="flex gap-3 print:hidden">
-      <button
-        type="button"
-        onClick={() => {
-          const url = URL.createObjectURL(
-            new Blob([csv], { type: "text/csv;charset=utf-8" }),
-          );
-          const a = document.createElement("a");
-          a.href = url;
-          a.download = filename + ".csv";
-          a.click();
-          setTimeout(() => URL.revokeObjectURL(url), 1000);
-        }}
-      >
-        Export CSV
-      </button>
       <button type="button" onClick={() => window.print()}>
         Print / Save PDF
       </button>

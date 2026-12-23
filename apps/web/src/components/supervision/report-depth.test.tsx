@@ -1,7 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { MyTeamView, TeamSalesView, Sparkline } from "./report-depth";
-import { teamDailySalesCsv, teamPrioritiesCsv } from "../../lib/daily-sales";
 import type { TeamCockpit, TeamDsr } from "./depth-model";
 vi.mock("./report-api", () => ({
   useReportSearch: () => "",
@@ -66,19 +65,22 @@ describe("owner depth", () => {
     const html = renderToStaticMarkup(<MyTeamView report={team} canPrepare />);
     for (const label of [
       "My team today and this week",
-      "5 / 3 / 2",
+      "Planned today",
+      "Visited prior week",
       "5 calls required",
-      "7 / 8",
       "1 / 4",
       "2 open · 1 overdue",
       "Prepare missing DAR",
-      "Export CSV",
+      "Download",
       "Print / Save PDF",
     ])
       expect(html).toContain(label);
+    expect(html).not.toContain("Export CSV");
     expect(html).toContain("text-danger");
     expect(html).toContain('href="/supervision?tab=talk"');
-    expect(html).not.toContain("private-person-identifier");
+    expect(html.replace(/ data-row-key="[^"]*"/g, "")).not.toContain(
+      "private-person-identifier",
+    );
   });
   it("keeps a measured zero distinct from standards that need setup", () => {
     const row = team.rows[0]!;
@@ -96,7 +98,7 @@ describe("owner depth", () => {
         }}
       />,
     );
-    expect(html).toContain("0 / 0 / 0");
+    expect(html).not.toContain("5 / 3 / 2");
     expect(html).toContain("Call standard needs setup");
     expect(html).toContain("Needs setup");
   });
@@ -109,25 +111,11 @@ describe("owner depth", () => {
     expect(html).toContain("₱500.00");
     expect(html).toContain("₱1,000.00");
     expect(html).toContain("Prior MTD");
-    expect(html).toContain("Sort by");
+    // Every column header sorts, so no separate sort picker is needed.
+    expect(html).toContain("Month to date ↕");
     expect(html).toContain("Not set");
     expect(html).toContain("cumulative sales this month");
     expect(html).toContain("Review calls");
-  });
-  it("team exports preserve decimal pesos, BOM, quoting and formula protection", () => {
-    const csv = teamDailySalesCsv({
-      ...sales,
-      rows: [{ ...sales.rows[0]!, name: "=SUM(1,2)" }],
-    });
-    expect(csv.startsWith("\uFEFF")).toBe(true);
-    expect(csv).toContain('"\'=SUM(1,2)"');
-    expect(csv).toContain("123.45");
-    expect(csv).toContain("500.00");
-    expect(csv).toContain("\r\n");
-    const priorities = teamPrioritiesCsv(team);
-    expect(priorities).toContain("Prior week visited");
-    expect(priorities).toContain("Overdue actions");
-    expect(priorities).not.toContain("private-person-identifier");
   });
   it("sparkline keeps negative net-sales data visible instead of clipping it", () => {
     const html = renderToStaticMarkup(

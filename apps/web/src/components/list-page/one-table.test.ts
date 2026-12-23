@@ -28,7 +28,6 @@ const NOT_MOVED_TABLES: Record<string, number> = {
   "components/issues/issues-list.tsx": 1,
   "components/pjp-planner.tsx": 2,
   "components/storepos/discount-rules.tsx": 1,
-  "components/supervision/report-depth.tsx": 2,
   "components/target-cascade-panel.tsx": 1,
   "components/territory-scenarios.tsx": 1,
   "components/van/weekly-audit.tsx": 2,
@@ -43,7 +42,6 @@ const NOT_MOVED_DOWNLOADS = [
   "components/issues/projects-page.tsx",
   "components/modern-trade/kit.tsx",
   "components/plan-actual/workspace.tsx",
-  "components/supervision/report-depth.tsx",
 ];
 
 function sources(dir: string): string[] {
