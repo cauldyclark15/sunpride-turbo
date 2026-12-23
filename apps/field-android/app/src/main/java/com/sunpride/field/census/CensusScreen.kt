@@ -151,7 +151,6 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
     var geography by remember { mutableStateOf<CustomerCapture.Geography?>(null) }
     var geographyLoaded by remember { mutableStateOf(false) }
     val geoNote = if (geographyLoaded) CustomerCapture.geographyNote(form, geography, edit) else null
-    var formErrors by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     // SP-0176: the unsaved form is kept on the phone (Back, app restart) until saved or discarded.
     var draftLoaded by remember { mutableStateOf(!edit && keep.loaded) }
     var draftRestored by remember { mutableStateOf(held != null && !held.isEmpty()) }
@@ -165,6 +164,13 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
     // Live test 2026-11-09: Save must never look like it does nothing.
     var attempted by remember { mutableStateOf(false) }
     var saveNote by remember { mutableStateOf<String?>(null) }
+    fun updateForm(next: CustomerCapture.Form) {
+        // A refused save may also have put its explanation in the top notice.
+        // Retire that attempt's notice, but keep independent list/camera/location guidance.
+        if (saveNote != null && message == saveNote) message = ""
+        saveNote = null
+        form = next
+    }
     val requesters = remember { CensusRules.Field.entries.associateWith { BringIntoViewRequester() } }
     var camera by remember { mutableStateOf(false) }; var capture by remember { mutableStateOf<ImageCapture?>(null) }
     val editDraft = if (edit) com.sunpride.field.ui.rememberFormDraft(backend, "customer-edit:${editing!!.outletId}") { o ->
@@ -317,7 +323,6 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
         if (!edit) {
             val resolved = CustomerCapture.resolveBarangay(CustomerCapture.resolveMunicipality(
                 CustomerCapture.resolveGeography(form, geography), geography), geography)
-            formErrors = formErrors - changedKeys(form, resolved)
             form = resolved
         }
     }
@@ -348,9 +353,11 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
     LaunchedEffect(form, fix, jpeg, setup, geography, name, owner, phone) {
         runCatching { Telemetry.formMissing(telemetryForm, if (edit) missingNow().map { it.name.lowercase() } else customerMissing().map { it.key }) }
     }
-    // Missing (after a Save attempt) or invalid fields, by contract key, with the message to show under each.
-    val customerMarks: Map<String, String> = if (edit) emptyMap() else
-        (if (attempted) customerMissing().associate { it.key to it.message } else emptyMap()) + formErrors
+    // Recheck current answers after a refused submit, including copied/dependent fields.
+    // Never retain an error snapshot or a separate validation summary from the previous attempt.
+    val customerMarks = remember(edit, attempted, form, setup, geography, fix, jpeg) {
+        if (edit || !attempted) emptyMap() else CustomerCapture.submissionMarks(form, setup, geography, fix, jpeg != null)
+    }
     fun useMyLocation() {
         // Do not restart a satellite cold start on repeated taps, or lock customer saving behind it.
         if (locating || busy || savingDraft) return
@@ -398,7 +405,6 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
         duplicates = emptyList(); pending = null; attempted = false; saveNote = null; searchedName = null
         form = if (keepLocation) CustomerCapture.start(setup).copy(regionCode = form.regionCode, provinceCode = form.provinceCode,
             municipalityCode = form.municipalityCode) else CustomerCapture.start(setup)
-        formErrors = emptyMap()
     }
     fun storeDrafts(next: CustomerDrafts, notice: String, list: Boolean = false, after: () -> Unit = {}) {
         if (busy || !draftLoaded || backend == null || keep.session != draftSession) return
@@ -551,14 +557,13 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
             val miss = customerMissing()
             val errors = CustomerCapture.draftErrors(form, availableSetup, geography, fix?.optDouble("latitude"), fix?.optDouble("longitude"))
                 .associate { it.field to it.message }
-            formErrors = errors
             if (miss.isNotEmpty() || errors.isNotEmpty()) {
                 // SP-0277: which fields stopped the submit (names and fixed codes only).
                 Telemetry.formErrors(telemetryForm, miss.associate { it.key to "required" } + errors.mapValues { "invalid" })
                 Telemetry.formSubmit(telemetryForm, "validation_failed", miss.map { it.key } + errors.keys)
                 attempted = true
-                val first = (miss.map { it.key } + errors.keys).minByOrNull { MARK_ORDER.indexOf(it).let { i -> if (i < 0) 99 else i } }
-                if (miss.isEmpty()) saveNote = errors.values.first()
+                val first = CustomerCapture.submissionMarks(form, setup, geography, fix, jpeg != null).keys
+                    .minByOrNull { MARK_ORDER.indexOf(it).let { i -> if (i < 0) 99 else i } }
                 scope.launch { delay(50); first?.let { requester(it).bringIntoView() } }
                 return
             }
@@ -639,7 +644,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
                     Modifier.fillMaxWidth().testTag("customer-drafts"), !busy)
             }
             if (edit || !showDrafts) {
-            if (!edit) CustomerSections(setup ?: CustomerCapture.Setup("", emptyList(), CustomerMaster.ReferenceIndex(emptyList())), geography, form, { formErrors = formErrors - changedKeys(form, it); form = it }, customerMarks, ::requester,
+            if (!edit) CustomerSections(setup ?: CustomerCapture.Setup("", emptyList(), CustomerMaster.ReferenceIndex(emptyList())), geography, form, ::updateForm, customerMarks, ::requester,
                 geoNote, fix, busy, locating, ::useMyLocation, locationNote, searchedName)
             if (edit) {
             SectionCard("Customer") {
@@ -713,7 +718,7 @@ internal fun CensusScreenForTest(backend: FieldBackend?, location: VisitLocation
                 }
             }
             }
-            if (!edit) EnrollmentFieldsSection(setup?.enrollmentFields.orEmpty(), form, { formErrors = formErrors - changedKeys(form,it); form = it }, customerMarks, !busy, { busy = it })
+            if (!edit) EnrollmentFieldsSection(setup?.enrollmentFields.orEmpty(), form, ::updateForm, customerMarks, !busy, { busy = it })
             SectionCard("Store photo") {
                 Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Optional", style = MaterialTheme.typography.bodySmall,
@@ -939,17 +944,14 @@ private fun boundedJpeg(bytes: ByteArray): ByteArray {
 }
 
 /** Contract keys in form order, to scroll to the first marked field. */
-private val MARK_ORDER = CustomerMaster.FIELDS.map {
-    if (it.shipTo && it.key == "mobileNo") "shipToMobileNo" else if (it.shipTo && it.key == "email") "shipToEmail" else it.key
+private val MARK_ORDER = CustomerMaster.FIELDS.flatMap {
+    when {
+        it.shipTo && it.key == "mobileNo" -> listOf("shipToMobileNo")
+        it.shipTo && it.key == "email" -> listOf("shipToEmail")
+        it.key == "customerName" -> CustomerMaster.NAME_FIELDS.map { field -> field.key }
+        else -> listOf(it.key)
+    }
 } + "photo"
-/** Keys whose value the edit changed (their old error is cleared until the next Save). */
-private fun changedKeys(old: CustomerCapture.Form, new: CustomerCapture.Form): Set<String> {
-    fun values(f: CustomerCapture.Form) = f.values() + mapOf("contactPerson" to f.contactPerson,
-        "shipToParty" to f.shipToParty, "shipToAddress" to f.shipToAddress, "shipToMobileNo" to f.shipToMobileNo, "shipToEmail" to f.shipToEmail)
-    val a = values(old) + old.customFields.mapKeys { "customFields.${it.key}" }; val b = values(new) + new.customFields.mapKeys { "customFields.${it.key}" }
-    return (a.keys + b.keys).filter { a[it] != b[it] }.toSet() +
-        if (old.sameAsCustomer != new.sameAsCustomer) setOf("shipToParty", "shipToAddress", "shipToMobileNo", "shipToEmail") else emptySet()
-}
 /** The message under a field once Save found it missing or invalid. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
