@@ -36,7 +36,7 @@ export function AccountPage() {
     : profile.orgUnitId
       ? (units.data?.find((unit) => unit.id === profile.orgUnitId)?.name ??
         (units.error
-          ? "Area unavailable. Try again shortly."
+          ? units.error.userMessage || "Area unavailable. Try again shortly."
           : "Loading area…"))
       : ["super_admin", "analyst"].includes(profile.role)
         ? "All areas"

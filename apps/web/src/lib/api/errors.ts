@@ -29,7 +29,7 @@ export class ApiError extends Error {
 
   /** Display copy only; the original message/code stay available to callers. */
   get userMessage(): string {
-    return userErrorMessage(this.code, this.message);
+    return userErrorMessage(this.code, this.message, this.status);
   }
 
   toJSON(): NormalizedError {
@@ -126,6 +126,36 @@ const refusalMessages: ReadonlyArray<readonly [string, string, string]> = [
     "This phone has an unfinished recovery or handover. Finish it before reinstating the phone.",
   ],
   [
+    "invalid_request",
+    "Finish the linked trips first.",
+    "Some linked trips are still open. Finish those trips, then close the week.",
+  ],
+  [
+    "conflict",
+    "This van has another open day.",
+    "This van has another open day. Open that day and finish it before starting this load.",
+  ],
+  [
+    "device_unavailable",
+    "This phone is assigned to another person. Ask the office to check Setup > Phones.",
+    "This phone is assigned to another person. Ask the office to check Setup > Phones.",
+  ],
+  [
+    "business_rule",
+    "Send { customer, level }.",
+    "Choose a customer and a level, then try again.",
+  ],
+  [
+    "invalid_request",
+    "Identity endpoint origin mismatch",
+    "The sign-in address does not match. Open Sign in from this website and try again.",
+  ],
+  [
+    "out_of_scope",
+    "Requested scope is outside your organizational scope",
+    "This is outside your area. Ask the office for access.",
+  ],
+  [
     "out_of_scope",
     "Price conditions are maintained at national office scope",
     "Price conditions are managed by the national office. Ask them to update the prices.",
@@ -133,20 +163,41 @@ const refusalMessages: ReadonlyArray<readonly [string, string, string]> = [
 ];
 
 /** Plain screen copy. Never change the error's identity, retry rules or details. */
-export function userErrorMessage(code: string, message: string): string {
+export function userErrorMessage(
+  code: string,
+  message: string,
+  status = 0,
+): string {
   const text = message.replace(/\s+/g, " ").trim();
   const refusal = refusalMessages.find(
     ([knownCode, knownMessage]) => code === knownCode && text === knownMessage,
   );
   if (refusal) return refusal[2];
+  if (code === "no_scope")
+    return "Your account has no area assigned. Ask the office to set it.";
+  if (code === "stale_version")
+    return "Details changed. Refresh, then try again.";
+  // The HTTP envelope's 4xx message is an intentional refusal, not an exception
+  // dump. Keep its reason before the broad permission/conflict fallbacks. Do not
+  // admit transport/parse/internal errors merely because they carry a status.
+  if (
+    status >= 400 &&
+    (status < 500 ||
+      (status === 503 &&
+        /_(unavailable|unconfigured|setup|retry)$/.test(code))) &&
+    !/^(unknown_error|server_error|internal|invalid_response|response_too_large|http_error)$/.test(
+      code,
+    )
+  ) {
+    const reason = plainRefusal(text, code);
+    if (reason) return reason;
+  }
   if (code === "unauthenticated" || code === "session_expired")
     return "Sign-in ended. Tap Sign in.";
   if (code === "forbidden" || code === "permission_denied")
     return "Not allowed. Ask the office for access.";
   if (code === "out_of_scope")
     return "This is outside your area. Ask the office for access.";
-  if (code === "no_scope")
-    return "Your account has no area assigned. Ask the office to set it.";
   if (code === "not_found") return "Item unavailable. Refresh the list.";
   if (code === "conflict" || code === "stale_version")
     return "Details changed. Refresh, then try again.";
@@ -167,6 +218,55 @@ export function userErrorMessage(code: string, message: string): string {
   )
     return `${text.replace(/[.!]$/, "")}. Check details.`;
   return "Could not finish. Check details, then try again.";
+}
+
+/** Keep authored business sentences, never raw identifiers, objects or diagnostics. */
+function plainRefusal(text: string, code: string): string | undefined {
+  if (
+    !text ||
+    text === code ||
+    /^(invalid request|not allowed|not found|conflict|forbidden|sign in required|insufficient permission|something went wrong|the request could not be completed)\.?$/i.test(
+      text,
+    ) ||
+    /\b(SQL|HTTP|database|schema|stack|diagnostic\w*|internal|envelope|payload|endpoint|TypeError|ReferenceError)\b|[{}]|<\/?[a-z][^>]*>|https?:\/\/|[a-f\d]{8}-[a-f\d-]{27,}|\bat\s+\S+\.(?:js|ts):\d+/i.test(
+      text,
+    )
+  )
+    return undefined;
+  const plain = text
+    .replace(/\bdevice\s*id\b/gi, "phone")
+    .replace(/\bidempotency key\b/gi, "request reference")
+    .replace(/\bidempotenc\w*\b/gi, "repeat request")
+    .replace(/\brebootstrap\b|\bbootstrap\b/gi, "download the latest details")
+    .replace(/\boutbox\b/gi, "unsent work")
+    .replace(/\bqueue\b/gi, "list")
+    .replace(/\bprojection\b/gi, "saved view")
+    .replace(/\bposting\b/gi, "saving")
+    .replace(/\bversions\b/gi, "copies")
+    .replace(/\bversion\b/gi, "copy")
+    .replace(/\bcanonical\b/gi, "saved")
+    .replace(/\bledger\b/gi, "stock records")
+    .replace(/\bsync\w*\b/gi, "refresh")
+    .replace(/\borganizational scope\b|\borg scope\b|\bscope\b/gi, "area")
+    .replace(/\bdevice\b/gi, "phone");
+  if (!/[a-z]/i.test(plain) || /^[a-z\d_:-]+$/.test(text)) return undefined;
+  const sentence = plain.replace(/[.!;]$/, "");
+  // Keep an existing instruction intact. Otherwise add a correction step rather
+  // than suggesting a blind retry or claiming every 409 is stale data.
+  return /(?:^|[.!?;:]\s+)(?:please\s+)?(choose|enter|select|ask|open|finish|refresh|check|try|wait|keep|create|correct|remove|use|save|sign in|contact|request|split|reduce|upload|download|tap|click|review|set up)\b/i.test(
+    plain,
+  )
+    ? `${sentence}.`
+    : `${sentence}. Check the details before trying again.`;
+}
+
+/** Use when an action has its own fallback but must not discard an API refusal. */
+export function actionErrorMessage(error: unknown, fallback: string): string {
+  if (!(error instanceof ApiError)) return fallback;
+  const message = error.userMessage;
+  return message === "Could not finish. Check details, then try again."
+    ? fallback
+    : message;
 }
 
 export type NormalizedError = {

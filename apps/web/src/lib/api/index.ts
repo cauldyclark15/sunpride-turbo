@@ -2,7 +2,12 @@
  * Web data layer (client side). Server components import `serverApi` from
  * `@/lib/api/server` instead. Usage guide: apps/web/docs/DATA_LAYER.md.
  */
-export { ApiError, isApiError, normalizeError } from "./errors";
+export {
+  ApiError,
+  isApiError,
+  normalizeError,
+  actionErrorMessage,
+} from "./errors";
 export type { NormalizedError } from "./errors";
 export { apiFetch, buildApiUrl } from "./fetch";
 export type { ApiFetchOptions } from "./fetch";

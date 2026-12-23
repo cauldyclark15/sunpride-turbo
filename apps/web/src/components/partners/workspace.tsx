@@ -465,8 +465,8 @@ export function AgencyWorkspace() {
   if (list.error)
     return (
       <p role="alert" className="p-6">
-        Your organisation portal is unavailable. Sign in again or ask the office
-        to check your access.
+        {list.error.userMessage ||
+          "Your organisation portal is unavailable. Sign in again or ask the office to check your access."}
       </p>
     );
   const tab = readAgencyTab(url.params, editing);
@@ -629,8 +629,8 @@ export function AgencyWorkspace() {
           </div>
           {current.error ? (
             <p role="alert" className={panel}>
-              Evidence could not be read. Choose up to 31 elapsed days and check
-              current staff and store access.
+              {current.error.userMessage ||
+                "Evidence could not be read. Choose up to 31 elapsed days and check current staff and store access."}
             </p>
           ) : current.data ? (
             <AgencyEvidenceView
@@ -686,8 +686,8 @@ export function AgencyWorkspace() {
               </label>
               {bill.error ? (
                 <p role="alert" className="mt-4 text-sm">
-                  This package is no longer available under your current staff
-                  and store access.
+                  {bill.error.userMessage ||
+                    "This package is no longer available under your current staff and store access."}
                 </p>
               ) : bill.data ? (
                 <div className="mt-4 space-y-3">

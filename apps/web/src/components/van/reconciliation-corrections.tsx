@@ -246,7 +246,8 @@ export function ReconciliationCorrections({ trip }: { trip: TripSettlement }) {
         )}
       {q.error ? (
         <p role="alert">
-          Corrections could not be read. Refresh before approval.
+          {q.error.userMessage ||
+            "Corrections could not be read. Refresh before approval."}
         </p>
       ) : !q.data ? (
         <p>Loading corrections…</p>

@@ -5,6 +5,7 @@ import { RecordTable, fact, dateFilters } from "../list-page/record-table";
 import { money as peso } from "../orders/model";
 
 import { useState, type FormEvent } from "react";
+import { actionErrorMessage } from "../../lib/api/errors";
 import { apiFetch, mutate, useApi, useLive } from "../../lib/api";
 import { DocNumber } from "../ops";
 import { MovementsList, CashMovementForm } from "./cash-movements";
@@ -548,11 +549,11 @@ export function TillDaysScreen() {
   if (list.error)
     return (
       <p role="alert" className="text-sm">
-        Could not load till days. Try again.
+        {list.error.userMessage || "Could not load till days. Try again."}
       </p>
     );
   if (!list.data) return <p className="text-sm">Loading till days…</p>;
-  if (selected && detail.data)
+  if (selected && detail.data && !detail.error)
     return (
       <div className="grid gap-4">
         <button
@@ -597,6 +598,7 @@ export function TillDaysScreen() {
   return (
     <section aria-label="Till days" className="grid gap-4">
       <h1 className="text-xl font-semibold">Till days</h1>
+      {detail.error ? <p role="alert">{detail.error.userMessage}</p> : null}
       <RegistersBoard days={list.data.days} onOpen={(d) => setSelected(d.id)} />
       <TillDaysList days={list.data.days} onOpen={(d) => setSelected(d.id)} />
     </section>
@@ -612,10 +614,11 @@ export function ZHistoryScreen() {
   );
   useLive(["storepos"], [key]);
   const [sheet, setSheet] = useState<PrintModel | null>(null);
+  const [downloadError, setDownloadError] = useState("");
   if (list.error)
     return (
       <p role="alert" className="text-sm">
-        Could not load Z readings. Try again.
+        {list.error.userMessage || "Could not load Z readings. Try again."}
       </p>
     );
   if (!list.data) return <p className="text-sm">Loading Z readings…</p>;
@@ -639,12 +642,24 @@ export function ZHistoryScreen() {
           ];
         }}
         onOpen={async (z) => {
-          const res = await apiFetch<{ printModel: PrintModel }>(
-            `/api/v1/storepos/z-readings/${z.id}`,
-          ).catch(() => null);
-          if (res) setSheet(res.printModel);
+          setDownloadError("");
+          setSheet(null);
+          try {
+            const res = await apiFetch<{ printModel: PrintModel }>(
+              `/api/v1/storepos/z-readings/${z.id}`,
+            );
+            setSheet(res.printModel);
+          } catch (error) {
+            setDownloadError(
+              actionErrorMessage(
+                error,
+                "Could not open this reading. Try again.",
+              ),
+            );
+          }
         }}
       />
+      {downloadError ? <p role="alert">{downloadError}</p> : null}
       {sheet && <ReadingSheet model={sheet} onPrint={() => window.print()} />}
     </section>
   );

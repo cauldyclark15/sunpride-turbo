@@ -352,7 +352,9 @@ export function CollectionsPlanPanel({ overview }: { overview?: ReactNode }) {
     return (
       <div className="grid gap-4">
         {tabs}
-        <p role="alert">Money could not be loaded.</p>
+        <p role="alert">
+          {data.error.userMessage || "Money could not be loaded."}
+        </p>
       </div>
     );
   if (!data.data)

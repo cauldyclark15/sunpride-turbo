@@ -349,7 +349,8 @@ export function RetailWorkspace() {
     <div className="grid gap-4">
       {result.error ? (
         <p role="alert">
-          Could not load retail stores. Check the dates and retry.
+          {result.error.userMessage ||
+            "Could not load retail stores. Check the dates and retry."}
         </p>
       ) : !result.data ? (
         <p>Loading retail stores…</p>
@@ -586,7 +587,9 @@ export function RetailExceptionReview() {
     <div className="grid gap-3">
       <h3 className="text-lg font-medium">Store refunds and deposits</h3>
       {result.error ? (
-        <p role="alert">Could not load retail exceptions.</p>
+        <p role="alert">
+          {result.error.userMessage || "Could not load retail exceptions."}
+        </p>
       ) : !rows.length ? (
         <p>No store registers in this area.</p>
       ) : (
@@ -688,7 +691,11 @@ export function RetailOperations({
     }
   }
   if (result.error)
-    return <p role="alert">Could not load this store’s operations.</p>;
+    return (
+      <p role="alert">
+        {result.error.userMessage || "Could not load this store’s operations."}
+      </p>
+    );
   if (!d) return <p>Loading store operations…</p>;
   const money = (v: string) => String(Math.round(Number(v) * 100));
   return (

@@ -1,5 +1,6 @@
 "use client";
 
+import { actionErrorMessage } from "../../lib/api/errors";
 import { useState } from "react";
 import { useApi } from "../../lib/api";
 import { browseItems, messagingClient } from "../../lib/messaging/client";
@@ -293,7 +294,13 @@ export function BrowseChannelsDialog({
                 onClick={() =>
                   actions.join(channel.id).then(
                     (joined) => onJoined(joined ?? channel),
-                    () => setError("Could not join that channel."),
+                    (error: unknown) =>
+                      setError(
+                        actionErrorMessage(
+                          error,
+                          "Could not join that channel.",
+                        ),
+                      ),
                   )
                 }
               >

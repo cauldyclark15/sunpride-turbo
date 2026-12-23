@@ -2,7 +2,7 @@
 import { useState } from "react";
 import Image from "next/image";
 import { Button } from "@heroui/react";
-import { apiFetch, useApi } from "../../lib/api";
+import { actionErrorMessage, apiFetch, useApi } from "../../lib/api";
 import { usePermissions } from "../../lib/auth";
 import { useVanCommand } from "./use-command";
 type Pickup = {
@@ -155,9 +155,12 @@ function PickupAction({ item }: { item: Pickup }) {
                     "Recorded. SAP credit, if requested, remains pending its real acknowledgement.",
                   ),
                 )
-                .catch(() =>
+                .catch((error: unknown) =>
                   setMessage(
-                    "Not recorded. Check the current custody, original invoice and your approval role before retrying.",
+                    actionErrorMessage(
+                      error,
+                      "Not recorded. Check the current custody, original invoice and your approval role before retrying.",
+                    ),
                   ),
                 )
                 .finally(() => setBusy(false));
@@ -185,7 +188,7 @@ export function ReturnPickupReview({ tripId }: { tripId: string }) {
       <h3 className="font-medium">Held customer pickups</h3>
       <p>Check every bag before deciding its destination.</p>
       {q.error ? (
-        <p>Pickup custody could not be loaded. Refresh before sign-off.</p>
+        <p role="alert">{q.error.userMessage}</p>
       ) : !q.data ? (
         <p>Loading pickup custody…</p>
       ) : q.data.items.length === 0 ? (

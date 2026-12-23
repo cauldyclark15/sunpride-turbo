@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { apiFetch, useApi } from "../../lib/api";
+import { actionErrorMessage, apiFetch, useApi } from "../../lib/api";
 import { RecordTable, fact, dateFilters } from "../list-page/record-table";
 import type { Options, Term } from "./model";
 import { filePayload, downloadDocument } from "./documents";
@@ -71,6 +71,7 @@ export function TradeTerms({
     },
   ]);
   const [scopeKind, setScopeKind] = useState("branch");
+  const [downloadError, setDownloadError] = useState("");
   const scopes = [
     ...new Map(
       options.bindings.map((b) => {
@@ -88,6 +89,7 @@ export function TradeTerms({
     <div className="grid gap-5">
       <Notice>Sample terms · Approval required</Notice>
       {cmd.error ? <Notice>{cmd.error}</Notice> : null}
+      {downloadError ? <Notice>{downloadError}</Notice> : null}
       {query.error ? <Notice>{query.error.userMessage}</Notice> : null}
       {canEdit ? (
         <details className={panel}>
@@ -405,12 +407,20 @@ export function TradeTerms({
                   <button
                     type="button"
                     className="my-2 text-sm underline underline-offset-4"
-                    onClick={() =>
+                    onClick={() => {
+                      setDownloadError("");
                       void downloadDocument(
                         "/api/v1/mt/terms/document",
                         t.id,
-                      ).catch(() => undefined)
-                    }
+                      ).catch((error: unknown) =>
+                        setDownloadError(
+                          actionErrorMessage(
+                            error,
+                            "Could not download the source. Try again.",
+                          ),
+                        ),
+                      );
+                    }}
                   >
                     Download source · {t.attachment.filename}
                   </button>

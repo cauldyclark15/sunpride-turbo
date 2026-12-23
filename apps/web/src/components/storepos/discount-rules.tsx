@@ -779,6 +779,13 @@ export function DiscountRulesScreen() {
   }
   return (
     <div className="grid gap-4">
+      {[cap, privilege, refund, z, units].map((read, index) =>
+        read.data !== undefined && read.error ? (
+          <p role="alert" key={index}>
+            {read.error.userMessage}
+          </p>
+        ) : null,
+      )}
       {cap.data ? (
         <>
           <WeeklyLimitCard
@@ -803,7 +810,7 @@ export function DiscountRulesScreen() {
       ) : (
         <p role={cap.error ? "alert" : undefined} className="text-sm">
           {cap.error
-            ? "Could not load the weekly limit."
+            ? cap.error.userMessage || "Could not load the weekly limit."
             : "Loading the weekly limit…"}
         </p>
       )}
@@ -826,7 +833,8 @@ export function DiscountRulesScreen() {
       ) : (
         <p role={privilege.error ? "alert" : undefined} className="text-sm">
           {privilege.error
-            ? "Could not load the SC/PWD switches."
+            ? privilege.error.userMessage ||
+              "Could not load the SC/PWD switches."
             : "Loading the SC/PWD switches…"}
         </p>
       )}
@@ -848,7 +856,7 @@ export function DiscountRulesScreen() {
       ) : (
         <p role={refund.error ? "alert" : undefined} className="text-sm">
           {refund.error
-            ? "Could not load the refund amount."
+            ? refund.error.userMessage || "Could not load the refund amount."
             : "Loading the refund amount…"}
         </p>
       )}
@@ -870,7 +878,7 @@ export function DiscountRulesScreen() {
       ) : (
         <p role={z.error ? "alert" : undefined} className="text-sm">
           {z.error
-            ? "Could not load the tills report."
+            ? z.error.userMessage || "Could not load the tills report."
             : "Loading the tills report…"}
         </p>
       )}

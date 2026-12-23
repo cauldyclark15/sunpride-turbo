@@ -28,7 +28,9 @@ export function LatestFieldApp() {
         Latest Field app
       </h2>
       {result.error ? (
-        <p className="text-sm">App unavailable. Tap Refresh.</p>
+        <p className="text-sm">
+          {result.error.userMessage || "App unavailable. Tap Refresh."}
+        </p>
       ) : !data ? (
         <p className="text-sm">Loading…</p>
       ) : !latest ? (

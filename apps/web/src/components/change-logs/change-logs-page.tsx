@@ -193,7 +193,8 @@ export function ChangeLogsPage() {
       {result.error ? (
         <div role="alert" className="grid justify-items-start gap-2 text-sm">
           <p className="text-danger">
-            Updates unavailable. Check your connection, then Try again.
+            {result.error.userMessage ||
+              "Updates unavailable. Check your connection, then Try again."}
           </p>
           <button
             type="button"

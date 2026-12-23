@@ -3,6 +3,7 @@
 import { FormField } from "@sunpride/ui";
 import { optionLabel } from "@sunpride/customer-master";
 import { useApi, useLive } from "../lib/api";
+import { actionErrorMessage } from "../lib/api/errors";
 import type { RefOption } from "./customers/model";
 
 /** Territory/target channel keys are names, unlike customer SAP channel codes. */
@@ -50,7 +51,10 @@ export function TerritoryChannelField({
       </select>
       {reference.error ? (
         <p role="alert" className="text-sm text-danger">
-          Distribution channels could not be loaded.{" "}
+          {actionErrorMessage(
+            reference.error,
+            "Distribution channels could not be loaded.",
+          )}{" "}
           <button
             type="button"
             className="underline"

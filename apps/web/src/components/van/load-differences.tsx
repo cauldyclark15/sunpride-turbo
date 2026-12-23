@@ -212,7 +212,9 @@ export function LoadDifferenceReview() {
       question="Did the truck get what was planned?"
     >
       {result.error ? (
-        <p role="alert">Could not load the load differences.</p>
+        <p role="alert">
+          {result.error.userMessage || "Could not load the load differences."}
+        </p>
       ) : !result.data ? (
         <p>Loading load differences…</p>
       ) : (

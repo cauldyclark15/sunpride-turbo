@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useApi } from "../../lib/api";
+import { actionErrorMessage, useApi } from "../../lib/api";
 import { messagingClient } from "../../lib/messaging/client";
 import {
   conversationTitle,
@@ -47,7 +47,8 @@ export function DetailsPanel({
   const [toAdd, setToAdd] = useState<DirectoryUser[]>([]);
   const [topic, setTopic] = useState<string | null>(null);
   const [error, setError] = useState("");
-  const fail = (text: string) => () => setError(text);
+  const fail = (text: string) => (error: unknown) =>
+    setError(actionErrorMessage(error, text));
   const title = conversationTitle(conversation, me.id);
 
   return (

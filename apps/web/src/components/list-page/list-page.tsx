@@ -22,6 +22,7 @@
  * Phone width: rows become cards and Add floats above the phone tab bar.
  */
 
+import { actionErrorMessage } from "../../lib/api/errors";
 import { formatDate } from "../../lib/format";
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -437,11 +438,13 @@ export function ListPage<T>({
     try {
       await onExportAll();
       setExportState({ busy: false, error: "" });
-    } catch {
+    } catch (error) {
       setExportState({
         busy: false,
-        error:
+        error: actionErrorMessage(
+          error,
           "Could not download the list. No file was downloaded. Try again.",
+        ),
       });
     }
   }

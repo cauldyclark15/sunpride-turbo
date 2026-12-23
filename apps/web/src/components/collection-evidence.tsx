@@ -71,8 +71,8 @@ function ReadEvidence({
   if (read.error)
     return (
       <p role="alert">
-        Evidence unavailable under the current account permission. Reconnect or
-        ask an administrator.
+        {read.error.userMessage ||
+          "Evidence unavailable under the current account permission. Reconnect or ask an administrator."}
       </p>
     );
   if (!read.data)

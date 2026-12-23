@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useRef, useState } from "react";
-import { mutate } from "../../lib/api";
+import { actionErrorMessage, mutate } from "../../lib/api";
 import type { LocationRow } from "./location-coverage";
 
 const PinMap = dynamic(() => import("./pin-map").then((m) => m.PinMap), {
@@ -44,9 +44,12 @@ export function StorePinEditor({
         invalidate: [["masters"], ["customers"], ["outlets"]],
       });
       onClose();
-    } catch {
+    } catch (error) {
       setMessage(
-        "Could not save the location. Your pin is still here; try again.",
+        actionErrorMessage(
+          error,
+          "Could not save the location. Your pin is still here; try again.",
+        ),
       );
     } finally {
       saving.current = false;

@@ -45,7 +45,8 @@ vi.mock("next/dynamic", () => ({
 vi.mock("../../lib/auth", () => ({
   usePermissions: () => ({ can: () => state.canEdit }),
 }));
-vi.mock("../../lib/api", () => ({
+vi.mock("../../lib/api", async (original) => ({
+  ...(await original<typeof import("../../lib/api")>()),
   mutate: (...args: unknown[]) => state.mutate(...args),
   apiFetch: vi.fn(),
   useApi: () => ({

@@ -70,8 +70,8 @@ export function EarnedStatements({ partner }: { partner: boolean }) {
       </p>
       {q.error ? (
         <p role="alert">
-          Your statements could not be authorized. Sign in again or ask Finance
-          to check your current access.
+          {q.error.userMessage ||
+            "Your statements could not be authorized. Sign in again or ask Finance to check your current access."}
         </p>
       ) : q.data ? (
         <EarnedStatementList rows={q.data.rows} />

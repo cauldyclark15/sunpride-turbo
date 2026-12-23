@@ -83,7 +83,8 @@ export function ReasonSelect({
       </select>
       {reasons.error ? (
         <p className="text-sm text-danger" role="alert">
-          Could not load the reasons. Check your connection and try again.
+          {reasons.error.userMessage ||
+            "Could not load the reasons. Check your connection and try again."}
         </p>
       ) : needs.length ? (
         <p className="text-sm text-muted">Needs {needs.join(" and ")}.</p>

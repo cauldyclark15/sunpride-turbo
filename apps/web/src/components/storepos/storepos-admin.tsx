@@ -136,7 +136,8 @@ export function StorePosAdmin({ deviceId }: { deviceId: string }) {
     return (
       <p role={result.error ? "alert" : undefined} className="text-sm">
         {result.error
-          ? "Could not load POS setup. Retry from the phone list."
+          ? result.error.userMessage ||
+            "Could not load POS setup. Retry from the phone list."
           : "Loading POS setup…"}
       </p>
     );
@@ -526,7 +527,9 @@ export function StoreShiftReview() {
       question="Is every register's cash accounted for?"
     >
       {result.error ? (
-        <p role="alert">Could not load store cashier sessions.</p>
+        <p role="alert">
+          {result.error.userMessage || "Could not load store cashier sessions."}
+        </p>
       ) : !result.data ? (
         <p>Loading cashier sessions…</p>
       ) : (

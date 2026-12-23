@@ -288,7 +288,10 @@ export function AddTransferDrawer({
       {places.error || products.error ? (
         <Notice
           tone="danger"
-          title="The form could not load."
+          title={
+            (places.error ?? products.error)?.userMessage ||
+            "The form could not load."
+          }
           meta="Check your connection and try again."
         />
       ) : !places.data || !products.data ? (

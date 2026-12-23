@@ -1,7 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-const state = vi.hoisted(() => ({ edit: true, error: false }));
+import { ApiError } from "../../../lib/api/errors";
+const state = vi.hoisted(() => ({
+  edit: true,
+  error: undefined as ApiError | undefined,
+}));
 vi.mock("../../../lib/auth", () => ({
   usePermissions: () => ({ can: () => state.edit }),
 }));
@@ -43,7 +47,7 @@ vi.mock("../../../lib/api", () => ({
 import { ModelWorkbench } from "./model-workbench";
 beforeEach(() => {
   state.edit = true;
-  state.error = false;
+  state.error = undefined;
 });
 describe("F-609 F-610 reviewed model controls", () => {
   it("shows real holdout comparison, independent approval and honest unavailable shelf fallback", () => {
@@ -70,10 +74,15 @@ describe("F-609 F-610 reviewed model controls", () => {
     expect(renderToStaticMarkup(createElement(ModelWorkbench))).not.toContain(
       "Save model",
     );
-    state.error = true;
+    state.error = new ApiError({
+      code: "forbidden",
+      status: 403,
+      message:
+        "Only the national office can review models. Ask the national office.",
+    });
     const html = renderToStaticMarkup(createElement(ModelWorkbench));
     expect(html).toContain(
-      "Models unavailable. Try again; existing rules still apply.",
+      "Only the national office can review models. Ask the national office.",
     );
     expect(html).not.toContain("Held-out error");
   });
