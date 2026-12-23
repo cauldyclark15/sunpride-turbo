@@ -1,30 +1,6 @@
 "use client";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { mutate } from "../../lib/api";
-import { downloadCsv } from "../../lib/import-csv-export";
-import { safeCsv } from "./export";
-
-export function ExportActions({
-  rows,
-  name,
-}: {
-  rows: unknown[][];
-  name: string;
-}) {
-  return (
-    <div className="flex gap-2 print:hidden">
-      <button
-        className={action}
-        onClick={() => downloadCsv(`${name}.csv`, safeCsv(rows))}
-      >
-        Export CSV
-      </button>
-      <button className={action} onClick={() => window.print()}>
-        Print
-      </button>
-    </div>
-  );
-}
 export const panel = "rounded-xl border border-border bg-surface p-5";
 export const action =
   "min-h-10 rounded-lg border border-border px-4 py-2 text-sm font-medium disabled:opacity-40";

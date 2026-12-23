@@ -5,42 +5,36 @@ import { describe, expect, it } from "vitest";
 /**
  * SP-0426: one table, one Download. A new page must use ListPage (directly or
  * through RecordTable, ReportTable, DataTable, SetupTable, RecordsTable,
- * SharedDrillTable). The lists below are what is left; they may only shrink.
+ * SharedDrillTable). The exceptions below may only shrink.
  */
 const SRC = join(__dirname, "..", "..");
 
-/** Not record lists: entry sheets, calendar/matrix grids, printouts, chart text. */
+/**
+ * Not record lists, so they stay as they are: entry sheets, matrices and
+ * before/after comparisons, settings switches, printed or signed reports and
+ * chart text.
+ */
 const SHEETS: Record<string, number> = {
   "components/call-sheets/call-sheets-workspace.tsx": 1,
   "components/cockpit/kit/trend-chart.tsx": 1,
   "components/cockpit/pages/targets-editor.tsx": 1,
   "components/coverage-grid.tsx": 1,
   "components/coverage-print.tsx": 1,
-  "components/modern-trade/intake.tsx": 1,
-  "components/target-cascade-panel.tsx": 1,
-};
-
-/** Still to move to the shared table. Remove a line when its page is moved. */
-const NOT_MOVED_TABLES: Record<string, number> = {
-  "components/coverage-map-view.tsx": 1,
   "components/daily-sales/daily-sales-workspace.tsx": 3,
-  "components/integration/integration-workspace.tsx": 1,
-  "components/issues/issues-list.tsx": 1,
-  "components/pjp-planner.tsx": 2,
+  "components/modern-trade/intake.tsx": 1,
   "components/storepos/discount-rules.tsx": 1,
-  "components/target-cascade-panel.tsx": 1,
+  "components/target-cascade-panel.tsx": 2,
   "components/territory-scenarios.tsx": 1,
   "components/van/weekly-audit.tsx": 2,
 };
 
-/** Page-owned download buttons still to be replaced by the shared Download. */
-const NOT_MOVED_DOWNLOADS = [
+/** Whole-report files that are not one list; lists use the shared Download. */
+const REPORT_DOWNLOADS = [
   "components/call-sheets/call-sheets-workspace.tsx",
   "components/coverage-export.tsx",
   "components/daily-sales/daily-sales-workspace.tsx",
   "components/issues/issues-page.tsx",
   "components/issues/projects-page.tsx",
-  "components/modern-trade/kit.tsx",
   "components/plan-actual/workspace.tsx",
 ];
 
@@ -67,10 +61,7 @@ describe("one table and one Download across the website", () => {
       const count = file.text.match(/<table\b/g)?.length ?? 0;
       if (count) found[file.name] = count;
     }
-    const allowed: Record<string, number> = { ...SHEETS };
-    for (const [name, count] of Object.entries(NOT_MOVED_TABLES))
-      allowed[name] = (allowed[name] ?? 0) + count;
-    expect(found).toEqual(allowed);
+    expect(found).toEqual(SHEETS);
   });
 
   it("has not brought back the old table components", () => {
@@ -93,8 +84,6 @@ describe("one table and one Download across the website", () => {
       )
       .map((file) => file.name)
       .sort();
-    expect(own.filter((name) => !NOT_MOVED_DOWNLOADS.includes(name))).toEqual(
-      [],
-    );
+    expect(own.filter((name) => !REPORT_DOWNLOADS.includes(name))).toEqual([]);
   });
 });

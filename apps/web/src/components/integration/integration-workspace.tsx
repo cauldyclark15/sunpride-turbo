@@ -500,50 +500,66 @@ export function IntegrationWorkspace() {
           {replicas.error ? (
             <p role="alert">{replicas.error.userMessage}</p>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead>
-                  <tr>
-                    {[
-                      "Record",
-                      "Source",
-                      "Version",
-                      "Effective from",
-                      "Received",
-                      "SAP facts",
-                    ].map((x) => (
-                      <th className="p-2 font-medium" key={x}>
-                        {x}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {replicas.data?.rows.map((r, i) => (
-                    <tr key={i} className="border-t border-border">
-                      <td className="p-2">
-                        {r.name}
-                        {r.deleted ? " · Retired" : ""}
-                      </td>
-                      <td className="p-2">{r.source}</td>
-                      <td className="p-2">{r.version}</td>
-                      <td className="p-2">{formatDate(r.effectiveFrom)}</td>
-                      <td className="p-2">{formatDate(r.receivedAt)}</td>
-                      <td className="max-w-sm p-2 text-xs text-muted">
-                        {masterKind === "material"
-                          ? `${r.data.storageCondition}; ${r.data.shelfLifeDays} days shelf life`
-                          : masterKind === "condition"
-                            ? `₱${(Number(r.data.unitPriceCentavos) / 100).toFixed(2)} / ${r.data.uom}; ${r.data.taxCode}; ${r.data.customerCode ?? r.data.channelKey ?? "Base price"}`
-                            : masterKind === "stock"
-                              ? `₱${(Number(r.data.valueCentavos) / 100).toFixed(2)} at ${r.data.locationCode}`
-                              : masterKind === "ar"
-                                ? `₱${(Number(r.data.amountCentavos) / 100).toFixed(2)}; due ${formatDate(Number(r.data.dueAt))}`
-                                : "SAP-owned master"}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div>
+              <DataTable
+                id="sap-source-records"
+                noun="record"
+                rows={(replicas.data?.rows ?? []).map((r, i) => ({
+                  ...r,
+                  id: `${r.source}-${r.name}-${r.version}-${i}`,
+                }))}
+                columns={[
+                  {
+                    key: "name",
+                    label: "Record",
+                    primary: true,
+                    render: (r) => r.name,
+                  },
+                  {
+                    key: "status",
+                    label: "Status",
+                    filter: true,
+                    render: (r) => (r.deleted ? "Retired" : "Active"),
+                  },
+                  {
+                    key: "source",
+                    label: "Source",
+                    filter: true,
+                    render: (r) => r.source,
+                  },
+                  {
+                    key: "version",
+                    label: "Revision",
+                    render: (r) => r.version,
+                  },
+                  {
+                    key: "effective",
+                    label: "Effective from",
+                    sortValue: (r) => r.effectiveFrom,
+                    render: (r) => formatDate(r.effectiveFrom),
+                  },
+                  {
+                    key: "received",
+                    label: "Received",
+                    sortValue: (r) => r.receivedAt,
+                    render: (r) => formatDate(r.receivedAt),
+                  },
+                  {
+                    key: "facts",
+                    label: "SAP facts",
+                    render: (r) =>
+                      masterKind === "material"
+                        ? `${r.data.storageCondition}; ${r.data.shelfLifeDays} days shelf life`
+                        : masterKind === "condition"
+                          ? `₱${(Number(r.data.unitPriceCentavos) / 100).toFixed(2)} / ${r.data.uom}; ${r.data.taxCode}; ${r.data.customerCode ?? r.data.channelKey ?? "Base price"}`
+                          : masterKind === "stock"
+                            ? `₱${(Number(r.data.valueCentavos) / 100).toFixed(2)} at ${r.data.locationCode}`
+                            : masterKind === "ar"
+                              ? `₱${(Number(r.data.amountCentavos) / 100).toFixed(2)}; due ${formatDate(Number(r.data.dueAt))}`
+                              : "SAP-owned master",
+                  },
+                ]}
+              />
               {replicas.data?.truncated ? (
                 <p className="mt-2 text-xs text-muted">
                   Showing the first 50 source records; more records are retained

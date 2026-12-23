@@ -383,26 +383,28 @@ export function IssuesPage() {
         aria-label="Issue view"
         className="flex w-fit gap-1 rounded-xl bg-surface-secondary p-1"
       >
-        <Button
-          variant="ghost"
-          size="sm"
-          isDisabled={!result || result.truncated}
-          onPress={() => {
-            if (!result || result.truncated) return;
-            const url = URL.createObjectURL(
-              new Blob([issuesCsv(result.issues)], {
-                type: "text/csv;charset=utf-8",
-              }),
-            );
-            const link = document.createElement("a");
-            link.href = url;
-            link.download = "sunpride-issues.csv";
-            link.click();
-            URL.revokeObjectURL(url);
-          }}
-        >
-          Export CSV
-        </Button>
+        {view === "board" && !filters.archived ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            isDisabled={!result || result.truncated}
+            onPress={() => {
+              if (!result || result.truncated) return;
+              const url = URL.createObjectURL(
+                new Blob([issuesCsv(result.issues)], {
+                  type: "text/csv;charset=utf-8",
+                }),
+              );
+              const link = document.createElement("a");
+              link.href = url;
+              link.download = "sunpride-issues.csv";
+              link.click();
+              URL.revokeObjectURL(url);
+            }}
+          >
+            Export CSV
+          </Button>
+        ) : null}
         <Button variant="ghost" size="sm" onPress={() => window.print()}>
           Print
         </Button>

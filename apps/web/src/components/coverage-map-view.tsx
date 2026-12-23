@@ -6,6 +6,7 @@ import { api } from "./coverage-model";
 import type { Id } from "./coverage-model";
 import { useCoverageQuery } from "./coverage-data";
 import { useEffect, useRef, useState } from "react";
+import { DataTable } from "./list-page/data-table";
 import "leaflet/dist/leaflet.css";
 import {
   CoverageScopeSelect,
@@ -139,49 +140,69 @@ export function CoverageMapView({ planId }: { planId: Id<"coveragePlans"> }) {
         ) : (
           <>
             <TileMap rows={rows} />
-            <div className="overflow-x-auto rounded-xl border border-border">
-              <table className="w-full text-left text-[13px]">
-                <thead className="border-b border-separator text-[11px] uppercase tracking-wide text-muted">
-                  <tr>
-                    <th>Stop</th>
-                    <th>Outlet</th>
-                    <th>Plan</th>
-                    <th>Assignment</th>
-                    <th>Pin</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((row) => (
-                    <tr key={row.outletId}>
-                      <td>{row.sequence ?? "—"}</td>
-                      <td>
-                        {row.outletCode} · {row.outletName}
-                      </td>
-                      <td>
-                        <StatusPill tone={row.inPlan ? "success" : "neutral"}>
-                          {row.inPlan ? "Planned" : "Uncovered"}
-                        </StatusPill>
-                      </td>
-                      <td>
-                        <StatusPill tone={row.assigned ? "success" : "neutral"}>
-                          {row.assigned ? "Assigned" : "Unassigned"}
-                        </StatusPill>
-                      </td>
-                      <td>
-                        <StatusPill
-                          tone={
-                            row.pinStatus === "verified" ? "success" : "neutral"
-                          }
-                        >
-                          {row.pinStatus === "verified"
-                            ? "Verified"
-                            : "Unmapped"}
-                        </StatusPill>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="rounded-xl border border-border">
+              <DataTable
+                id="coverage-map-stops"
+                noun="outlet"
+                rows={rows.map((row) => ({ ...row, id: row.outletId }))}
+                columns={[
+                  {
+                    key: "name",
+                    label: "Outlet",
+                    primary: true,
+                    render: (row) => row.outletName,
+                  },
+                  {
+                    key: "code",
+                    label: "Code",
+                    render: (row) => row.outletCode,
+                  },
+                  {
+                    key: "stop",
+                    label: "Stop",
+                    sortValue: (row) => row.sequence,
+                    render: (row) => row.sequence ?? "—",
+                  },
+                  {
+                    key: "plan",
+                    label: "Plan",
+                    filter: true,
+                    text: (row) => (row.inPlan ? "Planned" : "Uncovered"),
+                    render: (row) => (
+                      <StatusPill tone={row.inPlan ? "success" : "neutral"}>
+                        {row.inPlan ? "Planned" : "Uncovered"}
+                      </StatusPill>
+                    ),
+                  },
+                  {
+                    key: "assignment",
+                    label: "Assignment",
+                    filter: true,
+                    text: (row) => (row.assigned ? "Assigned" : "Unassigned"),
+                    render: (row) => (
+                      <StatusPill tone={row.assigned ? "success" : "neutral"}>
+                        {row.assigned ? "Assigned" : "Unassigned"}
+                      </StatusPill>
+                    ),
+                  },
+                  {
+                    key: "pin",
+                    label: "Pin",
+                    filter: true,
+                    text: (row) =>
+                      row.pinStatus === "verified" ? "Verified" : "Unmapped",
+                    render: (row) => (
+                      <StatusPill
+                        tone={
+                          row.pinStatus === "verified" ? "success" : "neutral"
+                        }
+                      >
+                        {row.pinStatus === "verified" ? "Verified" : "Unmapped"}
+                      </StatusPill>
+                    ),
+                  },
+                ]}
+              />
             </div>
             {!rows.length && <p>No outlets here</p>}
             {!result.isDone && (

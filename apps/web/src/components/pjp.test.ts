@@ -51,10 +51,13 @@ describe("F-201 F-202 journey plan simulation", () => {
     );
     expect(html).toContain("Within daily capacity");
     expect(html).toContain("4 / 3");
-    expect(html).toContain("40 / 480");
+    expect(html).toContain("Capacity min");
+    expect(html).toContain("Within capacity");
     expect(html).toContain("Sample Corner Store");
     expect(html).toContain("Provisional estimate");
-    expect(html).not.toContain("not-a-display-value");
+    expect(html.replace(/ data-row-key="[^"]*"/g, "")).not.toContain(
+      "not-a-display-value",
+    );
   });
   it("F-224 makes overload and missing map/potential facts explicit", () => {
     const data = {

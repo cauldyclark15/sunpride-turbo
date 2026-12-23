@@ -52,7 +52,7 @@ it("plots only verified pins and always renders the table fallback", () => {
   const html = renderToStaticMarkup(
     <CoverageMapView planId={"plan" as never} />,
   );
-  expect(html).toContain('<table class="w-full text-left text-[13px]">');
+  expect(html).toContain('data-table-id="coverage-map-stops"');
   expect(html).toContain("Unmapped");
   expect(html).toContain("Pinned");
   expect(html).toContain("DEMO-T1 · Demo North Metro Territory");

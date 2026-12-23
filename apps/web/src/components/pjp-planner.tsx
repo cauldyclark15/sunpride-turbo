@@ -14,6 +14,7 @@ import {
 } from "../lib/coverage-calendar";
 import { formatManilaDate } from "../lib/manila-date";
 import type { PjpRegistry, PjpSimulation } from "./pjp-model";
+import { DataTable } from "./list-page/data-table";
 
 const field = "grid gap-1 text-sm";
 const action =
@@ -108,73 +109,80 @@ export function PjpSimulationView({
           No verified pins for a map comparison. The table remains complete.
         </p>
       )}
-      <div className="overflow-auto">
-        <table className="w-full text-left text-sm">
-          <caption className="text-left font-medium">
-            Beat-cycle allocation
-          </caption>
-          <thead>
-            <tr>
-              {["Outlet", "Class", "Beat day", "Cycle week", "Visits"].map(
-                (s) => (
-                  <th key={s} className="p-2">
-                    {s}
-                  </th>
-                ),
-              )}
-            </tr>
-          </thead>
-          <tbody>
-            {r.assignments.map((a) => (
-              <tr key={a.outletId} className="border-t border-border">
-                <td className="p-2">{a.outletName}</td>
-                <td>{a.classKey}</td>
-                <td>{weekdays[a.weekday]}</td>
-                <td>{a.phaseWeek + 1}</td>
-                <td>{a.visits}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <div className="overflow-auto">
-        <table className="w-full text-left text-sm">
-          <caption className="text-left font-medium">
-            Daily workload against capacity
-          </caption>
-          <thead>
-            <tr>
-              {[
-                "Day",
-                "Calls",
-                "Service min",
-                "Travel min",
-                "Total / capacity",
-              ].map((s) => (
-                <th key={s} className="p-2">
-                  {s}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {r.days.map((d) => (
-              <tr key={d.date} className="border-t border-border">
-                <td className="p-2">
-                  {formatManilaDate(Date.parse(d.date + "T00:00:00+08:00"))}
-                </td>
-                <td>{d.visits}</td>
-                <td>{d.serviceMinutes}</td>
-                <td>{d.travelMinutes}</td>
-                <td>
-                  {d.totalMinutes} / {d.capacityMinutes}
-                  {d.totalMinutes > d.capacityMinutes ? " — Over capacity" : ""}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <DataTable
+        id="journey-allocation"
+        noun="outlet"
+        rows={r.assignments.map((a) => ({ ...a, id: a.outletId }))}
+        columns={[
+          {
+            key: "outlet",
+            label: "Outlet",
+            primary: true,
+            render: (a) => a.outletName,
+          },
+          {
+            key: "class",
+            label: "Class",
+            filter: true,
+            render: (a) => a.classKey,
+          },
+          {
+            key: "day",
+            label: "Beat day",
+            filter: true,
+            render: (a) => weekdays[a.weekday],
+          },
+          {
+            key: "week",
+            label: "Cycle week",
+            filter: true,
+            sortValue: (a) => a.phaseWeek,
+            render: (a) => a.phaseWeek + 1,
+          },
+          { key: "visits", label: "Visits", render: (a) => a.visits },
+        ]}
+      />
+      <DataTable
+        id="journey-workload"
+        noun="day"
+        rows={r.days.map((d) => ({ ...d, id: d.date }))}
+        columns={[
+          {
+            key: "date",
+            label: "Day",
+            primary: true,
+            sortValue: (d) => d.date,
+            render: (d) =>
+              formatManilaDate(Date.parse(d.date + "T00:00:00+08:00")),
+          },
+          { key: "calls", label: "Calls", render: (d) => d.visits },
+          {
+            key: "service",
+            label: "Service min",
+            render: (d) => d.serviceMinutes,
+          },
+          {
+            key: "travel",
+            label: "Travel min",
+            render: (d) => d.travelMinutes,
+          },
+          { key: "total", label: "Total min", render: (d) => d.totalMinutes },
+          {
+            key: "capacity",
+            label: "Capacity min",
+            render: (d) => d.capacityMinutes,
+          },
+          {
+            key: "load",
+            label: "Load",
+            filter: true,
+            render: (d) =>
+              d.totalMinutes > d.capacityMinutes
+                ? "Over capacity"
+                : "Within capacity",
+          },
+        ]}
+      />
     </section>
   );
 }

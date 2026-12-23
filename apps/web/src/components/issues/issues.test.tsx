@@ -516,27 +516,22 @@ describe("issue board and list", () => {
     expect(html.indexOf(card.title)).toBeLessThan(html.indexOf("Second"));
     expect(html).not.toContain('draggable="true"');
   });
-  it("renders 25 rows and the shared Pager", () => {
-    const rows = Array.from({ length: 26 }, (_, index) => ({
+  it("shows the issue list in the shared table with search and Download", () => {
+    const rows = Array.from({ length: 51 }, (_, index) => ({
       ...card,
       _id: id(`issue-${index}`),
       title: `Row ${index}`,
       number: index + 1,
     }));
     const html = render(<IssuesList issues={rows} />);
-    // Stacked phone rows must not inherit the global 640px sideways-table rule.
-    expect(html).toContain('class="sm:overflow-x-auto"');
-    expect(html).not.toContain('class="overflow-x-auto"');
-    expect((html.match(/<tr/g) ?? []).length).toBe(26);
-    expect(html).toContain("Row 24");
-    expect(html).not.toContain("Row 25");
-    expect(html).toContain("Issue pages");
-    expect(html).toContain("Page 1");
+    expect(html).toContain('data-table-id="issues"');
+    expect(html).toContain("1–50 of 51");
+    expect(html).toContain("Download");
+    expect(html).not.toContain("Row 50");
   });
-  it("renders an empty list and omits unnecessary pagination", () => {
+  it("renders an empty list", () => {
     const html = render(<IssuesList issues={[]} />);
-    expect(html).toContain("No issues match these filters");
-    expect(html).not.toContain("Issue pages");
+    expect(html).toContain("0 issues");
   });
   it("renders filters, summary and the create action", () => {
     const html = render(<IssuesPage />);
@@ -1061,18 +1056,6 @@ describe("interaction contracts", () => {
   function button(label: string) {
     return state.buttons.find((item) => item.label === label)!;
   }
-  it("paginates to the remaining rows", () => {
-    state.page = 2;
-    const rows = Array.from({ length: 26 }, (_, index) => ({
-      ...card,
-      _id: id(`issue-${index}`),
-      title: `Row ${index}`,
-    }));
-    const html = render(<IssuesList issues={rows} />);
-    expect(html).toContain("Row 25");
-    expect(html).not.toContain("Row 24");
-    expect(html).toContain("Page 2");
-  });
   it("moves between columns and sends above/below anchors", async () => {
     const onMove = vi.fn().mockResolvedValue(undefined);
     const destination = {
