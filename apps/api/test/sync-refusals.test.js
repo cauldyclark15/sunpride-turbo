@@ -213,3 +213,36 @@ test("office list: admins see plain words and mark Done; salesmen cannot", async
     true,
   );
 });
+
+test("SP-0422 phone saves page past the old cap with exact totals and no lost ties", async () => {
+  const d = await boundDevice(h, profiles);
+  await h.db`insert into op_refusals(subject,profile_id,device_id,app,client_op_id,op_type,code,payload,created_at)
+    select ${d.userId},${d.profile.id},${d.deviceId},'field-android','SAMPLE-PAGED-'||i,'census.capture','out_of_scope','{}'::jsonb,'2026-12-23'::timestamptz
+    from generate_series(1,206) i`;
+  const admin = await office("super_admin");
+  const ids = new Set();
+  let total = null;
+  for (let offset = 0; ;) {
+    const r = await admin(
+      `/api/v1/phone-saves?show=all&limit=100&offset=${offset}`,
+    );
+    expect(r.status).toBe(200);
+    if (total === null) total = r.body.total;
+    expect(r.body.total).toBe(total);
+    for (const row of r.body.rows) {
+      expect(ids.has(row.id)).toBe(false);
+      ids.add(row.id);
+      expect(row.reference).toEqual(expect.any(String));
+    }
+    offset += r.body.rows.length;
+    if (!r.body.hasMore) break;
+    expect(r.body.rows.length).toBeGreaterThan(0);
+  }
+  expect(total).toBeGreaterThan(200);
+  expect(ids.size).toBe(total);
+  const [count] =
+    await h.db`select count(*)::int n from op_refusals where op_type is null or op_type not like 'location.%'`;
+  expect(ids.size).toBe(count.n);
+  for (const query of ["limit=0", "limit=201", "offset=-1", "offset=1.5"])
+    expect((await admin("/api/v1/phone-saves?" + query)).status).toBe(400);
+});

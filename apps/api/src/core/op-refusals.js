@@ -116,6 +116,8 @@ function row(r) {
     id: r.id,
     createdAt: new Date(r.created_at).getTime(),
     salesman: r.salesman ?? "Unknown person",
+    branch: r.branch ?? null,
+    reference: r.client_op_id,
     app:
       r.app === "van-sales-android"
         ? "Van app"
@@ -139,21 +141,23 @@ async function scoped(ctx) {
   return { actor, unitIds };
 }
 
-/** @param {import('./context.js').Ctx} ctx @param {string[]|null} unitIds @param {string|null} id @param {boolean} open */
-async function select(ctx, unitIds, id, open) {
+/** @param {import('./context.js').Ctx} ctx @param {string[]|null} unitIds @param {string|null} id @param {boolean} open @param {number} [limit] @param {number} [offset] */
+async function select(ctx, unitIds, id, open, limit = 200, offset = 0) {
   const nationwide = unitIds === null;
   return await ctx.db`
-    select r.*, p.name as salesman, rp.name as resolved_by_name
+    select r.*, p.name as salesman, u.name as branch, rp.name as resolved_by_name,
+      count(*) over()::int as total
     from op_refusals r
     left join profiles p on p.id = r.profile_id
+    left join org_units u on u.id = p.org_unit_id
     left join profiles rp on rp.user_id::text = r.resolved_by or rp.auth_subject = r.resolved_by
     where (${id}::uuid is null or r.id = ${id}::uuid)
       and (${!open} or r.resolved_at is null)
       -- Location pings are kept but never need the office; they would flood the list.
       and (r.op_type is null or r.op_type not like 'location.%')
       and (${nationwide} or p.org_unit_id::text = any(${ctx.db.array(unitIds ?? [], "TEXT")}))
-    order by r.created_at desc
-    limit 200`;
+    order by r.created_at desc, r.id desc
+    limit ${limit} offset ${offset}`;
 }
 
 /** @param {import('./router.js').Router} router */
@@ -161,8 +165,30 @@ export function installOpRefusals(router) {
   router.get("/api/v1/phone-saves", async (ctx) => {
     const { unitIds } = await scoped(ctx);
     const show = ctx.url.searchParams.get("show") ?? "open";
-    const rows = await select(ctx, unitIds, null, show !== "all");
-    return { rows: rows.map(row) };
+    const limit = Number(ctx.url.searchParams.get("limit") ?? 200);
+    const offset = Number(ctx.url.searchParams.get("offset") ?? 0);
+    if (
+      !Number.isInteger(limit) ||
+      limit < 1 ||
+      limit > 200 ||
+      !Number.isSafeInteger(offset) ||
+      offset < 0
+    )
+      throw invalid("Choose a valid page");
+    const rows = await select(
+      ctx,
+      unitIds,
+      null,
+      show !== "all",
+      limit,
+      offset,
+    );
+    const total = rows[0]?.total ?? 0;
+    return {
+      rows: rows.map(row),
+      total,
+      hasMore: offset + rows.length < total,
+    };
   });
   router.get("/api/v1/phone-saves/:id", async (ctx) => {
     const { unitIds } = await scoped(ctx);

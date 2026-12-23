@@ -202,11 +202,13 @@ export function SearchBox({
     return () => clearTimeout(id);
   }, [text, onSearch]);
   return (
-    <form
+    <div
       data-telemetry="off"
       role="search"
       className="relative col-span-2 min-w-0 flex-1"
-      onSubmit={(event) => {
+      onKeyDown={(event) => {
+        if (event.key !== "Enter") return;
+        // Tables can be inside an editor. Searching must never submit its form.
         event.preventDefault();
         last.current = text.trim();
         onSearch(text.trim());
@@ -223,7 +225,7 @@ export function SearchBox({
         onChange={(event) => setText(event.target.value)}
         className="h-12 w-full !rounded-xl !pl-11 !text-[16px]"
       />
-    </form>
+    </div>
   );
 }
 

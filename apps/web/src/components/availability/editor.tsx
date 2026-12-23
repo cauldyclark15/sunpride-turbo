@@ -1,37 +1,28 @@
 "use client";
-import { formatDate, formatStatus } from "../../lib/format";
-
 import { useState, type FormEvent } from "react";
 import { apiFetch, mutate, useApi, useLive } from "../../lib/api";
 import { Panel, TrendChart } from "../cockpit/kit";
 import { manilaToday } from "../cockpit/period";
 import type { RetailSetup, RetailRelease } from "./types";
 import { launchBuildTargets } from "./editor-rules";
+import { SetupTable, setupColumn } from "../list-page/setup-table";
+import {
+  productColumns,
+  storeColumns,
+  releaseColumns,
+  previewColumns,
+  launchColumns,
+  readAvailabilitySetup,
+  readPreviewRows,
+  type Preview,
+  type Launch,
+  type StoreChoice,
+} from "./setup-tables";
 
 const action =
   "rounded-lg border border-border px-3 py-2 text-sm font-medium disabled:opacity-40";
 const field =
   "min-h-11 w-full rounded-lg border border-border bg-surface px-3 text-sm";
-type Preview = {
-  releaseId: string;
-  kind: RetailRelease["kind"];
-  hash: string;
-  rows: Array<{ outletId: string; name: string; label: string; lines: number }>;
-};
-type Launch = {
-  label: string;
-  sample: boolean;
-  targets: number;
-  scopeNarrowed: boolean;
-  rows: Array<{
-    outletId: string;
-    name: string;
-    firstOrderDate: string | null;
-    repeatPurchase: boolean;
-    orders: number;
-  }>;
-  curve: Array<{ date: string; plan: number; actual: number | null }>;
-};
 
 /** F-211/F-216/F-219 effective-dated Trade Marketing maintenance in existing Setup. */
 export function AvailabilityEditor() {
@@ -42,6 +33,8 @@ export function AvailabilityEditor() {
   useLive("availability", [["availability"]]);
   const [kind, setKind] = useState<RetailRelease["kind"]>("msl");
   const [selected, setSelected] = useState<string[]>([]);
+  // Draft values live above the paged table, so paging never drops a quantity.
+  const [quantities, setQuantities] = useState<Record<string, string>>({});
   const [stores, setStores] = useState<string[]>([]);
   const [channel, setChannel] = useState("");
   const [subchannel, setSubchannel] = useState("");
@@ -118,7 +111,7 @@ export function AvailabilityEditor() {
       else
         payload.lines = selected.map((productId) => ({
           productId,
-          minimumBase: Number(f.get(`qty-${productId}`) || 1),
+          minimumBase: Number(quantities[productId] || 1),
           ...(kind === "focus"
             ? { objective: String(f.get("objective")) }
             : {}),
@@ -162,6 +155,24 @@ export function AvailabilityEditor() {
         data.outlets.map((o) => o[key]).filter((v): v is string => !!v),
       ),
     ].sort();
+  const storeRows = (source: RetailSetup): StoreChoice[] =>
+    source.outlets.map((o) => ({
+      ...o,
+      territoryName:
+        source.territories?.find((t) => t.id === o.territoryId)?.name ?? null,
+    }));
+  const productSelection = setupColumn<RetailSetup["products"][number]>(
+    "included",
+    "Included",
+    (r) => (selected.includes(r.id) ? "Yes" : "No"),
+    { filter: true },
+  );
+  const storeSelection = setupColumn<StoreChoice>(
+    "included",
+    "Included",
+    (r) => (stores.includes(r.id) ? "Yes" : "No"),
+    { filter: true },
+  );
   return (
     <div className="grid gap-4">
       <Panel
@@ -174,7 +185,16 @@ export function AvailabilityEditor() {
         <form
           data-telemetry-id="availability_editor"
           onSubmit={(e) => void submit(e)}
-          onChange={() => setPreview(null)}
+          onChange={(event) => {
+            // Search, sorting and download selection do not change the draft.
+            // The actual product/store/quantity controls invalidate it themselves.
+            if (
+              !(event.target as HTMLElement).closest(
+                '[data-testid="list-page"]',
+              )
+            )
+              setPreview(null);
+          }}
           className="grid gap-4"
         >
           <div className="grid gap-3 sm:grid-cols-3">
@@ -332,31 +352,77 @@ export function AvailabilityEditor() {
                 <legend className="mb-2 text-sm font-medium">
                   Products · minimum order proposal in integer base units
                 </legend>
-                <div className="max-h-72 overflow-auto rounded-lg border border-border p-3">
-                  {data.products.map((p) => (
-                    <div key={p.id} className="flex items-center gap-3 py-2">
-                      <label className="flex flex-1 items-center gap-2">
+                <SetupTable
+                  id="marketing-products"
+                  noun={{ one: "product", many: "products" }}
+                  rows={data.products}
+                  columns={[
+                    ...productColumns,
+                    productSelection,
+                    setupColumn<RetailSetup["products"][number]>(
+                      "minimum",
+                      "Minimum base quantity",
+                      (p) =>
+                        selected.includes(p.id) && kind !== "launch"
+                          ? Number(quantities[p.id] || 1)
+                          : null,
+                    ),
+                    setupColumn(
+                      "next",
+                      "Next step",
+                      () => "Choose products for this list",
+                    ),
+                  ]}
+                  rowKey={(p) => p.id}
+                  scope={JSON.stringify([kind, selected, quantities])}
+                  load={async (signal) =>
+                    (await readAvailabilitySetup(signal)).products
+                  }
+                  bulkActions={[
+                    {
+                      label: "Include selected",
+                      run: (rows) => {
+                        setSelected([
+                          ...new Set([...selected, ...rows.map((r) => r.id)]),
+                        ]);
+                        setPreview(null);
+                      },
+                    },
+                  ]}
+                  rowEnd={(p) => (
+                    <div className="flex flex-wrap items-center gap-3">
+                      <label className="flex items-center gap-2">
                         <input
                           type="checkbox"
+                          aria-label={`Include ${p.name}`}
                           checked={selected.includes(p.id)}
-                          onChange={() => setSelected(toggle(selected, p.id))}
+                          onChange={() => {
+                            setSelected(toggle(selected, p.id));
+                            setPreview(null);
+                          }}
                         />
-                        {p.code} · {p.name}
+                        Include
                       </label>
                       {selected.includes(p.id) && kind !== "launch" && (
                         <input
                           aria-label={`Minimum base quantity for ${p.name}`}
                           className="w-24 rounded border border-border p-2"
-                          name={`qty-${p.id}`}
                           type="number"
                           min="1"
                           max="1000000"
-                          defaultValue="1"
+                          value={quantities[p.id] ?? "1"}
+                          onChange={(e) => {
+                            setQuantities({
+                              ...quantities,
+                              [p.id]: e.target.value,
+                            });
+                            setPreview(null);
+                          }}
                         />
                       )}
                     </div>
-                  ))}
-                </div>
+                  )}
+                />
               </fieldset>
               {kind === "launch" && (
                 <div className="grid gap-3 sm:grid-cols-2">
@@ -417,25 +483,50 @@ export function AvailabilityEditor() {
               Pick matching stores
             </button>
             <span className="ml-3 text-sm">{stores.length} selected</span>
-            <div className="mt-2 max-h-56 overflow-auto rounded-lg border border-border p-3">
-              {data.outlets.map((o) => (
-                <label
-                  key={o.id}
-                  className="flex items-center gap-2 py-1 text-sm"
-                >
+            <SetupTable
+              id="marketing-stores"
+              noun={{ one: "store", many: "stores" }}
+              rows={storeRows(data)}
+              columns={[
+                ...storeColumns,
+                storeSelection,
+                setupColumn(
+                  "next",
+                  "Next step",
+                  () => "Choose stores for this list",
+                ),
+              ]}
+              rowKey={(o) => o.id}
+              scope={JSON.stringify(stores)}
+              load={async (signal) =>
+                storeRows(await readAvailabilitySetup(signal))
+              }
+              bulkActions={[
+                {
+                  label: "Include selected",
+                  run: (rows) => {
+                    setStores([
+                      ...new Set([...stores, ...rows.map((r) => r.id)]),
+                    ]);
+                    setPreview(null);
+                  },
+                },
+              ]}
+              rowEnd={(o) => (
+                <label className="flex items-center gap-2">
                   <input
                     type="checkbox"
+                    aria-label={`Include ${o.name}`}
                     checked={stores.includes(o.id)}
                     onChange={() => {
                       setStores(toggle(stores, o.id));
                       setPreview(null);
                     }}
                   />
-                  {o.code} · {o.name} · {o.channel ?? "No channel"} /{" "}
-                  {o.classification ?? "No class"}
+                  Include
                 </label>
-              ))}
-            </div>
+              )}
+            />
           </fieldset>
           <button className={`${action} justify-self-start`} disabled={busy}>
             Save and preview
@@ -451,18 +542,15 @@ export function AvailabilityEditor() {
             <h3 className="font-medium">
               Preview · {preview.rows.length} stores
             </h3>
-            <ul className="my-3 max-h-56 overflow-auto text-sm">
-              {preview.rows.map((r) => (
-                <li key={r.outletId} className="py-1">
-                  {r.name} · {r.label} ·{" "}
-                  {preview.kind === "msl"
-                    ? `${r.lines} required lines`
-                    : preview.kind === "rules"
-                      ? "Measurement policy"
-                      : `${r.lines} target products`}
-                </li>
-              ))}
-            </ul>
+            <SetupTable
+              id="marketing-preview"
+              noun={{ one: "store", many: "stores" }}
+              rows={preview.rows}
+              columns={previewColumns}
+              rowKey={(r) => r.outletId}
+              scope={preview.hash}
+              load={(signal) => readPreviewRows(preview, stores, signal)}
+            />
             <button
               className={action}
               disabled={busy}
@@ -530,33 +618,44 @@ export function AvailabilityEditor() {
             Clearly marked sample universe
           </label>
         </div>
-        <div className="mb-3 max-h-56 overflow-auto">
-          {data.outlets
-            .filter((o) => stores.includes(o.id))
-            .map((o) => (
-              <label
-                key={o.id}
-                className="flex items-center gap-3 py-1 text-sm"
-              >
-                <span className="flex-1">
-                  {o.code} · {o.name}
-                </span>
-                <input
-                  aria-label={`Turnover weight for ${o.name}`}
-                  className="w-32 rounded border border-border p-2"
-                  type="number"
-                  min="1"
-                  max="1000000000"
-                  step="1"
-                  placeholder="Unknown"
-                  value={weights[o.id] ?? ""}
-                  onChange={(e) =>
-                    setWeights({ ...weights, [o.id]: e.target.value })
-                  }
-                />
-              </label>
-            ))}
-        </div>
+        <SetupTable
+          id="marketing-weights"
+          noun={{ one: "store", many: "stores" }}
+          rows={storeRows(data).filter((o) => stores.includes(o.id))}
+          columns={[
+            ...storeColumns,
+            setupColumn<StoreChoice>("weight", "Turnover weight", (o) =>
+              weights[o.id]?.trim() ? Number(weights[o.id]) : null,
+            ),
+            setupColumn(
+              "next",
+              "Next step",
+              () => "Enter a known weight or leave it empty",
+            ),
+          ]}
+          rowKey={(o) => o.id}
+          scope={JSON.stringify([stores, weights])}
+          load={async (signal) =>
+            storeRows(await readAvailabilitySetup(signal)).filter((o) =>
+              stores.includes(o.id),
+            )
+          }
+          rowEnd={(o) => (
+            <input
+              aria-label={`Turnover weight for ${o.name}`}
+              className="w-32 rounded border border-border p-2"
+              type="number"
+              min="1"
+              max="1000000000"
+              step="1"
+              placeholder="Unknown"
+              value={weights[o.id] ?? ""}
+              onChange={(e) =>
+                setWeights({ ...weights, [o.id]: e.target.value })
+              }
+            />
+          )}
+        />
         <button
           className={action}
           disabled={
@@ -596,25 +695,42 @@ export function AvailabilityEditor() {
         title="Published lists"
         question="Launches show first and repeat orders."
       >
-        <div className="grid gap-2">
-          {data.rows.map((r) => (
-            <div
-              key={r.id}
-              className="flex flex-wrap justify-between gap-2 border-b border-border py-2 text-sm"
-            >
-              <span>
-                {r.label} · v{r.version} · {formatStatus(r.status)}
-                {r.sample ? " · Sample" : ""} · {formatDate(r.effective_from)}
-              </span>
-              <span>{r.source_ref}</span>
-              {r.kind === "launch" && r.status === "published" && (
-                <button className={action} onClick={() => setLaunchId(r.id)}>
-                  View launch
-                </button>
-              )}
-            </div>
-          ))}
-        </div>
+        <SetupTable
+          id="marketing-lists"
+          noun={{ one: "list", many: "lists" }}
+          rows={data.rows}
+          columns={releaseColumns}
+          rowKey={(r) => r.id}
+          load={async (signal) => (await readAvailabilitySetup(signal)).rows}
+          rowEnd={(r) =>
+            r.kind === "launch" && r.status === "published" ? (
+              <button
+                type="button"
+                className={action}
+                onClick={() => setLaunchId(r.id)}
+              >
+                View launch
+              </button>
+            ) : r.status === "draft" ? (
+              <button
+                type="button"
+                className={action}
+                disabled={busy}
+                onClick={() =>
+                  void run(async () => {
+                    const checked = await mutate<Preview>(
+                      "/api/v1/availability/releases/preview",
+                      { releaseId: r.id, outletIds: stores },
+                    );
+                    setPreview(checked);
+                  })
+                }
+              >
+                Preview
+              </button>
+            ) : null
+          }
+        />
         {launch.error && <p role="alert">{launch.error.userMessage}</p>}
         {launch.data && (
           <div className="mt-4">
@@ -643,14 +759,22 @@ export function AvailabilityEditor() {
                 },
               ]}
             />
-            <ul className="mt-3 max-h-64 overflow-auto text-sm">
-              {launch.data.rows.map((r) => (
-                <li key={r.outletId}>
-                  {r.name} · {r.firstOrderDate ?? "No first order"} ·{" "}
-                  {r.repeatPurchase ? "Repeat purchase" : "No repeat yet"}
-                </li>
-              ))}
-            </ul>
+            <SetupTable
+              id="marketing-launch"
+              noun={{ one: "store", many: "stores" }}
+              rows={launch.data.rows}
+              columns={launchColumns}
+              rowKey={(r) => r.outletId}
+              scope={launchId}
+              load={async (signal) =>
+                (
+                  await apiFetch<Launch>("/api/v1/availability/launch", {
+                    query: { id: launchId },
+                    signal,
+                  })
+                ).rows
+              }
+            />
           </div>
         )}
       </Panel>

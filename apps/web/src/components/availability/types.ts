@@ -62,8 +62,11 @@ export type RetailRelease = {
   status: string;
   sample: boolean;
   effective_from: string;
+  effective_to?: string | null;
   source_ref: string;
   payload: {
+    productIds?: string[];
+    outletIds?: string[];
     channel?: string;
     subchannel?: string;
     classification?: string;

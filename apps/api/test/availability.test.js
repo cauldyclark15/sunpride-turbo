@@ -848,3 +848,44 @@ test("F-212 fresh transport UUID replay also joins the van close manifest", asyn
       .length,
   ).toBe(1);
 });
+
+test("SP-0422 maintenance lists include records beyond old history and picker prefixes", async () => {
+  await h.db`insert into availability_releases(kind,policy_key,version,label,status,effective_from,payload,source_ref,sample,actor_subject)
+    select 'focus','SAMPLE-PAGE-'||i,1,'SAMPLE list '||i,'draft',now(),'{}'::jsonb,'SAMPLE',true,'fixture' from generate_series(1,506) i`;
+  await h.db`insert into products(code,name,category,uom,unit_price,active,organization_id)
+    select 'SAMPLE-PAGE-'||i,'SAMPLE product '||i,'Sample','PC',0,true,'sunpride' from generate_series(1,1002) i`;
+  const signIn = await h.fetch("/api/auth/sign-in", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email: admin.email, password: admin.password }),
+  });
+  expect(signIn.status).toBe(200);
+  const cookie = signIn.headers.get("set-cookie").split(";")[0];
+  const response = await h.fetch("/api/v1/availability/releases", {
+    headers: { cookie },
+  });
+  expect(response.status).toBe(200);
+  const body = await response.json();
+  expect(
+    body.rows.filter((/** @type {any} */ r) =>
+      r.policy_key.startsWith("SAMPLE-PAGE-"),
+    ),
+  ).toHaveLength(506);
+  expect(
+    body.products.filter((/** @type {any} */ r) =>
+      r.code.startsWith("SAMPLE-PAGE-"),
+    ),
+  ).toHaveLength(1002);
+  expect(new Set(body.rows.map((/** @type {any} */ r) => r.id)).size).toBe(
+    body.rows.length,
+  );
+  const denied = await h.fetch("/api/auth/sign-in", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email: field.email, password: field.password }),
+  });
+  const refused = await h.fetch("/api/v1/availability/releases", {
+    headers: { cookie: denied.headers.get("set-cookie").split(";")[0] },
+  });
+  expect(refused.status).toBe(403);
+});

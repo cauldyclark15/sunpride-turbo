@@ -1,5 +1,5 @@
 import { tx } from "@sunpride/db/client";
-import { ApiError, invalid } from "../../core/errors.js";
+import { ApiError } from "../../core/errors.js";
 import { requireCapability, roleHas } from "../../core/capabilities.js";
 import { OpRejected } from "../../core/sync.js";
 import { enqueue } from "../../core/jobs.js";
@@ -42,24 +42,16 @@ export function install(router, installCtx) {
     "/api/v1/availability/releases",
     async (/** @type {any} */ ctx) => {
       await manage(ctx);
+      // This is a national maintenance directory, not a posting batch. Its tables
+      // page locally; a transport prefix must not become the searchable universe.
       const rows =
-        await ctx.db`select * from availability_releases order by created_at desc,id desc limit 501`;
-      if (rows.length > 500)
-        throw invalid(
-          "Release history exceeds 500 rows; archive through an approved retention process",
-        );
+        await ctx.db`select * from availability_releases order by created_at desc,id desc`;
       const products =
-        await ctx.db`select id,code,name from products where active and deleted_at is null order by code limit 1001`;
-      if (products.length > 1000)
-        throw invalid("Narrow the product catalog before editing MSL");
+        await ctx.db`select id,code,name from products where active and deleted_at is null order by code`;
       const outlets =
-        await ctx.db`select o.id,o.code,o.name,o.channel,o.subchannel,o.classification,o.enrolment_status,o.sales_potential,(select a.territory_id from outlet_assignments a where a.outlet_id=o.id and a.deleted_at is null and a.effective_from<=now() and (a.effective_to is null or a.effective_to>now())) as "territoryId" from outlets o where o.organization_id='sunpride' and o.status='active' and o.deleted_at is null order by o.code limit 1001`;
-      if (outlets.length > 1000)
-        throw invalid("Narrow the store list before bulk preview");
+        await ctx.db`select o.id,o.code,o.name,o.channel,o.subchannel,o.classification,o.enrolment_status,o.sales_potential,(select a.territory_id from outlet_assignments a where a.outlet_id=o.id and a.deleted_at is null and a.effective_from<=now() and (a.effective_to is null or a.effective_to>now())) as "territoryId" from outlets o where o.organization_id='sunpride' and o.status='active' and o.deleted_at is null order by o.code`;
       const territories =
-        await ctx.db`select id,code,name from territories where organization_id='sunpride' and deleted_at is null order by code limit 1001`;
-      if (territories.length > 1000)
-        throw invalid("Narrow the territory list before editing");
+        await ctx.db`select id,code,name from territories where organization_id='sunpride' and deleted_at is null order by code`;
       return { rows, products, outlets, territories };
     },
   );

@@ -97,13 +97,40 @@ The same ListPage renderer also covers these lists. Before/after pictures at 144
 
 The rebase retains main's `stateKey` / `initialSort` shared-table contract and its distributor reader, edit action and field names. Distributor Staff and Stores remain separate numeric columns. Customer Performance retains descending initial sales sorting. Old page links are clamped to the last remaining page.
 
+## Continued coverage: Phone saves and Trade Marketing
+
+Current continuation evidence: `/home/jc/cnc/_plans/sunpride-lanes/sp422-evidence/continued-index.html`.
+
+The original tables and counts above are retained results from their particular earlier sample runs, not a new claim that every view was rerun against today's enlarged fixture. The continuation exercised these additional actual parent components on the signed-in, isolated website. No response interception, fixture renderer, public-site data or phone installation was used.
+
+| View            | Table                                   | Sample rows | Result |
+| --------------- | --------------------------------------- | ----------: | ------ |
+| Phone saves     | Saved work for the office               |         206 | Passed |
+| Trade Marketing | Products to include                     |          56 | Passed |
+| Trade Marketing | Stores to include                       |          51 | Passed |
+| Trade Marketing | Store turnover weights                  |          51 | Passed |
+| Trade Marketing | Published lists, including saved drafts |          58 | Passed |
+| Trade Marketing | Publication preview                     |          51 | Passed |
+| Trade Marketing | Launch stores, below the retained trend |          51 | Passed |
+
+For each, the continuation checked every sortable heading against actual downloaded values in both directions, search, each available filter and removable tag, Clear all, paging, selection across two pages, CSV and Excel All/Only filtered/Only selected counts and contents, the identity of selected rows, row-open/close with retained URL state, and phone cards. Each has before/after pictures at 1440 × 900 and 390 × 900. Single-valued filters are checked against their exact matching count; this is not evidence of multiple distinct values where the sample has none.
+
+The seven passing cases are an aggregate of four initial passes, two passes after adding missing date fixtures, and one targeted launch rerun after correcting the browser oracle's calendar-date conversion. They are not a fresh seven-case rerun. Initial failures and timeouts are retained; none was waived by removing an assertion. The date-only label `Dec 21, 2026` must remain December 21 rather than becoming December 20 through a local-midnight-to-UTC conversion.
+
+Before sources were verified by Git object hashes against `47924763` for both changed parent components. After sources are the current branch, not current public main. The final before pictures for Published lists and launch stores were refreshed after adding sample end dates and two persisted sample source orders. A malformed JSON array in the initial launch seed was corrected in the isolated fixture, not worked around in product code.
+
+Phone saves now follows complete authorized offset pages instead of silently stopping at 200. Its independent columns include work, entry number, status, salesman, branch, app, attention reason, received/finished dates, finisher, note and next step; Done remains the real-work action. Trade Marketing uses the existing shared renderer for all six lists, keeps the chart, and rechecks publication-preview facts before download. Product quantities and store weights stay in the parent when paging unmounts their controls. Products 1 and 51 retained quantities 3 and 7, and the actual saved draft contained both values. Saved drafts can be previewed without creating a duplicate draft. Search uses a landmark instead of nesting a search form inside the editor form, so Enter in search cannot save the draft.
+
+The national Trade Marketing maintenance reader no longer rejects history after 500 rows or choice directories after 1,000. Existing posting/selection rules and access checks are unchanged. Regression coverage includes 506 history rows, 1,002 product choices and an unauthorized reader.
+
 ## Unfinished scope — this issue remains PARTIAL
 
-- Phone saves still has its old table, and its source reader silently stops at 200 rows. It needs complete scoped paging before a full-count download can be promised.
-- Receipts & approvals and Trade Marketing still contain secondary record lists on old markup. Nested phone assignment, received-work and history lists also retain their existing layouts. These were not converted or counted as finished.
-- The financial Live & test data choices and retail Performance have only empty-state proof, as listed below. Non-empty, more-than-one-page proof is still required for each of those views.
+- Receipts & approvals still has old override decisions, non-cash confirmations, registrations, tender policies, series/reserved ranges, document/journal, authority-band and audit-event lists. Its 500-row reader also needs complete authorized paging before full-count files can be promised.
+- Phone checks still has old assigned-phone, asset, waiting-registration, app-version and identity lists. Its capped readers need reconciling with complete table reads.
+- Secondary record lists still need conversion and proof: phone custody/received-work/history, team membership and reporting history, territory coverage/ownership/salespeople, route territories/salespeople, customer account/pin links and partner detail lists. These were not counted as finished by converting only their parent directory.
+- Financial Live & test data choices and retail Performance still lack individual non-empty, more-than-one-page proof. Two new sample orders support launch-date testing, not the required full record-type matrix.
 - The eight-row dormancy trend is a fixed summary. It has shared controls and download proof, not more-than-one-page proof.
-- The checklist is evidence for the enumerated views, not a claim that every secondary Setup list has been inventoried or accepted. No public website was changed by this lane.
+- This checklist is evidence for the enumerated views, not a claim that every secondary Setup list has been accepted. No public website was changed by this lane.
 
 ## Scope and safeguards
 
@@ -116,4 +143,4 @@ The rebase retains main's `stateKey` / `initialSort` shared-table contract and i
 
 ## Proof limits
 
-Empty financial record-type choices and retail Performance were checked for their empty state and zero-row All download. They were not treated as multi-page, selection or record-opening proof. The underlying Live and test data table has multi-page proof on outlets, customers, products and people. The eight-row trend is a fixed summary. The strict requirement for non-empty multi-page proof in every individual view is therefore not fully met.
+In the earlier retained runs, the financial record-type choices and retail Performance were checked for their empty state and zero-row All download. They were not treated as multi-page, selection or record-opening proof. The underlying Live and test data table has multi-page proof on outlets, customers, products and people. The eight-row trend is a fixed summary. The strict requirement for non-empty multi-page proof in every individual view is therefore not fully met.

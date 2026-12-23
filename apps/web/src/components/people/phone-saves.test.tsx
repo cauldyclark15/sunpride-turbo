@@ -33,21 +33,19 @@ const html = (el: ReturnType<typeof createElement>) =>
 
 describe("Phone saves for the office", () => {
   it("lists date, salesman, app, what and why in plain words with a Done action", () => {
-    state.data = {
-      rows: [
-        {
-          id: "a",
-          createdAt: Date.UTC(2026, 10, 17, 2, 0),
-          salesman: "Ana Reyes",
-          app: "Field app",
-          what: "New customer",
-          why: "This store or work is not assigned to this salesman",
-          resolvedAt: null,
-          resolvedBy: null,
-          note: null,
-        },
-      ],
-    };
+    state.data = [
+      {
+        id: "a",
+        createdAt: Date.UTC(2026, 10, 17, 2, 0),
+        salesman: "Ana Reyes",
+        app: "Field app",
+        what: "New customer",
+        why: "This store or work is not assigned to this salesman",
+        resolvedAt: null,
+        resolvedBy: null,
+        note: null,
+      },
+    ];
     const view = html(createElement(PhoneSavesAdmin));
     expect(view).toContain("Phone saves for the office");
     for (const text of [
@@ -56,17 +54,18 @@ describe("Phone saves for the office", () => {
       "New customer",
       "This store or work is not assigned to this salesman",
       ">Done<",
-      ">Details<",
+      ">Filters<",
+      ">Download<",
     ])
       expect(view).toContain(text);
     for (const raw of ["census.capture", "out_of_scope", "invalid_request"])
       expect(view).not.toContain(raw);
   });
   it("says there is nothing to do when the list is empty", () => {
-    state.data = { rows: [] };
-    expect(html(createElement(PhoneSavesAdmin))).toContain(
-      "No other refused saves need finishing",
-    );
+    state.data = [];
+    const view = html(createElement(PhoneSavesAdmin));
+    expect(view).toContain("0 phone saves");
+    expect(view).toContain("Try another search");
   });
   it("shows saved values as a readable list, never the raw photo", () => {
     expect(plainKey("ownerPhone")).toBe("Mobile no.");
