@@ -138,7 +138,7 @@ export const GUIDE_GROUPS: GuideGroup[] = [
       {
         id: "territories-and-routes",
         title: "Territories & routes",
-        line: "Set areas, routes and salespeople.",
+        line: "Set up coverage, routes and salesperson changes.",
         href: doc("territories-and-routes"),
       },
       {

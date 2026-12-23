@@ -104,3 +104,9 @@ Android source; screenshot 45 pictures the entry in More, not the Account detail
 Use the existing `make-pdf.py` and its style. The guide-page tests cover audience placement, all requested
 topics, PNG references, public Play instructions and stable PDF files. Check the rendered PDF pages and
 extracted text too: a PDF header alone cannot detect missing content or poor page breaks.
+
+## SP-0212 current-screen retest
+
+The 23 December correction rebuilds `territories-and-routes` at its existing PDF URL and updates its Guides description. Territory reasons are required choices, route notes remain optional, Distribution Channel is selected from the maintained list, territories are found by name rather than a code in the list, and removal already names the selected person. Territory replacement and optional assignment during creation are documented too.
+
+The `w-territories-*.png` captures were refreshed from the actual authenticated lane website (API 5050, web 5051, `sunpride_lane_sp212`), with only SAMPLE people, two territories and one route. Seven pictures are used in the six-page PDF; the Add territory picture shows its lower fields. All are actual screen captures or direct viewport crops, not substituted responses. No phone or production record was used. See [SP-0212-verification.md](SP-0212-verification.md) for the same-drift check across all twenty guides and the exact proof boundaries.
