@@ -11,6 +11,7 @@ import {
   REPORT_ROLES,
   SIGN_IN_APPS,
   SIGN_IN_ROLES,
+  signInsColumns,
   type SignInPerson,
   type SignInsReport,
 } from "./sign-ins-model";
@@ -70,6 +71,7 @@ export function SignInsView({ data }: { data: SignInsReport }) {
           many="people"
           columns={columns}
           rows={data.signedIn.map((p) => ({ ...p, id: p.profileId }))}
+          downloadColumns={signInsColumns(data, "Signed in")}
         />
         {!data.signedIn.length && (
           <p className="text-sm text-muted">
@@ -93,6 +95,7 @@ export function SignInsView({ data }: { data: SignInsReport }) {
             ["name", "role", "branch", "last"].includes(c.key),
           )}
           rows={data.didNotSignIn.map((p) => ({ ...p, id: p.profileId }))}
+          downloadColumns={signInsColumns(data, "Did not sign in")}
         />
         {!data.didNotSignIn.length && (
           <p className="text-sm text-muted">

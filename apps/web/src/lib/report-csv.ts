@@ -14,7 +14,10 @@ export function reportCsv<T>(columns: ReportColumn<T>[], rows: T[]): string {
       .join("")
       .trimStart();
     const safe =
-      typeof value !== "number" && /^[=+@-]/.test(leading) ? `'${text}` : text;
+      typeof value !== "number" &&
+      (/^[=+@-]/.test(leading) || /^[\t\r\n]/.test(text))
+        ? `'${text}`
+        : text;
     return `"${safe.replaceAll('"', '""')}"`;
   };
   return (

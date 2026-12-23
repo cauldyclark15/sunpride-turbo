@@ -1,6 +1,7 @@
 "use client";
 
 import { isValidElement, type ReactNode } from "react";
+import type { ReportColumn } from "../../lib/report-csv";
 import type { ListColumn } from "./list-page";
 import { RecordTable, type RecordFilter } from "./record-table";
 
@@ -51,6 +52,7 @@ export function DataTable<Row extends { id: string }>({
   onRow,
   rowHref,
   totals,
+  downloadColumns,
 }: {
   id: string;
   noun: string;
@@ -62,6 +64,8 @@ export function DataTable<Row extends { id: string }>({
   onRow?: (row: Row) => void;
   rowHref?: (row: Row) => string;
   totals?: ReactNode;
+  /** When a file must carry more than the screen (report date, filters). */
+  downloadColumns?: ReportColumn<Row>[];
 }) {
   const adapted: ListColumn<Row>[] = columns.map((column) => {
     if (column.label === "") return { ...column, actions: true };
@@ -90,6 +94,7 @@ export function DataTable<Row extends { id: string }>({
         onRow={onRow ? (row) => onRow(row) : undefined}
         rowHref={rowHref}
         totals={totals}
+        downloadColumns={downloadColumns}
       />
     </div>
   );

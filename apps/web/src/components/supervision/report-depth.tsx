@@ -6,7 +6,8 @@ import { formatDate } from "../../lib/format";
 import Link from "next/link";
 
 import { pesoText } from "../../lib/daily-sales";
-import { DataTable, type DataColumn } from "../list-page/data-table";
+import { cellText, DataTable, type DataColumn } from "../list-page/data-table";
+import type { ReportColumn } from "../../lib/report-csv";
 import { useReport } from "./report-api";
 import type { TeamCockpit, TeamDsr } from "./depth-model";
 import type { SupervisionFilters } from "./supervision-model";
@@ -170,6 +171,20 @@ function priorityColumns(canPrepare: boolean): DataColumn<PriorityRow>[] {
   ];
 }
 
+/** The file carries the report day, one detail per column. */
+export function priorityDownload(
+  report: TeamCockpit,
+  canPrepare: boolean,
+): ReportColumn<PriorityRow>[] {
+  return [
+    ...priorityColumns(canPrepare).map((c) => ({
+      label: c.label,
+      text: c.text ?? ((r: PriorityRow) => cellText(c.render(r))),
+    })),
+    { label: "Report date", text: () => report.serviceDate },
+  ];
+}
+
 export function MyTeamView({
   report,
   canPrepare = false,
@@ -199,6 +214,7 @@ export function MyTeamView({
           many="people"
           rows={report.rows.map((r) => ({ ...r, id: r.profileId }))}
           columns={priorityColumns(canPrepare)}
+          downloadColumns={priorityDownload(report, canPrepare)}
           rowHref={(r) => r.actions.day}
         />
       )}
@@ -223,16 +239,20 @@ export function TeamSales({
 
 type SalesRow = TeamDsr["rows"][number] & { id: string };
 
-export function TeamSalesView({
-  report,
-  onPerson,
-}: {
-  report: TeamDsr;
-  onPerson: (id: string) => void;
-}) {
-  const trendDates = [
-    ...new Set(report.rows.flatMap((r) => r.trend.map((t) => t.date))),
-  ].sort();
+export function salesDownload(
+  report: TeamDsr,
+  columns: DataColumn<SalesRow>[],
+): ReportColumn<SalesRow>[] {
+  return [
+    ...columns.map((c) => ({
+      label: c.label,
+      text: c.text ?? ((r: SalesRow) => cellText(c.render(r))),
+    })),
+    { label: "Report date", text: () => report.serviceDate },
+  ];
+}
+
+export function salesColumns(report: TeamDsr): DataColumn<SalesRow>[] {
   const money = (
     key: string,
     label: string,
@@ -294,6 +314,20 @@ export function TeamSalesView({
       ),
     },
   ];
+  return columns;
+}
+
+export function TeamSalesView({
+  report,
+  onPerson,
+}: {
+  report: TeamDsr;
+  onPerson: (id: string) => void;
+}) {
+  const trendDates = [
+    ...new Set(report.rows.flatMap((r) => r.trend.map((t) => t.date))),
+  ].sort();
+  const columns = salesColumns(report);
   return (
     <section className="grid gap-4" aria-label="Whole team daily sales">
       <PrintButton />
@@ -350,6 +384,7 @@ export function TeamSalesView({
           .sort((a, b) => b.mtdSales - a.mtdSales)
           .map((r) => ({ ...r, id: r.profileId }))}
         columns={columns}
+        downloadColumns={salesDownload(report, columns)}
         onRow={(r) => onPerson(r.profileId)}
       />
       <p className="text-xs text-muted">{report.definition}</p>

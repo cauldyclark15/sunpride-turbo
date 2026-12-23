@@ -1,6 +1,14 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { MyTeamView, TeamSalesView, Sparkline } from "./report-depth";
+import {
+  MyTeamView,
+  TeamSalesView,
+  Sparkline,
+  priorityDownload,
+  salesColumns,
+  salesDownload,
+} from "./report-depth";
+import { reportCsv } from "../../lib/report-csv";
 import type { TeamCockpit, TeamDsr } from "./depth-model";
 vi.mock("./report-api", () => ({
   useReportSearch: () => "",
@@ -98,9 +106,46 @@ describe("owner depth", () => {
         }}
       />,
     );
-    expect(html).not.toContain("5 / 3 / 2");
+    const text = html
+      .replace(/<!-- -->/g, "")
+      .replace(/<span class="block[^>]*>([^<]*)<\/span>/g, "$1: ")
+      .replace(/<[^>]+>/g, "|");
+    for (const cell of [
+      "Planned today: 0|",
+      "Visited today: 0|",
+      "Productive today: 0|",
+      "0 / Needs setup|",
+    ])
+      expect(text).toContain(cell);
     expect(html).toContain("Call standard needs setup");
-    expect(html).toContain("Needs setup");
+  });
+  it("team downloads keep the report day, every amount and safe cells", () => {
+    const row = { ...sales.rows[0]!, id: "ana", name: "=SUM(1,2)" };
+    const csv = reportCsv(salesDownload(sales, salesColumns(sales)), [row]);
+    expect(csv.startsWith("\uFEFF")).toBe(true);
+    expect(csv).toContain("\r\n");
+    for (const cell of [
+      '"\'=SUM(1,2)"',
+      '"₱123.45"',
+      '"₱500.00"',
+      '"₱1,000.00"',
+      '"₱400.00"',
+      '"Report date"',
+      '"2026-10-19"',
+    ])
+      expect(csv).toContain(cell);
+    const priorities = reportCsv(
+      priorityDownload(team, true),
+      team.rows.map((r) => ({ ...r, id: r.profileId })),
+    );
+    for (const cell of [
+      '"Visited prior week"',
+      '"2 open · 1 overdue"',
+      '"Report date"',
+      '"2026-10-19"',
+    ])
+      expect(priorities).toContain(cell);
+    expect(priorities).not.toContain("private-person-identifier");
   });
   it("whole-team mode shows totals, prior period, sortable rows, trends and individual drill-down", () => {
     const html = renderToStaticMarkup(

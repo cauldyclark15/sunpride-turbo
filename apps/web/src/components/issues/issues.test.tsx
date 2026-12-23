@@ -29,12 +29,19 @@ const state = vi.hoisted(() => ({
   fields: {} as Record<string, unknown>,
   reject: "",
   page: 1,
+  tableSearch: "",
+  tableUpdates: [] as Record<string, string | null>[],
   inputText: "",
   editing: false,
   booleanHook: 0,
   editingComment: false,
   commentBody: "",
   files: [] as File[],
+}));
+vi.mock("../list-page/table-location", () => ({
+  useTableLocation: () => new URLSearchParams(state.tableSearch),
+  setTableLocation: (values: Record<string, string | null>) =>
+    state.tableUpdates.push(values),
 }));
 vi.mock("../../lib/api", async (original) => {
   const actual = await original<typeof import("../../lib/api")>();
@@ -150,9 +157,15 @@ vi.mock("react/jsx-runtime", async (original) => {
     (fn: typeof actual.jsx) =>
     (type: React.ElementType, props: Record<string, unknown>, key: string) => {
       if (
-        ["form", "select", "input", "textarea", "article", "section"].includes(
-          String(type),
-        )
+        [
+          "button",
+          "form",
+          "select",
+          "input",
+          "textarea",
+          "article",
+          "section",
+        ].includes(String(type))
       )
         state.elements.push({ type: String(type), props });
       return fn(type, props, key);
@@ -166,9 +179,15 @@ vi.mock("react/jsx-dev-runtime", async (original) => {
     jsxDEV: (...args: Parameters<typeof actual.jsxDEV>) => {
       const [type, props] = args;
       if (
-        ["form", "select", "input", "textarea", "article", "section"].includes(
-          String(type),
-        )
+        [
+          "button",
+          "form",
+          "select",
+          "input",
+          "textarea",
+          "article",
+          "section",
+        ].includes(String(type))
       ) {
         state.elements.push({
           type: String(type),
@@ -1056,6 +1075,28 @@ describe("interaction contracts", () => {
   function button(label: string) {
     return state.buttons.find((item) => item.label === label)!;
   }
+  it("paginates to the remaining issues through the shared table", () => {
+    const rows = Array.from({ length: 51 }, (_, index) => ({
+      ...card,
+      _id: id(`issue-${index}`),
+      title: `Row ${index}`,
+    }));
+    state.tableSearch = "";
+    state.tableUpdates = [];
+    render(<IssuesList issues={rows} />);
+    const next = state.elements.find(
+      (element) =>
+        element.type === "button" && element.props.children === "Next",
+    )!;
+    (next.props.onClick as () => void)();
+    expect(state.tableUpdates).toEqual([{ issues_page: "2" }]);
+    state.tableSearch = "issues_page=2";
+    const html = render(<IssuesList issues={rows} />);
+    state.tableSearch = "";
+    expect(html).toContain("Row 50");
+    expect(html).not.toContain("Row 49");
+    expect(html).toContain("51–51 of 51");
+  });
   it("moves between columns and sends above/below anchors", async () => {
     const onMove = vi.fn().mockResolvedValue(undefined);
     const destination = {

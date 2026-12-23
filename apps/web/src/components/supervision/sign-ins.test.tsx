@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { SignInsView, SignIns } from "./sign-ins";
 import { SupervisionWorkspace } from "./supervision-workspace";
-import type { SignInsReport } from "./sign-ins-model";
+import { signInsColumns, type SignInsReport } from "./sign-ins-model";
+import { reportCsv } from "../../lib/report-csv";
+import { splitCsv } from "../../lib/csv";
 
 const mock = vi.hoisted(() => ({
   role: "manager",
@@ -188,6 +190,48 @@ describe("Sign-ins report", () => {
     expect(renderToStaticMarkup(<SignIns date={data.date} />)).toContain(
       "Loading sign-ins",
     );
+  });
+  it("downloads keep the date, filters and sign-in status with safe cells", () => {
+    const report = { ...data, app: "web", role: "sales", orgUnitId: "a" };
+    const rows = (status: "Signed in" | "Did not sign in", from = report) => {
+      const csv = reportCsv(
+        signInsColumns(from, status),
+        status === "Signed in" ? from.signedIn : from.didNotSignIn,
+      );
+      expect(csv.startsWith("\uFEFFsep=,\r\n")).toBe(true);
+      return splitCsv(csv.slice("\uFEFFsep=,\r\n".length));
+    };
+    expect(rows("Signed in")[1]).toEqual([
+      'Ana, "A"',
+      "Sales",
+      "Area A",
+      "Website; Field app (Android)",
+      "8:00 AM",
+      "5:00 PM",
+      "2",
+      "Signed in",
+      "2026-11-17",
+      "Website",
+      "Sales",
+      "Area A",
+    ]);
+    const missing = rows("Did not sign in")[1]!;
+    expect(missing[0]).toBe("Ben");
+    expect(missing[7]).toBe("Did not sign in");
+    const escaped = rows("Signed in", {
+      ...report,
+      signedIn: [
+        {
+          ...data.signedIn[0]!,
+          name: ' \t=HYPERLINK("bad")',
+          branch: "@command\nbranch",
+          activityNotRetained: true,
+        },
+      ],
+    })[1]!;
+    expect(escaped[0]).toBe('\' \t=HYPERLINK("bad")');
+    expect(escaped[2]).toBe("'@command\nbranch");
+    expect(escaped[5]).toBe("Not retained for this day");
   });
   it("says when a day's activity was not retained", () => {
     const html = renderToStaticMarkup(
