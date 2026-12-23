@@ -183,7 +183,11 @@ describe("SP-0422 authorized directory facts", () => {
     const r = await get("distributors");
     expect(r.status).toBe(200);
     expect(r.body.next).toBeNull();
-    expect(r.body.rows[0]).toMatchObject({ branch: "Sample Branch A", staff_count: 0, store_count: 0 });
+    expect(r.body.rows[0]).toMatchObject({
+      branch: "Sample Branch A",
+      staff_count: 0,
+      store_count: 0,
+    });
     expect(r.body.rows[0].updatedAt).toBeDefined();
     expect((await get("distributors", f.sales)).status).toBe(403);
   });

@@ -4,6 +4,7 @@ import { formatDate } from "../lib/format";
 import { useState, type FormEvent } from "react";
 import { apiFetch, mutate, useApi, useLive } from "../lib/api";
 import { useSession } from "../lib/auth/session";
+import { SetupTable, setupColumn } from "./list-page/setup-table";
 
 type Step = {
   key: string;
@@ -62,12 +63,6 @@ const input =
   "w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground";
 const button =
   "rounded-md border border-border px-3 py-2 text-sm disabled:opacity-40";
-const stamp = (at: number | string) =>
-  new Intl.DateTimeFormat("en-PH", {
-    timeZone: "Asia/Manila",
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(at));
 const adapters = [
   "check_in",
   "stock_check",
@@ -161,63 +156,67 @@ export function CallFlowAdmin() {
   return (
     <div className="grid gap-5">
       <section className={panel}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold">Call flows</h2>
-          <button
-            type="button"
-            className="inline-flex h-10 items-center rounded-xl bg-foreground px-4 text-[14px] font-semibold text-background hover:opacity-90"
-            onClick={() => {
-              setSelected(null);
-              setSteps([]);
-              setEditing(true);
-            }}
-          >
-            Add call flow
-          </button>
-        </div>
+        <h2 className="text-lg font-semibold">Call flows</h2>
         <p className="text-sm text-muted">
           Only a national administrator can save changes.
         </p>
         {message && <p role="status">{message}</p>}
         {result.error && <p role="alert">{result.error.userMessage}</p>}
-        {!result.data ? (
-          <p>Loading call flow setup…</p>
-        ) : result.data.definitions.length === 0 ? (
-          <p>No call flows yet.</p>
-        ) : (
-          result.data.definitions.map((d) => (
-            <div
-              key={d.id}
-              className="flex items-center justify-between gap-3 rounded-lg border border-border p-3"
+        <SetupTable<Definition>
+          id="call-flows"
+          onAdd={() => {
+            setSelected(null);
+            setSteps([]);
+            setEditing(true);
+          }}
+          noun={{ one: "call flow", many: "call flows" }}
+          rows={result.data?.definitions ?? null}
+          rowKey={(d) => d.id}
+          load={async (signal) =>
+            (await apiFetch<AdminData>("/api/v1/callflow/admin", { signal }))
+              .definitions
+          }
+          error={result.error?.userMessage}
+          onRetry={() => void result.refetch()}
+          columns={[
+            setupColumn("name", "Call flow", (d) => d.label, { primary: true }),
+            setupColumn("code", "Code", (d) => d.channelProfile, {
+              filter: true,
+            }),
+            setupColumn("version", "Copy", (d) => d.version),
+            setupColumn("steps", "Steps", (d) =>
+              d.steps.map((s) => s.label).join(", "),
+            ),
+            setupColumn("count", "Step count", (d) => d.steps.length),
+            setupColumn("from", "Starts", (d) => d.effectiveFrom, {
+              filter: "date",
+            }),
+            setupColumn("to", "Ends", (d) => d.effectiveTo, { filter: "date" }),
+            setupColumn(
+              "source",
+              "Data",
+              (d) =>
+                d.source === "sample"
+                  ? "Sample rules — needs Sunpride approval"
+                  : "Office published",
+              { filter: true },
+            ),
+            setupColumn("next", "Next step", () => "Review configured steps"),
+          ]}
+          rowEnd={(d) => (
+            <button
+              type="button"
+              className={button}
+              onClick={() => {
+                setSelected(d);
+                setSteps(d.steps.map((s) => ({ ...s })));
+                setEditing(true);
+              }}
             >
-              <span className="min-w-0">
-                <span className="font-medium">
-                  {d.label} · Copy {d.version}
-                </span>
-                <span className="block text-muted">
-                  {stamp(d.effectiveFrom)}
-                  {d.effectiveTo
-                    ? ` — ${stamp(d.effectiveTo)}`
-                    : " onwards"} ·{" "}
-                  {d.source === "sample"
-                    ? "Sample rules — needs Sunpride approval"
-                    : "Office published"}
-                </span>
-              </span>
-              <button
-                type="button"
-                className={button}
-                onClick={() => {
-                  setSelected(d);
-                  setSteps(d.steps.map((s) => ({ ...s })));
-                  setEditing(true);
-                }}
-              >
-                Edit
-              </button>
-            </div>
-          ))
-        )}
+              Edit
+            </button>
+          )}
+        />
       </section>
       {editing ? (
         <form
@@ -401,17 +400,51 @@ export function CallFlowAdmin() {
         <p className="text-sm text-muted">
           A channel match wins over a class match; * means all.
         </p>
-        {result.data?.bindings.map((b) => (
-          <p key={b.id}>
-            {b.app === "van-android" ? "Van app" : "Field app"} ·{" "}
-            {b.channel_code === "*" ? "All channels" : b.channel_code} ·{" "}
-            {b.outlet_class === "*"
-              ? "All store classes"
-              : `Class ${b.outlet_class}`}{" "}
-            → {b.channel_profile.replaceAll("_", " ")} · Copy {b.version} ·{" "}
-            {stamp(b.effective_from)}
-          </p>
-        ))}
+        <SetupTable<Binding>
+          id="call-flow-bindings"
+          noun={{ one: "channel choice", many: "channel choices" }}
+          rows={result.data?.bindings ?? null}
+          rowKey={(b) => b.id}
+          load={async (signal) =>
+            (await apiFetch<AdminData>("/api/v1/callflow/admin", { signal }))
+              .bindings
+          }
+          error={result.error?.userMessage}
+          onRetry={() => void result.refetch()}
+          columns={[
+            setupColumn(
+              "name",
+              "Call flow",
+              (b) => b.channel_profile.replaceAll("_", " "),
+              { primary: true, filter: true },
+            ),
+            setupColumn("code", "Code", (b) => b.channel_profile),
+            setupColumn(
+              "app",
+              "App",
+              (b) => (b.app === "van-android" ? "Van app" : "Field app"),
+              { filter: true },
+            ),
+            setupColumn(
+              "channel",
+              "Channel",
+              (b) => (b.channel_code === "*" ? "All channels" : b.channel_code),
+              { filter: true },
+            ),
+            setupColumn(
+              "class",
+              "Store class",
+              (b) =>
+                b.outlet_class === "*" ? "All store classes" : b.outlet_class,
+              { filter: true },
+            ),
+            setupColumn("version", "Copy", (b) => b.version),
+            setupColumn("from", "Starts", (b) => b.effective_from, {
+              filter: "date",
+            }),
+            setupColumn("next", "Next step", () => "Review channel choice"),
+          ]}
+        />
         <form
           data-telemetry-id="callflow_2"
           className="grid gap-3 sm:grid-cols-2"
@@ -465,19 +498,61 @@ export function CallFlowAdmin() {
           </button>
         </form>
         <h3 className="font-semibold">Radius and time in store</h3>
-        {result.data?.policies.map((p) => (
-          <p key={p.id} className="text-sm">
-            {p.channel_profile.replaceAll("_", " ")} ·{" "}
-            {p.outlet_class === "*"
-              ? "All store classes"
-              : `Class ${p.outlet_class}`}{" "}
-            · Copy {p.version}: {p.radius_meters} m radius, accuracy within{" "}
-            {p.max_accuracy_meters} m, fix within {p.max_fix_age_ms / 1000}{" "}
-            seconds, minimum {p.min_dwell_ms / 60000} minutes. From{" "}
-            {stamp(p.effective_from)}
-            {p.source === "sample" ? " · Sample" : ""}
-          </p>
-        ))}
+        <SetupTable<Policy>
+          id="call-flow-policies"
+          noun={{ one: "policy", many: "policies" }}
+          rows={result.data?.policies ?? null}
+          rowKey={(p) => p.id}
+          load={async (signal) =>
+            (await apiFetch<AdminData>("/api/v1/callflow/admin", { signal }))
+              .policies
+          }
+          error={result.error?.userMessage}
+          onRetry={() => void result.refetch()}
+          columns={[
+            setupColumn(
+              "name",
+              "Call flow",
+              (p) => p.channel_profile.replaceAll("_", " "),
+              { primary: true, filter: true },
+            ),
+            setupColumn("code", "Code", (p) => p.channel_profile),
+            setupColumn(
+              "class",
+              "Store class",
+              (p) =>
+                p.outlet_class === "*" ? "All store classes" : p.outlet_class,
+              { filter: true },
+            ),
+            setupColumn("version", "Copy", (p) => p.version),
+            setupColumn("radius", "Radius (metres)", (p) => p.radius_meters),
+            setupColumn(
+              "accuracy",
+              "Location accuracy (metres)",
+              (p) => p.max_accuracy_meters,
+            ),
+            setupColumn(
+              "age",
+              "Location age (seconds)",
+              (p) => p.max_fix_age_ms / 1000,
+            ),
+            setupColumn(
+              "time",
+              "Minimum time (minutes)",
+              (p) => p.min_dwell_ms / 60000,
+            ),
+            setupColumn("from", "Starts", (p) => p.effective_from, {
+              filter: "date",
+            }),
+            setupColumn(
+              "source",
+              "Data",
+              (p) => (p.source === "sample" ? "Sample" : "Office published"),
+              { filter: true },
+            ),
+            setupColumn("next", "Next step", () => "Review radius and time"),
+          ]}
+        />
         <form
           data-telemetry-id="callflow_3"
           className="grid gap-3 sm:grid-cols-2"
@@ -547,13 +622,37 @@ export function CallFlowAdmin() {
           of these reasons; photos remain optional unless the flow requires
           evidence.
         </p>
-        {result.data?.reasons.map((reason) => (
-          <p key={reason.id}>
-            {reason.label} · Copy {reason.version} ·{" "}
-            {stamp(reason.effective_from)}
-            {reason.source === "sample" ? " · Sample" : ""}
-          </p>
-        ))}
+        <SetupTable<Reason>
+          id="call-flow-reasons"
+          noun={{ one: "reason", many: "reasons" }}
+          rows={result.data?.reasons ?? null}
+          rowKey={(r) => r.id}
+          load={async (signal) =>
+            (await apiFetch<AdminData>("/api/v1/callflow/admin", { signal }))
+              .reasons
+          }
+          error={result.error?.userMessage}
+          onRetry={() => void result.refetch()}
+          columns={[
+            setupColumn("name", "Reason", (r) => r.label, { primary: true }),
+            setupColumn("code", "Code", (r) => r.code),
+            setupColumn("version", "Copy", (r) => r.version),
+            setupColumn("from", "Starts", (r) => r.effective_from, {
+              filter: "date",
+            }),
+            setupColumn(
+              "source",
+              "Data",
+              (r) => (r.source === "sample" ? "Sample" : "Office published"),
+              { filter: true },
+            ),
+            setupColumn(
+              "next",
+              "Next step",
+              () => "Review reason shown on phones",
+            ),
+          ]}
+        />
         <form
           data-telemetry-id="callflow_4"
           className="grid gap-3 sm:grid-cols-2"

@@ -82,6 +82,29 @@ Retained downloads: /home/jc/cnc/_plans/sunpride-lanes/sp422-evidence/downloads-
 | territories                    | territories                    |   56 | pass   | Territory, Code, Salesperson, Branch, Stores, Places or groups, Channel, Type, Status, Effective, Next step                                                                                                                                                                                                                                          |                                                                                                  |
 | routes                         | routes                         |   56 | pass   | Route, Code, Territory, Branch, Salesperson, Stores, Cycle days, Status, Effective, Next step                                                                                                                                                                                                                                                        |                                                                                                  |
 
+## Additional Setup lists checked after rebasing
+
+The same ListPage renderer also covers these lists. Before/after pictures at 1440 × 900 and 390 × 900, all sortable headings, each filter and removable tag, search, two-page selection, all/filtered/selected CSV and Excel counts, and row-open/return were exercised on the signed-in lane website against the lane API and PostgreSQL. These are deliberately labeled sample fixtures, not public-site or client acceptance.
+
+| View                     | Table              | Rows | Result | Details                                                                                                            |
+| ------------------------ | ------------------ | ---: | ------ | ------------------------------------------------------------------------------------------------------------------ |
+| Activities and routines  | store-activities   |   56 | pass   | Activity, Status, Distribution Channels, Channels, Next step; Edit remains last                                    |
+| Activities and routines  | store-routines     |   56 | pass   | Routine, Status, Activities, Activity count, Next step; Edit remains last                                          |
+| Call flows               | call-flows         |   58 | pass   | Call flow, Code, Copy, Steps, Step count, Starts, Ends, Data, Next step; Edit remains last                         |
+| Call flows               | call-flow-bindings |   56 | pass   | Call flow, Code, App, Channel, Store class, Copy, Starts, Next step                                                |
+| Radius and time in store | call-flow-policies |   57 | pass   | Call flow, Code, Store class, Copy, Radius, Location accuracy, Location age, Minimum time, Starts, Data, Next step |
+| No-order reasons         | call-flow-reasons  |   56 | pass   | Reason, Code, Copy, Starts, Data, Next step                                                                        |
+
+The rebase retains main's `stateKey` / `initialSort` shared-table contract and its distributor reader, edit action and field names. Distributor Staff and Stores remain separate numeric columns. Customer Performance retains descending initial sales sorting. Old page links are clamped to the last remaining page.
+
+## Unfinished scope — this issue remains PARTIAL
+
+- Phone saves still has its old table, and its source reader silently stops at 200 rows. It needs complete scoped paging before a full-count download can be promised.
+- Receipts & approvals and Trade Marketing still contain secondary record lists on old markup. Nested phone assignment, received-work and history lists also retain their existing layouts. These were not converted or counted as finished.
+- The financial Live & test data choices and retail Performance have only empty-state proof, as listed below. Non-empty, more-than-one-page proof is still required for each of those views.
+- The eight-row dormancy trend is a fixed summary. It has shared controls and download proof, not more-than-one-page proof.
+- The checklist is evidence for the enumerated views, not a claim that every secondary Setup list has been inventoried or accepted. No public website was changed by this lane.
+
 ## Scope and safeguards
 
 - Existing office/field permissions and organization scope remain authoritative. Extra directory facts are attached after row authorization; sign-in facts keep the existing role restriction. Future-only ownership is not described as current.

@@ -31,18 +31,29 @@ it("lets Next update useSearchParams while preserving unrelated table and period
 });
 
 it("changes URL state atomically without copying Next's private history marker", () => {
-  const replaceState = vi.fn(), dispatchEvent = vi.fn();
+  const replaceState = vi.fn(),
+    dispatchEvent = vi.fn();
   vi.stubGlobal("window", {
-    location: { href: "http://local/admin?section=people&people.q=old&people.page=3&people.status=Active" },
+    location: {
+      href: "http://local/admin?section=people&people.q=old&people.page=3&people.status=Active",
+    },
     history: { state: { __NA: true }, replaceState },
     dispatchEvent,
   });
-  setTableLocation({ "people.q": null, "people.page": null, "people.status": null, "other.page": "2" });
+  setTableLocation({
+    "people.q": null,
+    "people.page": null,
+    "people.status": null,
+    "other.page": "2",
+  });
   const [state, title, url] = replaceState.mock.calls[0]!;
   expect(state).toBeNull();
   expect(title).toBe("");
   expect(url.pathname).toBe("/admin");
-  expect([...url.searchParams]).toEqual([["section", "people"], ["other.page", "2"]]);
+  expect([...url.searchParams]).toEqual([
+    ["section", "people"],
+    ["other.page", "2"],
+  ]);
   expect(dispatchEvent).toHaveBeenCalledOnce();
   expect(dispatchEvent.mock.calls[0]![0].type).toBe("popstate");
 });

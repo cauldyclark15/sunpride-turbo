@@ -107,10 +107,7 @@ afterEach(() => vi.unstubAllGlobals());
 it("requires a channel and saves every checked channel through the real activity form handler", async () => {
   render();
   const add = state.controls.find(
-    (c) =>
-      c.type === "button" &&
-      Array.isArray(c.props.children) &&
-      c.props.children.join("") === "Add activity",
+    (c) => c.type === "button" && c.props["data-testid"] === "list-add",
   );
   expect(add).toBeDefined();
   (add!.props.onClick as () => void)();
@@ -140,10 +137,7 @@ it("requires a channel and saves every checked channel through the real activity
 it("reflects added and renamed master entries in the checkboxes and plan selector", () => {
   render();
   const add = state.controls.find(
-    (c) =>
-      c.type === "button" &&
-      Array.isArray(c.props.children) &&
-      c.props.children.join("") === "Add activity",
+    (c) => c.type === "button" && c.props["data-testid"] === "list-add",
   )!;
   (add.props.onClick as () => void)();
   render();
