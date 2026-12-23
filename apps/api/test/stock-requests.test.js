@@ -204,9 +204,13 @@ test("SP-0374 early encoder flow, carry-over, A4 and gap-free concurrent approva
       requestedBase: 100,
       approvedBase: 64,
     });
-    expect(printed.body).toContain("<th>Approved</th>");
-    expect(printed.body).toContain("<td>PC</td><td>64</td><td>30</td>");
-    expect(printed.body).not.toContain("<td>100</td>");
+    expect(printed.body).toContain(
+      '<th>Asked</th><th class="approved">Approved</th>',
+    );
+    expect(printed.body).toContain(
+      '<td>PC</td><td>100</td><td class="approved"><strong>64</strong></td><td>30</td>',
+    );
+    expect(printed.body).not.toContain("<strong>100</strong>");
     for (const text of [
       read.stockTransferNumber,
       "A4 portrait",

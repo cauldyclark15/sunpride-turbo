@@ -47,11 +47,15 @@ const additionalTable = (html) =>
 test("SP-0374 approved A4 uses the approved scaled quantity and keeps leftover facts", () => {
   const html = printStockRequest(request);
   const additional = additionalTable(html);
-  expect(additional).toContain("<th>Approved</th>");
-  expect(additional).toContain("<td>KG</td><td>64.250</td><td>30.000</td>");
-  expect(additional).not.toContain("80.000");
+  expect(additional).toContain(
+    '<th>Asked</th><th class="approved">Approved</th>',
+  );
+  expect(additional).toContain(
+    '<td>KG</td><td>80</td><td class="approved"><strong>64.25</strong></td><td>30</td>',
+  );
+  expect(additional).not.toContain("<strong>80</strong>");
   expect(html).toContain(
-    "<td>20.000</td><td>5.000</td><td>3.000</td><td>2.000</td><td>30.000</td>",
+    "<td>20</td><td>5</td><td>3</td><td>2</td><td>30</td>",
   );
   for (const fact of [
     request.stockTransferNumber,
@@ -69,9 +73,11 @@ for (const requestStatus of ["draft", "submitted", "rejected"])
     const additional = additionalTable(
       printStockRequest({ ...request, requestStatus }),
     );
-    expect(additional).toContain("<th>Requested</th>");
-    expect(additional).toContain("<td>KG</td><td>80.000</td><td>30.000</td>");
-    expect(additional).not.toContain("64.250");
+    expect(additional).toContain("<th>Asked</th>");
+    expect(additional).toContain(
+      '<td>KG</td><td>80</td><td class="approved"><strong>Not approved</strong></td><td>30</td>',
+    );
+    expect(additional).not.toContain("64.25");
   });
 
 test("SP-0374 zero approval remains zero, and an increased zero-request line stays visible", () => {
@@ -91,11 +97,13 @@ test("SP-0374 zero approval remains zero, and an increased zero-request line sta
     ],
   });
   const additional = additionalTable(html);
-  expect(additional).toContain("<td>KG</td><td>0.000</td><td>30.000</td>");
   expect(additional).toContain(
-    "SAMPLE loaf</td><td>KG</td><td>12</td><td>0</td>",
+    '<td>KG</td><td>80</td><td class="approved"><strong>0</strong></td><td>30</td>',
   );
-  expect(additional).not.toContain("80.000");
+  expect(additional).toContain(
+    'SAMPLE loaf</td><td>KG</td><td>0</td><td class="approved"><strong>12</strong></td><td>0</td>',
+  );
+  expect(additional).not.toContain("<strong>80</strong>");
 });
 
 test("SP-0374 missing historical approved quantities are not replaced by requested quantities", () => {
@@ -104,6 +112,8 @@ test("SP-0374 missing historical approved quantities are not replaced by request
     lines: [{ ...line, approvedBase: null }],
   });
   const additional = additionalTable(html);
-  expect(additional).toContain("<td>KG</td><td>—</td><td>30.000</td>");
-  expect(additional).not.toContain("80.000");
+  expect(additional).toContain(
+    '<td>KG</td><td>80</td><td class="approved"><strong>Not approved</strong></td><td>30</td>',
+  );
+  expect(additional).not.toContain("<strong>80</strong>");
 });
