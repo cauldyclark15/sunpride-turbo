@@ -794,7 +794,8 @@ export function DevicesAdmin() {
                 {device.status !== "active" ? (
                   <p className="rounded-xl bg-warning-soft p-3 text-[13px] text-warning-soft-foreground">
                     Phone blocked. Check received work before entering it again.
-                    Work saved before the block can still be received.
+                    Its saved work waits in Setup → People → Phone saves. Sales,
+                    stock and cash change only after approval.
                   </p>
                 ) : null}
                 {device.profileId && !phonePerson ? (
@@ -842,9 +843,13 @@ export function DevicesAdmin() {
                         icon={<WorkspaceIcon name="sync" />}
                         title={phoneWorkLabel(ack.kind)}
                         meta={
-                          ack.savedBeforeSwitchOff
-                            ? `${formatManilaDateTime(ack.serverAt)} · Saved before ${ack.switchOffReason === "person_inactive" ? "person switched off" : ack.switchOffReason === "phone_paused" ? "phone paused" : "phone removed"}`
-                            : formatManilaDateTime(ack.serverAt)
+                          ack.officeReviewed
+                            ? `${formatManilaDateTime(ack.serverAt)} · Approved in office · Switched-off phone work`
+                            : ack.receivedAfterSwitchOff
+                              ? `${formatManilaDateTime(ack.serverAt)} · Switched-off phone work`
+                              : ack.savedBeforeSwitchOff
+                                ? `${formatManilaDateTime(ack.serverAt)} · Saved before ${ack.switchOffReason === "person_inactive" ? "person switched off" : ack.switchOffReason === "phone_paused" ? "phone paused" : "phone removed"}`
+                                : formatManilaDateTime(ack.serverAt)
                         }
                       />
                     ))}

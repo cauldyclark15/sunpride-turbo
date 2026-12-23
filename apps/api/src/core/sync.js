@@ -1,6 +1,7 @@
 import { observePush } from "../domains/integrity/detectors.js";
 import { actorFor } from "./context.js";
 import { withSavedPhoneOperation } from "./saved-phone-work.js";
+import { receivePhoneWork } from "./phone-work-review.js";
 import { ambient, tx } from "@sunpride/db/client";
 import {
   enforcePartnerOp,
@@ -298,7 +299,7 @@ const asJson = (v) => (typeof v === "string" ? JSON.parse(v) : v);
 /**
  * @param {{db:any, actor:Actor|null, savedWork?:any}} ctx @param {Operation} op @param {string} deviceId
  */
-async function applyOne(ctx, op, deviceId) {
+export async function applyOne(ctx, op, deviceId) {
   const handler = ops.get(op.opType);
   if (!handler) return result(op, "rejected", "unsupported_operation", null);
   const hash = sha256Hex(
@@ -392,7 +393,9 @@ async function applyOne(ctx, op, deviceId) {
       const r = result(op, "rejected", e.code, null, e.retryable);
       const hooks = e.retryable
         ? []
-        : [...rejectHooks.values()].filter((h) => h.applies(op));
+        : ctx.savedWork
+          ? []
+          : [...rejectHooks.values()].filter((h) => h.applies(op));
       if (!hooks.length) return r;
       // SP-0169: a permanent refusal is final for this op; let domains clean up after it (outside the rolled-back tx).
       /** @type {Record<string,any>} */ const extra = {};
@@ -540,8 +543,29 @@ async function push(ctx) {
   /** @type {Array<ReturnType<typeof result> & {kept?: boolean}>} */
   const results = [];
   for (const op of body.operations) {
+    if (validOperation(op) && !ctx.savedWork) {
+      // An office receipt of these exact details is reliable timing evidence even
+      // if the following business transaction is refused or its reply is lost.
+      // No new deadline or permission is derived from the phone's wall clock.
+      await tx(ctx.db, async (t) => {
+        const verified=await reauthorizeDevice(t, actor, device.id);
+        const [profile]=await t`select selling from profiles where id=${verified.actor.profileId}`;
+        const witnessActor={userId:verified.actor.userId,profileId:verified.actor.profileId,role:verified.actor.role,orgUnitId:verified.actor.orgUnitId,scopeEpoch:verified.actor.scopeEpoch,selling:profile?.selling===true};
+        const digest = sha256Hex(
+          canonicalJson({
+            opType: op.opType,
+            payload: op.payload,
+            clientTime: op.clientTime,
+            dependsOn: op.dependsOn,
+          }),
+        );
+        await t`insert into phone_save_witnesses(device_id,client_op_id,payload_hash,key_id,actor) values(${device.id},${op.clientOpId},${digest},${verified.device.key_id},${witnessActor}) on conflict do nothing`;
+      });
+    }
     const r = validOperation(op)
-      ? await applyOne(ctx, op, device.id)
+      ? ctx.savedWork
+        ? await receivePhoneWork(ctx, op)
+        : await applyOne(ctx, op, device.id)
       : result(op, "rejected", "invalid_request", null);
     // SP-0188: a permanent refusal is kept for the office before the phone is answered.
     if (r.status === "rejected" && !r.retryable && r.code)

@@ -48,7 +48,7 @@ async function command(args, input) {
   ]);
   if (exit !== 0)
     throw Error(
-      "Phone command did not complete: " +
+      `Phone command did not complete (exit ${exit}): ` +
         args.slice(0, 3).join(" ") +
         " " +
         stderr.trim() +
@@ -121,19 +121,21 @@ try {
   await command([
     "install",
     "-r",
-    join(
-      root,
-      "apps/field-android/app/build/outputs/apk/dev/debug/app-dev-debug.apk",
-    ),
+    process.env.SP419_APP_APK ??
+      join(
+        root,
+        "apps/field-android/app/build/outputs/apk/dev/debug/app-dev-debug.apk",
+      ),
   ]);
   await command([
     "install",
     "-r",
     "-t",
-    join(
-      root,
-      "apps/field-android/app/build/outputs/apk/androidTest/dev/debug/app-dev-debug-androidTest.apk",
-    ),
+    process.env.SP419_TEST_APK ??
+      join(
+        root,
+        "apps/field-android/app/build/outputs/apk/androidTest/dev/debug/app-dev-debug-androidTest.apk",
+      ),
   ]);
   await command([
     "shell",
@@ -226,6 +228,69 @@ try {
     );
     await Bun.sleep(100);
     await phoneWrite(`sp419-${control}-disable-go`, "go");
+    const pending = await waitFile(`sp419-${control}-review-ready.json`);
+    const reviews =
+      await h.db`select * from phone_work_reviews where device_id=${saved.deviceId}`;
+    if (reviews.length !== 2 || reviews.some((r) => r.status !== "pending"))
+      throw Error("Both physical saves must reach office review");
+    const [beforeApproval] =
+      await h.db`select (select count(*)::int from op_receipts where device_id=${saved.deviceId}) as receipts,
+      (select count(*)::int from truck_weeks where salesperson_profile_id=${f.people.seller.id}) as requests,
+      (select count(*)::int from van_sales) as sales,(select count(*)::int from van_payments) as payments,
+      (select count(*)::int from inventory_movements) as movements`;
+    if (
+      beforeApproval.receipts !== 0 ||
+      beforeApproval.requests !== cases.length ||
+      beforeApproval.sales ||
+      beforeApproval.payments ||
+      beforeApproval.movements
+    )
+      throw Error(
+        "Receiving physical saves changed business records before approval",
+      );
+    if (control === "suspend" && process.env.SP419_WEB_PROOF === "1") {
+      await writeFile(
+        "/home/jc/.hermes/cache/scratch/sp419-web-fixture.json",
+        JSON.stringify({
+          cookie: f.people.owner.cookie,
+          runId,
+          output,
+          expectedRows: 6,
+          beforeReviewId: reviews.find(
+            (r) => r.client_op_id === pending.beforeId,
+          )?.id,
+        }),
+        { mode: 0o600 },
+      );
+      await writeFile(join(output, "office-pending-ready"), "ready");
+      const until = Date.now() + 100000;
+      while (!(await Bun.file(join(output, "office-pending-done")).exists())) {
+        if (Date.now() > until)
+          throw Error("Office pending screen proof did not complete");
+        await Bun.sleep(200);
+      }
+    }
+    const earlier = reviews.find((r) => r.client_op_id === pending.beforeId),
+      later = reviews.find((r) => r.client_op_id === pending.afterId);
+    if (!earlier || !later)
+      throw Error("Physical save identities do not match");
+    const approvals = await Promise.all([
+      office(`phone-work-reviews/${earlier.id}/decide`, { action: "approve" }),
+      office(`phone-work-reviews/${earlier.id}/decide`, { action: "approve" }),
+    ]);
+    if (approvals[0].decidedAt !== approvals[1].decidedAt)
+      throw Error("Duplicate decision changed its original time");
+    await office(`phone-work-reviews/${later.id}/decide`, {
+      action: "reject",
+      reason: "SAMPLE: saved after the office switched access off",
+    });
+    const finalReviews =
+      await h.db`select id,client_op_id,status,decided_at,reason,operation->>'clientTime' as phone_time from phone_work_reviews where device_id=${saved.deviceId}`;
+    await writeFile(
+      join(output, control + "-review-results.json"),
+      JSON.stringify({ beforeApproval, reviews: finalReviews }, null, 2),
+    );
+    await phoneWrite(`sp419-${control}-review-go`, "go");
     await waitFile(`sp419-${control}-complete-ready.json`);
     const [counts] =
       await h.db`select (select count(*)::int from op_receipts where device_id=${saved.deviceId} and client_op_id=${saved.requestId}) as receipts,
@@ -243,7 +308,7 @@ try {
     const acknowledged = data.acknowledged.find(
       (r) => r.clientRequestId === saved.requestId,
     );
-    if (!acknowledged?.savedBeforeSwitchOff)
+    if (!acknowledged?.officeReviewed)
       throw Error("Office did not label the saved work");
     cases.push({ control, ...counts, acknowledged });
     await writeFile(

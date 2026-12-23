@@ -11,6 +11,9 @@ import { scopeFilterForActor } from "../domains/org/scope.js";
 
 /** Plain words for every phone op type (exact names first, then by family). */
 const OP_NAMES = /** @type {Record<string,string>} */ ({
+  "truckweek.request": "Stock request",
+  "truckweek.load": "Stock received",
+  "truckweek.check": "Stock count",
   "customer.amend": "Customer details",
   "census.capture": "New customer",
   "visit.checkIn": "Start visit",

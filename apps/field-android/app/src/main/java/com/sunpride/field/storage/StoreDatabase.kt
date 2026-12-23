@@ -179,7 +179,13 @@ interface StoreDao {
     suspend fun visitAcks(account: String, device: String, scope: String, entityId: String): List<AckRow>
     @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun insertSnapshot(row: SnapshotRow)
     @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun insertIntent(row: IntentRow)
-    @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun insertOutbox(row: OutboxRow)
+    @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun insertRawOutbox(row: OutboxRow)
+    @androidx.room.Transaction suspend fun insertOutbox(row: OutboxRow) {
+        insertRawOutbox(row)
+        runCatching { SaveTiming.capture(row.deviceId) }.getOrNull()?.let { timing ->
+            putDelta(DeltaRow(row.account,row.deviceId,row.scope,"local.saveTiming",row.requestId,row.createdAt,timing,false))
+        }
+    }
     @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun insertAck(row: AckRow)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putPartition(row: PartitionRow)
     @Query("SELECT COUNT(*) FROM outbox JOIN partitions ON outbox.account=partitions.account AND outbox.deviceId=partitions.deviceId AND outbox.scope=partitions.scope WHERE outbox.account=:account AND outbox.deviceId=:device AND partitions.held=1 AND outbox.state='pending'")
@@ -213,6 +219,8 @@ interface StoreDao {
     /** SP-0189: refused, but the server kept a copy for the office (`kept: true`). */
     @Query("UPDATE outbox SET state='office', rejectionCode=:code WHERE account=:account AND deviceId=:device AND scope=:scope AND requestId=:requestId AND state IN ('pending','sending')")
     suspend fun keepForOffice(account: String, device: String, scope: String, requestId: String, code: String): Int
+    @Query("UPDATE outbox SET state='office', rejectionCode=:code WHERE account=:account AND deviceId=:device AND scope=:scope AND requestId=:requestId AND (state IN ('pending','sending') OR (state='office' AND rejectionCode='office_review_pending'))")
+    suspend fun savedReview(account: String, device: String, scope: String, requestId: String, code: String): Int
     @Query("UPDATE partitions SET held=1, cursor=NULL, syncHealth='held_for_review'")
     suspend fun holdAllPartitions()
 

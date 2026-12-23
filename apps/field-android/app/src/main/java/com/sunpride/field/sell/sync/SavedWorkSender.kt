@@ -56,10 +56,9 @@ class SavedWorkSender(private val context: Context, private val environment: App
             var complete=true
             for(key in queue.getStringSet("sessions",emptySet()).orEmpty().toList()) {
                 try {
-                    send(key)
-                    synchronized(queueLock) {
+                    if (send(key)) synchronized(queueLock) {
                         check(queue.edit().putStringSet("sessions",queue.getStringSet("sessions",emptySet()).orEmpty()-key).commit())
-                    }
+                    } else complete=false
                 } catch(e:kotlinx.coroutines.CancellationException) {throw e}
                 catch(_:Exception) {complete=false} // immutable work remains for the next connection
             }
@@ -83,7 +82,13 @@ class SavedWorkSender(private val context: Context, private val environment: App
         val body=envelope(device).put("operations",JSONArray(operations)).toString().toByteArray()
         return post("/api/sync/push",body,RequestSigner.headers(signer(),device,"/api/sync/push",body,ch.getString("nonce"),now))
     }
-    private suspend fun send(key:String) {
+    private fun rememberResult(id: String, result: JSONObject) {
+        val code=result.getString("code")
+        check(code in setOf("office_review_pending","office_review_approved","office_review_rejected"))
+        check(queue.edit().putString("outcome.$id",code).commit())
+    }
+    private suspend fun send(key:String): Boolean {
+        var waiting=false
         val device=checkNotNull(queue.getString("$key.device",null))
         challenge(device) // positive confirmation; never hold an active phone merely for a failed connection
         val account=queue.getString("$key.fieldAccount",null)
@@ -92,25 +97,32 @@ class SavedWorkSender(private val context: Context, private val environment: App
             val field=EncryptedFieldDatabase.store(context,com.sunpride.field.storage.StoreScope(account,device,fingerprint))
             try {
                 field.holdForReview();field.resetSending()
-                for((intent,_) in field.pending()) {
+                for((intent,_) in field.history().filter { it.second.state in setOf("pending","sending") || it.second.rejectionCode=="office_review_pending" }) {
                     kotlinx.coroutines.currentCoroutineContext().ensureActive()
-                    val original=if(com.sunpride.field.sync.DomainOutbox.isDomain(intent.kind))
-                        com.sunpride.field.sync.DomainOutbox.materialize(field,intent) else JSONObject(intent.serializedOperation)
-                    val prepared=original?.let {com.sunpride.field.census.LocalCustomers.materialize(field,it)}
-                        ?: throw VanSyncFailure("dependency_missing",true)
-                    val payload=prepared.getJSONObject("payload")
-                    if(payload.optString("visitId").startsWith("@checkin:")) {
-                        val ack=field.ack(payload.getString("visitId").removePrefix("@checkin:"))
-                            ?: throw VanSyncFailure("dependency_missing",true)
-                        payload.put("visitId",ack.entityId)
+                    // Keep the exact first recovery envelope in encrypted Room. An unresolved parent
+                    // must reach the office too, not strand the rest of the phone's queue.
+                    val operation=field.localCache("local.savedWorkWire",intent.requestId)?.json?.let(::JSONObject) ?: run {
+                        val original=JSONObject(intent.serializedOperation)
+                        val wire=com.sunpride.field.sync.V2Wire.operation(original)
+                        val media=JSONArray()
+                        field.pendingPhotos().filter { it.clientVisitId==intent.clientVisitId || it.checkInRequestId==intent.requestId }.forEach {
+                            media.put(JSONObject().put("localId",it.localId).put("sha256",it.sha256).put("kind","photo"))
+                        }
+                        if(media.length()>0) wire.put("retainedMedia",media)
+                        field.localCache("local.saveTiming",intent.requestId)?.json?.let { wire.put("saveTiming",JSONObject(it)) }
+                        field.putLocalCache("local.savedWorkWire",intent.requestId,wire.toString(),intent.createdAt,"")
+                        wire
                     }
-                    val operation=com.sunpride.field.sync.V2Wire.operation(prepared)
-                    val response=upload(device,listOf(operation))
-                    val results=response.getJSONArray("results");check(results.length()==1)
+                    val results=upload(device,listOf(operation)).getJSONArray("results");check(results.length()==1)
                     val result=results.getJSONObject(0)
                     check(result.getString("clientOpId")==intent.requestId && result.getString("opType")==intent.kind)
                     if(result.optBoolean("retryable")) throw VanSyncFailure("temporarily_unavailable",true)
                     when(result.getString("status")) {
+                        "review" -> {
+                            field.recordSavedReview(intent.requestId,result.getString("code"))
+                            rememberResult(intent.requestId,result)
+                            if(result.getString("decision")=="pending")waiting=true
+                        }
                         "applied","duplicate" -> result.getJSONObject("ack").let {field.recordAck(intent.requestId,it.getString("entityId"),it.getJSONArray("eventIds").toString(),it.getLong("serverTime"))}
                         "rejected" -> field.recordRejection(intent.requestId,result.getString("code"),result.optBoolean("kept"))
                         else -> throw VanWireFailure()
@@ -118,31 +130,45 @@ class SavedWorkSender(private val context: Context, private val environment: App
                 }
             } finally {field.resetSending();field.close()}
         }
-        val subject=queue.getString("$key.sellSubject",null) ?: return
+        val subject=queue.getString("$key.sellSubject",null) ?: return !waiting
         val identity=JSONObject(checkNotNull(queue.getString("$key.identity",null)))
         check(subject=="v2|${identity.getString("subject")}|${identity.getString("fingerprint")}")
-        val store=RoomVanStore(EncryptedFieldDatabase.shared(context),StoreScope(subject,device))
-        store.hold() // receipts never restore recording or downloaded-reference access
-        store.resetSending()
+        val db=EncryptedFieldDatabase.shared(context)
+        val store=RoomVanStore(db,StoreScope(subject,device))
+        store.hold();store.resetSending()
+        val seen=mutableSetOf<String>()
         while(true) {
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
-            val rows=store.savedWorkPending()
-            if(rows.isEmpty()) return
-            // Keep separately stored photos for the existing evidence path; never claim a missing photo was delivered.
-            if(rows.any {damagePhotoSha(it)!=null}) throw VanSyncFailure("evidence_pending_review",true)
-            val operations=rows.map(V2VanCodec::operation)
-            store.markSending(rows.map{it.clientRequestId})
-            try {
-                val results=V2VanCodec.results(upload(device,operations),operations)
-                for((row,result) in rows.zip(results)) {
-                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
-                    store.recordResult(row,result)
-                    if(result.status=="waiting") throw VanSyncFailure("temporarily_unavailable",true)
+            val rows=store.savedWorkPending(seen)
+            if(rows.isEmpty()) return !waiting
+            for(row in rows) {
+                val cached=db.rows().delta(subject,device,"saved-work","local.savedWorkWire",row.clientRequestId)
+                val operation=cached?.json?.let(::JSONObject) ?: V2VanCodec.operation(row).also { wire ->
+                    db.rows().delta(subject,device,"saved-work","local.saveTiming",row.clientRequestId)?.json?.let {wire.put("saveTiming",JSONObject(it))}
+                    db.rows().putDelta(com.sunpride.field.storage.DeltaRow(subject,device,"saved-work","local.savedWorkWire",row.clientRequestId,row.createdAt,wire.toString(),false))
                 }
-            } finally {store.resetSending()}
+                val result=upload(device,listOf(operation)).getJSONArray("results").getJSONObject(0)
+                check(result.getString("clientOpId")==row.clientRequestId && result.getString("opType")==row.kind)
+                if(result.getString("status")=="review") {
+                    store.recordSavedReview(row.clientRequestId,result.getString("code"));rememberResult(row.clientRequestId,result)
+                    if(result.getString("decision")=="pending")waiting=true
+                } else {
+                    store.recordResult(row,V2VanCodec.results(JSONObject().put("version",2).put("results",JSONArray().put(result)),listOf(operation)).single())
+                }
+                seen.add(row.clientRequestId)
+            }
         }
     }
-    companion object {private val sending=Mutex();private val queueLock=Any()}
+    companion object {
+        private val sending=Mutex();private val queueLock=Any()
+        fun notice(context: Context): String? {
+            val values=context.getSharedPreferences("saved_phone_work_queue",Context.MODE_PRIVATE).all.filterKeys {it.startsWith("outcome.")}.values
+            if(values.isEmpty())return null
+            val waiting=values.count {it=="office_review_pending"};val approved=values.count {it=="office_review_approved"};val rejected=values.count {it=="office_review_rejected"}
+            return listOfNotNull(if(waiting>0) "$waiting saved item${if(waiting==1) "" else "s"} reached the office and ${if(waiting==1) "is" else "are"} waiting for review." else null,
+                if(approved>0) "$approved approved by the office." else null,if(rejected>0) "$rejected not approved. The office kept the work and its reason." else null).joinToString(" ")
+        }
+    }
 }
 class SavedWorkWorker(context:Context,params:WorkerParameters):CoroutineWorker(context,params) {
     override suspend fun doWork():Result {

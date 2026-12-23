@@ -208,9 +208,12 @@ export async function deviceReport(c, p) {
     left join profiles p on p.id=a.profile_id where device_id=${device.id}
     order by effective_from desc,id desc limit 101`;
   /** @type {Row[]} */ const operations =
-    await c.db`select r.client_op_id,r.op_type,r.status,r.ack,r.server_time,s.captured_at,c.reason as saved_reason
+    await c.db`select r.client_op_id,r.op_type,r.status,r.ack,r.server_time,s.captured_at,c.reason as saved_reason,review.decided_at as reviewed_at,w.received_at as witnessed_at
       from op_receipts r left join saved_phone_uploads s on s.device_id=r.device_id and s.client_op_id=r.client_op_id
-      left join phone_upload_cutoffs c on c.id=s.cutoff_id where r.device_id=${device.id} order by r.server_time desc limit 100`;
+      left join phone_work_reviews review on review.device_id=r.device_id and review.client_op_id=r.client_op_id and review.status='approved'
+      left join phone_upload_cutoffs c on c.id=s.cutoff_id
+      left join phone_save_witnesses w on w.device_id=r.device_id and w.client_op_id=r.client_op_id and w.payload_hash=r.payload_hash and w.received_at<c.cutoff_at
+      where r.device_id=${device.id} order by r.server_time desc limit 100`;
   // Filter the old contact-only capture before LIMIT, so it cannot crowd out
   // custody events. Keep every stored audit row, meaningful change and legacy
   // entry whose snapshots are absent or unreadable.
@@ -261,7 +264,10 @@ export async function deviceReport(c, p) {
       kind: r.op_type,
       serverAt: ms(r.server_time),
       clientRequestId: r.client_op_id,
-      savedBeforeSwitchOff: Boolean(r.saved_reason),
+      // An office decision is not independent proof that the phone saved before withdrawal.
+      savedBeforeSwitchOff: Boolean(r.witnessed_at),
+      officeReviewed: Boolean(r.reviewed_at),
+      receivedAfterSwitchOff: Boolean(r.saved_reason),
       savedAt: ms(r.captured_at),
       switchOffReason: r.saved_reason ?? null,
     })),

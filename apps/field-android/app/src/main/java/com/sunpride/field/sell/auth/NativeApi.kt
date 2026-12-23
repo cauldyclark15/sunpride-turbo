@@ -84,8 +84,10 @@ class NativeApi(private val access: SellAccess, private val http: OkHttpClient =
     }
     /** Nonce and server time for one signed request (the Field phone's own challenge). */
     fun challenge(deviceId: String): Pair<String, Long> {
+        val timing=com.sunpride.field.storage.SaveTiming.started()
         val o = request("/api/devices/challenge", JSONObject().put("version", 2).put("deviceId", deviceId)
-            .put("integrity", com.sunpride.integrity.DeviceIntegrity.report()))
+            .put("saveTiming",timing!=null).put("integrity", com.sunpride.integrity.DeviceIntegrity.report()))
+        runCatching { com.sunpride.field.storage.SaveTiming.observed(deviceId,o,timing) }
         val now = o.getLong("serverTime"); val expiry = o.getLong("expiresAt")
         require(expiry > now && expiry - now <= 60_000)
         return o.getString("nonce") to now
