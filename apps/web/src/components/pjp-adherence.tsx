@@ -1,5 +1,6 @@
 "use client";
 import { formatDate, formatPeriod } from "../lib/format";
+import { DataTable } from "./list-page/data-table";
 import Link from "next/link";
 import { apiFetch, useApi, useLive } from "../lib/api";
 import { currentManilaDate } from "../lib/coverage-calendar";
@@ -81,47 +82,49 @@ export function PjpAdherenceView({ data }: { data: PjpAdherence }) {
         <summary className="cursor-pointer text-sm">
           Drill into rep, beat, day and territory
         </summary>
-        <div className="overflow-auto">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr>
-                {[
-                  "Rep",
-                  "Territory",
-                  "Beat",
-                  "Day",
-                  "Actual / planned",
-                  "Adherence",
-                ].map((s) => (
-                  <th key={s} className="p-2">
-                    {s}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {data.rows.map((r) => (
-                <tr key={r.key} className="border-t border-border">
-                  <td className="p-2">
-                    <Link
-                      className="underline"
-                      href={`/coverage-people/agent?profileId=${encodeURIComponent(r.profileId)}&date=${r.date}`}
-                    >
-                      {r.person}
-                    </Link>
-                  </td>
-                  <td>{r.territory}</td>
-                  <td>{r.beat}</td>
-                  <td>{formatDate(r.date)}</td>
-                  <td>
-                    {r.actual} / {r.planned}
-                  </td>
-                  <td>{pct(r.adherencePct)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataTable
+          id="journey-adherence"
+          noun="call day"
+          rows={data.rows.map((r) => ({ ...r, id: r.key }))}
+          rowHref={(r) =>
+            `/coverage-people/agent?profileId=${encodeURIComponent(r.profileId)}&date=${r.date}`
+          }
+          columns={[
+            {
+              key: "person",
+              label: "Rep",
+              primary: true,
+              filter: true,
+              render: (r) => r.person,
+            },
+            {
+              key: "territory",
+              label: "Territory",
+              filter: true,
+              render: (r) => r.territory,
+            },
+            {
+              key: "beat",
+              label: "Beat",
+              filter: true,
+              render: (r) => r.beat,
+            },
+            {
+              key: "date",
+              label: "Day",
+              sortValue: (r) => r.date,
+              render: (r) => formatDate(r.date),
+            },
+            { key: "actual", label: "Actual", render: (r) => r.actual },
+            { key: "planned", label: "Planned", render: (r) => r.planned },
+            {
+              key: "adherence",
+              label: "Adherence",
+              sortValue: (r) => r.adherencePct,
+              render: (r) => pct(r.adherencePct),
+            },
+          ]}
+        />
       </details>
       <details>
         <summary className="cursor-pointer text-sm">

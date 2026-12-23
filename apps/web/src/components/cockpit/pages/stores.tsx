@@ -851,14 +851,15 @@ export function StoreView({
                 key: "total",
                 label: "Total",
                 align: "right",
-                render: (o) => (
-                  <span className="flex flex-col items-end">
-                    {formatPhp(o.totalCentavos)}
-                    <span className="text-[12px] text-muted">
-                      {formatCount(o.lines)} lines
-                    </span>
-                  </span>
-                ),
+                render: (o) => formatPhp(o.totalCentavos),
+                sort: (o) => o.totalCentavos,
+              },
+              {
+                key: "lines",
+                label: "Lines",
+                align: "right",
+                render: (o) => formatCount(o.lines),
+                sort: (o) => o.lines,
               },
             ]}
             empty={
@@ -881,15 +882,14 @@ export function StoreView({
             {
               key: "name",
               label: "Product",
-              render: (a) => (
-                <span className="flex flex-col">
-                  <span>{a.name}</span>
-                  <span className="text-[12px] font-normal text-muted">
-                    {a.code}
-                  </span>
-                </span>
-              ),
+              render: (a) => a.name,
               sort: (a) => a.name,
+            },
+            {
+              key: "code",
+              label: "Code",
+              render: (a) => a.code,
+              sort: (a) => a.code,
             },
             {
               key: "last",

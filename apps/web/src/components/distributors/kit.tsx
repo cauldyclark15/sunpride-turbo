@@ -200,38 +200,6 @@ export function Empty({ children }: { children: ReactNode }) {
     </p>
   );
 }
-export function Table({
-  headers,
-  children,
-}: {
-  headers: string[];
-  children: ReactNode;
-}) {
-  return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-left text-sm">
-        <thead>
-          <tr>
-            {headers.map((h) => (
-              <th
-                key={h}
-                className="border-b border-border px-3 py-3 text-xs font-medium text-muted"
-              >
-                {h}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>{children}</tbody>
-      </table>
-    </div>
-  );
-}
-export function Cell({ children }: { children: ReactNode }) {
-  return (
-    <td className="border-b border-border px-3 py-3 align-top">{children}</td>
-  );
-}
 export async function fileBase64(file: File) {
   if (file.size > 600000) throw new Error("Use a file below 600 KB.");
   const bytes = new Uint8Array(await file.arrayBuffer());

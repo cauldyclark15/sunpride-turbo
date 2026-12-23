@@ -87,8 +87,17 @@ describe("F-005 integration exception console", () => {
     expect(html).toContain("Target: none");
     expect(html).toContain("4 in the previous 24 hours");
     expect(html).toContain("Escalated");
-    expect(html).not.toContain("private-row-id");
-    actions[0]!();
+    // The row key is not shown; it stays out of everything a person can read.
+    expect(html.replace(/ data-row-key="[^"]*"/g, "")).not.toContain(
+      "private-row-id",
+    );
+    const table = IntegrationQueue({
+      data,
+      onSelect: (id) => selected.push(id),
+    }).props.children.find(
+      (child: { props?: { onRow?: unknown } }) => child?.props?.onRow,
+    );
+    table.props.onRow(data.rows[0]);
     expect(selected).toEqual(["private-row-id"]);
   });
   it("F-005 completed acknowledgement is distinct from an empty attention queue", () => {

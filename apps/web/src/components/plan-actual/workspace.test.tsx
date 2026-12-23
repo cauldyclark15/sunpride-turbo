@@ -168,9 +168,9 @@ it("SP-0370 has four tiles and two charts from the existing period and daily tot
   expect(out).toContain('aria-label="Plan vs completed work"');
   expect(out).toContain('aria-label="Daily completed vs planned stops"');
   expect(out).toContain("Report totals and comparison");
-  expect(out).toContain("Open day");
+  expect(out).toContain('data-table-id="plan-days"');
 });
-it("renders totals, prior comparison and daily exceptions; the open-day button selects the real detail", () => {
+it("renders totals, prior comparison and daily exceptions; choosing a day row selects the real detail", () => {
   const html = renderToStaticMarkup(<PlanActualView data={sample} />);
   for (const text of [
     "0%",
@@ -178,17 +178,13 @@ it("renders totals, prior comparison and daily exceptions; the open-day button s
     "Prior equal period",
     "By salesman",
     "Daily trend",
-    "Open day",
     "Export CSV",
   ])
     expect(html).toContain(text);
-  const buttons = elements(PlanActualView({ data: sample })).filter(
-    (e) => e.type === "button",
-  );
-  const open = buttons.find(
-    (b) => b.props["aria-label"] === "Open Sample salesman 2026-11-20",
+  const days = elements(PlanActualView({ data: sample })).find(
+    (e) => e.props.id === "plan-days",
   )!;
-  (open.props.onClick as () => void)();
+  (days.props.onRow as (row: { key: string }) => void)(sample.days[0]!);
   expect(state.setSelected).toHaveBeenCalledWith(sample.days[0]!.key);
   state.selected = sample.days[0]!.key;
   const expanded = renderToStaticMarkup(<PlanActualView data={sample} />);

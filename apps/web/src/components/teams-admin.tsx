@@ -11,8 +11,8 @@ import {
   Pager,
   StatusPill,
   WorkspaceIcon,
-  type DataColumn,
 } from "@sunpride/ui";
+import type { DataColumn } from "./list-page/data-table";
 import { useMutation, useQuery } from "./master-data/api";
 import type { FunctionArgs } from "./master-data/api";
 import { useState, type FormEvent } from "react";

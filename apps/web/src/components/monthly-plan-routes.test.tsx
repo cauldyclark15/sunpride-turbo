@@ -150,9 +150,12 @@ it("Sunday overdue and no approved plan are visible without a false success", ()
 it("SP-0224 shows the approver every customer's required vs planned visits and each dated route's stop count", () => {
   const check = renderToStaticMarkup(<VisitFrequencyCheck detail={detail} />);
   expect(check).toContain("2 of 2 customers get fewer visits than required");
-  expect(check).toMatch(
-    /Customer A<\/td><td[^>]*>4<\/td><td[^>]*>2<\/td><td[^>]*>2</,
-  );
+  // One fact per column: customer, required, planned, short by.
+  const cells = (html: string) =>
+    html
+      .replace(/<span class="block[^>]*>[^<]*<\/span>|<[^>]+>/g, "|")
+      .replace(/\|+/g, "|");
+  expect(cells(check)).toContain("|Customer A|4|2|2|");
   expect(check.indexOf("Customer A")).toBeLessThan(
     check.indexOf("Omitted customer"),
   );
@@ -162,5 +165,5 @@ it("SP-0224 shows the approver every customer's required vs planned visits and e
     ),
   ).toBe("");
   const routes = renderToStaticMarkup(<DailyPlanRoutes detail={detail} />);
-  expect(routes).toMatch(/Route 001<\/td><td>2030-11-11<\/td><td[^>]*>\d+</);
+  expect(cells(routes)).toMatch(/\|Route 001\|2030-11-11\|\d+\|/);
 });

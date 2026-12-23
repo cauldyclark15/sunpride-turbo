@@ -1,6 +1,7 @@
 "use client";
 
 import { countOf, formatStatus } from "../lib/format";
+import { DataTable } from "./list-page/data-table";
 import { useState } from "react";
 import { api } from "./coverage-model";
 import { useCoverageMutation, useCoverageQuery } from "./coverage-data";
@@ -43,30 +44,28 @@ export function VisitFrequencyCheck({ detail }: { detail: Detail }) {
           ? `${short.length} of ${rows.length} customers get fewer visits than required.`
           : `All ${rows.length} customers get their required visits.`}
       </p>
-      <div className="max-h-80 overflow-auto">
-        <table className="w-full text-left text-sm">
-          <thead>
-            <tr>
-              <th>Customer</th>
-              <th className="text-right">Required</th>
-              <th className="text-right">Planned</th>
-              <th className="text-right">Short by</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.outletId}>
-                <td>{r.name}</td>
-                <td className="text-right tabular-nums">{r.expected}</td>
-                <td className="text-right tabular-nums">{r.planned}</td>
-                <td className="text-right tabular-nums">
-                  {r.planned < r.expected ? r.expected - r.planned : "—"}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <DataTable
+        id="visit-frequency"
+        noun="customer"
+        rows={rows.map((r) => ({ ...r, id: r.outletId }))}
+        columns={[
+          {
+            key: "name",
+            label: "Customer",
+            primary: true,
+            render: (r) => r.name,
+          },
+          { key: "required", label: "Required", render: (r) => r.expected },
+          { key: "planned", label: "Planned", render: (r) => r.planned },
+          {
+            key: "short",
+            label: "Short by",
+            sortValue: (r) => r.expected - r.planned,
+            render: (r) =>
+              r.planned < r.expected ? r.expected - r.planned : "—",
+          },
+        ]}
+      />
       <p className="text-xs text-muted">
         Required visits and spacing must be complete.
       </p>
@@ -85,26 +84,27 @@ export function DailyPlanRoutes({ detail }: { detail: Detail }) {
     <section aria-label="Dated daily routes" className="grid gap-3">
       <h3 className="font-semibold">Daily routes from this approved plan</h3>
       <p>Changes reach phones after approval.</p>
-      <table className="w-full text-left text-sm" aria-label="Daily routes">
-        <thead>
-          <tr>
-            <th>Route</th>
-            <th>Date</th>
-            <th className="text-right">Stops</th>
-          </tr>
-        </thead>
-        <tbody>
-          {detail.dailyRoutes.map((r) => (
-            <tr key={r._id}>
-              <td>Route {r.code}</td>
-              <td>{r.serviceDate}</td>
-              <td className="text-right tabular-nums">
-                {stopCount(detail, r.serviceDate)}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <DataTable
+        id="daily-routes"
+        noun="route"
+        rows={detail.dailyRoutes.map((r) => ({ ...r, id: r._id }))}
+        columns={[
+          {
+            key: "route",
+            label: "Route",
+            primary: true,
+            filter: true,
+            render: (r) => `Route ${r.code}`,
+          },
+          { key: "date", label: "Date", render: (r) => r.serviceDate },
+          {
+            key: "stops",
+            label: "Stops",
+            sortValue: (r) => stopCount(detail, r.serviceDate),
+            render: (r) => stopCount(detail, r.serviceDate),
+          },
+        ]}
+      />
       {detail.dailyRoutes.map((r) => (
         <details key={r._id} className="rounded border border-border p-3">
           <summary>

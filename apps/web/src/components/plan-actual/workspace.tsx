@@ -7,6 +7,7 @@ import { currentManilaDate } from "../../lib/coverage-calendar";
 import { formatDate, formatPeriod, formatTime } from "../../lib/format";
 import { CountSummary, ReportDetails, SummaryStrip } from "../visual-summary";
 import { TrendChart } from "../cockpit/kit/trend-chart";
+import { DataTable, type DataColumn } from "../list-page/data-table";
 import {
   actualLabel,
   codeLabel,
@@ -20,8 +21,50 @@ import {
   type Totals,
 } from "./model";
 
-const table =
-  "w-full text-left text-[13px] tabular-nums [&_th]:px-3 [&_th]:py-2 [&_td]:px-3 [&_td]:py-2.5 [&_tr]:border-b [&_tr]:border-border [&_th]:whitespace-nowrap";
+const totalColumns: DataColumn<{ id: string; totals: Totals }>[] = [
+  {
+    key: "visited",
+    label: "Completed stops",
+    sortValue: (r) => r.totals.visited,
+    render: (r) => r.totals.visited,
+  },
+  {
+    key: "planned",
+    label: "Planned stops",
+    sortValue: (r) => r.totals.planned,
+    render: (r) => r.totals.planned,
+  },
+  {
+    key: "activities",
+    label: "Activities done",
+    sortValue: (r) => r.totals.doneActivities,
+    render: (r) => r.totals.doneActivities,
+  },
+  {
+    key: "plannedActivities",
+    label: "Activities planned",
+    sortValue: (r) => r.totals.plannedActivities,
+    render: (r) => r.totals.plannedActivities,
+  },
+  {
+    key: "missed",
+    label: "Missed",
+    sortValue: (r) => r.totals.missed,
+    render: (r) => r.totals.missed,
+  },
+  {
+    key: "unplanned",
+    label: "Unplanned",
+    sortValue: (r) => r.totals.unplanned,
+    render: (r) => r.totals.unplanned,
+  },
+  {
+    key: "followed",
+    label: "% followed",
+    sortValue: (r) => r.totals.followedPct,
+    render: (r) => percent(r.totals.followedPct),
+  },
+];
 function Counts({ totals: t }: { totals: Totals }) {
   return (
     <>
@@ -42,86 +85,83 @@ export function DayDetail({ day }: { day: Day }) {
       <p className="text-sm">
         <Counts totals={day.totals} />
       </p>
-      <div className="overflow-x-auto">
-        <table className={table}>
-          <thead>
-            <tr>
-              {[
-                "Store / route",
-                "Branch / territory",
-                "Result",
-                "Planned activities",
-                "Visits actually recorded",
-              ].map((h) => (
-                <th key={h}>{h}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {day.stops.map((s) => (
-              <tr key={s.key}>
-                <td>
-                  <Link
-                    className="underline"
-                    href={`/customers/customer?storeId=${encodeURIComponent(s.outletId)}`}
-                  >
-                    {s.outlet}
-                  </Link>
-                  <p className="text-xs text-muted">
-                    {s.outletCode} · {s.route}
-                    {s.planVersion !== null ? ` · plan v${s.planVersion}` : ""}
-                  </p>
-                </td>
-                <td>
-                  {s.branch}
-                  <p className="text-xs text-muted">
-                    {s.territory} · {s.group}
-                  </p>
-                </td>
-                <td>{codeLabel(s.status)}</td>
-                <td>
-                  {s.activities.length ? (
-                    <ul>
-                      {s.activities.map((a) => (
-                        <li key={a.activityId}>
-                          {a.done ? "Done" : "Not done"} — {a.name}
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    "No store activities planned"
-                  )}
-                </td>
-                <td>
-                  {s.visits.length ? (
-                    <ul>
-                      {s.visits.map((v) => (
-                        <li key={v.id} className="mb-2">
-                          {actualLabel(v)}
-                          {v.checkedInAt && (
-                            <p className="text-xs text-muted">
-                              In {formatTime(v.checkedInAt)}
-                              {v.checkedOutAt
-                                ? ` · Out ${formatTime(v.checkedOutAt)}`
-                                : ""}
-                            </p>
-                          )}
-                          {v.activities.length > 0 && (
-                            <p>{visitActivitiesLabel(v.activities)}</p>
-                          )}
-                          {v.reason && <p>{reasonLabel(v.reason)}</p>}
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    "No visit recorded"
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <DataTable
+        id="plan-stops"
+        noun="stop"
+        rows={day.stops.map((s) => ({ ...s, id: s.key }))}
+        rowHref={(s) =>
+          `/customers/customer?storeId=${encodeURIComponent(s.outletId)}`
+        }
+        columns={[
+          {
+            key: "outlet",
+            label: "Store",
+            primary: true,
+            render: (s) => s.outlet,
+          },
+          { key: "code", label: "Code", render: (s) => s.outletCode },
+          {
+            key: "route",
+            label: "Route",
+            filter: true,
+            render: (s) =>
+              s.planVersion !== null
+                ? `${s.route} · plan v${s.planVersion}`
+                : s.route,
+          },
+          {
+            key: "branch",
+            label: "Branch",
+            filter: true,
+            render: (s) => s.branch,
+          },
+          {
+            key: "territory",
+            label: "Territory",
+            filter: true,
+            render: (s) => s.territory,
+          },
+          {
+            key: "group",
+            label: "Customer group",
+            filter: true,
+            render: (s) => s.group,
+          },
+          {
+            key: "result",
+            label: "Result",
+            filter: true,
+            render: (s) => codeLabel(s.status),
+          },
+          {
+            key: "activities",
+            label: "Planned activities",
+            render: (s) =>
+              s.activities
+                .map((a) => `${a.done ? "Done" : "Not done"} — ${a.name}`)
+                .join("; ") || "No store activities planned",
+          },
+          {
+            key: "visits",
+            label: "Visits actually recorded",
+            render: (s) =>
+              s.visits
+                .map((v) =>
+                  [
+                    actualLabel(v),
+                    v.checkedInAt &&
+                      `In ${formatTime(v.checkedInAt)}${v.checkedOutAt ? ` · Out ${formatTime(v.checkedOutAt)}` : ""}`,
+                    v.activities.length > 0 &&
+                      visitActivitiesLabel(v.activities),
+                    v.reason && reasonLabel(v.reason),
+                  ]
+                    .filter(Boolean)
+                    .join(" · "),
+                )
+                .join("; ") || "No visit recorded",
+          },
+        ]}
+      />
     </section>
   );
 }
@@ -268,40 +308,21 @@ export function PlanActualView({
       ) : (
         <>
           <h3 className="font-semibold">By salesman</h3>
-          <div className="overflow-x-auto">
-            <table className={table}>
-              <thead>
-                <tr>
-                  {[
-                    "Salesman",
-                    "Completed / planned",
-                    "Activities done / planned",
-                    "Missed",
-                    "Unplanned",
-                    "% followed",
-                  ].map((h) => (
-                    <th key={h}>{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {data.salesmen.map((p) => (
-                  <tr key={p.profileId}>
-                    <td>{p.person}</td>
-                    <td>
-                      {p.totals.visited}/{p.totals.planned}
-                    </td>
-                    <td>
-                      {p.totals.doneActivities}/{p.totals.plannedActivities}
-                    </td>
-                    <td>{p.totals.missed}</td>
-                    <td>{p.totals.unplanned}</td>
-                    <td>{percent(p.totals.followedPct)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            id="plan-salesmen"
+            noun="salesman"
+            many="salesmen"
+            rows={data.salesmen.map((p) => ({ ...p, id: p.profileId }))}
+            columns={[
+              {
+                key: "person",
+                label: "Salesman",
+                primary: true,
+                render: (p) => p.person,
+              },
+              ...totalColumns,
+            ]}
+          />
           <h3 className="font-semibold">Daily trend and exceptions</h3>
           <div className="rounded-2xl border border-border bg-surface p-4">
             <TrendChart
@@ -336,52 +357,28 @@ export function PlanActualView({
           <p className="text-sm text-muted">
             Missed stops first. Open a day to see each store and its activities.
           </p>
-          <div className="overflow-x-auto">
-            <table className={table}>
-              <thead>
-                <tr>
-                  {[
-                    "Date",
-                    "Salesman",
-                    "Completed / planned",
-                    "Activities",
-                    "Missed",
-                    "Unplanned",
-                    "% followed",
-                    "",
-                  ].map((h) => (
-                    <th key={h}>{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {data.days.map((d) => (
-                  <tr key={d.key}>
-                    <td>{formatDate(d.date)}</td>
-                    <td>{d.person}</td>
-                    <td>
-                      {d.totals.visited}/{d.totals.planned}
-                    </td>
-                    <td>
-                      {d.totals.doneActivities}/{d.totals.plannedActivities}
-                    </td>
-                    <td>{d.totals.missed}</td>
-                    <td>{d.totals.unplanned}</td>
-                    <td>{percent(d.totals.followedPct)}</td>
-                    <td>
-                      <button
-                        className="underline"
-                        onClick={() => setSelected(d.key)}
-                        aria-label={`Open ${d.person} ${d.date}`}
-                      >
-                        Open day
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            id="plan-days"
+            noun="day"
+            rows={data.days.map((d) => ({ ...d, id: d.key }))}
+            onRow={(d) => setSelected(d.key)}
+            columns={[
+              {
+                key: "person",
+                label: "Salesman",
+                primary: true,
+                filter: true,
+                render: (d) => d.person,
+              },
+              {
+                key: "date",
+                label: "Date",
+                sortValue: (d) => d.date,
+                render: (d) => formatDate(d.date),
+              },
+              ...totalColumns,
+            ]}
+          />
           {remote && query && selected ? (
             <RemoteDay query={query} dayKey={selected} />
           ) : (

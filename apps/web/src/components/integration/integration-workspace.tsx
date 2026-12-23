@@ -4,6 +4,8 @@ import { formatDate, formatDateTime, formatStatus } from "../../lib/format";
 import { useState } from "react";
 import { Button } from "@heroui/react";
 import { Card, FormField, WorkspaceIcon } from "@sunpride/ui";
+import { DataTable } from "../list-page/data-table";
+import { readTableResult } from "../list-page/read-table";
 import { apiFetch, mutate, useApi, useLive } from "../../lib/api";
 import { usePermissions } from "../../lib/auth";
 
@@ -64,10 +66,12 @@ export function IntegrationQueue({
   data,
   now = data.asOf,
   onSelect,
+  load,
 }: {
   data: Queue;
   now?: number;
   onSelect: (id: string) => void;
+  load?: (signal: AbortSignal) => Promise<Queue["rows"]>;
 }) {
   return (
     <div className="grid gap-4">
@@ -112,63 +116,62 @@ export function IntegrationQueue({
           </section>
         ))}
       </div>
-      <div className="overflow-x-auto rounded-lg border border-border">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-border text-xs text-muted">
-            <tr>
-              {["Document", "State", "Owner", "Age", "Next action"].map((x) => (
-                <th key={x} className="p-3 font-medium">
-                  {x}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {data.rows.map((row) => (
-              <tr key={row.id} className="border-b border-border last:border-0">
-                <td className="p-3">
-                  <p className="font-medium capitalize">
-                    {row.label ?? row.kind}
-                  </p>
-                  <p className="mt-1 max-w-md text-xs text-muted">
-                    {row.documentNumber ??
-                      row.error ??
-                      (row.direction === "inbound"
-                        ? "Master records"
-                        : "To send")}
-                  </p>
-                </td>
-                <td className="p-3">
-                  {row.direction === "inbound" && row.status === "completed"
-                    ? "Replicated from SAP"
-                    : (labels[row.status] ?? "Needs review")}
-                  {row.escalated ? (
-                    <span className="ml-2 text-xs">Escalated</span>
-                  ) : null}
-                </td>
-                <td className="p-3">{row.owner ?? "Unassigned"}</td>
-                <td className="p-3 tabular-nums">
-                  {queueAge(row.openedAt, now)}
-                </td>
-                <td className="p-3">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onPress={() => onSelect(row.id)}
-                  >
-                    Open trace
-                  </Button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {data.rows.length === 0 ? (
-          <p className="p-6 text-sm text-muted">
-            No records here. Choose All records.
-          </p>
-        ) : null}
-      </div>
+      <DataTable
+        id="integration-queue"
+        noun="document"
+        rows={data.rows}
+        load={load}
+        onRow={(row) => onSelect(row.id)}
+        columns={[
+          {
+            key: "document",
+            label: "Document",
+            primary: true,
+            filter: true,
+            render: (row) => row.label ?? row.kind,
+          },
+          {
+            key: "number",
+            label: "Number or note",
+            render: (row) =>
+              row.documentNumber ??
+              row.error ??
+              (row.direction === "inbound" ? "Master records" : "To send"),
+          },
+          {
+            key: "state",
+            label: "State",
+            filter: true,
+            render: (row) =>
+              row.direction === "inbound" && row.status === "completed"
+                ? "Replicated from SAP"
+                : (labels[row.status] ?? "Needs review"),
+          },
+          {
+            key: "escalated",
+            label: "Escalated",
+            filter: true,
+            render: (row) => (row.escalated ? "Escalated" : "No"),
+          },
+          {
+            key: "owner",
+            label: "Owner",
+            filter: true,
+            render: (row) => row.owner ?? "Unassigned",
+          },
+          {
+            key: "age",
+            label: "Age",
+            sortValue: (row) => now - row.openedAt,
+            render: (row) => queueAge(row.openedAt, now),
+          },
+        ]}
+      />
+      {data.rows.length === 0 ? (
+        <p className="p-6 text-sm text-muted">
+          No records here. Choose All records.
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -177,16 +180,24 @@ export function IntegrationWorkspace() {
   const { can } = usePermissions();
   const [filter, setFilter] = useState("attention");
   const [masterKind, setMasterKind] = useState("material");
-  const [cursor, setCursor] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [owner, setOwner] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
-  const query = { status: filter, cursor: cursor ?? undefined };
+  const query = { status: filter };
+  // Every page, so search, counts and downloads cover the whole queue.
+  const readQueue = (signal: AbortSignal) =>
+    readTableResult<Queue, Queue["rows"][number]>(
+      "/api/v1/integration/events",
+      query,
+      (page) => page,
+      (row) => row.id,
+      signal,
+    );
   const queue = useApi<Queue>(
     can("integration.read") ? ["integration", "queue", query] : null,
-    ({ signal }) => apiFetch("/api/v1/integration/events", { query, signal }),
+    ({ signal }) => readQueue(signal),
   );
   const owners = useApi<{ rows: { id: string; name: string }[] }>(
     can("integration.manage") ? ["integration", "owners"] : null,
@@ -284,7 +295,6 @@ export function IntegrationWorkspace() {
             value={filter}
             onChange={(e) => {
               setFilter(e.target.value);
-              setCursor(null);
             }}
           >
             <option value="attention">Needs attention</option>
@@ -309,6 +319,7 @@ export function IntegrationWorkspace() {
       ) : queue.data ? (
         <IntegrationQueue
           data={queue.data}
+          load={async (signal) => (await readQueue(signal)).rows}
           onSelect={(id) => {
             setSelected(id);
             setNotice("");
@@ -318,22 +329,6 @@ export function IntegrationWorkspace() {
       ) : (
         <p className="text-sm text-muted">Loading records…</p>
       )}
-      <div className="flex gap-2">
-        {cursor ? (
-          <Button size="sm" variant="outline" onPress={() => setCursor(null)}>
-            First page
-          </Button>
-        ) : null}
-        {queue.data?.next ? (
-          <Button
-            size="sm"
-            variant="outline"
-            onPress={() => setCursor(queue.data!.next)}
-          >
-            Next page
-          </Button>
-        ) : null}
-      </div>
       {selected ? (
         <Card
           label="Document trace and resolution"
@@ -448,36 +443,45 @@ export function IntegrationWorkspace() {
           {mappings.error ? (
             <p role="alert">{mappings.error.userMessage}</p>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead>
-                  <tr>
-                    {[
-                      "Location",
-                      "Type",
-                      "SAP plant",
-                      "Storage location",
-                      "Action",
-                    ].map((x) => (
-                      <th className="p-2 font-medium" key={x}>
-                        {x}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {mappings.data?.rows.map((r, i) => (
-                    <tr key={i} className="border-t border-border">
-                      <td className="p-2">{r.name}</td>
-                      <td className="p-2">{formatStatus(r.kind)}</td>
-                      <td className="p-2">{r.plant ?? "Unknown"}</td>
-                      <td className="p-2">{r.storageLocation ?? "Unknown"}</td>
-                      <td className="p-2">{formatStatus(r.status)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <DataTable
+              id="sap-mappings"
+              noun="location"
+              rows={(mappings.data?.rows ?? []).map((r, i) => ({
+                ...r,
+                id: `${r.kind}-${r.name}-${i}`,
+              }))}
+              columns={[
+                {
+                  key: "name",
+                  label: "Location",
+                  primary: true,
+                  render: (r) => r.name,
+                },
+                {
+                  key: "type",
+                  label: "Type",
+                  filter: true,
+                  render: (r) => formatStatus(r.kind),
+                },
+                {
+                  key: "plant",
+                  label: "SAP plant",
+                  filter: true,
+                  render: (r) => r.plant ?? "Unknown",
+                },
+                {
+                  key: "storage",
+                  label: "Storage location",
+                  render: (r) => r.storageLocation ?? "Unknown",
+                },
+                {
+                  key: "action",
+                  label: "Action",
+                  filter: true,
+                  render: (r) => formatStatus(r.status),
+                },
+              ]}
+            />
           )}
           <FormField label="SAP master family">
             <select

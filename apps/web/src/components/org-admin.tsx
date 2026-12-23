@@ -4,13 +4,8 @@ import { formatStatus } from "../lib/format";
 import { Button, Input, ListBox, Select } from "@heroui/react";
 import { api } from "./master-data/api";
 import type { Doc, Id } from "./master-data/model";
-import {
-  Card,
-  FormField,
-  StatusPill,
-  WorkspaceIcon,
-  type DataColumn,
-} from "@sunpride/ui";
+import { Card, FormField, StatusPill, WorkspaceIcon } from "@sunpride/ui";
+import type { DataColumn } from "./list-page/data-table";
 import { useMutation, useQuery } from "./master-data/api";
 import type { FunctionArgs } from "./master-data/api";
 import { useState, type FormEvent } from "react";
