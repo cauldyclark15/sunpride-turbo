@@ -112,6 +112,8 @@ interface StoreDao {
     suspend fun visitPhotos(account: String, device: String, scope: String, clientVisitId: String): List<EvidencePhotoRow>
     @Query("SELECT * FROM evidence_photos WHERE account=:account AND deviceId=:device AND scope=:scope AND state='pending' ORDER BY createdAt, localId")
     suspend fun pendingPhotos(account: String, device: String, scope: String): List<EvidencePhotoRow>
+    @Query("SELECT * FROM evidence_photos WHERE account=:account AND deviceId=:device AND scope=:scope AND state<>'uploaded' ORDER BY createdAt, localId")
+    suspend fun savedWorkPhotos(account: String, device: String, scope: String): List<EvidencePhotoRow>
     @Query("SELECT * FROM evidence_photos WHERE account=:account AND deviceId=:device AND scope=:scope AND localId=:localId")
     suspend fun photo(account: String, device: String, scope: String, localId: String): EvidencePhotoRow?
     @Query("UPDATE evidence_photos SET state='uploaded', evidenceId=:evidenceId, uploadedAt=:at WHERE account=:account AND deviceId=:device AND scope=:scope AND localId=:localId AND state='pending'")

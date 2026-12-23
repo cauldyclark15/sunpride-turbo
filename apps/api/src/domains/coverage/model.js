@@ -1,3 +1,4 @@
+import { savedPhoneEmployment } from "../../core/saved-phone-work.js";
 import { assigneeAccess } from "./plotting.js";
 import { isCompanyWide } from "../../core/capabilities.js";
 import { ApiError } from "../../core/errors.js";
@@ -83,8 +84,11 @@ export async function employeeAt(
   at,
   message = "Assignee has no effective employee assignment with branch",
 ) {
+  const recovery = savedPhoneEmployment(db, profileId);
+  if (recovery)
+    at = Math.min(at, new Date(recovery.cutoff.cutoff_at).getTime() - 1);
   const [a] =
-    await db`select a.* from employee_assignments a join profiles p on p.id=a.profile_id where a.profile_id=${uuid(profileId)} and p.status='active' and p.deleted_at is null and a.deleted_at is null and a.effective_from<=${new Date(at)} and (a.effective_to is null or a.effective_to>${new Date(at)})`;
+    await db`select a.* from employee_assignments a join profiles p on p.id=a.profile_id where a.profile_id=${uuid(profileId)} and (${!!recovery} or (p.status='active' and p.deleted_at is null)) and a.deleted_at is null and a.effective_from<=${new Date(at)} and (a.effective_to is null or a.effective_to>${new Date(at)})`;
   if (!a?.org_unit_id) fail(message);
   return a;
 }

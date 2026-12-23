@@ -8,7 +8,7 @@ package com.sunpride.field.device
 object RequestSigner {
     // SP-0140: `/mobile/v1/location` (SP-0136 live-map pings) was missing, so every location upload
     // failed here before reaching the server and the worker retried forever.
-    val PATHS = setOf("/api/sync/pull", "/api/sync/push", "/api/media/claims",
+    val PATHS = setOf("/api/sync/pull", "/api/sync/push", "/api/media/claims", "/api/sync/saved-photo",
         // Frozen store/crypto regression fixtures. Live transports always prepare v2 before signing.
         "/mobile/v1/bootstrap", "/mobile/v1/pull", "/mobile/v1/push", "/mobile/v1/location")
     private val NONCE = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
