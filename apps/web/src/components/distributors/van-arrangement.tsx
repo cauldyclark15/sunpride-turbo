@@ -2,6 +2,7 @@
 import { formatStatus } from "../../lib/format";
 import Link from "next/link";
 import { ActionForm, Field, Panel, fieldClass, value } from "./kit";
+import { SetupRecords } from "../list-page/setup-records";
 export type PartnerVanData = {
   ready: boolean;
   message: string;
@@ -12,6 +13,9 @@ export type PartnerVanData = {
     name: string;
     reference: string;
     source: string;
+    code?: string;
+    effective_from?: string;
+    effective_to?: string | null;
   }[];
   operators: { id: string; name: string }[];
   vehicleOptions: { id: string; name: string; code: string }[];
@@ -27,11 +31,17 @@ export function VanArrangement({
   data,
   office,
   command,
+  reload,
 }: {
   data: PartnerVanData;
   office: boolean;
   command: (action: string, body: Record<string, unknown>) => Promise<unknown>;
+  reload?: (signal: AbortSignal) => Promise<PartnerVanData>;
 }) {
+  const read = (signal: AbortSignal) => {
+    if (!reload) throw new Error("Refresh this view before downloading.");
+    return reload(signal);
+  };
   return (
     <Panel title="Distributor van load and settlement" detail={data.message}>
       <p className="text-sm font-medium">
@@ -43,19 +53,44 @@ export function VanArrangement({
         {data.stockOwnership}. This is our configurable consignment
         recommendation, not a statement of Sunpride's existing commercial terms.
       </p>
-      <div className="grid gap-2 text-sm">
-        {data.arrangements.map((a) => (
-          <p key={a.id}>
-            {a.name} · {a.reference}
-            {a.source === "sample" ? " · Sample arrangement" : ""}
-          </p>
-        ))}
-        <p>
-          Dedicated operators:{" "}
-          {data.operators.map((p) => p.name).join(", ") ||
-            "Invite and activate a van operator in Setup"}
-        </p>
-      </div>
+      <SetupRecords
+        id="partner-van-arrangements"
+        noun="Van arrangements"
+        rows={data.arrangements}
+        rowKey={(a) => a.id}
+        load={async (signal) => (await read(signal)).arrangements}
+        facts={[
+          ["Vehicle", (a) => a.name],
+          ["Code", (a) => a.code],
+          ["Reference", (a) => a.reference],
+          [
+            "Source",
+            (a) =>
+              a.source === "sample"
+                ? "Sample arrangement"
+                : formatStatus(a.source),
+            true,
+          ],
+          ["Effective", (a) => a.effective_from, "date"],
+          ["Ends", (a) => a.effective_to, "date"],
+          ["Next step", () => "Review van arrangement"],
+        ]}
+      />
+      <h3 className="text-sm font-medium">Dedicated operators</h3>
+      <SetupRecords
+        id="partner-van-operators"
+        noun="Van operators"
+        rows={data.operators}
+        rowKey={(p) => p.id}
+        load={async (signal) => (await read(signal)).operators}
+        facts={[
+          ["Name", (p) => p.name],
+          ["Role", () => "Sales", true],
+          ["Status", () => "Active", true],
+          ["App", () => "Van/Store"],
+          ["Next step", () => "Review dedicated van operator"],
+        ]}
+      />
       {office ? (
         <>
           <ActionForm
@@ -125,27 +160,26 @@ export function VanArrangement({
       ) : null}
       <div className="grid gap-2">
         <h3 className="text-sm font-medium">Partner-arranged trips</h3>
-        {data.trips.length ? (
-          data.trips.map((t) => (
-            <article
-              className="rounded-lg border border-border p-3 text-sm"
-              key={t.id}
-            >
-              {t.trip_number} · {t.service_date.slice(0, 10)} ·{" "}
-              {formatStatus(t.status)}
-            </article>
-          ))
-        ) : (
-          <p className="text-sm text-muted">
-            No partner trip planned yet. The office assigns the configured van
-            and the dedicated operator using its existing trip planner.
-          </p>
-        )}
-        {data.tripsTruncated ? (
-          <p className="text-xs text-muted">
-            Showing the latest 50 trips; use the office archive for older trips.
-          </p>
-        ) : null}
+        <SetupRecords
+          id="partner-van-trips"
+          noun="Partner trips"
+          rows={data.trips}
+          rowKey={(t) => t.id}
+          load={async (signal) => {
+            const fresh = await read(signal);
+            if (fresh.tripsTruncated)
+              throw new Error(
+                "This view is incomplete. Refresh before downloading.",
+              );
+            return fresh.trips;
+          }}
+          facts={[
+            ["Trip", (t) => t.trip_number],
+            ["Service date", (t) => t.service_date, "date"],
+            ["Status", (t) => formatStatus(t.status), true],
+            ["Next step", () => "Review partner trip"],
+          ]}
+        />
       </div>
     </Panel>
   );

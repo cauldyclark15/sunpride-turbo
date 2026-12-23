@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { Card, Notice } from "@sunpride/ui";
+import { Card } from "@sunpride/ui";
 import { apiFetch, useApi } from "../../lib/api";
-import { SearchBox } from "../list-page/list-page";
+import { SetupTable, setupColumn } from "../list-page/setup-table";
+import { formatStatus } from "../../lib/format";
 import { coverageLine } from "./model";
 import { usePermissions } from "../../lib/auth";
 import { StorePinEditor } from "./store-pin-editor";
@@ -14,6 +15,7 @@ export type LocationRow = {
   name: string;
   address: string;
   located: boolean;
+  status?: string;
   latitude?: number | null;
   longitude?: number | null;
 };
@@ -32,80 +34,113 @@ export function LocationCoverageView({
   data,
   term = "",
   onEdit,
+  load,
+  error,
+  onRetry,
   storeHref = (id) => `/customers/customer?storeId=${encodeURIComponent(id)}`,
 }: {
-  data: Locations;
-  missingOnly: boolean;
-  onMissingOnly: (v: boolean) => void;
+  data: Locations | null;
+  missingOnly?: boolean;
+  onMissingOnly?: (v: boolean) => void;
   /** The search text, so an empty result names it (L7). */
   term?: string;
   onEdit?: (store: LocationRow) => void;
+  load?: (signal: AbortSignal) => Promise<Locations>;
+  error?: string;
+  onRetry?: () => void;
   storeHref?: (id: string) => string;
 }) {
-  const pct = data.total ? (100 * data.located) / data.total : 0;
+  const pct = data?.total ? (100 * data.located) / data.total : 0;
   return (
     <div className="grid gap-3">
-      <div>
-        <p className="text-sm font-medium">
-          {coverageLine(data.located, data.total)}
-        </p>
-        <div
-          className="mt-2 h-2 overflow-hidden rounded-full bg-default-soft"
-          role="meter"
-          aria-label="Stores with a verified location"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(pct)}
-        >
-          <div className="h-full bg-foreground" style={{ width: `${pct}%` }} />
+      {data && (
+        <div>
+          <p className="text-sm font-medium">
+            {coverageLine(data.located, data.total)}
+          </p>
+          <div
+            className="mt-2 h-2 overflow-hidden rounded-full bg-default-soft"
+            role="meter"
+            aria-label="Stores with a verified location"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(pct)}
+          >
+            <div
+              className="h-full bg-foreground"
+              style={{ width: `${pct}%` }}
+            />
+          </div>
         </div>
-      </div>
+      )}
       <p className="text-sm text-muted">
         Approved customers with verified locations only. Complete missing
         locations in Drafts.
       </p>
-      {data.rows.filter((r) => r.located).length ? (
-        <ul className="divide-y divide-border rounded-lg border border-border">
-          {data.rows
-            .filter((r) => r.located)
-            .map((r) => (
-              <li
-                key={r.id}
-                className="flex items-center justify-between gap-3 px-3 py-2"
-              >
-                <a className="min-w-0" href={storeHref(r.id)}>
-                  <span className="block truncate text-sm font-medium">
-                    {r.name}
-                  </span>
-                  <span className="block truncate text-xs text-muted">
-                    {r.address || "No address"}
-                  </span>
-                </a>
-                <span
-                  className={`shrink-0 text-xs ${r.located ? "text-muted" : "font-medium text-foreground"}`}
+      <SetupTable<LocationRow>
+        id="customer-locations"
+        noun={{ one: "store location", many: "store locations" }}
+        rows={data?.rows.filter((r) => r.located) ?? null}
+        rowKey={(r) => r.id}
+        error={error}
+        onRetry={onRetry}
+        load={async (signal) => {
+          if (!load) throw new Error("Refresh the page before downloading.");
+          const fresh = await load(signal);
+          if (fresh.truncated)
+            throw new Error(
+              "The location list is incomplete. Refresh the page.",
+            );
+          return fresh.rows.filter((r) => r.located);
+        }}
+        columns={[
+          setupColumn("name", "Store", (r) => r.name, { primary: true }),
+          setupColumn("code", "Code", (r) => r.code),
+          setupColumn("address", "Address", (r) => r.address || "No address"),
+          setupColumn(
+            "status",
+            "Status",
+            (r) => (r.status ? formatStatus(r.status) : "Approved"),
+            { filter: true },
+          ),
+          setupColumn(
+            "location",
+            "Location",
+            (r) =>
+              r.located ? "Location verified" : "Location not tagged yet",
+            { filter: true },
+          ),
+          setupColumn("latitude", "Latitude", (r) => r.latitude),
+          setupColumn("longitude", "Longitude", (r) => r.longitude),
+          setupColumn("next", "Next step", () =>
+            onEdit
+              ? "Move pin if the location has changed"
+              : "Review verified location",
+          ),
+        ]}
+        rowHref={(r) => storeHref(r.id)}
+        rowEnd={
+          onEdit
+            ? (r) => (
+                <button
+                  type="button"
+                  className={button}
+                  onClick={() => onEdit(r)}
                 >
-                  {r.located ? "Location verified" : "Location not tagged yet"}
-                </span>
-                {onEdit ? (
-                  <button
-                    type="button"
-                    className={button}
-                    onClick={() => onEdit(r)}
-                  >
-                    {r.located ? "Move pin" : "Set location"}
-                  </button>
-                ) : null}
-              </li>
-            ))}
-        </ul>
-      ) : (
+                  {r.located ? "Move pin" : "Set location"}
+                </button>
+              )
+            : undefined
+        }
+      />
+      {data && !data.rows.filter((r) => r.located).length && term && (
         <p className="text-sm text-muted">
           {term
             ? `No store named “${term}”.`
             : "No approved customers with verified locations yet."}
         </p>
       )}
-      {data.truncated ? (
+      {data?.truncated ? (
         <p className="text-xs text-muted">
           Showing the first {data.rows.length}. Search to narrow.
         </p>
@@ -117,15 +152,14 @@ export function LocationCoverageView({
 export function LocationCoverage() {
   const { can } = usePermissions();
   const [editing, setEditing] = useState<LocationRow | null>(null);
-  const [missingOnly, setMissingOnly] = useState(false);
-  const [term, setTerm] = useState("");
+  const read = (signal: AbortSignal) =>
+    apiFetch<Locations>("/api/v1/masters/store-locations", {
+      query: { complete: true },
+      signal,
+    });
   const result = useApi<Locations>(
-    ["masters", "store-locations", missingOnly, term],
-    ({ signal }) =>
-      apiFetch<Locations>("/api/v1/masters/store-locations", {
-        query: { missing: missingOnly ? 1 : null, q: term || null, limit: 25 },
-        signal,
-      }),
+    ["masters", "store-locations"],
+    ({ signal }) => read(signal),
   );
   return (
     <Card label="Store locations">
@@ -136,24 +170,13 @@ export function LocationCoverage() {
           onClose={() => setEditing(null)}
         />
       ) : null}
-      {/* WEB-160: filters as you type (L2), like every other list. */}
-      <div className="mb-3">
-        <SearchBox q={term} placeholder="Find a store" onSearch={setTerm} />
-      </div>
-      {result.error ? (
-        <Notice title={result.error.userMessage} tone="danger" />
-      ) : null}
-      {result.data ? (
-        <LocationCoverageView
-          data={result.data}
-          missingOnly={missingOnly}
-          onMissingOnly={setMissingOnly}
-          term={term}
-          onEdit={can("outlet.verify") ? setEditing : undefined}
-        />
-      ) : (
-        <p className="text-sm text-muted">Loading…</p>
-      )}
+      <LocationCoverageView
+        data={result.data ?? null}
+        load={read}
+        error={result.error?.userMessage}
+        onRetry={() => void result.refetch()}
+        onEdit={can("outlet.verify") ? setEditing : undefined}
+      />
     </Card>
   );
 }

@@ -1,5 +1,7 @@
 "use client";
 import { useState } from "react";
+import { SetupRecords } from "../list-page/setup-records";
+import { readPartner } from "./table-columns";
 import type {
   Command,
   Reconciliation,
@@ -8,8 +10,6 @@ import type {
 } from "./types";
 import {
   ActionForm,
-  Cell,
-  Empty,
   Field,
   fieldClass,
   fileInput,
@@ -17,10 +17,8 @@ import {
   money,
   Panel,
   State,
-  Table,
   usePartnerQuery,
   value,
-  when,
   words,
 } from "./kit";
 import { useSession } from "../../lib/auth/session";
@@ -35,7 +33,7 @@ export function Secondary({
   canWrite: boolean;
 }) {
   const id = workspace.distributor.id,
-    query = usePartnerQuery<SecondaryData>(id, "secondary");
+    query = usePartnerQuery<SecondaryData>(id, "secondary?complete=true");
   const [mapKind, setMapKind] = useState("outlet");
   const options =
     mapKind === "outlet"
@@ -197,123 +195,110 @@ export function Secondary({
         {(s) => (
           <>
             <Panel title="Files to review">
-              {s.runs.length ? (
-                <Table
-                  headers={[
-                    "Source",
-                    "Posted / duplicate",
-                    "Needs mapping",
-                    "Rejected",
-                    "Next action",
-                  ]}
-                >
-                  {s.runs.map((r) => (
-                    <tr key={r.id}>
-                      <Cell>
-                        {r.source_key}
-                        <p className="text-xs text-muted">{words(r.adapter)}</p>
-                      </Cell>
-                      <Cell>
-                        {r.posted} / {r.lines}
-                      </Cell>
-                      <Cell>{r.mapping}</Cell>
-                      <Cell>{r.rejected}</Cell>
-                      <Cell>
-                        {canWrite ? (
-                          <ActionForm
-                            title="Validate and post"
-                            submitLabel="Process or retry"
-                            onSubmit={() =>
-                              command("secondary/process", { runId: r.id })
-                            }
-                          >
-                            <p className="text-xs text-muted">
-                              Review rows needing corrections below.
-                            </p>
-                          </ActionForm>
-                        ) : (
-                          "Ask a data operator"
-                        )}
-                      </Cell>
-                    </tr>
-                  ))}
-                </Table>
-              ) : (
-                <Empty>No files staged. Download a sample file to start.</Empty>
-              )}
-              {s.runsTruncated ? (
-                <p className="text-sm text-muted">
-                  Showing the most recent 200 import runs.
-                </p>
-              ) : null}
-              {s.queue.map((r) => (
-                <div
-                  key={r.id}
-                  className="rounded-lg border border-border p-3 text-sm"
-                >
-                  <p className="font-medium">
-                    {String(r.raw.invoiceNumber ?? "Invoice")} · line{" "}
-                    {String(r.raw.lineKey ?? r.ordinal + 1)}
-                  </p>
-                  <p>{r.reason ?? "Ready for validation"}</p>
-                  <p className="text-xs text-muted">
-                    {words(r.status)} · source rows cannot be edited; remap or
-                    upload a corrected revision.
-                  </p>
-                </div>
-              ))}
-              {s.queueTruncated ? (
-                <p className="text-sm text-muted">
-                  Showing the first 200 outstanding lines. More lines need
-                  attention.
-                </p>
-              ) : null}
+              <SetupRecords
+                id="partner-import-runs"
+                noun="Invoice files"
+                rows={s.runs}
+                rowKey={(r) => r.id}
+                scope={id}
+                load={async (signal) =>
+                  (
+                    await readPartner<SecondaryData>(
+                      id,
+                      "secondary?complete=true",
+                      signal,
+                    )
+                  ).runs
+                }
+                facts={[
+                  ["Source", (r) => r.source_key],
+                  ["Format", (r) => words(r.adapter), true],
+                  ["Posted", (r) => r.posted],
+                  ["Lines", (r) => r.lines],
+                  ["Needs mapping", (r) => r.mapping],
+                  ["Rejected", (r) => r.rejected],
+                  [
+                    "Next step",
+                    () =>
+                      canWrite
+                        ? "Process or retry file"
+                        : "Ask a data operator",
+                  ],
+                ]}
+                actions={(r) =>
+                  canWrite ? (
+                    <ActionForm
+                      title="Validate and post"
+                      submitLabel="Process or retry"
+                      onSubmit={() =>
+                        command("secondary/process", { runId: r.id })
+                      }
+                    >
+                      <p className="text-xs text-muted">
+                        Review rows needing corrections below.
+                      </p>
+                    </ActionForm>
+                  ) : null
+                }
+              />
+              <SetupRecords
+                id="partner-import-queue"
+                noun="Lines to review"
+                rows={s.queue}
+                rowKey={(r) => r.id}
+                scope={id}
+                load={async (signal) =>
+                  (
+                    await readPartner<SecondaryData>(
+                      id,
+                      "secondary?complete=true",
+                      signal,
+                    )
+                  ).queue
+                }
+                facts={[
+                  ["Invoice", (r) => String(r.raw.invoiceNumber ?? "Invoice")],
+                  ["Line", (r) => String(r.raw.lineKey ?? r.ordinal + 1)],
+                  ["Status", (r) => words(r.status), true],
+                  ["Reason", (r) => r.reason ?? "Ready for validation"],
+                  ["Next step", () => "Remap or upload a corrected revision"],
+                ]}
+              />
             </Panel>
             <Panel title="Secondary invoice lines">
-              {s.rows.length ? (
-                <Table
-                  headers={[
-                    "Invoice",
-                    "Shared retailer",
-                    "Product",
-                    "Pieces",
+              <SetupRecords
+                id="partner-secondary-lines"
+                noun="Secondary invoice lines"
+                rows={s.rows}
+                rowKey={(r) => r.id}
+                scope={id}
+                load={async (signal) =>
+                  (
+                    await readPartner<SecondaryData>(
+                      id,
+                      "secondary?complete=true",
+                      signal,
+                    )
+                  ).rows
+                }
+                facts={[
+                  ["Invoice", (r) => r.invoice_number],
+                  ["Line", (r) => r.line_key],
+                  ["Revision", (r) => r.revision],
+                  ["Date", (r) => r.sale_date, "date"],
+                  ["Retailer", (r) => r.outlet_name, true],
+                  ["Product", (r) => r.product_name, true],
+                  ["Pieces", (r) => r.quantity_base],
+                  [
                     "Amount",
-                    "Stage",
-                  ]}
-                >
-                  {s.rows.map((r) => (
-                    <tr key={r.id}>
-                      <Cell>
-                        {r.invoice_number}
-                        <p className="text-xs text-muted">
-                          Line {r.line_key} · revision {r.revision} ·{" "}
-                          {when(r.sale_date)}
-                        </p>
-                      </Cell>
-                      <Cell>{r.outlet_name}</Cell>
-                      <Cell>{r.product_name}</Cell>
-                      <Cell>{r.quantity_base}</Cell>
-                      <Cell>{money(r.amount_centavos)}</Cell>
-                      <Cell>{words(r.kind)}</Cell>
-                    </tr>
-                  ))}
-                </Table>
-              ) : (
-                <Empty>No accepted secondary invoices yet.</Empty>
-              )}
-              {s.next ? (
-                <p className="text-sm text-muted">
-                  More than 200 invoice lines exist. The connector API exposes
-                  the continuation cursor; this is a partial view.
-                </p>
-              ) : (
-                <a
-                  className="text-sm underline"
-                  href={`/api/v1/distributors/secondary?distributorId=${id}&format=csv`}
-                >
-                  Export accepted invoice lines
-                </a>
-              )}
+                    (r) => money(r.amount_centavos),
+                    false,
+                    (r) => r.amount_centavos,
+                  ],
+                  ["Stage", (r) => words(r.kind), true],
+                  ["Next step", () => "Review accepted line"],
+                ]}
+              />
             </Panel>
           </>
         )}
@@ -368,97 +353,103 @@ export function Reconcile({
             title="Reconciliation exceptions first"
             detail={`Tolerance: ${r.toleranceBase} pieces. Opening ${r.openingPresent ? "received" : "missing"}; closing ${r.closingPresent ? "received" : "missing"}.`}
           >
-            {r.rows.length ? (
-              <Table
-                headers={[
-                  "Product",
-                  "Opening",
-                  "Primary net",
-                  "Secondary net",
-                  "Closing",
-                  "Variance / next action",
-                ]}
-              >
-                {[...r.rows]
-                  .sort(
-                    (a, b) =>
-                      Number(a.status === "balanced") -
-                      Number(b.status === "balanced"),
+            <SetupRecords
+              id="partner-reconciliation"
+              noun="Stock reconciliation"
+              rows={[...r.rows].sort(
+                (a, b) =>
+                  Number(a.status === "balanced") -
+                  Number(b.status === "balanced"),
+              )}
+              rowKey={(row) => row.productId}
+              scope={`${workspace.distributor.id}:${from}:${to}`}
+              load={async (signal) =>
+                (
+                  await readPartner<Reconciliation>(
+                    workspace.distributor.id,
+                    `reconciliation?from=${from}&to=${to}`,
+                    signal,
                   )
-                  .map((row) => (
-                    <tr key={row.productId}>
-                      <Cell>{row.name}</Cell>
-                      <Cell>{row.openingBase ?? "Unknown"}</Cell>
-                      <Cell>{row.primaryBase}</Cell>
-                      <Cell>{row.secondaryBase}</Cell>
-                      <Cell>{row.closingBase ?? "Unknown"}</Cell>
-                      <Cell>
-                        <p className="font-medium">
-                          {row.varianceBase ?? "Unknown"} pieces ·{" "}
-                          {words(row.status)}
-                        </p>
-                        <p className="mt-1 text-xs text-muted">
-                          {row.nextAction}
-                        </p>
-                        {row.review ? (
-                          <p className="mt-2 text-xs">
-                            {row.review.explanation} · {row.review.ownerName}
-                            {row.review.stale
-                              ? " · Sources changed; review again"
-                              : ""}
-                          </p>
-                        ) : null}
-                        {canWrite && row.status !== "incomplete" ? (
-                          <ActionForm
-                            title="Explain and assign"
-                            submitLabel="Save review"
-                            onSubmit={async (f) => {
-                              await command("reconciliation/review", {
-                                from,
-                                to,
-                                productId: row.productId,
-                                contentHash: row.contentHash,
-                                explanation: value(f, "explanation"),
-                                assignedTo: profile?.id,
-                                status: value(f, "status"),
-                              });
-                            }}
-                          >
-                            <Field label="Explanation">
-                              <input
-                                name="explanation"
-                                required
-                                className={fieldClass}
-                              />
-                            </Field>
-                            <Field label="Review decision">
-                              <select name="status" className={fieldClass}>
-                                <option value="explained">
-                                  Explained · assigned to me
-                                </option>
-                                <option value="accepted">
-                                  Accepted · reviewed by me
-                                </option>
-                                <option value="disputed">
-                                  Disputed · follow up by me
-                                </option>
-                              </select>
-                            </Field>
-                          </ActionForm>
-                        ) : null}
-                      </Cell>
-                    </tr>
-                  ))}
-              </Table>
-            ) : (
-              <Empty>No records yet. Load stock and delivery records.</Empty>
-            )}
-            <a
-              className="text-sm underline"
-              href={`/api/v1/distributors/reconciliation?distributorId=${workspace.distributor.id}&from=${from}&to=${to}&format=csv`}
-            >
-              Export this inventory bridge
-            </a>
+                ).rows
+              }
+              facts={[
+                ["Product", (row) => row.name],
+                [
+                  "Opening",
+                  (row) => row.openingBase ?? "Unknown",
+                  false,
+                  (row) => row.openingBase,
+                ],
+                ["Primary net", (row) => row.primaryBase],
+                ["Secondary net", (row) => row.secondaryBase],
+                [
+                  "Closing",
+                  (row) => row.closingBase ?? "Unknown",
+                  false,
+                  (row) => row.closingBase,
+                ],
+                [
+                  "Variance, pieces",
+                  (row) => row.varianceBase ?? "Unknown",
+                  false,
+                  (row) => row.varianceBase,
+                ],
+                ["Status", (row) => words(row.status), true],
+                ["Review note", (row) => row.review?.explanation],
+                ["Assigned to", (row) => row.review?.ownerName, true],
+                [
+                  "Review facts",
+                  (row) =>
+                    row.review?.stale
+                      ? "Sources changed; review again"
+                      : row.review
+                        ? "Reviewed"
+                        : "Not reviewed",
+                  true,
+                ],
+                ["Next step", (row) => row.nextAction],
+              ]}
+              actions={(row) =>
+                canWrite && row.status !== "incomplete" ? (
+                  <ActionForm
+                    title="Explain and assign"
+                    submitLabel="Save review"
+                    onSubmit={async (f) => {
+                      await command("reconciliation/review", {
+                        from,
+                        to,
+                        productId: row.productId,
+                        contentHash: row.contentHash,
+                        explanation: value(f, "explanation"),
+                        assignedTo: profile?.id,
+                        status: value(f, "status"),
+                      });
+                    }}
+                  >
+                    <Field label="Explanation">
+                      <input
+                        name="explanation"
+                        required
+                        className={fieldClass}
+                      />
+                    </Field>
+                    <Field label="Review decision">
+                      <select name="status" className={fieldClass}>
+                        <option value="explained">
+                          Explained · assigned to me
+                        </option>
+                        <option value="accepted">
+                          Accepted · reviewed by me
+                        </option>
+                        <option value="disputed">
+                          Disputed · follow up by me
+                        </option>
+                      </select>
+                    </Field>
+                  </ActionForm>
+                ) : null
+              }
+            />
           </Panel>
         )}
       </State>
