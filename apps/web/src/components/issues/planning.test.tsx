@@ -443,6 +443,10 @@ it("sprint list and review show the same recorded counts and hide zeros", () => 
   const issue = {
     ...detail.issues[0]!,
     historySummary: { returnedForFix: 2, sprints: 3 },
+    hasTestSteps: true,
+    screenshotCount: 2,
+    recordingCount: 1,
+    fileCount: 3,
   };
   const list = renderToStaticMarkup(
     <PlanningList issues={[issue]} onOpen={vi.fn()} />,
@@ -461,8 +465,15 @@ it("sprint list and review show the same recorded counts and hide zeros", () => 
       onOpen={vi.fn()}
     />,
   );
-  for (const html of [list, review])
+  for (const html of [list, review]) {
     expect(html).toContain("2 returns for fixing · 3 sprints");
+    for (const word of ["Guide", "Screenshots 2", "Recording 1", "Files 3"])
+      expect(html).toContain(word);
+    expect(html.match(/href="\/issues\/373#how-to-test"/g)).toHaveLength(4);
+    expect(html).not.toMatch(/Steps added|Proof attached/);
+  }
+  expect(review).toContain("Ready to test (1)");
+  expect(review).toContain("No guide yet (0)");
   expect(
     renderToStaticMarkup(
       <PlanningList

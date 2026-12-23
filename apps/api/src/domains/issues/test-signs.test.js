@@ -6,7 +6,7 @@ import { board } from "./queries.js";
 /** @type {import('../../../test/harness.js').Harness} */ let h;
 /** @type {Record<string,any>} */ const users = {};
 /** @type {any[]} */ const samples = [];
-let sprintId;
+let sprintId = "";
 beforeAll(async () => {
   h = await startHarness({ installers: [install], listen: true });
   h.setHooks({
@@ -147,7 +147,7 @@ test("counted filters cover every authorized match before the row bound and do n
     expect(r.total).toBe(total);
     expect(r.proofCounts).toEqual(wanted);
   }
-  const actor = { profileId: users.admin.id, role: "admin" };
+  /** @type {any} */ const actor = { profileId: users.admin.id, role: "admin" };
   const limited = await board(h.db, { limit: 1, proof: "guide" }, actor, true);
   expect(limited.total).toBe(2);
   expect(limited.issues).toHaveLength(1);
@@ -183,7 +183,9 @@ test("foreign and archived issues cannot leak through signs or facet counts", as
   });
 });
 test("only current visible proof is counted; history, pending and removed-comment files are not reporter files", async () => {
-  const old = (await ok("detail?number=" + samples[1].number)).proof.files;
+  const old = /** @type {any[]} */ (
+    (await ok("detail?number=" + samples[1].number)).proof.files
+  );
   const fresh = await attachment(1, "video/webm");
   await save(1, false, [fresh, fresh]); // One attachment used twice is still one recording.
   const pending = await attachment(1, "image/png", "pending");
@@ -193,11 +195,11 @@ test("only current visible proof is counted; history, pending and removed-commen
     await h.db`select id from issue_test_proofs where issue_id=${samples[1].issueId} and current`;
   await h.db`insert into issue_test_proof_files(proof_id,position,attachment_id) values(${p.id},2,${pending.attachmentId}),(${p.id},3,${deleted.attachmentId})`;
   const r = (await ok("board")).issues.find(
-    (r) => r._id === samples[1].issueId,
+    (/** @type {any} */ r) => r._id === samples[1].issueId,
   );
   expect([r.screenshotCount, r.recordingCount, r.fileCount]).toEqual([0, 1, 0]);
   const d = await ok("detail?number=" + samples[1].number);
-  expect(d.proofHistory[0].files.map((f) => f._id)).toEqual(
+  expect(d.proofHistory[0].files.map((/** @type {any} */ f) => f._id)).toEqual(
     old.map((f) => f._id),
   );
 });
