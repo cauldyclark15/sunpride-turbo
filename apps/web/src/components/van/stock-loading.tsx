@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadingLinesTable } from "./request-tables";
 import { WeekTable } from "./week-table";
 import { useState } from "react";
 import { Card, FormField, Notice } from "@sunpride/ui";
@@ -239,119 +240,55 @@ export function LoadingForm({
           </p>
         )}
       </div>
-      {w.lines
-        .filter((l) => !l.notLoaded)
-        .map((l) => {
-          const actual = loading?.lines.find(
-            (a) => a.productId === l.productId,
-          );
-          const entered = actual?.loadedBase != null;
-          return (
-            <div
-              key={l.productId}
-              className="grid min-w-0 gap-3 rounded-xl border border-border p-3"
-            >
-              <div>
-                <h4 className="text-sm font-medium">{l.name}</h4>
-                <p className="text-xs text-muted">
-                  {l.code} · {l.uom}
-                </p>
-              </div>
-              <div className="grid grid-cols-2 gap-3 text-sm tabular-nums sm:grid-cols-4">
-                <span>
-                  <small className="block text-muted">Requested</small>
-                  {stockQuantity(l.requestedBase, l)}
-                </span>
-                <span>
-                  <small className="block text-muted">Approved</small>
-                  {actual?.approvedBase == null && l.approvedBase == null
-                    ? "Not approved"
-                    : stockQuantity(actual?.approvedBase ?? l.approvedBase, l)}
-                </span>
-                <span
-                  className={
-                    actual?.loadedBase != null &&
-                    actual.loadedBase !== actual.approvedBase
-                      ? "rounded bg-warning/15 px-2 font-semibold"
-                      : ""
-                  }
-                >
-                  <small className="block text-muted">Loaded</small>
-                  {actual?.loadedBase == null
-                    ? "—"
-                    : stockQuantity(actual.loadedBase, l)}
-                </span>
-                <span
-                  className={
-                    actual?.confirmedBase != null &&
-                    actual.confirmedBase !== actual.loadedBase
-                      ? "rounded bg-warning/15 px-2 font-semibold"
-                      : ""
-                  }
-                >
-                  <small className="block text-muted">Salesman</small>
-                  {actual?.confirmedBase == null
-                    ? "Waiting"
-                    : stockQuantity(actual.confirmedBase, l)}
-                </span>
-              </div>
-              {actual && entered ? (
-                <>
-                  <p className="text-sm">
-                    {loadDifference(actual.varianceBase, l)} · Van stock{" "}
-                    {stockQuantity(actual.vanOnHandBase, l)}
-                  </p>
-                  {actual.photoFileId && (
-                    <a
-                      className="text-sm underline"
-                      target="_blank"
-                      rel="noreferrer"
-                      href={`/api/v1/truck-weeks/loading-photo?id=${w.id}&fileId=${actual.photoFileId}`}
-                    >
-                      View photo
-                    </a>
-                  )}
-                </>
-              ) : loading && canManage ? (
-                <>
-                  <FormField label={`Loaded quantity (${l.uom})`}>
-                    <input
-                      aria-label={`Loaded ${l.name}`}
-                      inputMode="numeric"
-                      type="text"
-                      value={values[l.productId] ?? ""}
-                      disabled={busy}
-                      onChange={(e) => {
-                        setValues((v) => ({
-                          ...v,
-                          [l.productId]: e.target.value,
-                        }));
-                        setKey(undefined);
-                      }}
-                    />
-                  </FormField>
-                  <p className="text-xs text-muted">Blank = later · 0 = none</p>
-                  <label className="grid min-w-0 gap-1 text-sm">
-                    Photo (optional)
-                    <input
-                      type="file"
-                      className="w-full min-w-0 file:mr-3 file:min-h-10 file:rounded-lg file:border file:border-border file:bg-surface file:px-3 file:text-sm"
-                      accept="image/*"
-                      capture="environment"
-                      disabled={busy}
-                      onChange={(e) =>
-                        void photo(l.productId, e.target.files?.[0])
-                      }
-                    />
-                    {photos[l.productId] && (
-                      <span className="text-xs text-muted">Photo saved</span>
-                    )}
-                  </label>
-                </>
-              ) : null}
+      <LoadingLinesTable
+        week={w}
+        rowEnd={(l) => {
+          const actual = l.actual;
+          if (actual?.loadedBase != null)
+            return actual.photoFileId ? (
+              <a
+                className="min-h-11 underline"
+                target="_blank"
+                rel="noreferrer"
+                href={`/api/v1/truck-weeks/loading-photo?id=${w.id}&fileId=${actual.photoFileId}`}
+              >
+                View photo
+              </a>
+            ) : null;
+          return loading && canManage ? (
+            <div className="grid min-w-[12rem] gap-2">
+              <FormField label={`Loaded quantity (${l.uom})`}>
+                <input
+                  aria-label={`Loaded ${l.name}`}
+                  inputMode="decimal"
+                  type="text"
+                  value={values[l.productId] ?? ""}
+                  disabled={busy}
+                  onChange={(e) => {
+                    setValues((v) => ({ ...v, [l.productId]: e.target.value }));
+                    setKey(undefined);
+                  }}
+                />
+              </FormField>
+              <p className="text-xs text-muted">Blank = later · 0 = none</p>
+              <label className="grid min-w-0 gap-1 text-sm">
+                Photo (optional)
+                <input
+                  type="file"
+                  className="w-full min-w-0"
+                  accept="image/*"
+                  capture="environment"
+                  disabled={busy}
+                  onChange={(e) => void photo(l.productId, e.target.files?.[0])}
+                />
+                {photos[l.productId] && (
+                  <span className="text-xs text-muted">Photo saved</span>
+                )}
+              </label>
             </div>
-          );
-        })}
+          ) : null;
+        }}
+      />
       {!loading &&
         (canApprove || (canManage && w.requestStatus === "approved")) &&
         w.status === "open" && (

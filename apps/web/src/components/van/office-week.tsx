@@ -3,14 +3,13 @@
 import { useState } from "react";
 import { FormField, Notice } from "@sunpride/ui";
 import { mutate, useApi } from "../../lib/api";
-import { formatTime, manilaDay } from "../../lib/format";
+import { manilaDay } from "../../lib/format";
+import { OfficeVisitTable, OfficeAuditTable } from "./office-tables";
 import { LoadingForm } from "./stock-loading";
 import {
   expectedLeftText,
   stockMoney,
   stockQuantity,
-  stockDifference,
-  stockCountBase,
 } from "./weekly-truck-stock-model";
 import { routeBase } from "./route-format";
 import { channelLabel } from "../remittances/channels";
@@ -49,7 +48,13 @@ export type OfficeDay = {
     returnedBase: string;
   };
 };
-export function DayVisits({ data }: { data: OfficeDay }) {
+export function DayVisits({
+  data,
+  weekId,
+}: {
+  data: OfficeDay;
+  weekId?: string;
+}) {
   return (
     <section className={box} aria-label="Store visits">
       <h3 className="font-semibold">Store visits</h3>
@@ -66,35 +71,7 @@ export function DayVisits({ data }: { data: OfficeDay }) {
           </div>
         ))}
       </dl>
-      <ol className="grid divide-y divide-border">
-        {data.visits.map((v) => (
-          <li key={v.id} className="grid gap-2 py-3">
-            <div className="flex items-start justify-between gap-3">
-              <strong className="text-sm">
-                {v.order}. {v.store}
-              </strong>
-              <span className="text-xs text-muted">
-                {formatTime(v.startedAt)}
-                {v.endedAt ? ` – ${formatTime(v.endedAt)}` : " · Visiting"}
-              </span>
-            </div>
-            <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
-              <span>Sales {officeMoney(v.salesMinor)}</span>
-              <span>Collections {officeMoney(v.collectionsMinor)}</span>
-              <span>Returns {v.returnedBase}</span>
-            </div>
-            {v.noSaleReason && <p className="text-sm">{v.noSaleReason}</p>}
-            {v.notes.map((n, i) => (
-              <p key={i} className="text-sm text-muted">
-                {n}
-              </p>
-            ))}
-          </li>
-        ))}
-      </ol>
-      {!data.visits.length && (
-        <p className="text-sm text-muted">No visits yet</p>
-      )}
+      <OfficeVisitTable data={data} weekId={weekId} />
     </section>
   );
 }
@@ -269,52 +246,16 @@ export function OfficeAuditForm({ audit: a }: { audit: OfficeAuditData }) {
           {a.locked ? "Closed" : a.check ? "Count checked" : "To count"}
         </strong>
       </div>
-      <div className="grid gap-3">
-        {source.lines.map((l) => {
-          const expected = l.loadedBase - l.soldBase;
-          const count = a.locked
-            ? l.checkerBase
-            : stockCountBase(counts[l.productId] ?? "", l.quantityScale);
-          const difference =
-            (a.locked || counts[l.productId] !== "") && count != null
-              ? count - expected
-              : null;
-          return (
-            <div
-              key={l.productId}
-              className="grid gap-3 border-t border-border pt-3"
-            >
-              <div>
-                <h4 className="text-sm font-medium">{l.name}</h4>
-                <span className="text-xs text-muted">
-                  {l.code} · {l.uom}
-                </span>
-              </div>
-              <div className="grid grid-cols-3 gap-3 text-sm">
-                <div>
-                  <span className="block text-xs text-muted">Expected</span>
-                  {stockQuantity(expected, l)}
-                </div>
-                <div>
-                  <span className="block text-xs text-muted">
-                    Salesman count
-                  </span>
-                  {stockQuantity(l.salesmanBase, l)}
-                </div>
-                <div
-                  className={
-                    difference ? "rounded bg-warning/15 px-2 font-semibold" : ""
-                  }
-                >
-                  <span className="block text-xs text-muted">Difference</span>
-                  {stockDifference(difference == null ? null : -difference, l)}
-                </div>
-              </div>
-              {a.canCheck && !a.locked ? (
+      <OfficeAuditTable
+        audit={a}
+        counts={a.canCheck && !a.locked ? counts : undefined}
+        rowEnd={
+          a.canCheck && !a.locked
+            ? (l) => (
                 <FormField label={`Checker count (${l.uom})`}>
                   <input
                     aria-label={`Counted ${l.name}`}
-                    inputMode="numeric"
+                    inputMode="decimal"
                     value={counts[l.productId] ?? ""}
                     onChange={(e) =>
                       setCounts((v) => ({
@@ -324,15 +265,10 @@ export function OfficeAuditForm({ audit: a }: { audit: OfficeAuditData }) {
                     }
                   />
                 </FormField>
-              ) : (
-                <p className="text-sm">
-                  Checker count {stockQuantity(l.checkerBase, l)}
-                </p>
-              )}
-            </div>
-          );
-        })}
-      </div>
+              )
+            : undefined
+        }
+      />
       {!a.locked && (a.canCheck || a.canReceive) && (
         <FormField label="Note">
           <input
@@ -523,7 +459,7 @@ export function OfficeWeek({
       {q.error ? (
         <Notice tone="danger" title={q.error.userMessage} />
       ) : q.data ? (
-        <DayVisits data={q.data} />
+        <DayVisits data={q.data} weekId={week.id} />
       ) : (
         <p>Loading visits…</p>
       )}

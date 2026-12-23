@@ -1219,8 +1219,12 @@ describe("W4 hardening counterexamples", () => {
       await h.db`insert into org_units(organization_id,code,name,type_code,parent_id,status,effective_from) values('sunpride','OTHER','Other area','REGION',${unit},'active','2020-01-01') returning id`;
     const clerk = await user("operations", "other-area");
     await h.db`update profiles set org_unit_id=${u.id} where id=${clerk.id}`;
-    expect((await api(clerk, "distributors")).body.rows.length).toBeGreaterThan(0);
-    expect((await get(clerk, "workspace")).status).toBe(/* loosened (jc): was 403 */ 200);
+    expect((await api(clerk, "distributors")).body.rows.length).toBeGreaterThan(
+      0,
+    );
+    expect((await get(clerk, "workspace")).status).toBe(
+      /* loosened (jc): was 403 */ 200,
+    );
   });
   test("F-406 received facts cannot be edited and source replay survives a changed pack", async () => {
     const row = invoice({ quantity: 2 });
@@ -1349,6 +1353,60 @@ describe("W4 hardening counterexamples", () => {
     const [retained] =
       await h.db`select raw from distributor_staging_lines where run_id=${first.body.id}`;
     expect(retained.raw).toEqual(row);
+  });
+  test("SP-0424 documents and read receipts are complete without widening partner visibility", async () => {
+    const viewer = await user("distributor", "table-doc-reader");
+    expect(
+      (
+        await post(admin, "invite", {
+          email: "table-doc-reader@distributor.test",
+          name: "Table reader",
+          grants: ["read", "documents"],
+        })
+      ).status,
+    ).toBe(200);
+    await h.db`insert into distributor_documents(distributor_id,kind,title,version,content,mime,sha256,uploaded_by,published)
+      select ${a.id},'circular','SP424 sample document '||n,1,'sample'::bytea,'application/pdf','test-only',${admin.id},true from generate_series(1,205) n`;
+    await h.db`insert into distributor_document_reads(document_id,profile_id,sha256)
+      select d.id,p.id,'test-only' from distributor_documents d cross join profiles p
+      where d.distributor_id=${a.id} and d.title like 'SP424 sample document %' and p.id in (${admin.id},${alice.id},${viewer.id})`;
+    await h.db`insert into distributor_documents(distributor_id,kind,title,version,content,mime,sha256,uploaded_by,published)
+      values(${a.id},'claim','SP424 private office',1,'sample'::bytea,'application/pdf','test-only',${admin.id},false),
+      (${a.id},'claim','SP424 private own',1,'sample'::bytea,'application/pdf','test-only',${viewer.id},false)`;
+    const office = await get(admin, "documents");
+    expect(office.status).toBe(200);
+    const publicDocs = office.body.rows.filter((/** @type {any} */ r) =>
+      r.title.startsWith("SP424 sample document "),
+    );
+    expect(publicDocs).toHaveLength(205);
+    const ids = new Set(publicDocs.map((/** @type {any} */ r) => r.id));
+    const receipts = office.body.receipts.filter((/** @type {any} */ r) =>
+      ids.has(r.document_id),
+    );
+    expect(receipts).toHaveLength(615);
+    expect(new Set(receipts.map((/** @type {any} */ r) => r.id)).size).toBe(
+      615,
+    );
+    const partner = await get(viewer, "documents");
+    expect(partner.status).toBe(200);
+    expect(
+      partner.body.rows.filter((/** @type {any} */ r) =>
+        r.title.startsWith("SP424 sample document "),
+      ),
+    ).toHaveLength(205);
+    expect(
+      partner.body.rows.some(
+        (/** @type {any} */ r) => r.title === "SP424 private own",
+      ),
+    ).toBe(true);
+    expect(
+      partner.body.rows.some(
+        (/** @type {any} */ r) => r.title === "SP424 private office",
+      ),
+    ).toBe(false);
+    expect(partner.body.receipts).toEqual([]);
+    expect((await get(viewer, "documents", b.id)).status).toBe(403);
+    expect((await get(reader, "documents")).status).toBe(403);
   });
   test("WEB-145 SAP import reports per-row results; capability audits list who and when", async () => {
     const item = {

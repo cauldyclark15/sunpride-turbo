@@ -69,7 +69,7 @@ it("partial loading shows posted stock and leaves only the missing line editable
     <LoadingForm week={week} canManage canApprove={false} />,
   );
   expect(html).toContain("Part loaded");
-  expect(html).toContain("Van stock 8");
+  expect(html).toContain("Van stock</span>8 PC</span>");
   expect(html).toContain("2 PC less");
   expect(html).toContain('aria-label="Loaded SAMPLE meat loaf"');
   expect(html).not.toContain('aria-label="Loaded SAMPLE corned beef"');
@@ -92,7 +92,7 @@ it("a closed request is read-only including its zero line", () => {
   );
   expect(html).toContain("Loaded");
   expect(html).not.toContain("Request closed");
-  expect(html).toContain(">Loaded</small>0 PC</span>");
+  expect(html).toContain(">Loaded</span>0 PC</span>");
   expect(html).not.toContain("Save load");
   expect(html).not.toContain('type="file"');
   expect(loadDifference(0)).toBe("As approved");

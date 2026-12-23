@@ -156,8 +156,8 @@ describe("SP-0227 weekly truck stock", () => {
       <WeekDetail id="w1" canManage onEdit={() => {}} />,
     );
     expect(html).toContain('aria-label="Loading request"');
-    expect(html).toContain("Requested</small>");
-    expect(html).toContain("Salesman</small>");
+    expect(html).toContain("Asked</span>");
+    expect(html).toContain("Salesman</span>");
     expect(html).not.toContain(">-24<");
     expect(html).toContain("0 (sold 24 more than loaded)");
     expect(html).toContain("sold more than was loaded");

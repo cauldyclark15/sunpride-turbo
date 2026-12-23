@@ -89,11 +89,12 @@ const day: OfficeDay = {
 describe("SP-0383 office week", () => {
   it("keeps all three stores in visit order and shows sale, collection, return and no-sale facts without plan warnings", () => {
     const html = renderToStaticMarkup(<DayVisits data={day} />);
-    expect(html.indexOf("Sample Z store")).toBeLessThan(
-      html.indexOf("Sample A store"),
+    const table = html.slice(html.indexOf('data-testid="list-table"'));
+    expect(table.indexOf("Sample Z store")).toBeLessThan(
+      table.indexOf("Sample A store"),
     );
-    expect(html.indexOf("Sample A store")).toBeLessThan(
-      html.indexOf("Sample third store"),
+    expect(table.indexOf("Sample A store")).toBeLessThan(
+      table.indexOf("Sample third store"),
     );
     for (const text of [
       "₱4.00",
@@ -130,13 +131,15 @@ describe("SP-0383 office week", () => {
     for (const text of [
       "Closed",
       "1 PC missing",
-      "Checker count 16",
+      "Checker count</span>16 PC",
       "Sample cashier",
       "₱4.00",
       "₱0.00",
     ])
       expect(html).toContain(text);
-    expect(html).not.toContain("<input");
+    expect(html).not.toContain('aria-label="Counted Sample packs"');
+    expect(html).not.toContain('inputMode="decimal"');
+    expect(html).not.toContain('aria-label="Received cash"');
     expect(html).not.toContain("Close week");
     expect(html).not.toContain("Receive cash");
   });

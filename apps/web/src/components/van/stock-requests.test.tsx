@@ -155,9 +155,13 @@ describe("SP-0374 stock request", () => {
       const additional = html
         .split("Additional stock")[1]!
         .split("</section>")[0]!;
-      expect(additional).toContain('class="block">Not approved</strong>');
-      expect(additional).toContain(">Asked 80 PC</span>");
-      expect(additional).not.toContain("Approved 64 PC");
+      expect(additional).toContain(
+        ">Approved</span><strong>Not approved</strong>",
+      );
+      expect(additional).toContain(">Asked</span>80 PC</span>");
+      expect(additional).not.toContain(
+        ">Approved</span><strong>64 PC</strong>",
+      );
     },
   );
   it.each([64, 0, null])(
@@ -173,10 +177,12 @@ describe("SP-0374 stock request", () => {
         .split("Additional stock")[1]!
         .split("</section>")[0]!;
       expect(additional).toContain(
-        `<strong class="block">${approvedBase == null ? "Not approved" : `Approved ${approvedBase} PC`}</strong>`,
+        `>Approved</span><strong>${approvedBase == null ? "Not approved" : `${approvedBase} PC`}</strong>`,
       );
-      expect(additional).toContain(">Asked 80 PC</span>");
-      expect(additional).not.toContain("Approved 80 PC");
+      expect(additional).toContain(">Asked</span>80 PC</span>");
+      expect(additional).not.toContain(
+        ">Approved</span><strong>80 PC</strong>",
+      );
       expect(html).toContain("Customer returns");
     },
   );
@@ -194,10 +200,8 @@ describe("SP-0374 stock request", () => {
       .split("Additional stock")[1]!
       .split("</section>")[0]!;
     expect(additional).toContain("SAMPLE beef");
-    expect(additional).toContain(
-      '<strong class="block">Approved 12 PC</strong>',
-    );
-    expect(additional).toContain(">Asked 0 PC</span>");
+    expect(additional).toContain(">Approved</span><strong>12 PC</strong>");
+    expect(additional).toContain(">Asked</span>0 PC</span>");
   });
   it("keeps SAP preparation separate from approval and submission", () => {
     const html = renderToStaticMarkup(

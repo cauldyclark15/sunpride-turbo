@@ -59,11 +59,37 @@ describe("phone request review", () => {
       requestDecisionBody(r, "reject", "Reduce quantity", { p: "bad" }),
     ).not.toHaveProperty("lines");
   });
+  it("retains exact decimal units while approving the complete product set", () => {
+    const scaled = {
+      ...r,
+      lines: [
+        {
+          ...r.lines[0]!,
+          quantityScale: "1000",
+          uom: "KG",
+          requestedBase: 1250,
+        },
+      ],
+    };
+    expect(requestDecisionBody(scaled, "approve", "", {}).lines).toEqual([
+      { productId: "p", approvedBase: 1250 },
+    ]);
+    expect(
+      requestDecisionBody(scaled, "approve", "", { p: "0.29" }).lines,
+    ).toEqual([{ productId: "p", approvedBase: 290 }]);
+    expect(() =>
+      requestDecisionBody(scaled, "approve", "", { p: "0.0001" }),
+    ).toThrow();
+    expect(
+      renderToStaticMarkup(<StockRequestReview request={scaled} />),
+    ).toContain('value="1.25"');
+  });
   it("hides decisions from another seller or the maker", () => {
     const html = renderToStaticMarkup(
       <StockRequestReview request={{ ...r, canDecide: false }} />,
     );
-    expect(html).not.toContain("<input");
+    expect(html).not.toContain('aria-label="Approve SAMPLE canned goods"');
+    expect(html).not.toContain('inputMode="decimal"');
     expect(html).not.toContain(">Reject</button>");
   });
 });

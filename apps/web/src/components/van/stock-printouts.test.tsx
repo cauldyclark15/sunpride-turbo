@@ -112,9 +112,9 @@ it("SP-0427 shows Approved as the main quantity while retaining Asked and the re
       permissions={{ canEncode: true, canApprove: false, canManage: false }}
     />,
   );
-  expect(html).toContain("Approved 10 KG");
-  expect(html).toContain("Asked 12 KG");
-  expect(html).toMatch(/<strong[^>]*>Approved 10 KG<\/strong>/);
+  expect(html).toContain("Approved</span><strong>10 KG");
+  expect(html).toContain("Asked</span>12 KG");
+  expect(html).toMatch(/Approved<\/span><strong>10 KG<\/strong>/);
   expect(html).not.toMatch(/scale 1000|12000/);
   const increased = renderToStaticMarkup(
     <RequestEditor
@@ -125,8 +125,8 @@ it("SP-0427 shows Approved as the main quantity while retaining Asked and the re
       permissions={{ canEncode: false, canApprove: false, canManage: false }}
     />,
   );
-  expect(increased).toContain("Approved 5 KG");
-  expect(increased).toContain("Asked 0 KG");
+  expect(increased).toContain("Approved</span><strong>5 KG");
+  expect(increased).toContain("Asked</span>0 KG");
 });
 it("SP-0427 office check shows peso cash, signed payment names and separate scaled counts", () => {
   const html = renderToStaticMarkup(<OfficeAuditForm audit={office} />);
@@ -137,7 +137,7 @@ it("SP-0427 office check shows peso cash, signed payment names and separate scal
     "Palawan Express",
     "GCash",
     "6 KG",
-    "Checker count 5 KG",
+    "Checker count</span>5 KG",
     "1 KG missing",
     "Print weekly check",
   ])

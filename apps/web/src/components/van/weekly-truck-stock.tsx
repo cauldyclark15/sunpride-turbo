@@ -241,7 +241,7 @@ function WeekForm({
         </select>
       </FormField>
       {current?.leftoverFacts && (
-        <LeftoverTable facts={current.leftoverFacts} />
+        <LeftoverTable facts={current.leftoverFacts} weekId={current.id} />
       )}
       {lines.map((l, i) => (
         <div key={i} className="grid gap-2 sm:grid-cols-[2fr_1fr_auto]">

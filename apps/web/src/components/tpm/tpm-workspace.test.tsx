@@ -258,7 +258,7 @@ it("F-508 exposes versioned margin sources and weighted account/mechanic summari
     "Margin per base piece",
     "Missing data stays unknown",
     "Sample rebate",
-    "net ROI 0.0%",
+    "Net ROI</span>0.0%",
     "Clearly marked sample assumptions",
   ])
     expect(html).toContain(label);

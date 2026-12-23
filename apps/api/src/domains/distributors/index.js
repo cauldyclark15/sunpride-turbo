@@ -352,10 +352,10 @@ export function install(router, platform) {
   post("documents", "documents", uploadDocument);
   post("documents/read", "documents", acknowledgeDocument);
   get("documents", "documents", async (c, d) => ({
-    rows: (await workspace(c, d)).documents,
+    rows: await c.db`select doc.id,doc.kind,doc.title,doc.version,doc.sha256,doc.published,doc.created_at,exists(select 1 from distributor_document_reads r where r.document_id=doc.id and r.profile_id=${c.actor.profileId}) as read from distributor_documents doc where doc.distributor_id=${d.id} and (doc.published or doc.uploaded_by=${c.actor.profileId} or ${c.actor.role !== "distributor"}) order by doc.created_at desc,doc.id desc`,
     receipts:
       c.actor.role !== "distributor"
-        ? await c.db`select r.document_id,p.name,r.created_at from distributor_document_reads r join distributor_documents doc on doc.id=r.document_id join profiles p on p.id=r.profile_id where doc.distributor_id=${d.id} order by r.created_at desc limit 501`
+        ? await c.db`select r.id,r.document_id,p.name,r.created_at from distributor_document_reads r join distributor_documents doc on doc.id=r.document_id join profiles p on p.id=r.profile_id where doc.distributor_id=${d.id} order by r.created_at desc,r.id`
         : [],
   }));
   router.get("/api/v1/distributors/documents/:id", async (c) => {

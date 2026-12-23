@@ -1,4 +1,10 @@
 "use client";
+import { useApi } from "../../lib/api";
+import {
+  PartnerOrdersTable,
+  PartnerHealthTable,
+  readPartnerOrders,
+} from "./detail-tables";
 import { useState, useRef, useEffect, useCallback } from "react";
 import { CreditDecision, type CreditException } from "./credit-decision";
 import type {
@@ -225,9 +231,12 @@ export function Ordering({
   canWrite: boolean;
 }) {
   const id = workspace.distributor.id,
-    orders = usePartnerQuery<{ rows: Order[]; next: string | null }>(
-      id,
-      "orders",
+    orders = useApi<{ rows: Order[]; next: null }>(
+      ["distributors", id, "orders"],
+      async ({ signal }) => ({
+        rows: await readPartnerOrders(id, signal),
+        next: null,
+      }),
     );
   const [preview, setPreview] = useState<Quote | null>(null),
     [cart, setCart] = useState<{ productId: string; quantity: number }[]>([]),
@@ -523,51 +532,7 @@ export function Ordering({
       <State query={orders}>
         {(o) => (
           <Panel title="Acknowledgements and delivery dates">
-            {o.rows.length ? (
-              <Table
-                headers={[
-                  "Order",
-                  "Your PO",
-                  "Amount",
-                  "Stage",
-                  "Promised delivery",
-                ]}
-              >
-                {o.rows.map((r) => (
-                  <tr key={r.id}>
-                    <Cell>{r.order_number}</Cell>
-                    <Cell>{r.customer_po_number}</Cell>
-                    <Cell>{money(r.total_centavos)}</Cell>
-                    <Cell>
-                      {words(r.status)}
-                      <p className="text-xs text-muted">
-                        {r.acknowledged_at
-                          ? "Acknowledged"
-                          : "Awaiting SAP acknowledgement"}
-                      </p>
-                    </Cell>
-                    <Cell>{when(r.promised_delivery_date)}</Cell>
-                  </tr>
-                ))}
-              </Table>
-            ) : (
-              <Empty>
-                No primary orders yet. Raise your first purchase order above.
-              </Empty>
-            )}
-            {o.next ? (
-              <p className="text-sm text-muted">
-                More orders exist; use the connector API cursor to continue.
-                This is not the complete history.
-              </p>
-            ) : (
-              <a
-                className="text-sm underline"
-                href={`/api/v1/distributors/orders?distributorId=${id}&format=csv`}
-              >
-                Export this order history
-              </a>
-            )}
+            <PartnerOrdersTable id={id} rows={o.rows} />
           </Panel>
         )}
       </State>
@@ -596,58 +561,7 @@ export function Stock({
             title="Stock health by SKU and location"
             detail={`Current declaration: ${when(h.declaration?.date)}. Near-expiry bands and stock targets are editable by Channel Development.`}
           >
-            {h.rows.length ? (
-              <Table
-                headers={[
-                  "Product",
-                  "Declared stock",
-                  "Days of inventory",
-                  "Dated stock",
-                  "Next action",
-                ]}
-              >
-                {h.rows.map((r) => (
-                  <tr key={r.productId}>
-                    <Cell>
-                      <details>
-                        <summary className="cursor-pointer font-medium">
-                          {r.name}
-                        </summary>
-                        {r.locations.map((l, i) => (
-                          <p key={i} className="mt-2 text-xs text-muted">
-                            {l.locationName} · batch {l.batch} ·{" "}
-                            {l.quantityBase} pieces · expiry {when(l.expiry)}
-                          </p>
-                        ))}
-                      </details>
-                    </Cell>
-                    <Cell>
-                      {r.onHand
-                        ? `${r.onHand.cases} cases + ${r.onHand.pieces} pieces`
-                        : "Unknown"}
-                    </Cell>
-                    <Cell>
-                      {r.daysOfInventory === null
-                        ? "Unknown"
-                        : r.daysOfInventory.toFixed(1)}
-                      <p className="text-xs text-muted">
-                        Target {r.targetDays.min}–{r.targetDays.max}
-                      </p>
-                    </Cell>
-                    <Cell>
-                      {r.nearExpiryBase} near expiry · {r.expiredBase} expired
-                      pieces
-                    </Cell>
-                    <Cell>{r.nextAction}</Cell>
-                  </tr>
-                ))}
-              </Table>
-            ) : (
-              <Empty>
-                No complete stock declaration. Declare every SKU at every
-                warehouse and van.
-              </Empty>
-            )}
+            <PartnerHealthTable id={workspace.distributor.id} data={h} />
           </Panel>
         )}
       </State>

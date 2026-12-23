@@ -1,4 +1,9 @@
 "use client";
+import {
+  RoiResultsTable,
+  RoiAggregateTable,
+  MarginSourcesTable,
+} from "./detail-tables";
 import { VisualSummary, ageBuckets } from "../ops/visual-summary";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { apiFetch, mutate, useApi, useLive } from "../../lib/api";
@@ -388,26 +393,16 @@ export function TradeMarketingWorkspace() {
             Compared with the same length of time just before. Missing data
             stays unknown.
           </p>
-          {roi.data?.aggregates?.map((g) => (
-            <p key={g.dimension + g.key} className="text-sm">
-              {words(g.dimension)} · {g.label}
-              {g.sample ? " · Sample" : ""}: incremental{" "}
-              {g.incrementalVolumeBase.toLocaleString()} pieces · spend{" "}
-              {peso(g.spendCentavos)} · net ROI{" "}
-              {g.netRoiBps == null
-                ? "Unknown"
-                : `${(g.netRoiBps / 100).toFixed(1)}%`}
-            </p>
-          ))}
-          {performance.error ? (
-            <p role="alert">Unable to load measurement sources.</p>
-          ) : null}
-          {performance.data?.rows.map((p) => (
-            <p key={p.id} className="text-xs text-muted">
-              {p.campaign_name} · {p.account_key} · {p.product_name} ·{" "}
-              {words(p.source)} margin source, revision {p.revision}
-            </p>
-          ))}
+          <RoiAggregateTable
+            data={roi.data}
+            error={roi.error?.userMessage}
+            onRetry={() => void roi.refetch()}
+          />
+          <MarginSourcesTable
+            data={performance.data}
+            error={performance.error?.userMessage}
+            onRetry={() => void performance.refetch()}
+          />
           {canEdit && campaigns.data && options.data && performance.data ? (
             <CommandForm
               path="/api/v1/tpm/roi/policy"
@@ -474,41 +469,11 @@ export function TradeMarketingWorkspace() {
               </Field>
             </CommandForm>
           ) : null}
-          <div className="grid gap-3 md:grid-cols-3">
-            {roi.data?.rows.map((r) => (
-              <article
-                key={r.id}
-                className="rounded-md border border-border p-4"
-              >
-                <h3 className="font-medium">{r.campaignName}</h3>
-                <p className="text-xs text-muted">
-                  {r.accountKey} · {r.mechanic}
-                </p>
-                <p className="mt-3 text-sm">
-                  Baseline {r.baselineVolumeBase.toLocaleString()} → promoted{" "}
-                  {r.promotedVolumeBase.toLocaleString()} pieces
-                </p>
-                <p className="text-sm">
-                  Incremental {r.incrementalVolumeBase.toLocaleString()} pieces
-                  · spend {peso(r.spendCentavos)}
-                </p>
-                <p className="mt-2 text-sm">
-                  Gross ROI{" "}
-                  {r.grossRoiBps == null
-                    ? "Unknown"
-                    : `${(r.grossRoiBps / 100).toFixed(1)}%`}{" "}
-                  · net ROI{" "}
-                  {r.netRoiBps == null
-                    ? "Unknown"
-                    : `${(r.netRoiBps / 100).toFixed(1)}%`}
-                </p>
-                <p className="text-xs text-muted">
-                  {r.sample ? "Sample · " : ""}Directional · review baseline and
-                  SAP margin source
-                </p>
-              </article>
-            ))}
-          </div>
+          <RoiResultsTable
+            data={roi.data}
+            error={roi.error?.userMessage}
+            onRetry={() => void roi.refetch()}
+          />
           {canEdit && campaigns.data ? (
             <CommandForm
               path="/api/v1/tpm/roi/evaluate"

@@ -585,23 +585,7 @@ export function CollectionsPlanPanel({ overview }: { overview?: ReactNode }) {
             )}
           </div>
           {error ? <p role="alert">{error}</p> : null}
-          {d.routes.length === 0 ? (
-            <p className="text-sm text-muted">
-              No route for {formatDate(d.routeDate)}.
-            </p>
-          ) : null}
-          {d.routes.map((r) => (
-            <article key={r.collectorId} className={card}>
-              <p className="text-sm font-medium">{r.collector}</p>
-              <ol className="list-decimal pl-5 text-sm">
-                {r.stops.map((x) => (
-                  <li key={x.sequence}>
-                    {x.name} — {REASON[x.reason]}
-                  </li>
-                ))}
-              </ol>
-            </article>
-          ))}
+          <CollectionRoutesTable data={d} />
           {d.canPlan && collector && (
             <div className="grid gap-2">
               <p className="text-sm text-muted">
@@ -1056,6 +1040,75 @@ export function CollectionsInvoiceTable({ data }: { data: Collections }) {
   );
 }
 
+async function readCollections(data: Collections, signal: AbortSignal) {
+  return apiFetch<Collections>("/api/v1/money/collections", {
+    query: { date: data.routeDate },
+    signal,
+  });
+}
+export function CollectionRoutesTable({ data }: { data: Collections }) {
+  const project = (d: Collections) =>
+    d.routes.flatMap((r) =>
+      r.stops.map((stop) => ({
+        ...stop,
+        collectorId: r.collectorId,
+        collector: r.collector,
+        date: d.routeDate,
+      })),
+    );
+  type Stop = ReturnType<typeof project>[number];
+  return (
+    <RecordsTable<Stop>
+      id="collection-routes"
+      scope={data.routeDate}
+      noun={{ one: "stop", many: "stops" }}
+      rows={project(data)}
+      rowKey={(r) => `${r.collectorId}:${r.sequence}`}
+      columns={[
+        fact("name", "Customer", (r) => r.name, { primary: true }),
+        fact("code", "Customer code", (r) => r.customerCode),
+        fact("collector", "Collector", (r) => r.collector, {
+          filter: "select",
+        }),
+        fact("sequence", "Stop", (r) => r.sequence),
+        dateFact("date", "Visit date", (r) => r.date),
+        fact("reason", "Reason", (r) => REASON[r.reason] ?? r.reason, {
+          filter: "select",
+        }),
+        fact("next", "Next step", () => "Visit customer"),
+      ]}
+      load={async (signal) => project(await readCollections(data, signal))}
+    />
+  );
+}
+export function CollectionActionsTable({ data }: { data: Collections }) {
+  return (
+    <RecordsTable<Action>
+      id="collection-actions"
+      scope={data.routeDate}
+      noun={{ one: "action", many: "actions" }}
+      rows={data.actions}
+      rowKey={(r) => `${r.kind}:${r.id}`}
+      columns={[
+        fact("name", "Customer", (r) => r.name ?? r.customerCode, {
+          primary: true,
+        }),
+        fact("code", "Customer code", (r) => r.customerCode),
+        fact("kind", "Status", (r) => ACTION[r.kind] ?? r.kind, {
+          filter: "select",
+        }),
+        fact("amount", "Amount", (r) => r.amountMinor, {
+          text: (r) => formatPhp(r.amountMinor, { cents: true }),
+          render: (r) => formatPhp(r.amountMinor, { cents: true }),
+        }),
+        dateFact("date", "Due", (r) => r.on),
+        fact("next", "Next step", (r) => r.next, { filter: "select" }),
+      ]}
+      load={async (signal) => (await readCollections(data, signal)).actions}
+    />
+  );
+}
+
 /** Overview tab: collection figures and what needs action. */
 export function CollectionsSummary({ data: d }: { data: Collections }) {
   const s = d.summary;
@@ -1092,16 +1145,7 @@ export function CollectionsSummary({ data: d }: { data: Collections }) {
       <CollectionsInvoiceTable data={d} />
       <section aria-label="Needs action" className="grid gap-2">
         <h3 className="font-medium">Needs action ({d.actionsTotal})</h3>
-        {d.actions.length === 0 && <p className="text-sm">Nothing overdue.</p>}
-        <ul className="grid gap-1 text-sm">
-          {d.actions.slice(0, 20).map((a) => (
-            <li key={a.kind + a.id}>
-              <span className="font-medium">{ACTION[a.kind]}</span> ·{" "}
-              {a.name ?? a.customerCode} · {formatPhp(a.amountMinor)} ·{" "}
-              {formatDate(a.on)}. {a.next}
-            </li>
-          ))}
-        </ul>
+        <CollectionActionsTable data={d} />
       </section>
     </section>
   );

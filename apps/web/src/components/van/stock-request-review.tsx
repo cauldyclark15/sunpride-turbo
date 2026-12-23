@@ -1,7 +1,10 @@
 "use client";
 import { useState } from "react";
 import { FormField, Notice } from "@sunpride/ui";
-import { mutate, useApi } from "../../lib/api";
+import { apiFetch, mutate, useApi } from "../../lib/api";
+import { RecordsTable, fact } from "../list-page/records-table";
+import { stockQuantity } from "./weekly-truck-stock-model";
+import { routeBase } from "./route-format";
 
 export type StockRequest = {
   id: string;
@@ -38,14 +41,13 @@ export function requestDecisionBody(
   const lines =
     verdict === "approve"
       ? r.lines.map((l) => {
-          const value = quantities[l.productId] ?? String(l.requestedBase);
-          if (
-            !/^\d+$/.test(value) ||
-            !Number.isSafeInteger(Number(value)) ||
-            Number(value) > 100000000
-          )
-            throw new Error("Enter whole quantities from 0.");
-          return { productId: l.productId, approvedBase: Number(value) };
+          const value =
+            quantities[l.productId] ??
+            stockQuantity(l.requestedBase, { ...l, uom: "" }).trim();
+          const base = Number(routeBase(value, l.quantityScale));
+          if (!Number.isSafeInteger(base) || base > 100000000)
+            throw new Error("Check the approved quantity.");
+          return { productId: l.productId, approvedBase: base };
         })
       : undefined;
   return {
@@ -96,50 +98,70 @@ export function StockRequestReview({ request: r }: { request: StockRequest }) {
         {r.status === "submitted" ? "Waiting" : r.status}
       </p>
       {r.rejectionReason && <Notice tone="warning" title={r.rejectionReason} />}
-      <div className="grid divide-y divide-border">
-        {r.lines.map((l) => (
-          <div key={l.productId} className="grid gap-3 py-3">
-            <div className="text-sm font-medium">
-              {l.name}
-              <span className="block text-xs font-normal text-muted">
-                {l.code} · {l.uom}
-              </span>
-            </div>
-            <dl className="grid grid-cols-3 gap-3 text-sm">
-              <div>
-                <dt className="text-xs text-muted">Requested</dt>
-                <dd>{l.requestedBase}</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-muted">Served</dt>
-                <dd>{l.servedBase}</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-muted">Counted</dt>
-                <dd>{l.countedBase ?? "Not counted"}</dd>
-              </div>
-            </dl>
-            {r.canDecide && !done ? (
-              <FormField label="Approved">
-                <input
-                  aria-label={`Approve ${l.name}`}
-                  inputMode="numeric"
-                  value={quantities[l.productId] ?? String(l.requestedBase)}
-                  onChange={(e) =>
-                    setQuantities({
-                      ...quantities,
-                      [l.productId]: e.target.value,
-                    })
-                  }
-                  disabled={busy}
-                />
-              </FormField>
-            ) : (
-              <p className="text-sm">Approved {l.approvedBase ?? "—"}</p>
-            )}
-          </div>
-        ))}
-      </div>
+      <RecordsTable<StockRequest["lines"][number]>
+        id="request-review-products"
+        scope={r.id}
+        noun={{ one: "product", many: "products" }}
+        rows={r.lines}
+        rowKey={(l) => l.productId}
+        load={async (signal) =>
+          (
+            await apiFetch<StockRequest>("/api/v1/stock-requests", {
+              query: { id: r.id },
+              signal,
+            })
+          ).lines
+        }
+        columns={[
+          fact("name", "Product", (l) => l.name, { primary: true }),
+          fact("code", "Code", (l) => l.code),
+          fact("uom", "UOM", (l) => l.uom, { filter: "select" }),
+          ...(
+            [
+              ["requestedBase", "Requested"],
+              ["approvedBase", "Approved"],
+              ["servedBase", "Served"],
+              ["countedBase", "Counted"],
+            ] as const
+          ).map(([key, label]) =>
+            fact<StockRequest["lines"][number]>(key, label, (l) => l[key], {
+              text: (l) =>
+                key === "approvedBase" && l[key] == null
+                  ? "Not approved"
+                  : stockQuantity(l[key], l),
+              render: (l) =>
+                key === "approvedBase" && l[key] == null
+                  ? "Not approved"
+                  : stockQuantity(l[key], l),
+              sortValue: (l) =>
+                l[key] == null ? null : l[key]! / Number(l.quantityScale),
+            }),
+          ),
+        ]}
+        rowEnd={
+          r.canDecide && !done
+            ? (l) => (
+                <FormField label={`Approved (${l.uom})`}>
+                  <input
+                    aria-label={`Approve ${l.name}`}
+                    inputMode="decimal"
+                    value={
+                      quantities[l.productId] ??
+                      stockQuantity(l.requestedBase, { ...l, uom: "" }).trim()
+                    }
+                    onChange={(e) =>
+                      setQuantities((current) => ({
+                        ...current,
+                        [l.productId]: e.target.value,
+                      }))
+                    }
+                    disabled={busy}
+                  />
+                </FormField>
+              )
+            : undefined
+        }
+      />
       {r.canDecide && !done && (
         <>
           <FormField label="Reason if rejected">

@@ -1,4 +1,6 @@
 "use client";
+import type { ReactNode } from "react";
+import { stockDifference, stockCountBase } from "./weekly-truck-stock-model";
 import { apiFetch } from "../../lib/api";
 import { formatDateTime, formatStatus } from "../../lib/format";
 import {
@@ -95,7 +97,30 @@ export function officeAuditLines(a: OfficeAuditData): OfficeAuditLine[] {
       }))
     : (a.facts?.lines ?? []);
 }
-export function OfficeAuditTable({ audit }: { audit: OfficeAuditData }) {
+export function previewOfficeLines(
+  audit: OfficeAuditData,
+  counts?: Record<string, string>,
+): OfficeAuditLine[] {
+  return officeAuditLines(audit).map((row) =>
+    counts
+      ? {
+          ...row,
+          checkerBase:
+            stockCountBase(counts[row.productId] ?? "", row.quantityScale) ??
+            undefined,
+        }
+      : row,
+  );
+}
+export function OfficeAuditTable({
+  audit,
+  rowEnd,
+  counts,
+}: {
+  audit: OfficeAuditData;
+  rowEnd?: (row: OfficeAuditLine) => ReactNode;
+  counts?: Record<string, string>;
+}) {
   const count = (r: OfficeAuditLine, amount: number | null | undefined) =>
     amount == null
       ? "Not counted"
@@ -105,25 +130,33 @@ export function OfficeAuditTable({ audit }: { audit: OfficeAuditData }) {
   const difference = (r: OfficeAuditLine) => {
     if (r.checkerBase == null) return "Not counted";
     const delta = r.checkerBase - (r.loadedBase - r.soldBase);
-    return delta === 0
-      ? "Balanced"
-      : `${quantities([{ uom: "", quantityScale: r.quantityScale, quantity: Math.abs(delta) }]).trim()} ${delta < 0 ? "missing" : "extra"}`;
+    return stockDifference(-delta, r);
   };
   return (
     <RecordsTable
       id="week-audit"
       noun={{ one: "product", many: "products" }}
-      rows={officeAuditLines(audit)}
+      rows={previewOfficeLines(audit, counts)}
       rowKey={(r) => r.productId}
       scope={audit.weekId}
-      load={async (signal) =>
-        officeAuditLines(
-          await apiFetch<OfficeAuditData>("/api/v1/truck-weeks/audit", {
+      rowEnd={rowEnd}
+      load={async (signal) => {
+        const fresh = await apiFetch<OfficeAuditData>(
+          "/api/v1/truck-weeks/audit",
+          {
             query: { id: audit.weekId },
             signal,
-          }),
+          },
+        );
+        if (
+          counts &&
+          (fresh.basisHash !== audit.basisHash || fresh.locked !== audit.locked)
         )
-      }
+          throw new Error(
+            "The count changed. Reopen the van week and try again.",
+          );
+        return previewOfficeLines(fresh, counts);
+      }}
       columns={[
         fact<OfficeAuditLine>("name", "Product", (r) => r.name, {
           primary: true,

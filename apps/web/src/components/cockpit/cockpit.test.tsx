@@ -123,9 +123,12 @@ describe("pages render their contract fixture", () => {
       ],
     }));
     const out = html(<VansView data={data} csv="/csv" />);
-    expect(out).toContain("Sample Sardines: 0 cases + 1 pieces");
-    expect(out.includes("Returned cases")).toBe(true);
-    expect(out.includes("Customer returns")).toBe(true);
+    expect(out).toContain("Sample Sardines");
+    expect(out).toContain("0 cases + 1 pieces");
+    expect(out).toContain("Customer returns: products");
+    expect(out).toContain("Customer returns: quantities");
+    expect(out).toContain("Returned to depot");
+    expect(out).toContain("10 cs");
     expect(
       vanColumns.find((c) => c.key === "returned")!.sort!(data.rows[0]!),
     ).toBe(10);

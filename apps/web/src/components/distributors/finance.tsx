@@ -1,4 +1,9 @@
 "use client";
+import {
+  PartnerDocumentsTable,
+  PartnerDocumentReceipts,
+  type DocumentList,
+} from "./detail-tables";
 import { RecordsTable } from "../list-page/records-table";
 import {
   readPartner,
@@ -6,16 +11,9 @@ import {
   partnerStatementColumns,
   partnerRemittanceColumns,
 } from "./table-columns";
-import type {
-  Claim,
-  Command,
-  Finance,
-  PartnerDocument,
-  Workspace,
-} from "./types";
+import type { Claim, Command, Finance, Workspace } from "./types";
 import {
   ActionForm,
-  Cell,
   Empty,
   Field,
   fieldClass,
@@ -27,7 +25,6 @@ import {
   number,
   Panel,
   State,
-  Table,
   usePartnerQuery,
   value,
   when,
@@ -45,10 +42,10 @@ export function Documents({
   office: boolean;
   canWrite: boolean;
 }) {
-  const docs = usePartnerQuery<{
-    rows: PartnerDocument[];
-    receipts: { document_id: string; name: string; created_at: string }[];
-  }>(workspace.distributor.id, "documents");
+  const docs = usePartnerQuery<DocumentList>(
+    workspace.distributor.id,
+    "documents",
+  );
   return (
     <>
       <State query={docs}>
@@ -57,60 +54,38 @@ export function Documents({
             title="Document centre"
             detail="Read and confirm each updated document."
           >
-            {d.rows.length ? (
-              <Table headers={["Document", "Version", "Receipt", "Action"]}>
-                {d.rows.map((doc) => (
-                  <tr key={doc.id}>
-                    <Cell>
-                      {doc.title}
+            <PartnerDocumentsTable
+              id={workspace.distributor.id}
+              data={d}
+              rowEnd={(doc) => (
+                <div className="grid gap-2">
+                  <a
+                    className="min-h-11 underline"
+                    href={`/api/v1/distributors/documents/${doc.id}?distributorId=${workspace.distributor.id}`}
+                  >
+                    Read document
+                  </a>
+                  {doc.published && canWrite ? (
+                    <ActionForm
+                      title="Read receipt"
+                      submitLabel="Mark as read"
+                      onSubmit={() =>
+                        command("documents/read", {
+                          documentId: doc.id,
+                          sha256: doc.sha256,
+                        })
+                      }
+                    >
                       <p className="text-xs text-muted">
-                        {words(doc.kind)} · {when(doc.created_at)}
+                        {doc.title} · copy {doc.version}
                       </p>
-                    </Cell>
-                    <Cell>{doc.version}</Cell>
-                    <Cell>
-                      {doc.read ? "Read" : "Unread"}
-                      {office ? (
-                        <ul className="mt-1 text-xs text-muted">
-                          {d.receipts
-                            .filter((r) => r.document_id === doc.id)
-                            .map((r, i) => (
-                              <li key={i}>
-                                {r.name} · {when(r.created_at)}
-                              </li>
-                            ))}
-                        </ul>
-                      ) : null}
-                    </Cell>
-                    <Cell>
-                      <a
-                        className="text-sm underline"
-                        href={`/api/v1/distributors/documents/${doc.id}?distributorId=${workspace.distributor.id}`}
-                      >
-                        Download
-                      </a>
-                      {doc.published && canWrite ? (
-                        <ActionForm
-                          title="Read receipt"
-                          submitLabel="Mark as read"
-                          onSubmit={() =>
-                            command("documents/read", {
-                              documentId: doc.id,
-                              sha256: doc.sha256,
-                            })
-                          }
-                        >
-                          <p className="text-xs text-muted">
-                            {doc.title} · copy {doc.version}
-                          </p>
-                        </ActionForm>
-                      ) : null}
-                    </Cell>
-                  </tr>
-                ))}
-              </Table>
-            ) : (
-              <Empty>No documents have been shared with you.</Empty>
+                    </ActionForm>
+                  ) : null}
+                </div>
+              )}
+            />
+            {office && (
+              <PartnerDocumentReceipts id={workspace.distributor.id} data={d} />
             )}
           </Panel>
         )}

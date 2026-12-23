@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { ListPage, type ListColumn } from "./list-page";
+import { ListPage, PAGE_SIZE, type ListColumn } from "./list-page";
 import { filterTableRows, type TableFilter } from "./table-model";
 import { setTableLocation, useTableLocation } from "./table-location";
 import { Drawer } from "../cockpit/kit/drawer";
@@ -111,7 +111,7 @@ export function RecordsTable<T>({
   const key = (name: string) => `${prefix}${name}`;
   const q = params.get(key("q")) ?? "";
   const n = Number(params.get(key("page")) ?? 1);
-  const page = Number.isInteger(n) && n > 0 ? n : 1;
+  const requestedPage = Number.isInteger(n) && n > 0 ? n : 1;
   const set = (name: string, value: string) =>
     setTableLocation({ [key(name)]: value || null, [key("page")]: null });
   const filters: TableFilter<T>[] = columns.flatMap<TableFilter<T>>(
@@ -160,6 +160,11 @@ export function RecordsTable<T>({
             .includes(q.trim().toLocaleLowerCase()),
         ),
     ) ?? null;
+  const matchedCount = searched ? filterTableRows(searched, filters).length : 0;
+  const page = Math.min(
+    requestedPage,
+    Math.max(1, Math.ceil(matchedCount / PAGE_SIZE)),
+  );
   const filterScope = JSON.stringify([
     scope,
     q,
@@ -175,8 +180,15 @@ export function RecordsTable<T>({
         rows={searched}
         total={null}
         paginate
-        stateKey={prefix.endsWith(".") ? prefix.slice(0, -1) : prefix || undefined}
+        stateKey={
+          prefix.endsWith(".") ? prefix.slice(0, -1) : prefix || undefined
+        }
         page={page}
+        initialSort={{
+          key: params.get(key("sortBy")) ?? "",
+          direction:
+            params.get(key("sortDirection")) === "desc" ? "desc" : "asc",
+        }}
         onPage={(v) =>
           setTableLocation({ [key("page")]: v > 1 ? String(v) : null })
         }

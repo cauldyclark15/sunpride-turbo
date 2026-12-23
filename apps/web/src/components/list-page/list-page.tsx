@@ -568,11 +568,13 @@ export function ListPage<T>({
                     {f.type === "date" ? (
                       <input
                         type="date"
+                        aria-label={f.label}
                         value={f.value}
                         onChange={(e) => f.onChange(e.target.value)}
                       />
                     ) : (
                       <select
+                        aria-label={f.label}
                         value={f.value}
                         onChange={(e) => f.onChange(e.target.value)}
                       >

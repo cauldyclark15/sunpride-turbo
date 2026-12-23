@@ -13,7 +13,7 @@ import {
 } from "../list-page/table-location";
 import { formatDate, formatDateTime } from "../../lib/format";
 import type { TruckWeek, LeftoverFacts } from "./weekly-truck-stock-model";
-import { stockQuantity } from "./weekly-truck-stock-model";
+import { CarriedStockTable, RequestLinesTable } from "./request-tables";
 import { RequestDecision } from "./stock-request-review";
 
 const button =
@@ -29,7 +29,13 @@ export type RequestQueue = {
   totals: { waiting: number; preparing: number };
 };
 
-export function LeftoverTable({ facts }: { facts?: LeftoverFacts | null }) {
+export function LeftoverTable({
+  facts,
+  weekId,
+}: {
+  facts?: LeftoverFacts | null;
+  weekId?: string;
+}) {
   return (
     <section className="grid gap-2">
       <h3 className="text-sm font-semibold">Leftover / carried over</h3>
@@ -38,45 +44,7 @@ export function LeftoverTable({ facts }: { facts?: LeftoverFacts | null }) {
           Last count · {formatDateTime(facts.countedAt)}
         </p>
       )}
-      {facts?.lines.map((l) => (
-        <div
-          key={l.productId}
-          className="grid gap-3 border-t border-border py-3 text-sm"
-        >
-          <div>
-            {l.name}
-            <span className="block text-xs text-muted">
-              {l.code} · {l.uom}
-            </span>
-          </div>
-          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-            {(
-              [
-                ["unsold", "Unsold"],
-                ["damaged", "Damaged"],
-                ["expired", "Expired"],
-                ["customerReturns", "Customer returns"],
-              ] as const
-            ).map(([key, label]) => (
-              <div key={key}>
-                <dt className="text-xs text-muted">{label}</dt>
-                <dd className="tabular-nums">
-                  {l.quantities ? stockQuantity(l.quantities[key], l) : "—"}
-                </dd>
-              </div>
-            ))}
-            <div>
-              <dt className="text-xs text-muted">Total</dt>
-              <dd className="tabular-nums">
-                {stockQuantity(l.totalBase, l)}
-                {!l.quantities && (
-                  <span className="block text-xs text-muted">Unclassified</span>
-                )}
-              </dd>
-            </div>
-          </dl>
-        </div>
-      ))}
+      <CarriedStockTable facts={facts} weekId={weekId} />
       {!facts?.lines.length && (
         <p className="text-sm text-muted">No earlier count</p>
       )}
@@ -242,40 +210,10 @@ export function RequestEditor({
                 {approved ? "Approved" : "Requested"}
               </span>
             </div>
-            <div className="divide-y divide-border">
-              {w.lines
-                .filter(
-                  (l) =>
-                    l.requestedBase > 0 ||
-                    (approved && (l.approvedBase ?? 0) > 0),
-                )
-                .map((l) => (
-                  <div
-                    key={l.productId}
-                    className="flex justify-between gap-4 py-2 text-sm"
-                  >
-                    <span>
-                      {l.name}
-                      <span className="block text-xs text-muted">
-                        {l.code} · {l.uom}
-                      </span>
-                    </span>
-                    <span className="text-right tabular-nums">
-                      <strong className="block">
-                        {!approved || l.approvedBase == null
-                          ? "Not approved"
-                          : `Approved ${stockQuantity(l.approvedBase, l)}`}
-                      </strong>
-                      <span className="block text-xs text-muted">
-                        Asked {stockQuantity(l.requestedBase, l)}
-                      </span>
-                    </span>
-                  </div>
-                ))}
-            </div>
+            <RequestLinesTable week={w} />
           </section>
         )}
-        <LeftoverTable facts={w.leftoverFacts} />
+        <LeftoverTable facts={w.leftoverFacts} weekId={w.id} />
         {w.requestApproval && (
           <p className="text-sm text-muted">
             Approved by {w.requestApproval.name}

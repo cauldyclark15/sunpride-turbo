@@ -122,6 +122,19 @@ describe("SP-0424 common records adapter", () => {
         .map((r) => r.id),
     );
   });
+  it("restores namespaced heading sorting in the initial render", () => {
+    const html = render("sample.sortBy=amount&sample.sortDirection=desc");
+    const table = html.slice(html.indexOf('data-testid="list-table"'));
+    expect(table.indexOf(rows.at(-1)!.name)).toBeLessThan(
+      table.indexOf(rows.at(-2)!.name),
+    );
+    expect(table).toContain('aria-sort="descending"');
+  });
+  it("keeps an old page link within the current filtered result", () => {
+    const html = render("sample.branch=Davao&sample.page=99");
+    expect(html).toContain("Showing 51–53 of 53 records");
+    expect(html).not.toContain("Showing 4901");
+  });
   it("filters timestamp dates on the Manila date, retaining date-only values", () => {
     const column = dateFact<{ value: string | null }>(
       "date",
