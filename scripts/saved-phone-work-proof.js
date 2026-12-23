@@ -120,6 +120,7 @@ try {
   await writeFile(join(output, "beta-before.txt"), betaBefore);
   await command([
     "install",
+    "--no-streaming",
     "-r",
     process.env.SP419_APP_APK ??
       join(
@@ -129,6 +130,7 @@ try {
   ]);
   await command([
     "install",
+    "--no-streaming",
     "-r",
     "-t",
     process.env.SP419_TEST_APK ??

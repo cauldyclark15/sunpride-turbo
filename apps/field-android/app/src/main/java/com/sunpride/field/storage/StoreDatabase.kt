@@ -112,7 +112,7 @@ interface StoreDao {
     suspend fun visitPhotos(account: String, device: String, scope: String, clientVisitId: String): List<EvidencePhotoRow>
     @Query("SELECT * FROM evidence_photos WHERE account=:account AND deviceId=:device AND scope=:scope AND state='pending' ORDER BY createdAt, localId")
     suspend fun pendingPhotos(account: String, device: String, scope: String): List<EvidencePhotoRow>
-    @Query("SELECT * FROM evidence_photos WHERE account=:account AND deviceId=:device AND scope=:scope AND state<>'uploaded' ORDER BY createdAt, localId")
+    @Query("SELECT * FROM evidence_photos WHERE account=:account AND deviceId=:device AND scope=:scope AND state<>'uploaded' AND COALESCE(reviewCode,'') NOT IN ('office_review_approved','office_review_rejected') ORDER BY createdAt, localId")
     suspend fun savedWorkPhotos(account: String, device: String, scope: String): List<EvidencePhotoRow>
     @Query("SELECT * FROM evidence_photos WHERE account=:account AND deviceId=:device AND scope=:scope AND localId=:localId")
     suspend fun photo(account: String, device: String, scope: String, localId: String): EvidencePhotoRow?
@@ -122,6 +122,8 @@ interface StoreDao {
     suspend fun countPhotoAttempt(account: String, device: String, scope: String, localId: String): Int
     @Query("UPDATE evidence_photos SET state='review', reviewCode=:code WHERE account=:account AND deviceId=:device AND scope=:scope AND localId=:localId AND state='pending'")
     suspend fun reviewPhoto(account: String, device: String, scope: String, localId: String, code: String): Int
+    @Query("UPDATE evidence_photos SET state='review', reviewCode=:code WHERE account=:account AND deviceId=:device AND scope=:scope AND localId=:localId AND state<>'uploaded'")
+    suspend fun savedPhotoDecision(account: String, device: String, scope: String, localId: String, code: String): Int
     @Query("SELECT COUNT(*) FROM evidence_photos WHERE account=:account AND deviceId=:device AND scope=:scope AND state='pending'")
     suspend fun waitingPhotos(account: String, device: String, scope: String): Int
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putOrderDraft(row: OrderDraftRow)
@@ -238,7 +240,8 @@ interface StoreDao {
     suspend fun purgeProducts(account: String?, device: String?, scope: String?)
     @Query("DELETE FROM inventory_availability WHERE (:account IS NULL OR (account=:account AND deviceId=:device AND scope=:scope))")
     suspend fun purgeAvailability(account: String?, device: String?, scope: String?)
-    @Query("DELETE FROM deltas WHERE (:account IS NULL OR (account=:account AND deviceId=:device AND scope=:scope))")
+    // Phone-owned recovery originals/decisions are not cached permissions or office data.
+    @Query("DELETE FROM deltas WHERE (:account IS NULL OR (account=:account AND deviceId=:device AND scope=:scope)) AND entity NOT IN ('local.savedWorkWire','local.savedPhotoWire','local.savedPhotoDecision','local.saveTiming','local.domain.wire')")
     suspend fun purgeDeltas(account: String?, device: String?, scope: String?)
     @Query("UPDATE partitions SET held=1, cursor=NULL, syncHealth='held_for_review', activeGeneration=NULL, employeeJson=NULL, routeJson=NULL, leaseExpiresAt=NULL, cacheExpiresAt=NULL WHERE (:account IS NULL OR (account=:account AND deviceId=:device AND scope=:scope))")
     suspend fun purgePartitionMetadata(account: String?, device: String?, scope: String?)

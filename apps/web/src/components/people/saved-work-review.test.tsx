@@ -54,6 +54,7 @@ describe("SP-0419 saved phone work review", () => {
             ],
           }),
           proof: { photo: { base64: "SAMPLE" } },
+          photoJpegBase64: "SAMPLE-FLAT-PHOTO",
         },
       }),
     );
@@ -61,7 +62,7 @@ describe("SP-0419 saved phone work review", () => {
     expect(out).toContain("SAMPLE driver");
     expect(out.match(/aria-label="Saved signature"/g)).toHaveLength(2);
     expect(out).toContain('points="300,300 400,500 ');
-    expect(out).toContain("Picture saved with this work");
+    expect(out.match(/alt="Picture saved with this work"/g)).toHaveLength(2);
     expect(out).not.toContain("script");
   });
   it("uses the shared table to show who, phone, store, saved work, phone time, arrival and result", () => {
