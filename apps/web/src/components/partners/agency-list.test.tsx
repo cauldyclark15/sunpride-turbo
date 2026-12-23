@@ -17,6 +17,10 @@ vi.mock("next/link", () => ({
     children: React.ReactNode;
   }) => createElement("a", { href, ...rest }, children),
 }));
+vi.mock("../list-page/table-location", () => ({
+  useTableLocation: () => new URLSearchParams(nav.search),
+  setTableLocation: vi.fn(),
+}));
 const st = vi.hoisted(() => ({ role: "admin" }));
 vi.mock("../../lib/auth/session", () => ({
   useSession: () => ({ me: {}, profile: { role: st.role } }),
@@ -53,19 +57,21 @@ describe("Agencies list", () => {
   it("lists agencies with Add agency before the rows, no setup forms", () => {
     const h = html();
     expect(h).toContain(">Agencies<");
-    expect(h.indexOf("Add agency")).toBeLessThan(h.indexOf("Cebu agency"));
+    expect(h.indexOf('data-testid="list-add"')).toBeLessThan(
+      h.indexOf("Cebu agency"),
+    );
     expect(h).toContain('href="/x?id=a1"');
     expect(h).not.toContain("Create agency");
   });
   it("search filters agencies", () => {
-    nav.search = "q=davao";
+    nav.search = "agencies.q=davao";
     const h = html();
     expect(h).toContain("Davao agency");
     expect(h).not.toContain("Cebu agency");
   });
   it("operations can read but not add", () => {
     st.role = "operations";
-    expect(html()).not.toContain("Add agency");
+    expect(html()).not.toContain('data-testid="list-add"');
   });
   it("one agency at ?id= with Edit and tabs from ?tab=", () => {
     nav.search = "id=a1&tab=billing";

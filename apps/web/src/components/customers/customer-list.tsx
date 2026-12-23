@@ -33,7 +33,12 @@ import {
 } from "../list-page/list-page";
 import { inputClass } from "./customer-form";
 import { fieldMissingLabels } from "./field-incomplete";
-import { formatDate } from "../../lib/format";
+import { formatDate, formatDateTime } from "../../lib/format";
+import { formatPhp } from "../cockpit/format";
+import {
+  withCustomerActivity,
+  type CustomerActivity,
+} from "./customer-activity";
 import {
   collectTablePages,
   filterTableRows,
@@ -221,6 +226,38 @@ export function customerColumns(
       label: "Added by",
       render: (r) => r.addedByName || "Not recorded",
       text: (r) => r.addedByName || "Not recorded",
+    },
+    {
+      key: "lastVisit",
+      label: "Last visit",
+      render: (r) =>
+        r.lastVisitAt == null ? "Not recorded" : formatDateTime(r.lastVisitAt),
+      text: (r) =>
+        r.lastVisitAt == null ? "Not recorded" : formatDateTime(r.lastVisitAt),
+      sortValue: (r) => r.lastVisitAt,
+    },
+    {
+      key: "lastOrder",
+      label: "Last order",
+      render: (r) =>
+        r.lastOrderAt == null ? "Not recorded" : formatDateTime(r.lastOrderAt),
+      text: (r) =>
+        r.lastOrderAt == null ? "Not recorded" : formatDateTime(r.lastOrderAt),
+      sortValue: (r) => r.lastOrderAt,
+    },
+    {
+      key: "balance",
+      label: "Open balance",
+      render: (r) =>
+        r.balanceCentavos == null
+          ? "Not recorded"
+          : formatPhp(r.balanceCentavos, { cents: true }),
+      text: (r) =>
+        r.balanceCentavos == null
+          ? "Not recorded"
+          : formatPhp(r.balanceCentavos, { cents: true }),
+      sortValue: (r) => r.balanceCentavos,
+      align: "right",
     },
     {
       key: "addedDate",
@@ -507,6 +544,7 @@ export function CustomerListView({
   adders: providedAdders = [],
   canManageFrequency = false,
   canExport = false,
+  loadActivity,
   canMarkData = false,
   awaitingApproval = false,
   enrollmentFields = [],
@@ -517,6 +555,7 @@ export function CustomerListView({
 }: {
   canManageFrequency?: boolean;
   canExport?: boolean;
+  loadActivity?: (signal: AbortSignal) => Promise<CustomerActivity[]>;
   canMarkData?: boolean;
   awaitingApproval?: boolean;
   enrollmentFields?: EnrollmentField[];
@@ -719,13 +758,13 @@ export function CustomerListView({
         onSearch={onSearch}
         searchPlaceholder="Name or code"
         onAdd={canAdd ? onAdd : undefined}
-        addLabel="Add customer"
+        addLabel="Add"
         columns={columns}
         rowKey={(r) => r.id}
         rowHref={customerHref}
         paginate
         tableFilters={tableFilters}
-        selectionScope={JSON.stringify([q, status, filters])}
+        selectionScope={JSON.stringify([q, status, filters, !!loadActivity])}
         filters={awaitingApproval ? undefined : statusFilters(statusCounts)}
         filter={status}
         onFilter={(value) => onStatus(value as CustomerStatus | null)}
@@ -742,7 +781,13 @@ export function CustomerListView({
         download={
           canExport
             ? {
-                scope: JSON.stringify([q, status, filters, awaitingApproval]),
+                scope: JSON.stringify([
+                  q,
+                  status,
+                  filters,
+                  awaitingApproval,
+                  !!loadActivity,
+                ]),
                 filtered:
                   !!q ||
                   !!status ||
@@ -751,7 +796,7 @@ export function CustomerListView({
                   ),
                 note: "Includes every page in this customer tab that you are allowed to see.",
                 load: async (scope, signal) => {
-                  const loaded = await collectCustomers(
+                  let loaded = await collectCustomers(
                     customerListQuery(
                       scope === "all" ? "" : q,
                       scope === "all" ? null : status,
@@ -760,6 +805,11 @@ export function CustomerListView({
                     ),
                     signal,
                   );
+                  if (loadActivity)
+                    loaded = withCustomerActivity(
+                      loaded,
+                      await loadActivity(signal),
+                    );
                   return scope === "filtered"
                     ? filterTableRows(loaded, tableFilters)
                     : loaded;

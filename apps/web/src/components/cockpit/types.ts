@@ -268,6 +268,7 @@ export type StoreRow = {
   storeId: string;
   code: string;
   name: string;
+  address?: string | null;
   channel: string;
   territory: string;
   status: StoreStatus;

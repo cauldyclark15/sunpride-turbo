@@ -77,7 +77,10 @@ async function partners(c) {
   const { unitIds } = await scopeFilterForActor(c.db, c.actor);
   const after = c.url.searchParams.get("after") ?? "";
   const rows =
-    await c.db`select d.id,d.code,d.name,d.status,d.source,d.updated_at as "updatedAt",o.name as branch from distributors d left join org_units o on o.id=d.org_unit_id where (${unitIds === null} or d.org_unit_id::text in (select jsonb_array_elements_text(${JSON.stringify(unitIds ?? [])}::text::jsonb))) and d.code>${after} order by d.code limit 201`;
+    await c.db`select d.id,d.code,d.name,d.status,d.source,u.name as branch,d.updated_at as "updatedAt",
+      (select count(*)::int from distributor_users m where m.distributor_id=d.id and m.effective_from<=now() and (m.effective_to is null or m.effective_to>now())) staff_count,
+      (select count(*)::int from distributor_outlets a where a.distributor_id=d.id and a.effective_from<=now() and (a.effective_to is null or a.effective_to>now())) store_count
+      from distributors d left join org_units u on u.id=d.org_unit_id where (${unitIds === null} or d.org_unit_id::text in (select jsonb_array_elements_text(${JSON.stringify(unitIds ?? [])}::text::jsonb))) and d.code>${after} order by d.code limit 201`;
   return {
     rows: rows.slice(0, 200),
     next: rows.length > 200 ? rows[199].code : null,

@@ -14,6 +14,7 @@ const state = vi.hoisted(() => ({
   values: [] as unknown[],
   cursor: 0,
   national: true,
+  reference: "",
   submit: undefined as
     undefined | ((e: FormEvent<HTMLFormElement>) => Promise<void>),
   buttons: [] as { children: unknown; onClick?: () => void }[],
@@ -49,7 +50,9 @@ vi.mock("../master-data/api", () => ({
       : { page: [], isDone: true, continueCursor: "" },
   useMutation: () => state.groupSave,
 }));
-vi.mock("../master-data/location", () => ({ useSetupParam: () => null }));
+vi.mock("../master-data/location", () => ({
+  useSetupParam: (key: string) => (key === "reference" ? state.reference : ""),
+}));
 const channel = {
   id: "channel",
   code: "099",
@@ -91,7 +94,8 @@ vi.mock("../../lib/api", () => ({
   }),
 }));
 function capture(type: unknown, props: Record<string, unknown>) {
-  if (type === "form") state.submit = props.onSubmit as typeof state.submit;
+  if (type === "form" && props["data-telemetry-id"])
+    state.submit = props.onSubmit as typeof state.submit;
   if (type === "button")
     state.buttons.push(props as (typeof state.buttons)[number]);
 }
@@ -124,6 +128,7 @@ beforeEach(() => {
   state.values = [];
   state.cursor = 0;
   state.national = true;
+  state.reference = "";
   state.apiError = false;
   state.submit = undefined;
   state.mutate.mockReset().mockResolvedValue({ id: "saved" });
@@ -147,7 +152,7 @@ describe("SP-0230 field reference maintenance", () => {
       "Other field masters",
     ])
       expect(html).toContain(label);
-    state.values[0] = "channels";
+    state.reference = "channels";
     const channels = render(<ReferenceMasters other={null} />);
     expect(channels).toContain("SAMPLE channel");
     expect(channels).toContain(
@@ -155,15 +160,15 @@ describe("SP-0230 field reference maintenance", () => {
     );
   });
   it("shows realignment and territory re-mapping guidance instead of editing an unrelated polygon", () => {
-    state.values[0] = "places";
+    state.reference = "places";
     const html = render(<ReferenceMasters other={null} />);
     expect(html).toContain("PSGC code stays the same");
     expect(html).toContain('href="/admin?section=territories"');
-    expect(html).toContain("Search places by name or PSGC code");
-    expect(html).toContain("Places pages");
+    expect(html).toContain("Search places");
+    expect(html).toContain('data-testid="list-count"');
   });
   it("denies national maintenance to regional administrators and displays load failures", () => {
-    state.values[0] = "channels";
+    state.reference = "channels";
     state.national = false;
     expect(render(<ReferenceMasters other={null} />)).toContain(
       "national administrator",
@@ -175,6 +180,10 @@ describe("SP-0230 field reference maintenance", () => {
     );
   });
   it("displays what, why, who and when, with both sides and visible paging", () => {
+    const list = render(<ReferenceChangeLog />);
+    expect(list).toContain("SAMPLE Barangay");
+    expect(list).toContain('data-testid="list-pages"');
+    state.buttons.find((b) => b.children === "SAMPLE Barangay")!.onClick!();
     const html = render(<ReferenceChangeLog />);
     for (const label of [
       "SAMPLE Admin",
@@ -183,7 +192,7 @@ describe("SP-0230 field reference maintenance", () => {
       "New place",
       "Before",
       "After",
-      "Change log pages",
+      "Change details",
       "Parent place",
     ])
       expect(html).toContain(label);
@@ -290,7 +299,9 @@ describe("SP-0230 field reference maintenance", () => {
   });
   it("requires the administrator's actual group reason instead of a canned Setup message", async () => {
     render(createElement(CustomerGroupsAdmin));
-    state.buttons.find((b) => b.children === "Add customer group")!.onClick!();
+    state.buttons.find(
+      (b) => (b as Record<string, unknown>)["data-testid"] === "list-add",
+    )!.onClick!();
     const html = render(createElement(CustomerGroupsAdmin));
     expect(html).toContain("Reason for this change");
     const data = form({

@@ -1,16 +1,9 @@
 "use client";
 import { formatStatus } from "../lib/format";
-import {
-  Card,
-  FormField,
-  Pager,
-  ListRow,
-  StatusPill,
-  WorkspaceIcon,
-} from "@sunpride/ui";
+import { Card, FormField, Pager, WorkspaceIcon } from "@sunpride/ui";
 import { Button, Input } from "@heroui/react";
 import { api } from "./master-data/api";
-import type { Doc, Id } from "./master-data/model";
+import type { Id } from "./master-data/model";
 import { useMutation, useQuery } from "./master-data/api";
 import type { FunctionArgs } from "./master-data/api";
 import { useState, type FormEvent } from "react";
@@ -22,6 +15,8 @@ import {
 } from "../lib/manila-date";
 import { TerritoryReasonField } from "./territory-reasons-admin";
 import { SetupSearch } from "./master-data/setup-health";
+import { SetupTable, setupColumn } from "./list-page/setup-table";
+import { readSetupRows } from "./list-page/setup-reader";
 import { Drawer } from "./cockpit/kit/drawer";
 import { TerritoryChannelField } from "./territory-channel-field";
 import { TerritoryCreateSalespersonField } from "./territory-create-salesperson-field";
@@ -124,54 +119,6 @@ export async function performTerritoryAction(
   }
   return mutations.deactivate({ territoryId, effectiveTo: date, reason });
 }
-function TerritoryListRow({
-  row,
-  noSalesperson,
-  onSelect,
-  asOf,
-  salespersonNames,
-}: {
-  row: Doc<"territories">;
-  noSalesperson: boolean;
-  onSelect: () => void;
-  asOf: number;
-  salespersonNames: Map<string, string>;
-}) {
-  const assigned = useQuery(api.territories.queries.salespeopleAt, {
-    territoryId: row._id,
-    asOf,
-  });
-  if (noSalesperson && (!assigned || assigned.length > 0)) return null;
-  const salesperson = assigned?.length
-    ? assigned
-        .map(
-          (person) =>
-            salespersonNames.get(person.profileId) ?? "Salesperson assigned",
-        )
-        .join(", ")
-    : assigned
-      ? "No salesperson"
-      : "Salesperson loading…";
-  return (
-    <li>
-      <ListRow
-        icon={<WorkspaceIcon name="field" />}
-        title={row.name}
-        meta={`${row.territoryType === "customer_group" ? "Customer group" : "Location"} · ${salesperson}`}
-        value={
-          <StatusPill tone={row.status === "active" ? "success" : "neutral"}>
-            {formatStatus(row.status)}
-          </StatusPill>
-        }
-        action={
-          <Button variant="outline" className="h-8" onPress={onSelect}>
-            Edit
-          </Button>
-        }
-      />
-    </li>
-  );
-}
 
 function TerritorySalespersonField({
   territoryId,
@@ -272,16 +219,13 @@ const territoryActionLabel: Record<Action, string> = {
   deactivate: "Remove territory",
 };
 export function TerritoryAdmin() {
-  const [search, setSearch] = useState<string | undefined>(undefined);
   const permissions = useQuery(api.lib.capabilities.currentPermissions, {});
   const canRead = permissions?.capabilities.includes("territory.read") ?? false;
   const canManage =
     permissions?.capabilities.includes("territory.manage") ?? false;
-  const [cursors, setCursors] = useState<(string | null)[]>([null]);
   const [selected, setSelected] = useState<Id<"territories"> | null>(null);
   const [action, setAction] = useState<Action | null>(null);
   const [removal, setRemoval] = useState({ assignmentId: "", name: "" });
-  const [noSalesperson, setNoSalesperson] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [pending, setPending] = useState(false);
@@ -293,12 +237,7 @@ export function TerritoryAdmin() {
   const [asOf] = useState(() => Date.now());
   const territories = useQuery(
     api.territories.queries.list,
-    canRead
-      ? {
-          ...(search ? { q: search } : {}),
-          paginationOpts: { numItems: 25, cursor: cursors.at(-1) ?? null },
-        }
-      : "skip",
+    canRead ? { allPages: true } : "skip",
   );
   const detail = useQuery(
     api.territories.queries.detail,
@@ -360,75 +299,83 @@ export function TerritoryAdmin() {
       label="Territories"
       count={territories?.page.length}
       icon={<WorkspaceIcon name="field" />}
-      actions={
-        canManage ? (
-          <Button
-            variant="primary"
-            className="h-9"
-            onPress={() => setAction("create")}
-          >
-            Add territory
-          </Button>
-        ) : null
-      }
     >
       <div className="grid min-w-0 grid-cols-1 gap-4">
         {!canRead ? (
           <p>Territory access required.</p>
         ) : (
           <>
-            <SetupSearch
-              label="Search territories"
-              value={search ?? ""}
-              onChange={(value) => {
-                setSearch(value);
-                setCursors([null]);
-              }}
-            />
-            <label className="flex items-center gap-2 text-[13px]">
-              <input
-                type="checkbox"
-                checked={noSalesperson}
-                onChange={(event) => setNoSalesperson(event.target.checked)}
-              />{" "}
-              No salesperson assigned
-            </label>
-            <ul className="overflow-hidden rounded-xl border border-border">
-              {(territories?.page ?? []).map((row) => (
-                <TerritoryListRow
-                  key={row._id}
-                  row={row}
-                  noSalesperson={noSalesperson}
-                  asOf={asOf}
-                  salespersonNames={
-                    new Map(
-                      people?.page.map((person) => [person._id, person.name]),
-                    )
-                  }
-                  onSelect={() => {
-                    setSelected(row._id);
-                    setAction(null);
-                  }}
-                />
-              ))}
-            </ul>
-            {territories && !territories.page.length ? (
-              <p>
-                {search
-                  ? "No territories match. Change the search or add a territory."
-                  : "Add a territory, then choose its places and salesperson."}
-              </p>
-            ) : null}
-            <Pager
-              page={cursors.length}
-              canPrevious={cursors.length > 1}
-              canNext={!!territories && !territories.isDone}
-              onPrevious={() => setCursors((old) => old.slice(0, -1))}
-              onNext={() =>
-                territories &&
-                setCursors((old) => [...old, territories.continueCursor])
+            <SetupTable<NonNullable<typeof territories>["page"][number]>
+              id="territories"
+              noun={{ one: "territory", many: "territories" }}
+              rows={territories?.page ?? null}
+              rowKey={(r) => r._id}
+              load={(signal) =>
+                readSetupRows(api.territories.queries.list, {}, signal)
               }
-              label="Territories pages"
+              scope={JSON.stringify(permissions)}
+              columns={[
+                setupColumn("name", "Territory", (r) => r.name, {
+                  primary: true,
+                }),
+                setupColumn("code", "Code", (r) => r.code),
+                setupColumn(
+                  "salesperson",
+                  "Salesperson",
+                  (r) => r.salespersonNames ?? "No salesperson",
+                  { filter: true },
+                ),
+                setupColumn("branch", "Branch", (r) => r.branchName, {
+                  filter: true,
+                }),
+                setupColumn("stores", "Stores", (r) => r.storeCount),
+                setupColumn("places", "Places or groups", (r) => r.places),
+                setupColumn("channel", "Channel", (r) => r.channel, {
+                  filter: true,
+                }),
+                setupColumn(
+                  "type",
+                  "Type",
+                  (r) =>
+                    r.territoryType === "customer_group"
+                      ? "Customer group"
+                      : "Location",
+                  { filter: true },
+                ),
+                setupColumn("status", "Status", (r) => formatStatus(r.status), {
+                  filter: true,
+                }),
+                setupColumn("effective", "Effective", (r) => r.effectiveFrom, {
+                  filter: "date",
+                }),
+                setupColumn("next", "Next step", (r) =>
+                  !r.salespersonNames
+                    ? "Assign salesperson"
+                    : !r.places
+                      ? "Choose places or groups"
+                      : "Review stores",
+                ),
+              ]}
+              onRow={(r) => {
+                setSelected(r._id);
+                setAction(null);
+              }}
+              onAdd={canManage ? () => setAction("create") : undefined}
+              rowEnd={
+                canManage
+                  ? (r) => (
+                      <Button
+                        variant="outline"
+                        onPress={() => {
+                          setSelected(r._id);
+                          setAction("edit");
+                        }}
+                      >
+                        Edit
+                      </Button>
+                    )
+                  : undefined
+              }
             />
             {detail ? (
               <aside className="grid min-w-0 grid-cols-1 gap-2 break-words rounded border p-3">

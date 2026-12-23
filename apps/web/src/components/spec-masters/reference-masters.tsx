@@ -3,7 +3,13 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { Card, FormField, Notice, Pager } from "@sunpride/ui";
-import { mutate, useApi, useLive } from "../../lib/api";
+import { Drawer } from "../cockpit/kit/drawer";
+import { collectTablePages } from "../list-page/table-model";
+import { apiFetch, mutate, useApi, useLive } from "../../lib/api";
+import { SetupTable, setupColumn } from "../list-page/setup-table";
+import { readOffsetRows } from "../list-page/setup-reader";
+import { setTableLocation } from "../list-page/table-location";
+import { useSetupParam } from "../master-data/location";
 import { formatDateTime } from "../../lib/format";
 import { useQuery } from "../master-data/api";
 import { CustomerGroupsAdmin } from "../customer-groups-admin";
@@ -41,7 +47,16 @@ const control =
   "w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm";
 
 export function ReferenceMasters({ other }: { other: React.ReactNode }) {
-  const [section, setSection] = useState("customer-groups");
+  const requested = useSetupParam("reference");
+  const section = [
+    "channels",
+    "places",
+    "stock-reasons",
+    "log",
+    "other",
+  ].includes(requested)
+    ? requested
+    : "customer-groups";
   const permissions = useQuery("org/permissions", {});
   const national =
     !!permissions?.national &&
@@ -62,7 +77,7 @@ export function ReferenceMasters({ other }: { other: React.ReactNode }) {
             key={key}
             className={button}
             aria-pressed={section === key}
-            onClick={() => setSection(key!)}
+            onClick={() => setTableLocation({ reference: key! })}
           >
             {label}
           </button>
@@ -135,24 +150,41 @@ function Channels() {
           <p>Loading channels…</p>
         ) : (
           <>
-            <button className={button} onClick={() => setCurrent(undefined)}>
-              Add distribution channel
-            </button>
-            <ul className="grid gap-2">
-              {setup.data.rows.map((r) => (
-                <li
-                  key={r.id}
-                  className="flex flex-wrap items-center justify-between gap-2"
-                >
-                  <span>
-                    {r.salesOrgCode} / {r.code} · {r.name}
-                  </span>
-                  <button className={button} onClick={() => setCurrent(r)}>
-                    Edit {r.name}
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <SetupTable<ReferenceRow>
+              id="channels"
+              noun={{ one: "channel", many: "channels" }}
+              rows={setup.data.rows}
+              rowKey={(r) => r.id ?? r.code}
+              load={async (signal) =>
+                (
+                  await apiFetch<ChannelSetup>("/api/v1/masters/channels", {
+                    signal,
+                  })
+                ).rows
+              }
+              columns={[
+                setupColumn("name", "Channel", (r) => r.name, {
+                  primary: true,
+                }),
+                setupColumn("code", "Code", (r) => r.code),
+                setupColumn(
+                  "sales",
+                  "Sales organization",
+                  (r) => r.salesOrgCode,
+                  { filter: true },
+                ),
+                setupColumn("updated", "Updated", (r) => r.updatedAt, {
+                  filter: "date",
+                }),
+                setupColumn("next", "Next step", () => "Use on customer forms"),
+              ]}
+              onAdd={() => setCurrent(undefined)}
+              rowEnd={(r) => (
+                <button className={button} onClick={() => setCurrent(r)}>
+                  Edit
+                </button>
+              )}
+            />
             <ReferenceForm
               key={`${current?.id ?? "new"}:${current?.updatedAt ?? ""}`}
               mode="channel"
@@ -244,25 +276,42 @@ function StockReasons() {
           <p>Loading stock reasons…</p>
         ) : (
           <>
-            <button className={button} onClick={() => setCurrent(undefined)}>
-              Add stock reason
-            </button>
-            <ul className="grid gap-2">
-              {setup.data.rows.map((r) => (
-                <li
-                  key={r.id}
-                  className="flex flex-wrap items-center justify-between gap-2"
-                >
-                  <span>
-                    {r.name}
-                    {r.active ? "" : " · Not in use"}
-                  </span>
-                  <button className={button} onClick={() => setCurrent(r)}>
-                    Edit {r.name}
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <SetupTable<StockReason>
+              id="stock-reasons"
+              noun={{ one: "reason", many: "reasons" }}
+              rows={setup.data.rows}
+              rowKey={(r) => r.id}
+              load={async (signal) =>
+                (
+                  await apiFetch<{ rows: StockReason[] }>(
+                    "/api/v1/masters/stock-reasons",
+                    { signal },
+                  )
+                ).rows
+              }
+              columns={[
+                setupColumn("name", "Reason", (r) => r.name, { primary: true }),
+                setupColumn("code", "Code", (r) => r.code),
+                setupColumn(
+                  "status",
+                  "Status",
+                  (r) => (r.active ? "Active" : "Inactive"),
+                  { filter: true },
+                ),
+                setupColumn("updated", "Updated", (r) => r.updatedAt, {
+                  filter: "date",
+                }),
+                setupColumn("next", "Next step", (r) =>
+                  r.active ? "Use for stock counts" : "Edit to use again",
+                ),
+              ]}
+              onAdd={() => setCurrent(undefined)}
+              rowEnd={(r) => (
+                <button className={button} onClick={() => setCurrent(r)}>
+                  Edit
+                </button>
+              )}
+            />
             <form
               data-telemetry-id="spec_masters_reference_masters_1"
               key={`${current?.id ?? "new"}:${current?.updatedAt ?? ""}`}
@@ -311,15 +360,24 @@ function StockReasons() {
   );
 }
 function Places() {
-  const [kind, setKind] = useState<PlaceKind>("municipality");
-  const [q, setQ] = useState("");
-  const [offset, setOffset] = useState(0);
+  const requested = useSetupParam("placeKind");
+  const kind: PlaceKind = kinds.some(([id]) => id === requested)
+    ? (requested as PlaceKind)
+    : "municipality";
   const [current, setCurrent] = useState<ReferenceRow>();
   const [adding, setAdding] = useState(false);
   const [message, setMessage] = useState("");
+  const load = (signal?: AbortSignal) =>
+    readOffsetRows<ReferenceRow>(
+      "/api/v1/masters/places",
+      { kind },
+      25,
+      (r) => r.code,
+      signal,
+    );
   const page = useApi<PlacePage>(
-    ["masters", "places", kind, q, offset],
-    `/api/v1/masters/places?kind=${kind}&q=${encodeURIComponent(q)}&offset=${offset}`,
+    ["masters", "places", kind, "all"],
+    async ({ signal }) => ({ rows: await load(signal), hasMore: false }),
   );
   return (
     <Card label="Places">
@@ -342,8 +400,7 @@ function Places() {
             className={control}
             value={kind}
             onChange={(e) => {
-              setKind(e.target.value as PlaceKind);
-              setOffset(0);
+              setTableLocation({ placeKind: e.target.value });
               setCurrent(undefined);
               setAdding(false);
             }}
@@ -355,61 +412,48 @@ function Places() {
             ))}
           </select>
         </FormField>
-        <FormField label="Search places by name or PSGC code">
-          <input
-            className={control}
-            value={q}
-            onChange={(e) => {
-              setQ(e.target.value);
-              setOffset(0);
-            }}
-          />
-        </FormField>
-        <button
-          className={button}
-          onClick={() => {
-            setCurrent(undefined);
-            setAdding(true);
-          }}
-        >
-          Add place with an official PSGC code
-        </button>
         {page.error ? (
           <Notice title={page.error.userMessage} tone="danger" />
         ) : !page.data ? (
           <p>Loading places…</p>
         ) : (
           <>
-            {!page.data.rows.length && <p>No places match this search.</p>}
-            <ul className="grid gap-2">
-              {page.data.rows.map((r) => (
-                <li
-                  key={r.code}
-                  className="flex flex-wrap items-center justify-between gap-2"
+            <SetupTable<ReferenceRow>
+              id={`places-${kind}`}
+              noun={{ one: "place", many: "places" }}
+              rows={page.data.rows}
+              rowKey={(r) => r.code}
+              load={load}
+              columns={[
+                setupColumn("name", "Place", (r) => r.name, { primary: true }),
+                setupColumn("code", "PSGC code", (r) => r.code),
+                setupColumn("parent", "Parent", (r) => r.parentName, {
+                  filter: true,
+                }),
+                setupColumn("updated", "Updated", (r) => r.updatedAt, {
+                  filter: "date",
+                }),
+                setupColumn(
+                  "next",
+                  "Next step",
+                  () => "Review place or parent",
+                ),
+              ]}
+              onAdd={() => {
+                setCurrent(undefined);
+                setAdding(true);
+              }}
+              rowEnd={(r) => (
+                <button
+                  className={button}
+                  onClick={() => {
+                    setCurrent(r);
+                    setAdding(false);
+                  }}
                 >
-                  <span>
-                    {r.name} · {r.code}
-                    {r.parentName ? ` · ${r.parentName}` : ""}
-                  </span>
-                  <button
-                    className={button}
-                    onClick={() => {
-                      setCurrent(r);
-                      setAdding(false);
-                    }}
-                  >
-                    Edit {r.name}
-                  </button>
-                </li>
-              ))}
-            </ul>
-            <Pager
-              label="Places pages"
-              page={offset / 25 + 1}
-              canPrevious={offset > 0}
-              canNext={page.data.hasMore}
-              onPrevious={() => setOffset(offset - 25)}
-              onNext={() => setOffset(offset + 25)}
+                  Edit
+                </button>
+              )}
             />
           </>
         )}
@@ -659,95 +703,89 @@ function valueText(value: unknown): string {
       : String(value);
 }
 export function ReferenceChangeLog() {
-  const [kind, setKind] = useState("");
-  const [pages, setPages] = useState<(string | null)[]>([null]);
-  const cursor = pages.at(-1);
-  const data = useApi<{ rows: Change[]; next: string | null }>(
-    ["masters", "reference-log", kind, cursor],
-    `/api/v1/masters/reference-log?kind=${kind}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
+  const [selected, setSelected] = useState<Change | null>(null);
+  const load = (signal?: AbortSignal) =>
+    collectTablePages<Change>(
+      async (cursor) => {
+        const result = await apiFetch<{ rows: Change[]; next: string | null }>(
+          "/api/v1/masters/reference-log",
+          { query: cursor ? { cursor } : {}, signal },
+        );
+        return { rows: result.rows, next: result.next };
+      },
+      (r) => r.id,
+      signal,
+    );
+  const data = useApi<{ rows: Change[] }>(
+    ["masters", "reference-log", "all"],
+    async ({ signal }) => ({ rows: await load(signal) }),
   );
+  useLive("masters", [["masters", "reference-log"]]);
+  const current = data.data?.rows.find((r) => r.id === selected?.id) ?? null;
   return (
     <Card label="Change log">
-      <div className="grid gap-4">
-        <FormField label="Changes to">
-          <select
-            className={control}
-            value={kind}
-            onChange={(e) => {
-              setKind(e.target.value);
-              setPages([null]);
-            }}
-          >
-            <option value="">All field reference changes</option>
-            {[
-              "customer_group",
-              "group_store",
-              "channel",
-              "place",
-              "territory",
-              "stock_reason",
-              "territory_reason",
-              "selection",
-            ].map((k) => (
-              <option key={k} value={k}>
-                {labels[k]}
-              </option>
-            ))}
-          </select>
-        </FormField>
-        {data.error ? (
-          <Notice title={data.error.userMessage} tone="danger" />
-        ) : !data.data ? (
-          <p>Loading change log…</p>
-        ) : (
-          <>
-            {!data.data.rows.length && <p>No recorded changes yet.</p>}
-            {data.data.rows.map((r) => (
-              <article
-                key={r.id}
-                className="grid gap-2 border-b border-border pb-4"
-              >
-                <h3>
-                  {labels[r.kind] ?? r.kind} · {r.label}
-                </h3>
-                <p>
-                  {r.actorName} · {formatDateTime(r.createdAt)}
-                </p>
-                <p>Reason: {r.reason}</p>
-                <div className="grid gap-3 md:grid-cols-2">
-                  {(["before", "after"] as const).map((side) => (
-                    <section key={side}>
-                      <h4>{side === "before" ? "Before" : "After"}</h4>
-                      {r[side] ? (
-                        <dl>
-                          {Object.entries(r[side]!).map(([key, value]) => (
-                            <div key={key}>
-                              <dt className="text-xs text-muted">
-                                {labels[key] ?? key}
-                              </dt>
-                              <dd>{valueText(value)}</dd>
-                            </div>
-                          ))}
-                        </dl>
-                      ) : (
-                        <p>{side === "before" ? "New record" : "Removed"}</p>
-                      )}
-                    </section>
-                  ))}
-                </div>
-              </article>
-            ))}
-            <Pager
-              label="Change log pages"
-              page={pages.length}
-              canPrevious={pages.length > 1}
-              canNext={!!data.data.next}
-              onPrevious={() => setPages((p) => p.slice(0, -1))}
-              onNext={() => setPages((p) => [...p, data.data!.next])}
-            />
-          </>
+      <SetupTable<Change>
+        id="reference-changes"
+        noun={{ one: "change", many: "changes" }}
+        rows={data.data?.rows ?? null}
+        load={load}
+        rowKey={(r) => r.id}
+        onRow={setSelected}
+        error={data.error?.userMessage}
+        onRetry={() => void data.refetch()}
+        columns={[
+          setupColumn("label", "Record", (r) => r.label, { primary: true }),
+          setupColumn("kind", "Changes to", (r) => labels[r.kind] ?? r.kind, {
+            filter: true,
+          }),
+          setupColumn("person", "Changed by", (r) => r.actorName, {
+            filter: true,
+          }),
+          setupColumn("reason", "Reason", (r) => r.reason),
+          setupColumn("date", "Changed", (r) => r.createdAt, {
+            filter: "date",
+          }),
+          setupColumn("next", "Next step", () => "Review change"),
+        ]}
+      />
+      <Drawer
+        open={current !== null}
+        title="Change details"
+        onClose={() => setSelected(null)}
+      >
+        {current && (
+          <article className="grid gap-4">
+            <h3>
+              {labels[current.kind] ?? current.kind} · {current.label}
+            </h3>
+            <p>
+              {current.actorName} · {formatDateTime(current.createdAt)}
+            </p>
+            <p>Reason: {current.reason}</p>
+            <div className="grid gap-3 md:grid-cols-2">
+              {(["before", "after"] as const).map((side) => (
+                <section key={side}>
+                  <h4>{side === "before" ? "Before" : "After"}</h4>
+                  {current[side] ? (
+                    <dl>
+                      {Object.entries(current[side]!).map(([key, value]) => (
+                        <div key={key}>
+                          <dt className="text-xs text-muted">
+                            {labels[key] ?? key}
+                          </dt>
+                          <dd>{valueText(value)}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  ) : (
+                    <p>{side === "before" ? "New record" : "Removed"}</p>
+                  )}
+                </section>
+              ))}
+            </div>
+          </article>
         )}
-      </div>
+      </Drawer>
     </Card>
   );
 }

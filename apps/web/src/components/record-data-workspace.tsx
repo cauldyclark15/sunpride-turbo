@@ -1,11 +1,11 @@
 "use client";
 
-import { useState } from "react";
-import { apiFetch, useApi, useLive } from "../lib/api";
-import { ListPage } from "./list-page/list-page";
+import { useApi, useLive } from "../lib/api";
+import { SetupTable, setupColumn } from "./list-page/setup-table";
+import { readOffsetRows } from "./list-page/setup-reader";
+import { setTableLocation } from "./list-page/table-location";
 import {
   DataKindCheckbox,
-  DataKindSelect,
   dataKindLabel,
   useDataKindActions,
   type DataKind,
@@ -42,9 +42,9 @@ type Row = {
 
 export function RecordDataWorkspace() {
   const requested = useSetupParam("records");
-  const [type, setType] = useState<string>(() =>
-    RECORD_DATA_TYPES.some(([id]) => id === requested) ? requested : "outlets",
-  );
+  const type = RECORD_DATA_TYPES.some(([id]) => id === requested)
+    ? requested
+    : "outlets";
   return (
     <section className="grid gap-4">
       <div>
@@ -64,7 +64,7 @@ export function RecordDataWorkspace() {
         <select
           className="h-12 rounded-xl border border-border px-3"
           value={type}
-          onChange={(e) => setType(e.target.value)}
+          onChange={(e) => setTableLocation({ records: e.target.value })}
         >
           {RECORD_DATA_TYPES.map(([id, name]) => (
             <option key={id} value={id}>
@@ -77,101 +77,66 @@ export function RecordDataWorkspace() {
     </section>
   );
 }
-
 function RecordDataList({ type }: { type: string }) {
-  const [q, setQ] = useState("");
-  const [kind, setKind] = useState("");
-  const [page, setPage] = useState(1);
-  const query = { type, q, dataKind: kind, offset: (page - 1) * 50 };
+  const load = (signal?: AbortSignal) =>
+    readOffsetRows<Row>(
+      "/api/v1/masters/record-data",
+      { type },
+      50,
+      (r) => r.id,
+      signal,
+    );
   const result = useApi<{ rows: Row[]; total: number }>(
-    ["record-data", query],
-    (ctx) =>
-      apiFetch("/api/v1/masters/record-data", { query, signal: ctx.signal }),
+    ["record-data", { type }],
+    async ({ signal }) => {
+      const rows = await load(signal);
+      return { rows, total: rows.length };
+    },
   );
   useLive("masters", [["record-data"]]);
   const actions = useDataKindActions(type);
   return (
     <div className="grid gap-3" aria-busy={actions.pending}>
-      <DataKindSelect
-        value={kind}
-        onChange={(value) => {
-          setKind(value);
-          setPage(1);
-        }}
-      />
-      {actions.message ? (
-        <p role="status" className="text-sm">
-          {actions.message}
-        </p>
-      ) : null}
-      {result.error ? (
-        <div role="alert">
-          {result.error.userMessage}{" "}
-          <button
-            className="h-11 px-4 underline"
-            onClick={() => void result.refetch()}
-          >
-            Try again
-          </button>
-        </div>
-      ) : null}
-      <ListPage<Row>
+      {actions.message && <p role="status">{actions.message}</p>}
+      <SetupTable<Row>
+        id={`records-${type}`}
         noun={{ one: "record", many: "records" }}
         rows={result.data?.rows ?? null}
-        total={result.data?.total ?? null}
-        page={page}
-        onPage={setPage}
-        filter={kind || null}
-        onFilter={(value) => {
-          setKind(value ?? "");
-          setPage(1);
-        }}
-        q={q}
-        onSearch={(value) => {
-          setQ(value);
-          setPage(1);
-        }}
-        searchPlaceholder="Search records by name or code"
-        loading={result.isLoading}
-        rowKey={(row) => row.id}
+        rowKey={(r) => r.id}
+        load={load}
+        error={result.error?.userMessage}
+        onRetry={() => void result.refetch()}
         columns={[
-          {
-            key: "name",
-            label: "Record",
-            primary: true,
-            render: (r) => r.name,
-            text: (r) => r.name,
-          },
-          {
-            key: "code",
-            label: "Code or reference",
-            render: (r) => r.code,
-            text: (r) => r.code ?? "",
-          },
-          {
-            key: "data",
-            label: "Data label",
-            actions: true,
-            render: (r) => (
-              <DataKindCheckbox
-                kind={r.data_kind}
-                name={r.name}
-                disabled={actions.pending}
-                onChange={(next) => void actions.mark([r.id], next)}
-              />
-            ),
-            text: (r) => dataKindLabel(r.data_kind),
-          },
-          {
-            key: "by",
-            label: "Marked by",
-            render: (r) =>
+          setupColumn("name", "Record", (r) => r.name, { primary: true }),
+          setupColumn("code", "Code or reference", (r) => r.code),
+          setupColumn("data", "Data label", (r) => dataKindLabel(r.data_kind), {
+            filter: true,
+          }),
+          setupColumn(
+            "by",
+            "Marked by",
+            (r) =>
               r.marked_by ??
               (r.data_kind === "unmarked"
                 ? "Not reviewed"
                 : "Suggested for new record"),
-          },
+            { filter: true },
+          ),
+          setupColumn("at", "Marked on", (r) => r.marked_at, {
+            filter: "date",
+          }),
+          setupColumn("next", "Next step", (r) =>
+            r.data_kind === "unmarked" ? "Choose live or test" : "Review label",
+          ),
         ]}
+        rowEnd={(r) => (
+          <DataKindCheckbox
+            kind={r.data_kind}
+            name={r.name}
+            disabled={actions.pending}
+            onChange={(next) => void actions.mark([r.id], next)}
+          />
+        )}
         bulkActions={
           actions.pending
             ? []
@@ -195,14 +160,6 @@ function RecordDataList({ type }: { type: string }) {
               ]
         }
       />
-      {page > 1 && result.data?.rows.length === 0 ? (
-        <button
-          className="h-12 w-fit rounded-xl border border-border px-5"
-          onClick={() => setPage(1)}
-        >
-          Back to first page
-        </button>
-      ) : null}
     </div>
   );
 }

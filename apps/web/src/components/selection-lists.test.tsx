@@ -44,10 +44,10 @@ describe("office selection lists", () => {
   it("shows add, edit, hide/show, hidden state and links to existing Setup screens", () => {
     const html = renderToStaticMarkup(<SelectionLists />);
     for (const words of [
-      "Add choice",
+      'data-testid="list-add"',
       "Edit SAMPLE Case",
       "Show SAMPLE Case",
-      "Hidden",
+      "Inactive",
       "Types of business",
       "Old records keep their saved choice.",
     ])

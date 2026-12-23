@@ -43,6 +43,7 @@ export type Person = Base & {
   appModes?: ("mapping" | "visits" | "selling")[];
   effectiveFrom?: number;
   updatedAt?: number;
+  lastSignInAt?: number;
 };
 export type Position = Base & {
   code: string;
@@ -67,6 +68,10 @@ export type CoverageInput = {
 export type CustomerGroup = Base & { code: string; name: string };
 export type Territory = Base &
   Window & {
+    branchName?: string;
+    salespersonNames?: string;
+    storeCount?: number;
+    places?: string;
     code: string;
     name: string;
     channel?: string;
@@ -76,6 +81,11 @@ export type Territory = Base &
   };
 export type Route = Base &
   Window & {
+    branchName?: string;
+    territoryId?: string;
+    territoryName?: string;
+    salespersonNames?: string;
+    storeCount?: number;
     code: string;
     name: string;
     weekdayTemplate?: number[];
@@ -126,6 +136,8 @@ export type Pin = Base &
     reviewerReason?: string;
   };
 export type Outlet = Base & {
+  municipalityCode?: string;
+  barangayCode?: string;
   code: string;
   name: string;
   status: "active" | "inactive" | "prospect";
@@ -153,6 +165,7 @@ export type Outlet = Base & {
 };
 export type Team = Base &
   Window & {
+    memberCount?: number;
     code: string;
     name: string;
     orgUnitId: string;
@@ -192,6 +205,9 @@ export type Invitation = Base & {
   emailAttemptedAt?: number;
 };
 export type Device = {
+  branchName?: string;
+  waitingItems?: number;
+  waitingCheckedAt?: number;
   deviceId: string;
   profileId?: string;
   lost?: boolean;

@@ -1,22 +1,17 @@
 "use client";
 import { formatStatus } from "../lib/format";
 import { Button, Input } from "@heroui/react";
-import {
-  Card,
-  FormField,
-  Pager,
-  ListRow,
-  StatusPill,
-  WorkspaceIcon,
-} from "@sunpride/ui";
+import { Card, FormField, WorkspaceIcon } from "@sunpride/ui";
 import { api } from "./master-data/api";
 import type { Id } from "./master-data/model";
 import { useMutation, useQuery } from "./master-data/api";
 import type { FunctionArgs } from "./master-data/api";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { formatManilaDate, futureManilaDateToUtcMs } from "../lib/manila-date";
-import { SetupSearch } from "./master-data/setup-health";
+import { SetupTable, setupColumn } from "./list-page/setup-table";
+import { readSetupRows } from "./list-page/setup-reader";
 import { useSetupParam } from "./master-data/location";
+import { setTableLocation } from "./list-page/table-location";
 import { Drawer } from "./cockpit/kit/drawer";
 import { useFormTelemetry } from "../lib/telemetry";
 
@@ -130,16 +125,20 @@ const routeActionLabel: Record<Action, string> = {
   deactivate: "Remove route",
 };
 export function RouteAdmin() {
-  const [search, setSearch] = useState<string | undefined>(undefined);
   const unassigned = useSetupParam("unassigned") === "true";
+  useEffect(() => {
+    if (unassigned)
+      setTableLocation({
+        unassigned: null,
+        "routes.territory": "No territory",
+        "routes.page": null,
+      });
+  }, [unassigned]);
   const permissions = useQuery(api.lib.capabilities.currentPermissions, {});
   const canRead = permissions?.capabilities.includes("route.read") ?? false;
   const canManage = permissions?.capabilities.includes("route.manage") ?? false;
-  const [territoryId, setTerritoryId] = useState<Id<"territories"> | null>(
-    null,
-  );
+  const [territoryId] = useState<Id<"territories"> | null>(null);
   const [selected, setSelected] = useState<Id<"routes"> | null>(null);
-  const [cursors, setCursors] = useState<(string | null)[]>([null]);
   const [action, setAction] = useState<Action | null>(null);
   const [removal, setRemoval] = useState({ assignmentId: "", name: "" });
   const [error, setError] = useState("");
@@ -156,14 +155,7 @@ export function RouteAdmin() {
   );
   const routes = useQuery(
     api.territories.routes.list,
-    canRead
-      ? {
-          ...(territoryId ? { territoryId } : {}),
-          ...(unassigned ? { unassigned: "true" } : {}),
-          ...(search ? { q: search } : {}),
-          paginationOpts: { numItems: 25, cursor: cursors.at(-1) ?? null },
-        }
-      : "skip",
+    canRead ? { allPages: true } : "skip",
   );
   const detail = useQuery(
     api.territories.routes.detail,
@@ -218,105 +210,79 @@ export function RouteAdmin() {
     }
   }
   return (
-    <Card
-      label="Routes"
-      icon={<WorkspaceIcon name="field" />}
-      actions={
-        canManage ? (
-          <Button
-            variant="primary"
-            className="h-9"
-            onPress={() => {
-              setAction("create");
-              setError("");
-            }}
-          >
-            Add route
-          </Button>
-        ) : null
-      }
-    >
+    <Card label="Routes" icon={<WorkspaceIcon name="field" />}>
       <div className="grid gap-4">
         {!canRead ? (
           <p>Route access required.</p>
         ) : (
           <>
-            <SetupSearch
-              label="Search routes"
-              value={search ?? ""}
-              onChange={(value) => {
-                setSearch(value);
-                setCursors([null]);
+            <SetupTable<NonNullable<typeof routes>["page"][number]>
+              id="routes"
+              noun={{ one: "route", many: "routes" }}
+              rows={routes?.page ?? null}
+              rowKey={(r) => r._id}
+              load={(signal) =>
+                readSetupRows(api.territories.routes.list, {}, signal)
+              }
+              scope={JSON.stringify(permissions)}
+              columns={[
+                setupColumn("name", "Route", (r) => r.name, { primary: true }),
+                setupColumn("code", "Code", (r) => r.code),
+                setupColumn(
+                  "territory",
+                  "Territory",
+                  (r) => r.territoryName ?? "No territory",
+                  { filter: true },
+                ),
+                setupColumn("branch", "Branch", (r) => r.branchName, {
+                  filter: true,
+                }),
+                setupColumn(
+                  "salesperson",
+                  "Salesperson",
+                  (r) => r.salespersonNames ?? "No salesperson",
+                  { filter: true },
+                ),
+                setupColumn("stores", "Stores", (r) => r.storeCount),
+                setupColumn("cycle", "Cycle days", (r) => r.cycleDays),
+                setupColumn("status", "Status", (r) => formatStatus(r.status), {
+                  filter: true,
+                }),
+                setupColumn("effective", "Effective", (r) => r.effectiveFrom, {
+                  filter: "date",
+                }),
+                setupColumn("next", "Next step", (r) =>
+                  !r.salespersonNames ? "Assign salesperson" : "Review stops",
+                ),
+              ]}
+              onRow={(r) => {
+                setSelected(r._id);
+                setAction(null);
               }}
+              onAdd={
+                canManage
+                  ? () => {
+                      setAction("create");
+                      setError("");
+                    }
+                  : undefined
+              }
+              rowEnd={
+                canManage
+                  ? (r) => (
+                      <Button
+                        variant="outline"
+                        onPress={() => {
+                          setSelected(r._id);
+                          setAction("edit");
+                        }}
+                      >
+                        Edit
+                      </Button>
+                    )
+                  : undefined
+              }
             />
-            <FormField label="Territory">
-              <select
-                aria-label="Territory"
-                value={territoryId ?? ""}
-                onChange={(event) => {
-                  setTerritoryId(
-                    (event.target.value as Id<"territories">) || null,
-                  );
-                  setSelected(null);
-                  setCursors([null]);
-                }}
-              >
-                <option value="">All territories</option>
-                {territories?.page.map((t) => (
-                  <option key={t._id} value={t._id}>
-                    {t.name} · {t.code}
-                  </option>
-                ))}
-              </select>
-            </FormField>
-            {
-              <>
-                <ul className="overflow-hidden rounded-xl border border-border">
-                  {routes?.page.map((row) => (
-                    <li key={row._id}>
-                      <ListRow
-                        icon={<WorkspaceIcon name="field" />}
-                        title={row.name}
-                        meta={`${row.code} · ${formatManilaDate(row.effectiveFrom)}`}
-                        value={
-                          <StatusPill
-                            tone={
-                              row.status === "active" ? "success" : "neutral"
-                            }
-                          >
-                            {formatStatus(row.status)}
-                          </StatusPill>
-                        }
-                        action={
-                          <Button
-                            variant="outline"
-                            className="h-8"
-                            onPress={() => {
-                              setSelected(row._id);
-                              setAction(null);
-                            }}
-                          >
-                            Edit
-                          </Button>
-                        }
-                      />
-                    </li>
-                  ))}
-                </ul>
-                {routes && !routes.page.length && <p>No routes here</p>}
-                <Pager
-                  page={cursors.length}
-                  canPrevious={cursors.length > 1}
-                  canNext={!!routes && !routes.isDone}
-                  onPrevious={() => setCursors((old) => old.slice(0, -1))}
-                  onNext={() =>
-                    routes &&
-                    setCursors((old) => [...old, routes.continueCursor])
-                  }
-                  label="Routes pages"
-                />
-              </>
-            }
             {detail && (
               <aside className="grid gap-2 rounded border p-3">
                 <h3>

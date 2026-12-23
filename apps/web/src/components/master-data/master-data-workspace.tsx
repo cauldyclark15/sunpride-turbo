@@ -1,23 +1,24 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useState, type FormEvent } from "react";
-import { FormField, Pager, UnderlineTabs } from "@sunpride/ui";
+import { useEffect, useState, type FormEvent } from "react";
+import { FormField, UnderlineTabs } from "@sunpride/ui";
 import { Button } from "@heroui/react";
 import { useOrgMutation, useOrgQuery } from "./api";
 import { useApi } from "../../lib/api";
 import { BusinessChoiceSelect } from "../selection-lists";
 import type { Customer, Outlet, Product } from "./model";
-import { collectExport, csvText, downloadCsv } from "./export";
+import { SetupTable, setupColumn } from "../list-page/setup-table";
+import { setTableLocation } from "../list-page/table-location";
+import { readSetupRows } from "../list-page/setup-reader";
 import { useSetupParam } from "./location";
-import { ListPage, type ListColumn } from "../list-page/list-page";
+import type { ListColumn } from "../list-page/list-page";
 import { RecordTable, fact, dateFilters } from "../list-page/record-table";
 import { formatDateTime } from "../../lib/format";
 import { collectTablePages } from "../list-page/table-model";
 import { apiFetch } from "../../lib/api";
 import { orgQueryParams } from "./api";
 import { Drawer } from "../cockpit/kit/drawer";
-import { ShortRow } from "../page-visuals";
 
 type Kind = "products" | "customers" | "outlets";
 type Row = {
@@ -74,9 +75,6 @@ function setParams(values: Record<string, string | null>) {
   window.dispatchEvent(new Event("popstate"));
 }
 
-/** Rows per master-data page (cursor list). */
-const MASTER_PAGE_SIZE = 25;
-
 export function MasterDataWorkspace({
   initialSection = "products",
 }: { initialSection?: Kind } = {}) {
@@ -85,8 +83,14 @@ export function MasterDataWorkspace({
     ? (tabParam as Kind)
     : initialSection;
   const missingPrice = useSetupParam("missingPrice") === "true";
-  const q = useSetupParam("q");
-  const [cursors, setCursors] = useState<(string | null)[]>([null]);
+  useEffect(() => {
+    if (missingPrice)
+      setTableLocation({
+        missingPrice: null,
+        "master-products.prices": "No price yet",
+        "master-products.page": null,
+      });
+  }, [missingPrice]);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -99,14 +103,8 @@ export function MasterDataWorkspace({
     canReviewPrices &&
     // SAP owns products and customers when connected; the API refuses those saves.
     !permissions?.sapOwnsMasters;
-  const filter = "";
   const pageInput = {
-    q,
-    paginationOpts: {
-      numItems: MASTER_PAGE_SIZE,
-      cursor: cursors.at(-1) ?? null,
-    },
-    ...(missingPrice && kind === "products" ? { missingPrice: "true" } : {}),
+    allPages: true,
   };
   const products = useOrgQuery(
     "catalog/products/list",
@@ -132,10 +130,6 @@ export function MasterDataWorkspace({
   );
   const saveProduct = useOrgMutation("catalog/saveProduct");
   const saveCustomer = useOrgMutation("catalog/saveCustomer");
-  const onSearch = useCallback((next: string) => {
-    setParams({ q: next || null });
-    setCursors([null]);
-  }, []);
   const page =
     kind === "products" ? products : kind === "customers" ? customers : outlets;
   const rows: Row[] | null =
@@ -242,109 +236,6 @@ export function MasterDataWorkspace({
       setBusy(false);
     }
   }
-  async function exportRows() {
-    setBusy(true);
-    setError("");
-    try {
-      const input = {
-        q,
-        ...(missingPrice && kind === "products"
-          ? { missingPrice: "true" }
-          : {}),
-        ...(filter
-          ? kind === "products"
-            ? { category: filter }
-            : { channel: filter }
-          : {}),
-      };
-      if (kind === "products") {
-        const all = await collectExport<Product>(
-          "catalog/products/list",
-          input,
-        );
-        downloadCsv(
-          "products.csv",
-          csvText([
-            [
-              "Code",
-              "Product",
-              "Category",
-              "Pack conversion",
-              "Price",
-              "Status",
-            ],
-            ...all.map((r) => [
-              r.code,
-              r.name,
-              r.category,
-              r.uomDisplay ?? r.uom,
-              r.priceStatus,
-              r.active ? "Active" : "Inactive",
-            ]),
-          ]),
-        );
-      } else if (kind === "customers") {
-        const all = await collectExport<Customer>(
-          "catalog/customers/list",
-          input,
-        );
-        downloadCsv(
-          "customers.csv",
-          csvText([
-            [
-              "Code",
-              "Customer",
-              "Channel",
-              "Territory",
-              "Credit limit (PHP)",
-              "Status",
-            ],
-            ...all.map((r) => [
-              r.code,
-              r.name,
-              r.channel,
-              r.territory,
-              r.creditLimitCentavos / 100,
-              r.active ? "Active" : "Inactive",
-            ]),
-          ]),
-        );
-      } else {
-        const all = await collectExport<Outlet>("outlets/list", input);
-        downloadCsv(
-          "stores.csv",
-          csvText([
-            [
-              "Code",
-              "Store",
-              "Channel",
-              "Territory",
-              "Route",
-              "Credit limit (PHP)",
-              "Status",
-            ],
-            ...all.map((r) => [
-              r.code,
-              r.name,
-              r.channel,
-              r.territoryName,
-              r.routeName,
-              r.creditLimitCentavos == null ? "" : r.creditLimitCentavos / 100,
-              r.status,
-            ]),
-          ]),
-        );
-      }
-    } catch (cause) {
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : "Export failed. No file was downloaded.",
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
   const nameCol: ListColumn<Row> = {
     key: "name",
     label:
@@ -386,6 +277,18 @@ export function MasterDataWorkspace({
             render: (r) => r.category,
             text: (r) => r.category,
           },
+          {
+            key: "prices",
+            label: "Prices",
+            render: (r) =>
+              r.product?.priceStatus === "Price list available"
+                ? "Available"
+                : "No price yet",
+            text: (r) =>
+              r.product?.priceStatus === "Price list available"
+                ? "Available"
+                : "No price yet",
+          },
           statusCol,
         ]
       : [
@@ -393,9 +296,15 @@ export function MasterDataWorkspace({
           codeCol,
           {
             key: "channel",
-            label: "Channel · area",
-            render: (r) => `${r.channel} · ${r.territory}`,
-            text: (r) => `${r.channel} · ${r.territory}`,
+            label: "Channel",
+            render: (r) => r.channel,
+            text: (r) => r.channel,
+          },
+          {
+            key: "territory",
+            label: "Area",
+            render: (r) => r.territory,
+            text: (r) => r.territory,
           },
           ...(kind === "customers"
             ? [
@@ -405,6 +314,7 @@ export function MasterDataWorkspace({
                   align: "right" as const,
                   render: (r: Row) => money(r.credit),
                   text: (r: Row) => money(r.credit),
+                  sortValue: (r: Row) => r.credit,
                 },
               ]
             : []),
@@ -457,7 +367,6 @@ export function MasterDataWorkspace({
         activeId={kind}
         onChange={(value) => {
           setParams({ tab: value === "products" ? null : value, q: null });
-          setCursors([null]);
           setEditing(null);
         }}
       />
@@ -581,82 +490,112 @@ export function MasterDataWorkspace({
           }
         />
       ) : (
-        <ListPage
-          noun={NOUN[kind]}
-          rows={rows}
-          total={
-            page && page.isDone && cursors.length === 1
-              ? page.page.length
-              : null
-          }
-          page={1}
-          onPage={() => {}}
-          q={q}
-          onSearch={onSearch}
-          searchPlaceholder={`Search ${NOUN[kind].many} by name or code`}
-          onAdd={
-            canEdit && kind !== "outlets"
-              ? () => {
-                  setEditing({ row: null, kind: kind as Editing["kind"] });
-                  setError("");
-                }
-              : undefined
-          }
-          columns={columns}
-          rowKey={(r) => r.id}
-          rowEnd={rowEnd}
-          compactRow={(row) => (
-            <ShortRow
-              name={row.name}
-              meta={row.territory}
-              amount=""
-              status={row.status}
-            >
-              <dl className="grid gap-3 sm:grid-cols-2">
-                {columns
-                  .filter((column) => !column.primary)
-                  .map((column) => (
-                    <div key={column.key}>
-                      <dt className="text-muted">{column.label}</dt>
-                      <dd>{column.render(row)}</dd>
-                    </div>
-                  ))}
-              </dl>
-            </ShortRow>
-          )}
-          exportName={NOUN[kind].many}
-          loading={page === undefined}
-          range={
-            rows && page
-              ? {
-                  from: (cursors.length - 1) * MASTER_PAGE_SIZE + 1,
-                  to: (cursors.length - 1) * MASTER_PAGE_SIZE + rows.length,
-                  more: !page.isDone,
-                }
-              : null
-          }
-        />
-      )}
-      {kind !== "products" && (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <Pager
-            label="Master data pages"
-            page={cursors.length}
-            canPrevious={cursors.length > 1}
-            canNext={!!page && !page.isDone}
-            onPrevious={() => setCursors((old) => old.slice(0, -1))}
-            onNext={() =>
-              page && setCursors((old) => [...old, page.continueCursor])
+      <SetupTable<Row>
+        id={`master-${kind}`}
+        noun={NOUN[kind]}
+        rows={rows}
+        rowKey={(r) => r.id}
+        columns={[
+          ...columns.map((c) => ({
+            ...c,
+            filter: [
+              "status",
+              "category",
+              "prices",
+              "channel",
+              "territory",
+            ].includes(c.key),
+          })),
+          setupColumn<Row>(
+            "added",
+            "Added on",
+            (r) =>
+              r.product?._creationTime ??
+              r.customer?._creationTime ??
+              r.outlet?._creationTime,
+            { filter: "date" },
+          ),
+          setupColumn<Row>("next", "Next step", (r) =>
+            r.status === "Inactive"
+              ? "Review activity"
+              : kind === "products" &&
+                  r.product?.priceStatus !== "Price list available"
+                ? "Review prices"
+                : "Review details",
+          ),
+        ]}
+        load={async (signal) => {
+          const path =
+            kind === "products"
+              ? "catalog/products/list"
+              : kind === "customers"
+                ? "catalog/customers/list"
+                : "outlets/list";
+          const all = await readSetupRows<Product | Customer | Outlet>(
+            path,
+            {},
+            signal,
+          );
+          return all.map((item) => {
+            if (kind === "products") {
+              const p = item as Product;
+              return {
+                id: p._id,
+                code: p.code,
+                name: p.name,
+                category: p.category,
+                unit: p.uomDisplay ?? p.uom,
+                channel: "—",
+                territory: "—",
+                credit: null,
+                status: p.active ? "Active" : "Inactive",
+                product: p,
+              };
             }
-          />
-          <Button
-            variant="outline"
-            isPending={busy}
-            onPress={() => void exportRows()}
-          >
-            Export CSV
-          </Button>
-        </div>
+            if (kind === "customers") {
+              const c = item as Customer;
+              return {
+                id: c._id,
+                code: c.code,
+                name: c.name,
+                category: "—",
+                unit: "—",
+                channel: c.channel,
+                territory: c.territory,
+                credit: c.creditLimitCentavos,
+                status: c.active ? "Active" : "Inactive",
+                customer: c,
+              };
+            }
+            const o = item as Outlet;
+            return {
+              id: o._id,
+              code: o.code,
+              name: o.name,
+              category: "—",
+              unit: "—",
+              channel: o.channel ?? "No channel",
+              territory: o.territoryName ?? "No area",
+              credit: o.creditLimitCentavos ?? null,
+              status:
+                o.enrolmentStatus === "provisional"
+                  ? "Waiting for approval"
+                  : o.status.replace(/^./, (v) => v.toUpperCase()),
+              outlet: o,
+            };
+          });
+        }}
+        onAdd={
+          canEdit && kind !== "outlets"
+            ? () => {
+                setEditing({ row: null, kind: kind as Editing["kind"] });
+                setError("");
+              }
+            : undefined
+        }
+        rowEnd={rowEnd}
+        scope={JSON.stringify([permissions, kind])}
+      />
       )}
       <Drawer
         open={!!editing && canEdit}

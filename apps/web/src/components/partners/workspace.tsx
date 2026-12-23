@@ -6,7 +6,9 @@ import { useState, type FormEvent } from "react";
 import { formatDateRange } from "../cockpit/format";
 import { Drawer } from "../cockpit/kit/drawer";
 import { useUrlState } from "../cockpit/use-url-state";
-import { ListPage, PAGE_SIZE, readPage } from "../list-page/list-page";
+import { SetupTable, setupColumn } from "../list-page/setup-table";
+import { readAfterRows } from "../list-page/setup-reader";
+import type { Partner } from "../distributors/types";
 import { UrlTabs } from "../url-tabs";
 import { apiFetch, mutate, useApi, useLive } from "../../lib/api";
 import { useSession } from "../../lib/auth/session";
@@ -91,6 +93,8 @@ type Setup = {
     decision: string | null;
   }>;
 };
+type Agency = Pick<Partner, "id" | "name"> &
+  Partial<Omit<Partner, "id" | "name">>;
 type Billing = {
   id: string;
   from: string;
@@ -384,7 +388,7 @@ export function AgencyWorkspace() {
     [message, setMessage] = useState(""),
     [busy, setBusy] = useState(false),
     [period, setPeriod] = useState("");
-  const list = useApi<{ rows: Array<{ id: string; name: string }> }>(
+  const list = useApi<{ rows: Agency[] }>(
     ["partners", "list"],
     "/api/v1/partners",
   );
@@ -515,52 +519,50 @@ export function AgencyWorkspace() {
     </Drawer>
   );
   if (office && !selected) {
-    const q = url.params.get("q") ?? "";
-    const page = readPage(url.params);
     const rows = list.data?.rows ?? null;
-    const hits = (rows ?? []).filter((r) =>
-      r.name.toLowerCase().includes(q.trim().toLowerCase()),
-    );
     return (
       <div className="mx-auto grid max-w-7xl gap-5 p-5 lg:p-8">
         <h1 className="text-3xl font-semibold tracking-tight">Agencies</h1>
-        <ListPage<{ id: string; name: string }>
+        <SetupTable<Agency>
+          id="agencies"
           noun={{ one: "agency", many: "agencies" }}
-          rows={
-            rows ? hits.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE) : null
-          }
-          total={rows ? hits.length : null}
-          loading={!rows}
-          page={page}
-          onPage={(n) => url.set({ page: n > 1 ? String(n) : null })}
-          q={q}
-          onSearch={(v) =>
-            url.set({ q: v || null, page: null }, { replace: true })
-          }
-          searchPlaceholder="Search agencies"
+          rows={rows}
+          load={(signal) => readAfterRows("/api/v1/partners", signal)}
+          scope={session.profile?.role}
           onAdd={editing ? () => setAdding(true) : undefined}
           rowKey={(r) => r.id}
-          rowHref={(r) => url.hrefWith({ id: r.id, q: null, page: null })}
+          rowHref={(r) => url.hrefWith({ id: r.id })}
           columns={[
-            {
-              key: "name",
-              label: "Agency",
-              primary: true,
-              render: (r) => r.name,
-              text: (r) => r.name,
-            },
-            {
-              key: "edit",
-              label: "",
-              align: "right",
-              render: () =>
-                editing ? (
-                  <span className="inline-flex min-h-9 items-center rounded-[10px] border border-border px-3 text-sm font-medium">
-                    Edit
-                  </span>
-                ) : null,
-            },
+            setupColumn("name", "Agency", (r) => r.name, { primary: true }),
+            setupColumn("code", "Code", (r) => r.code),
+            setupColumn(
+              "status",
+              "Status",
+              (r) => r.status?.replace(/^./, (v) => v.toUpperCase()),
+              { filter: true },
+            ),
+            setupColumn("branch", "Branch", (r) => r.branch_name, {
+              filter: true,
+            }),
+            setupColumn("staff", "Staff", (r) => r.staff_count),
+            setupColumn("stores", "Stores", (r) => r.store_count),
+            setupColumn("updated", "Updated", (r) => r.updated_at, {
+              filter: "date",
+            }),
+            setupColumn("next", "Next step", () => "Review work and billing"),
           ]}
+          rowEnd={
+            editing
+              ? (r) => (
+                  <Link
+                    className={button}
+                    href={url.hrefWith({ id: r.id, tab: "setup" })}
+                  >
+                    Edit
+                  </Link>
+                )
+              : undefined
+          }
         />
         {addDrawer}
       </div>

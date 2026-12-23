@@ -7,6 +7,29 @@ import {
 } from "./visit-frequency";
 import { CustomerListView, customerColumns } from "./customer-list";
 import { indexReference, type CustomerRow } from "./model";
+it("SP-0422 keeps balance cents and raw date/money sort values in separate columns", () => {
+  const columns = customerColumns(indexReference([]));
+  const row = {
+    balanceCentavos: 789,
+    lastVisitAt: Date.parse("2026-12-22T03:00:00Z"),
+    lastOrderAt: Date.parse("2026-12-21T03:00:00Z"),
+  } as CustomerRow;
+  const balance = columns.find((c) => c.key === "balance")!;
+  expect(balance.text!(row)).toBe(
+    new Intl.NumberFormat("en-PH", {
+      style: "currency",
+      currency: "PHP",
+    }).format(789 / 100),
+  );
+  expect(balance.sortValue!(row)).toBe(789);
+  expect(columns.find((c) => c.key === "lastVisit")!.sortValue!(row)).toBe(
+    row.lastVisitAt,
+  );
+  expect(columns.find((c) => c.key === "lastOrder")!.sortValue!(row)).toBe(
+    row.lastOrderAt,
+  );
+  expect(balance.text!({ ...row, balanceCentavos: null })).toBe("Not recorded");
+});
 
 const state = vi.hoisted(() => ({
   values: [] as unknown[],

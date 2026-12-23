@@ -3,8 +3,9 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { Card, FormField, Notice } from "@sunpride/ui";
-import { mutate, useApi, useLive } from "../lib/api";
+import { apiFetch, mutate, useApi, useLive } from "../lib/api";
 import { api, useQuery } from "./master-data/api";
+import { SetupTable, setupColumn } from "./list-page/setup-table";
 
 export type TerritoryReason = { id: string; name: string; version: number };
 const button =
@@ -118,41 +119,52 @@ export function TerritoryReasonsAdmin() {
           <p>Loading reasons…</p>
         ) : (
           <>
-            <button
-              type="button"
-              className={button}
-              disabled={busy}
-              onClick={() => {
+            <SetupTable<TerritoryReason>
+              id="territory-reasons"
+              noun={{ one: "reason", many: "reasons" }}
+              rows={reasons.data.rows}
+              rowKey={(r) => r.id}
+              load={async (signal) =>
+                (
+                  await apiFetch<{ rows: TerritoryReason[] }>(
+                    "/api/v1/territories/reasons",
+                    { signal },
+                  )
+                ).rows
+              }
+              columns={[
+                setupColumn("name", "Reason", (r) => r.name, { primary: true }),
+                setupColumn("version", "Revision", (r) => r.version),
+                setupColumn("status", "Status", () => "Active", {
+                  filter: true,
+                }),
+                setupColumn(
+                  "next",
+                  "Next step",
+                  () => "Use for territory changes",
+                ),
+              ]}
+              onAdd={() => {
                 setCurrent(undefined);
                 setRequestKey(undefined);
                 setError("");
-                setFormRevision((value) => value + 1);
+                setFormRevision((v) => v + 1);
               }}
-            >
-              Add territory reason
-            </button>
-            <ul className="grid gap-2">
-              {reasons.data.rows.map((reason) => (
-                <li
-                  key={reason.id}
-                  className="flex flex-wrap items-center justify-between gap-2"
+              rowEnd={(r) => (
+                <button
+                  className={button}
+                  aria-label={`Edit ${r.name}`}
+                  disabled={busy}
+                  onClick={() => {
+                    setCurrent(r);
+                    setRequestKey(undefined);
+                    setError("");
+                  }}
                 >
-                  <span>{reason.name}</span>
-                  <button
-                    type="button"
-                    className={button}
-                    disabled={busy}
-                    onClick={() => {
-                      setCurrent(reason);
-                      setRequestKey(undefined);
-                      setError("");
-                    }}
-                  >
-                    Edit {reason.name}
-                  </button>
-                </li>
-              ))}
-            </ul>
+                  Edit
+                </button>
+              )}
+            />
             <form
               data-telemetry-id="territory_reasons"
               key={`${current?.id ?? "new"}:${formRevision}`}

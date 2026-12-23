@@ -17,9 +17,9 @@ vi.mock("../../../lib/auth", () => ({
   }),
 }));
 vi.mock("../../../lib/api", () => ({
-  useApi: (key: unknown, path: string) => {
+  useApi: (key: unknown, path: unknown) => {
     state.reads(key, path);
-    return path.includes("/customers/drafts")
+    return typeof path === "string" && path.includes("/customers/drafts")
       ? {
           data: state.total === undefined ? undefined : { total: state.total },
           error: state.error,

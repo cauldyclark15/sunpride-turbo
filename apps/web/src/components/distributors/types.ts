@@ -1,4 +1,6 @@
 export type Partner = {
+  staff_count?: number;
+  store_count?: number;
   id: string;
   code: string;
   name: string;

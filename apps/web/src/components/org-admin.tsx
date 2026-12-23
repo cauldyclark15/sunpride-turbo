@@ -6,10 +6,7 @@ import { api } from "./master-data/api";
 import type { Doc, Id } from "./master-data/model";
 import {
   Card,
-  DataTable,
-  EmptyPanel,
   FormField,
-  Pager,
   StatusPill,
   WorkspaceIcon,
   type DataColumn,
@@ -17,7 +14,8 @@ import {
 import { useMutation, useQuery } from "./master-data/api";
 import type { FunctionArgs } from "./master-data/api";
 import { useState, type FormEvent } from "react";
-import { SetupSearch } from "./master-data/setup-health";
+import { apiFetch } from "../lib/api";
+import { SetupTable, setupColumn } from "./list-page/setup-table";
 import {
   formatManilaDate,
   futureManilaDateToUtcMs,
@@ -157,8 +155,6 @@ export async function performOrgAction(
 }
 
 export function OrgAdmin() {
-  const [search, setSearch] = useState<string | undefined>(undefined);
-  const [page, setPage] = useState(1);
   const permissions = useQuery(api.lib.capabilities.currentPermissions, {});
   const canManage = permissions?.capabilities.includes("admin.manage") ?? false;
   const [asOf, setAsOf] = useState(() => Date.now());
@@ -279,7 +275,7 @@ export function OrgAdmin() {
       label: "Actions",
       align: "right",
       render: (row) => (
-        <div className="flex flex-nowrap justify-end gap-2">
+        <div className="flex max-w-full flex-wrap gap-2 sm:flex-nowrap sm:justify-end">
           {(["create", "edit", "reparent", "deactivate"] as const).map(
             (action) => (
               <Button
@@ -330,21 +326,6 @@ export function OrgAdmin() {
         label="Organization"
         icon={<WorkspaceIcon name="admin" />}
         count={units?.length}
-        actions={
-          <Button
-            variant="primary"
-            isDisabled={!canManage || !!previewDate || !createParent}
-            onPress={() => {
-              if (!createParent) return;
-              setChoice({ unit: createParent, action: "create" });
-              setTypeCode("");
-              setError("");
-              setNotice("");
-            }}
-          >
-            Add entry
-          </Button>
-        }
         flush
       >
         <div className="border-b border-separator px-4 py-3">
@@ -366,48 +347,73 @@ export function OrgAdmin() {
             </p>
           ) : null}
         </div>
-        {units === undefined ? (
-          <p className="p-4 text-sm text-muted">Loading organization…</p>
-        ) : (
-          <DataTable
-            bare
-            rows={rows
-              .filter(
-                (row) =>
-                  !search ||
-                  `${row.name} ${row.code}`
-                    .toLowerCase()
-                    .includes(search.toLowerCase()),
-              )
-              .slice((page - 1) * 25, page * 25)}
-            columns={columns}
-            empty={<EmptyPanel title="No organization entries" />}
-          />
-        )}
-        <SetupSearch
-          label="Search organization"
-          value={search ?? ""}
-          onChange={(value) => {
-            setSearch(value);
-            setPage(1);
-          }}
-        />
-        <Pager
-          label="Organization pages"
-          page={page}
-          canPrevious={page > 1}
-          canNext={
-            page * 25 <
-            rows.filter(
-              (row) =>
-                !search ||
-                `${row.name} ${row.code}`
-                  .toLowerCase()
-                  .includes(search.toLowerCase()),
-            ).length
+        <SetupTable<(typeof rows)[number]>
+          id="organization"
+          noun={{ one: "entry", many: "entries" }}
+          rows={units ? rows : null}
+          rowKey={(r) => r._id}
+          load={async (signal) =>
+            (
+              await apiFetch<Unit[]>("/api/v1/org/tree", {
+                query: { asOf },
+                signal,
+              })
+            ).map((u) => ({ ...u, id: u._id, depth: depthOf(u) }))
           }
-          onPrevious={() => setPage((old) => old - 1)}
-          onNext={() => setPage((old) => old + 1)}
+          scope={JSON.stringify([permissions, asOf])}
+          columns={[
+            {
+              ...setupColumn<(typeof rows)[number]>(
+                "name",
+                "Name",
+                (r) => r.name,
+                { primary: true },
+              ),
+              render: (r) => (
+                <span
+                  data-depth={r.depth}
+                  style={{ paddingInlineStart: `${r.depth * 12}px` }}
+                >
+                  {r.name}
+                </span>
+              ),
+            },
+            setupColumn("code", "Code", (r) => r.code),
+            setupColumn(
+              "type",
+              "Type",
+              (r) => typeLabel(r.typeCode, unitTypes),
+              { filter: true },
+            ),
+            setupColumn(
+              "parent",
+              "Branch or area",
+              (r) =>
+                units?.find((u) => u._id === r.parentId)?.name ?? "Company",
+              { filter: true },
+            ),
+            setupColumn("status", "Status", (r) => formatStatus(r.status), {
+              filter: true,
+            }),
+            setupColumn("from", "Effective", (r) => r.effectiveFrom, {
+              filter: "date",
+            }),
+            setupColumn("to", "Ends", (r) => r.effectiveTo, { filter: "date" }),
+            setupColumn("next", "Next step", () =>
+              previewDate ? "Clear date to edit" : "Review organization",
+            ),
+          ]}
+          rowEnd={(r) => columns.find((c) => c.key === "actions")?.render(r)}
+          onAdd={
+            canManage && !previewDate && createParent
+              ? () => {
+                  setChoice({ unit: createParent, action: "create" });
+                  setTypeCode("");
+                  setError("");
+                  setNotice("");
+                }
+              : undefined
+          }
         />
       </Card>
       {choice ? (

@@ -27,6 +27,13 @@ const state = vi.hoisted(() => ({
     onPress?: () => void;
   }[],
 }));
+vi.mock("./list-page/table-location", () => ({
+  useTableLocation: () =>
+    new URLSearchParams(
+      state.noSalesperson ? "territories.salesperson=No salesperson" : "",
+    ),
+  setTableLocation: vi.fn(),
+}));
 vi.mock("./master-data/api", async (original) => ({
   ...(await original<typeof import("./master-data/api")>()),
   useQuery: (ref: unknown, args: unknown) => {
@@ -46,6 +53,21 @@ vi.mock("./master-data/api", async (original) => ({
       return (
         state.assigned[(args as { territoryId: string }).territoryId] ?? []
       );
+    if (
+      name === "territories/queries:list" &&
+      Object.keys(state.assigned).length
+    ) {
+      const result = state.values[name] as { page: { _id: string }[] };
+      return {
+        ...result,
+        page: result.page.map((row) => ({
+          ...row,
+          salespersonNames: state.assigned[row._id]?.length
+            ? "Assigned salesperson"
+            : undefined,
+        })),
+      };
+    }
     return state.values[name];
   },
   useMutation: () => vi.fn(),
@@ -76,7 +98,7 @@ vi.mock("react", async (original) => {
       }
       if (initial === "") {
         state.emptyIndex++;
-        if (state.emptyIndex === 3 && state.effectiveDate)
+        if (state.emptyIndex === 4 && state.effectiveDate)
           return [state.effectiveDate, vi.fn()];
         if (state.error) return [state.error, vi.fn()];
       }
@@ -547,41 +569,41 @@ describe("unmounted territory and route administration", () => {
           call.name === "territories/queries:salespeopleAt" &&
           call.args !== "skip",
       ),
-    ).toHaveLength(2);
+    ).toHaveLength(0);
   });
   it("renders scoped territory list and owner detail, with capability-gated controls", () => {
     const html = render(createElement(TerritoryAdmin));
     expect(html).toContain("Metro territory");
-    expect(html).toContain("No salesperson assigned");
-    expect(html).toMatch(
-      /Metro territory<\/div><div[^>]*>Location · No salesperson<\/div>/,
-    );
+    expect(html).toContain("No salesperson");
+    expect(html).toContain("Salesperson");
+    expect(html).toContain("Type");
+    expect(html).toContain("Location");
     expect(state.calls).toContainEqual({
       name: "territories/queries:list",
-      args: { paginationOpts: { numItems: 25, cursor: null } },
+      args: { allPages: true },
     });
     state.values["lib/capabilities:currentPermissions"] = {
       capabilities: ["territory.read"],
       scopeUnitIds: [],
     };
-    expect(html).toContain(">Add territory</button>");
+    expect(html).toContain('data-testid="list-add"');
     expect(html).toMatch(/>Edit<\/button>/);
     // without territory.manage there is nothing to add (permission unchanged)
     expect(render(createElement(TerritoryAdmin))).not.toContain(
-      "Add territory",
+      'data-testid="list-add"',
     );
   });
   it("lists all routes before a territory is picked, with Add route enabled and Edit per row", () => {
     state.mode = "route";
     const html = render(createElement(RouteAdmin));
-    expect(html).toContain("All territories");
+    expect(html).toContain("Territory");
     expect(html).toContain("Monday beat");
-    expect(html).toMatch(/<button[^>]*>Add route<\/button>/);
-    expect(html).not.toMatch(/disabled=""[^>]*>Add route/);
+    expect(html).toContain('data-testid="list-add"');
+    expect(html).not.toMatch(/disabled=""[^>]*data-testid="list-add"/);
     expect(html).toMatch(/>Edit<\/button>/);
     expect(state.calls).toContainEqual({
       name: "territories/routes:list",
-      args: { paginationOpts: { numItems: 25, cursor: null } },
+      args: { allPages: true },
     });
   });
   it("picks the territory inside the Add route form", async () => {
@@ -623,16 +645,15 @@ describe("unmounted territory and route administration", () => {
     expect(html).toContain("Monday beat");
     expect(state.calls).toContainEqual({
       name: "territories/routes:list",
-      args: {
-        territoryId: territory._id,
-        paginationOpts: { numItems: 25, cursor: null },
-      },
+      args: { allPages: true },
     });
     state.values["lib/capabilities:currentPermissions"] = {
       capabilities: ["route.read"],
       scopeUnitIds: [],
     };
-    expect(render(createElement(RouteAdmin))).not.toContain("Add route");
+    expect(render(createElement(RouteAdmin))).not.toContain(
+      'data-testid="list-add"',
+    );
   });
   it("sends create, move and duplicate to correct mutations with reason and Manila UTC instant", async () => {
     const actions = {

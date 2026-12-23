@@ -4,23 +4,15 @@ import { Button } from "@heroui/react";
 import { formatStatus, platformLabel } from "../lib/format";
 import { api } from "./master-data/api";
 import type { Device, Id } from "./master-data/model";
-import { collectExport } from "./master-data/export";
-import { downloadReportCsv, type ReportColumn } from "../lib/report-csv";
-import {
-  Card,
-  CompactQueueRow,
-  ListRow,
-  Notice,
-  Pager,
-  StatusPill,
-  WorkspaceIcon,
-} from "@sunpride/ui";
+import { SetupTable, setupColumn } from "./list-page/setup-table";
+import { readSetupRows } from "./list-page/setup-reader";
+import type { ReportColumn } from "../lib/report-csv";
+import { Card, ListRow, Notice, StatusPill, WorkspaceIcon } from "@sunpride/ui";
 import { useMutation, useQuery } from "./master-data/api";
 import type { FunctionArgs } from "./master-data/api";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { AdminSelectField } from "./org-admin";
 import { processStep, useFormTelemetry } from "../lib/telemetry";
-import { SetupSearch } from "./master-data/setup-health";
 import { StorePosAdmin } from "./storepos/storepos-admin";
 import { WaitingPhones } from "./integrity/fleet";
 import { LatestFieldApp } from "./latest-field-app";
@@ -28,11 +20,9 @@ import { PhoneCode } from "./phone-code";
 import { PhoneCustodyActions } from "./phone-custody-actions";
 import { PhoneControls } from "./phone-controls";
 import { useSetupParam } from "./master-data/location";
-import { rowActionClass } from "./page-visuals";
-import { usePageSelection } from "./list-page/selection";
 
 export type DeviceAction = "suspend" | "revoke" | "reinstate";
-type DeviceStatus = "active" | "suspended" | "revoked";
+type DeviceStatus = Device["status"];
 type DeviceMutations = {
   suspend: (
     args: FunctionArgs<typeof api.mobile.devices.suspend>,
@@ -196,26 +186,12 @@ const operationLabel: Record<string, string> = {
 
 export function DevicesAdmin() {
   const phonePerson = useSetupParam("phonePerson");
-  const [personSearch, setPersonSearch] = useState("");
-  const [search, setSearch] = useState<string | undefined>(undefined);
   const permissions = useQuery(api.lib.capabilities.currentPermissions, {});
   const canManage =
     permissions?.capabilities.includes("phones.manage") ?? false;
-  const [statusFilter, setStatusFilter] = useState<DeviceStatus | "all">("all");
-  const [cursors, setCursors] = useState<(string | null)[]>([null]);
   const devices = useQuery(
     api.mobile.devices.list,
-    canManage
-      ? {
-          ...(search ? { q: search } : {}),
-          ...(personSearch.trim() ? { person: personSearch.trim() } : {}),
-          paginationOpts: {
-            numItems: 25,
-            cursor: cursors[cursors.length - 1] ?? null,
-          },
-          ...(statusFilter === "all" ? {} : { status: statusFilter }),
-        }
-      : "skip",
+    canManage ? { allPages: true } : "skip",
   );
   const [selectedId, setSelectedId] = useState<Id<"registeredDevices"> | null>(
     null,
@@ -232,8 +208,6 @@ export function DevicesAdmin() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [pending, setPending] = useState(false);
-  const [exporting, setExporting] = useState(false);
-  const [exportError, setExportError] = useState("");
   const detailRef = useRef<HTMLElement>(null);
   const formTelemetry = useFormTelemetry(`phone_${action ?? "action"}`, {
     mode: "edit",
@@ -241,15 +215,6 @@ export function DevicesAdmin() {
     required: ["reason"],
   });
   const reportDeviceId = report?.device.deviceId;
-  const rows = (devices?.page ?? []).map((device) => ({
-    ...device,
-    id: device.deviceId,
-  }));
-  const selection = usePageSelection(
-    rows,
-    (row) => row.deviceId,
-    JSON.stringify([search, personSearch.trim(), statusFilter, permissions]),
-  );
 
   useEffect(() => {
     if (selectedId && reportDeviceId === selectedId) {
@@ -322,51 +287,6 @@ export function DevicesAdmin() {
     }
   }
 
-  async function exportPhones() {
-    if (!canManage || exporting || devices === undefined) return;
-    setExporting(true);
-    setExportError("");
-    try {
-      const phones = await collectExport<Device>(api.mobile.devices.list, {
-        ...(search ? { q: search } : {}),
-        ...(personSearch.trim() ? { person: personSearch.trim() } : {}),
-        ...(statusFilter === "all" ? {} : { status: statusFilter }),
-      });
-      downloadReportCsv("phones.csv", phoneExportColumns, phones);
-    } catch {
-      setExportError("Could not download phones. Try again.");
-    } finally {
-      setExporting(false);
-    }
-  }
-
-  function phoneActions(row: Device) {
-    return (
-      <div className="flex flex-wrap justify-end gap-2">
-        {row.status === "suspended" ? (
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-8 whitespace-nowrap"
-            isDisabled={pending}
-            onPress={() => openPhone(row.deviceId, "reinstate")}
-          >
-            Reinstate phone
-          </Button>
-        ) : null}
-        <Button
-          size="sm"
-          variant="outline"
-          className="h-8 whitespace-nowrap"
-          isDisabled={pending}
-          onPress={() => openPhone(row.deviceId)}
-        >
-          View phone
-        </Button>
-      </div>
-    );
-  }
-
   const device = report?.device;
   return (
     <div className="grid gap-4">
@@ -381,178 +301,94 @@ export function DevicesAdmin() {
         <LatestFieldApp />
       </details>
       <div className="grid min-w-0 grid-cols-1 gap-4">
-        <Card
-          label="Phones"
-          icon={<WorkspaceIcon name="mobile" />}
-          count={devices?.page.length}
-          actions={
-            <div className="flex flex-wrap gap-2">
-              <Button
-                variant="outline"
-                className="min-h-11"
-                isDisabled={exporting || devices === undefined}
-                onPress={() => void exportPhones()}
-              >
-                {exporting ? "Preparing CSV…" : "Export all"}
-              </Button>
-              <Button
-                variant="outline"
-                className="min-h-11"
-                isDisabled={exporting || selection.chosen.length === 0}
-                onPress={() =>
-                  downloadReportCsv(
-                    "phones.csv",
-                    phoneExportColumns,
-                    selection.chosen,
-                  )
-                }
-              >
-                Export selected
-              </Button>
-              <a
-                className="inline-flex min-h-11 items-center rounded-lg border border-border px-4 text-sm font-medium"
-                href="#waiting-phones"
-              >
-                Register a phone
-              </a>
-            </div>
-          }
-          flush
-        >
-          {exportError ? (
-            <p role="alert" className="px-4 pt-3 text-sm text-danger">
-              {exportError}
-            </p>
-          ) : null}
-          <p className="px-4 pt-3 text-sm text-muted">
-            Click a row to open the phone and its person. Export all includes
-            every page in this list. Selections stay as you change pages.
-          </p>
-          {selection.chosen.length ? (
-            <div
-              className="flex items-center gap-3 px-4 pt-3 text-sm"
-              aria-live="polite"
-            >
-              <span>{selection.chosen.length} selected</span>
-              <Button
-                variant="outline"
-                onPress={() => selection.setPicked(new Set())}
-              >
-                Clear selection
-              </Button>
-            </div>
-          ) : null}
-          <div className="grid items-end gap-3 border-b border-separator p-4 sm:grid-cols-3">
-            <SetupSearch
-              label="Search phones"
-              value={search ?? ""}
-              onChange={(value) => {
-                setSearch(value);
-                setCursors([null]);
-              }}
-            />
-            <label className="grid gap-1 text-xs text-muted">
-              Person
-              <input
-                type="search"
-                aria-label="Person"
-                value={personSearch}
-                placeholder="Search by name"
-                onChange={(event) => {
-                  setPersonSearch(event.target.value);
-                  setCursors([null]);
-                }}
-                className="min-h-10 rounded-[10px] border border-border bg-surface px-3 text-sm text-foreground"
-              />
-            </label>
-            <AdminSelectField
-              label="Status"
-              value={statusFilter}
-              onChange={(value) => {
-                setStatusFilter((value || "all") as DeviceStatus | "all");
-                setCursors([null]);
-              }}
-              options={[
-                { id: "all", label: "All phones" },
-                { id: "active", label: "Active" },
-                { id: "suspended", label: "Suspended" },
-                { id: "revoked", label: "Revoked" },
-              ]}
-            />
-          </div>
-          {devices === undefined ? (
-            <p className="p-4 text-sm text-muted">Loading phones…</p>
-          ) : rows.length ? (
-            <>
-              <label className="flex min-h-11 items-center gap-3 border-b border-separator px-4 text-sm text-muted">
-                <input
-                  type="checkbox"
-                  aria-label="Select all phones on this page"
-                  checked={selection.allPicked}
-                  onChange={selection.togglePage}
-                  className="size-4"
-                />
-                Select all on this page
-              </label>
-              <ul
-                aria-label="Registered phones"
-                className="divide-y divide-separator"
-              >
-                {rows.map((row) => (
-                  <li
-                    key={row.id}
-                    className="grid min-w-0 grid-cols-[2.5rem_minmax(0,1fr)_auto] items-start"
-                  >
-                    <input
-                      type="checkbox"
-                      aria-label={`Select ${row.employeeName || "Unassigned phone"} · ${row.inventoryTag}`}
-                      checked={selection.picked.has(row.deviceId)}
-                      onChange={() => selection.toggle(row.deviceId)}
-                      className="ml-4 mt-5 size-4"
-                    />
-                    <button
-                      type="button"
-                      aria-label={`Open phone for ${row.employeeName || "Unassigned phone"} · ${row.inventoryTag}`}
-                      disabled={pending}
-                      onClick={() => openPhone(row.deviceId)}
-                      className="min-w-0 text-left hover:bg-default-soft disabled:opacity-40"
-                    >
-                      <CompactQueueRow
-                        name={row.employeeName || "Unassigned phone"}
-                        meta={`${platformLabel(row.platform)} · ${row.model}`}
-                        amount=""
-                        age={row.lost ? "Lost" : formatStatus(row.status)}
-                        action={<span className={rowActionClass}>Open</span>}
-                      />
-                    </button>
-                    <div className="px-3 pt-3">{phoneActions(row)}</div>
-                    <div className="col-start-2 col-end-4 grid gap-1 px-4 pb-3 text-xs text-muted">
-                      <PhoneCode value={row.inventoryTag} />
-                      <span>
-                        Last contact: {formatManilaDateTime(row.lastSeenAt)}
-                      </span>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </>
-          ) : (
-            <p className="p-4 text-sm text-muted">
-              {devices.isDone
-                ? "No phones. Ask the person to sign in, then register their phone above."
-                : "No phones on this page. Try the next page."}
-            </p>
-          )}
-          <Pager
-            label="Phone pages"
-            page={cursors.length}
-            canPrevious={cursors.length > 1}
-            canNext={!!devices && !devices.isDone}
-            onPrevious={() => setCursors((old) => old.slice(0, -1))}
-            onNext={() => {
-              if (devices && !devices.isDone)
-                setCursors((old) => [...old, devices.continueCursor]);
-            }}
+        <Card label="Phones" icon={<WorkspaceIcon name="mobile" />}>
+          <a
+            className="inline-flex min-h-11 items-center underline"
+            href="#waiting-phones"
+          >
+            Register a phone
+          </a>
+          <SetupTable<Device>
+            id="phones"
+            noun={{ one: "phone", many: "phones" }}
+            rows={devices?.page ?? null}
+            rowKey={(r) => r.deviceId}
+            load={(signal) =>
+              readSetupRows(api.mobile.devices.list, {}, signal)
+            }
+            scope={JSON.stringify(permissions)}
+            onRow={(r) => openPhone(r.deviceId)}
+            columns={[
+              setupColumn(
+                "person",
+                "Person",
+                (r) => r.employeeName ?? "Unassigned phone",
+                { primary: true, filter: true },
+              ),
+              setupColumn("code", "Phone code", (r) => r.inventoryTag),
+              setupColumn("model", "Model", (r) => r.model, { filter: true }),
+              setupColumn(
+                "platform",
+                "Platform",
+                (r) => platformLabel(r.platform),
+                { filter: true },
+              ),
+              setupColumn("os", "Operating system", (r) => r.osVersion),
+              setupColumn("branch", "Branch", (r) => r.branchName, {
+                filter: true,
+              }),
+              setupColumn(
+                "app",
+                "App",
+                (r) =>
+                  r.allowedApp?.startsWith("field-") ? "Field app" : "Van app",
+                { filter: true },
+              ),
+              setupColumn("version", "App version", (r) => r.appVersion, {
+                filter: true,
+              }),
+              setupColumn("contact", "Last contact", (r) => r.lastSeenAt, {
+                filter: "date",
+              }),
+              setupColumn(
+                "waiting",
+                "Waiting items",
+                (r) => r.waitingItems ?? "Not reported",
+              ),
+              setupColumn(
+                "checked",
+                "Waiting count checked",
+                (r) => r.waitingCheckedAt,
+                { filter: "date" },
+              ),
+              setupColumn("status", "Status", (r) => formatStatus(r.status), {
+                filter: true,
+              }),
+              setupColumn("lost", "Lost", (r) => (r.lost ? "Yes" : "No"), {
+                filter: true,
+              }),
+              setupColumn("next", "Next step", (r) =>
+                r.lost
+                  ? "Review lost phone"
+                  : r.status === "suspended"
+                    ? "Review suspension"
+                    : r.status === "revoked"
+                      ? "Register replacement"
+                      : r.waitingItems
+                        ? "Send waiting work"
+                        : "View phone",
+              ),
+            ]}
+            rowEnd={(r) =>
+              r.status === "suspended" ? (
+                <Button
+                  variant="outline"
+                  onPress={() => openPhone(r.deviceId, "reinstate")}
+                >
+                  Reinstate
+                </Button>
+              ) : undefined
+            }
           />
         </Card>
         {selectedId ? (

@@ -489,7 +489,11 @@ export function ListPage<T>({
   const subgrid = "sm:col-span-full sm:[grid-template-columns:subgrid]";
 
   return (
-    <div className="grid gap-4 pb-20 text-foreground sm:pb-0">
+    <div
+      data-testid="list-page"
+      data-table-id={stateKey ?? exportName ?? noun.many}
+      className="grid gap-4 pb-20 text-foreground sm:pb-0"
+    >
       {children}
       <div className="grid grid-cols-2 items-center gap-3 sm:flex">
         <SearchBox q={q} placeholder={searchPlaceholder} onSearch={onSearch} />
