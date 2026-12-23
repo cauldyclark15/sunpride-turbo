@@ -2,6 +2,7 @@
 import type { IssueDetail, IssueHistorySummary } from "./model";
 import { AttachmentRenderer } from "./attachment-renderer";
 import { IssueTimestamp } from "./issue-timestamp";
+import { ProofContent } from "./how-to-test";
 
 export function IssueHistoryCounts({
   summary,
@@ -32,6 +33,21 @@ export function IssueHistoryCounts({
 export function IssueHistory({ detail }: { detail: IssueDetail }) {
   return (
     <section aria-label="Issue history" className="grid min-w-0 gap-4">
+      {detail.proofHistory?.length ? (
+        <section aria-label="Earlier test steps" className="grid gap-3">
+          <h3 className="font-medium">Earlier test steps and proof</h3>
+          {detail.proofHistory.map((p) => (
+            <details key={p.id} className="rounded-xl border border-border p-3">
+              <summary className="cursor-pointer text-sm">
+                Version {p.version} · <IssueTimestamp value={p.createdAt} />
+              </summary>
+              <div className="mt-3">
+                <ProofContent proof={p} />
+              </div>
+            </details>
+          ))}
+        </section>
+      ) : null}
       <IssueHistoryCounts summary={detail.issue.historySummary} showZero />
       <p className="text-xs text-muted">
         Oldest first. Only recorded moves are shown; earlier moves, names or

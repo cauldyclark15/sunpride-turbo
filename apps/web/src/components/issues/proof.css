@@ -1,0 +1,70 @@
+.issue-proof-viewer {
+  width: min(1200px, 96vw);
+  max-width: 96vw;
+  max-height: 96dvh;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--foreground);
+  overflow: auto;
+}
+.issue-proof-viewer::backdrop {
+  background: rgb(0 0 0 / 70%);
+}
+@media print {
+  body:has(.issue-proof-print-target)
+    *:not(:has(.issue-proof-print-target)):not(.issue-proof-print-target):not(
+      .issue-proof-print-target *
+    ) {
+    display: none !important;
+  }
+  body:has(.issue-proof-print-target) *:has(.issue-proof-print-target) {
+    display: block !important;
+    position: static !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  .issue-proof-file button:has(img) {
+    display: block !important;
+  }
+  body:has(.issue-how-to-test) {
+    color: black;
+    background: white;
+  }
+  .issue-how-to-test {
+    display: grid !important;
+    overflow: visible !important;
+  }
+  .issue-how-to-test section {
+    border: 0;
+    padding: 0;
+  }
+  .issue-proof-controls,
+  .issue-proof-viewer,
+  .issue-how-to-test button,
+  .issue-how-to-test video {
+    display: none !important;
+  }
+  .issue-proof-file img {
+    width: 100%;
+    height: auto;
+    max-height: 130mm;
+    object-fit: contain;
+  }
+  .issue-how-to-test li,
+  .issue-proof-file {
+    break-inside: avoid;
+  }
+  .issue-side-panel[open] {
+    position: static;
+    width: 100%;
+    height: auto;
+    max-height: none;
+    overflow: visible;
+  }
+}

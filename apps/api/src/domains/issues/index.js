@@ -9,6 +9,7 @@ import * as S from "./service.js";
 import { board, detail } from "./queries.js";
 import { installUploads } from "./uploads.js";
 import * as P from "./planning.js";
+import { saveProof, retainProofFiles } from "./proof.js";
 
 /** @typedef {import('../../core/context.js').Ctx} Ctx */
 /** @param {import('../../core/router.js').Router} router @param {any} platform */
@@ -274,6 +275,7 @@ export function install(router, platform) {
       a,
       true,
     );
+    await retainProofFiles(db, c.id, true);
     await db`delete from issue_attachments where comment_id=${c.id}`;
     await db`update issue_comments set deleted_at=now() where id=${c.id}`;
     await S.refreshCounts(db, i.id, a);
@@ -285,6 +287,7 @@ export function install(router, platform) {
       await db`select * from issue_attachments where id=${S.uuid(b.attachmentId)}`;
     if (!f) throw new ApiError("not_found", 404, "Attachment not found");
     const { issue: i } = await S.ownComment(db, f.comment_id, a, true);
+    await retainProofFiles(db, f.id);
     await db`delete from issue_attachments where id=${f.id}`;
     await S.refreshCounts(db, i.id, a);
     await S.activity(db, a, i.id, "attachment_removed", { note: f.file_name });
@@ -321,6 +324,12 @@ export function install(router, platform) {
   command("planning/review", "issues.write", async (db, b, a) => {
     const result = await P.review(db, b, a);
     await changed(db, { id: result.issueId, number: result.number });
+    return result;
+  });
+  command("proof/save", "issues.triage", async (db, b, a) => {
+    const result = await saveProof(db, b, a);
+    if (result.changed)
+      await changed(db, { id: result.issueId, number: result.number });
     return result;
   });
   installUploads(router);

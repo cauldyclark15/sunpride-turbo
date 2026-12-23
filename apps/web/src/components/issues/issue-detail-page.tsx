@@ -44,6 +44,7 @@ import { AttachmentRenderer } from "./attachment-renderer";
 import { IssuePriorityPill, IssueStatusPill } from "./issue-pills";
 import { IssueTimestamp } from "./issue-timestamp";
 import { IssueHistory } from "./issue-history";
+import { HowToTest } from "./how-to-test";
 
 type Comment = IssueDetail["comments"][number];
 type EditFields = {
@@ -491,6 +492,14 @@ function IssueDetailContent({
       ) : null}
       <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="grid min-w-0 content-start gap-4">
+          <HowToTest
+            key={detail.proof?.version ?? 0}
+            proof={detail.proof}
+            title={`${detail.key} · ${issue.title}`}
+            issueId={issue._id}
+            access={access}
+            archived={issue.archived}
+          />
           <Card label="Issue details">
             {editing && triage ? (
               <IssueEditor

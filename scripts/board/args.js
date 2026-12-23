@@ -21,6 +21,7 @@ const OPTIONS = {
   ],
   move: ["status", "comment"],
   comment: ["body"],
+  proof: ["file", "apply"],
 };
 
 /** Require a timestamp with an explicit timezone, not Date.parse's local-time guesses.
@@ -58,7 +59,7 @@ function choice(value, allowed, flag) {
 export function parseCommand(args) {
   const [command, ...rest] = args;
   if (!Object.hasOwn(OPTIONS, command ?? ""))
-    throw invalid("Use list, show, comments, create, move or comment");
+    throw invalid("Use list, show, comments, create, move, comment or proof");
   /** @type {Record<string,string>} */
   const values = {};
   /** @type {string[]} */
@@ -69,7 +70,7 @@ export function parseCommand(args) {
       options: Object.fromEntries(
         OPTIONS[/** @type {keyof typeof OPTIONS} */ (command)].map((name) => [
           name,
-          { type: "string", multiple: true },
+          { type: name === "apply" ? "boolean" : "string", multiple: true },
         ]),
       ),
       strict: true,
@@ -84,7 +85,7 @@ export function parseCommand(args) {
   } catch (e) {
     throw invalid(e instanceof Error ? e.message : "Invalid arguments");
   }
-  const keyed = ["show", "move", "comment"].includes(command);
+  const keyed = ["show", "move", "comment", "proof"].includes(command);
   if (positionals.length !== (keyed ? 1 : 0))
     throw invalid(
       keyed ? "Exactly one issue key is required" : "Unexpected argument",
@@ -102,11 +103,13 @@ export function parseCommand(args) {
       ? ["title", "area", "priority"]
       : command === "move"
         ? ["status"]
-        : command === "comment"
-          ? ["body"]
-          : command === "comments"
-            ? ["since"]
-            : [];
+        : command === "proof"
+          ? ["file"]
+          : command === "comment"
+            ? ["body"]
+            : command === "comments"
+              ? ["since"]
+              : [];
   for (const name of required)
     if (!values[name]?.trim()) throw invalid(`--${name} is required`);
   // Validate before opening a database, including when --ref would replay a create.
@@ -141,6 +144,7 @@ export function parseCommand(args) {
   return {
     command,
     key,
+    apply: Boolean(values.apply),
     values,
     statuses,
     limit,

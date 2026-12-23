@@ -165,6 +165,13 @@ export function IssuesBoard({
                             </p>
                           </div>
                         </div>
+                        <p className="text-xs text-muted">
+                          {issue.hasTestSteps ? "Steps added" : "No steps yet"}{" "}
+                          ·{" "}
+                          {issue.hasTestProof
+                            ? "Proof attached"
+                            : "No proof yet"}
+                        </p>
                         <div className="flex flex-wrap gap-1.5">
                           <span className="rounded-md bg-default-soft px-2 py-0.5 text-xs text-muted">
                             {issue.area}

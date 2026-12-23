@@ -14,11 +14,22 @@ import { SprintReviewPage } from "./sprint-review";
 import { ProjectIssuesPage, PlanningList } from "./projects-page";
 
 const state = vi.hoisted(() => ({
+  reviewChoice: null as "pass" | "fail" | null,
   section: "current",
   params: "",
   planning: undefined as Planning | undefined,
   detail: undefined as SprintDetail | undefined,
 }));
+vi.mock("react", async (original) => {
+  const actual = await original<typeof import("react")>();
+  return {
+    ...actual,
+    useState: (initial: unknown) =>
+      actual.useState(
+        initial === null && state.reviewChoice ? state.reviewChoice : initial,
+      ),
+  };
+});
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
   useSearchParams: () =>
@@ -174,6 +185,7 @@ const planning: Planning = {
   ],
 };
 beforeEach(() => {
+  state.reviewChoice = null;
   state.section = "current";
   state.params = "";
   state.planning = planning;
@@ -295,6 +307,7 @@ it("wave page shows its source features, issue progress and sprint links", () =>
   expect(html).toContain("Sprints that worked on this wave");
 });
 it("review renders Pass/Fail, steps, video and pictures with a full export and print summary", () => {
+  state.reviewChoice = "fail";
   const d = {
     ...detail,
     issues: [

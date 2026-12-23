@@ -118,7 +118,7 @@ vi.mock("react", async (original) => {
       if (value === false) {
         state.booleanHook++;
         if (state.editing && state.booleanHook === 1) value = true;
-        if (state.editingComment && state.booleanHook === 3) value = true;
+        if (state.editingComment && state.booleanHook === 5) value = true;
       }
       if (value === "" && state.inputText) value = state.inputText;
       if (value === "Confirmed in QA" && state.commentBody)

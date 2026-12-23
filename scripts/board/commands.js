@@ -8,6 +8,7 @@ import { publish } from "../../apps/api/src/core/realtime.js";
 import { recordChange } from "../../apps/api/src/core/sync.js";
 import * as S from "../../apps/api/src/domains/issues/service.js";
 import { HERMES_EMAIL, HERMES_NAME, readBoard } from "./read.js";
+import { runProof } from "./proof.js";
 
 /** Called under the HTTP board lock. Never reactivate a disabled system identity.
  * @param {import('../../packages/db/src/client.js').Db} db
@@ -51,6 +52,7 @@ async function hermes(db) {
  * @param {ReturnType<import('./args.js').parseCommand>} input
  * @param {Record<string,string|undefined>} [env] */
 export async function runBoard(db, input, env = process.env) {
+  if (input.command === "proof") return runProof(db, input, hermes, env);
   const write = ["create", "move", "comment"].includes(input.command);
   const result = await tx(db, async (t) => {
     await t`select pg_advisory_xact_lock(hashtext('sunpride:issues'))`;

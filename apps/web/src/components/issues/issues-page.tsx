@@ -32,6 +32,7 @@ const initialFilters = {
   reporter: "",
   milestone: "",
   archived: false,
+  proof: "",
   attention: "",
 };
 const ISSUE_VIEWS = ["board", "list"] as const;
@@ -49,6 +50,7 @@ export function IssuesPage() {
     canRead
       ? {
           archived: filters.archived,
+          proof: filters.proof || undefined,
           attention: filters.attention || undefined,
           search: search || undefined,
           area: filters.area || undefined,
@@ -336,6 +338,18 @@ export function IssuesPage() {
           ].map((milestone) => (
             <option key={milestone}>{milestone}</option>
           ))}
+        </select>
+        <select
+          aria-label="Filter test steps and proof"
+          value={filters.proof}
+          onChange={(e) => filter("proof", e.target.value)}
+        >
+          <option value="">All test instructions</option>
+          <option value="steps">Steps added</option>
+          <option value="proof">Proof attached</option>
+          <option value="both">Steps and proof added</option>
+          <option value="missing_steps">No steps yet</option>
+          <option value="missing_proof">No proof yet</option>
         </select>
         <select
           aria-label="Issue scope"

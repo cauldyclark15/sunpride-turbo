@@ -2,6 +2,7 @@ import { ApiError, invalid } from "../../core/errors.js";
 import * as S from "./service.js";
 import { issueDto } from "./queries.js";
 import { historySummaries } from "./history.js";
+import { readProofs } from "./proof.js";
 
 /** @typedef {import('@sunpride/db/client').Db} Db */
 /** @typedef {S.Actor} Actor */
@@ -173,8 +174,12 @@ export async function closeSprint(db, b, a) {
 export async function review(db, b, a) {
   const issue = await S.findIssue(db, b.issueId ?? b.number);
   S.requireIssueAccess(issue, a);
-  const s = await sprint(db, b.sprintId);
+  const s =
+    b.sprintId || issue.sprint_id
+      ? await sprint(db, b.sprintId || issue.sprint_id)
+      : null;
   if (
+    s &&
     !(
       await db`select id from issue_sprint_items where sprint_id=${s.id} and issue_id=${issue.id}`
     ).length
@@ -186,12 +191,12 @@ export async function review(db, b, a) {
     db,
     {
       issueId: issue.id,
-      body: `${s.name} review: ${result === "pass" ? "Pass" : "Fail"}${note ? `\n${note}` : ""}`,
+      body: `${s ? `${s.name} review` : "Test review"}: ${result === "pass" ? "Pass" : "Fail"}${note ? `\n${note}` : ""}`,
       uploads: b.uploads,
     },
     a,
   );
-  await db`insert into issue_sprint_reviews(sprint_id,issue_id,result,comment_id) values(${s.id},${issue.id},${result},${c.commentId})`;
+  await db`insert into issue_sprint_reviews(sprint_id,issue_id,result,comment_id) values(${s?.id ?? null},${issue.id},${result},${c.commentId})`;
   await S.moveIssue(
     db,
     issue,
@@ -285,6 +290,7 @@ export async function sprintDetail(db, id, actor) {
   const latest = new Map();
   for (const m of members) latest.set(m.issue_id, m);
   const summaries = await historySummaries(db, [...latest.keys()]);
+  const proofs = await readProofs(db, [...latest.keys()]);
   return {
     sprint: {
       id: s.id,
@@ -297,6 +303,7 @@ export async function sprintDetail(db, id, actor) {
     },
     issues: [...latest.values()].map((m) => ({
       ...issueDto(m),
+      proof: proofs.get(m.issue_id)?.[0] ?? null,
       historySummary: summaries.get(m.issue_id),
       reporterName: m.reporter_name,
       outcome: m.outcome,

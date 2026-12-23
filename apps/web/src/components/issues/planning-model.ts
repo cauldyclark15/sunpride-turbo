@@ -34,6 +34,7 @@ export type SprintReview = {
   attachments: IssueAttachment[];
 };
 export type SprintIssue = IssueCard & {
+  proof?: import("./model").IssueProof | null;
   archived?: boolean;
   outcome: "active" | "finished" | "rolled_over" | "removed";
   exitStatus: IssueStatus | null;

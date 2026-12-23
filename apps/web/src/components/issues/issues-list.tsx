@@ -23,6 +23,7 @@ export function IssuesList({ issues }: { issues: IssueCard[] }) {
             <tr className="h-12 border-b border-separator text-[11px] uppercase tracking-wide text-muted">
               {[
                 "Issue",
+                "How to test",
                 "Area",
                 "Status",
                 "Priority",
@@ -55,6 +56,14 @@ export function IssuesList({ issues }: { issues: IssueCard[] }) {
                       </span>
                     </Link>
                   </td>
+                  <td className="min-w-40 px-4 text-xs">
+                    <span className="block">
+                      {issue.hasTestSteps ? "Steps added" : "No steps yet"}
+                    </span>
+                    <span className="block text-muted">
+                      {issue.hasTestProof ? "Proof attached" : "No proof yet"}
+                    </span>
+                  </td>
                   <td className="px-4">{issue.area}</td>
                   <td className="whitespace-nowrap px-4">
                     <IssueStatusPill status={issue.status} />
@@ -70,7 +79,7 @@ export function IssuesList({ issues }: { issues: IssueCard[] }) {
               ))
             ) : (
               <tr>
-                <td colSpan={6} className="h-32 text-center text-muted">
+                <td colSpan={7} className="h-32 text-center text-muted">
                   No issues match these filters
                 </td>
               </tr>

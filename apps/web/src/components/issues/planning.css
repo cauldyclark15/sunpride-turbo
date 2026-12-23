@@ -30,13 +30,14 @@
     size: A4 portrait;
     margin: 14mm;
   }
-  body:has(.issue-review-print)
+  body:has(.issue-review-print):not(:has(.issue-proof-print-target))
     *:not(:has(.issue-review-print)):not(.issue-review-print):not(
       .issue-review-print *
     ) {
     display: none !important;
   }
-  body:has(.issue-review-print) *:has(.issue-review-print) {
+  body:has(.issue-review-print):not(:has(.issue-proof-print-target))
+    *:has(.issue-review-print) {
     display: block !important;
     position: static !important;
     height: auto !important;

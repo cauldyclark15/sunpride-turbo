@@ -3,6 +3,7 @@ import { roleHas } from "../../core/capabilities.js";
 import * as C from "./constants.js";
 import { enumValue, uuid, requireIssueAccess } from "./service.js";
 import { historySummaries, issueHistory } from "./history.js";
+import { readProofs } from "./proof.js";
 /** @typedef {import('@sunpride/db/client').Db} Db */
 /** @param {any} v */
 const ms = (v) => (v == null ? undefined : new Date(v).getTime());
@@ -31,6 +32,8 @@ export function issueDto(r) {
     archivedAt: ms(r.archived_at),
     commentCount: r.comment_count,
     attachmentCount: r.attachment_count,
+    hasTestSteps: r.test_steps_available ?? false,
+    hasTestProof: r.test_proof_available ?? false,
     createdAt: ms(r.created_at),
     updatedAt: ms(r.updated_at),
     lastCommentAt: ms(r.last_comment_at),
@@ -71,6 +74,14 @@ export async function board(db, filters, actor, agent = false) {
       : uuid(filters.assigneeId);
   const reporterId =
     filters.reporterId == null ? null : uuid(filters.reporterId);
+  const proof =
+    filters.proof == null
+      ? null
+      : enumValue(
+          filters.proof,
+          ["steps", "proof", "both", "missing_steps", "missing_proof"],
+          "test instructions filter",
+        );
   const search = String(filters.search ?? "")
     .trim()
     .toLowerCase();
@@ -86,6 +97,7 @@ export async function board(db, filters, actor, agent = false) {
     and (${filters.milestone ?? null}::text is null or i.milestone=${filters.milestone ?? null})
     and (${reporterId}::uuid is null or i.reporter_id=${reporterId})
     and (${assigneeId}::text is null or (${assigneeId}='unassigned' and i.assignee_id is null) or i.assignee_id::text=${assigneeId})
+    and (${proof}::text is null or (${proof}='steps' and i.test_steps_available) or (${proof}='proof' and i.test_proof_available) or (${proof}='both' and i.test_steps_available and i.test_proof_available) or (${proof}='missing_steps' and not i.test_steps_available) or (${proof}='missing_proof' and not i.test_proof_available))
     and (${search}='' or position(${search} in i.search_text)>0)
     and (${attention}::text is null or (${attention}='urgent' and i.status<>'completed' and i.priority in ('high','critical')) or (${attention}='unassigned' and i.status<>'completed' and i.assignee_id is null) or (${attention}='retest' and i.status='for_retest'))
     order by i.updated_at desc,i.number desc`;
@@ -119,6 +131,7 @@ export async function board(db, filters, actor, agent = false) {
     and (${filters.milestone ?? null}::text is null or i.milestone=${filters.milestone ?? null})
     and (${reporterId}::uuid is null or i.reporter_id=${reporterId})
     and (${assigneeId}::text is null or (${assigneeId}='unassigned' and i.assignee_id is null) or i.assignee_id::text=${assigneeId})
+    and (${proof}::text is null or (${proof}='steps' and i.test_steps_available) or (${proof}='proof' and i.test_proof_available) or (${proof}='both' and i.test_steps_available and i.test_proof_available) or (${proof}='missing_steps' and not i.test_steps_available) or (${proof}='missing_proof' and not i.test_proof_available))
     and (${search}='' or position(${search} in i.search_text)>0)
     and (${attention}::text is null or (${attention}='urgent' and i.status<>'completed' and i.priority in ('high','critical')) or (${attention}='unassigned' and i.status<>'completed' and i.assignee_id is null) or (${attention}='retest' and i.status='for_retest'))`;
   const date = (/** @type {Date|number} */ value) =>
@@ -204,7 +217,10 @@ export async function detail(db, issue, actor) {
     await db`select a.*,coalesce(a.actor_label,p.name,'Agent') as actor_name from issue_activity a left join profiles p on p.id=a.actor_id where a.issue_id=${issue.id} order by a.created_at desc,a.id desc`;
   const historySummary = (await historySummaries(db, [issue.id])).get(issue.id);
   const history = await issueHistory(db, issue.id);
+  const proofs = (await readProofs(db, [issue.id], true)).get(issue.id) ?? [];
   return {
+    proof: proofs.find((/** @type {any} */ p) => p.current) ?? null,
+    proofHistory: proofs.filter((/** @type {any} */ p) => !p.current),
     issue: { ...issueDto(issue), historySummary },
     history,
     key: C.formatIssueKey(issue.number),

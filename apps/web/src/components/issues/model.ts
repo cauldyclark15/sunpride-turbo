@@ -20,6 +20,8 @@ export type IssueHistoryEvent = {
   attachments: IssueAttachment[];
 };
 export type Issue = {
+  hasTestSteps?: boolean;
+  hasTestProof?: boolean;
   historySummary?: IssueHistorySummary;
   _id: string;
   number: number;
@@ -82,7 +84,26 @@ export type IssueAttachment = {
   kind: "image" | "video" | "document";
   url: string | null;
 };
+export type IssueProof = {
+  id: string;
+  version: number;
+  current: boolean;
+  author: string;
+  createdAt: number;
+  summary: string;
+  where: string;
+  sign_in: string;
+  before_you_start: string[];
+  steps: string[];
+  expected: string[];
+  if_fails: string;
+  tested_on: string;
+  not_shown: string;
+  files: (IssueAttachment & { name: string })[];
+};
 export type IssueDetail = {
+  proof?: IssueProof | null;
+  proofHistory?: IssueProof[];
   history?: IssueHistoryEvent[];
   issue: Issue;
   key: string;

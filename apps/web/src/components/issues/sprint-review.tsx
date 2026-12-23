@@ -1,17 +1,10 @@
 "use client";
-import { useRef, useState } from "react";
+import { HowToTest, ProofContent } from "./how-to-test";
+import { IssueReviewActions } from "./issue-review-actions";
 import { Button } from "@heroui/react";
 import type { IssueAccess } from "./model";
 import type { SprintDetail, SprintIssue } from "./planning-model";
 import { reviewCsv } from "./planning-model";
-import { useIssueCommand } from "./data";
-import {
-  ALLOWED_IMAGE_TYPES,
-  ALLOWED_VIDEO_TYPES,
-  errorMessage,
-  MAX_TEXT_LENGTH,
-} from "../../lib/issues";
-import { uploadIssueFiles, selectedFileError } from "./attachment-picker";
 import { AttachmentRenderer } from "./attachment-renderer";
 import { IssueStatusPill } from "./issue-pills";
 import { IssueTimestamp } from "./issue-timestamp";
@@ -40,47 +33,7 @@ export function ReviewIssue({
   onSaved: () => Promise<unknown>;
   onOpen: (number: number) => void;
 }) {
-  const [comment, setComment] = useState("");
-  const [files, setFiles] = useState<File[]>([]);
-  const fileInput = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
-  const lock = useRef(false);
-  const cache = useRef(
-    new Map<File, { storageId: string; fileName: string }>(),
-  );
-  const [error, setError] = useState("");
-  const command = useIssueCommand("planning/review");
   const latest = issue.reviews[0];
-  async function save(result: "pass" | "fail") {
-    if (lock.current) return;
-    const problem = selectedFileError(files, access.maxVideoBytes);
-    if (problem) {
-      setError(problem);
-      return;
-    }
-    lock.current = true;
-    setBusy(true);
-    setError("");
-    try {
-      const uploads = await uploadIssueFiles(
-        files,
-        undefined,
-        cache.current,
-        issue._id,
-      );
-      await command({ issueId: issue._id, sprintId, result, comment, uploads });
-      setComment("");
-      setFiles([]);
-      if (fileInput.current) fileInput.current.value = "";
-      cache.current.clear();
-      await onSaved();
-    } catch (e) {
-      setError(errorMessage(e, "Could not save your check. Try again."));
-    } finally {
-      lock.current = false;
-      setBusy(false);
-    }
-  }
   return (
     <article
       aria-label={`Review ${issue.key}`}
@@ -108,6 +61,23 @@ export function ReviewIssue({
           )}
         </div>
       </header>
+      {access.canWrite && !issue.archived ? (
+        <IssueReviewActions
+          issueId={issue._id}
+          sprintId={sprintId}
+          access={access}
+          onSaved={onSaved}
+        />
+      ) : null}
+      <HowToTest
+        key={issue.proof?.version ?? 0}
+        proof={issue.proof}
+        title={`${issue.key} · ${issue.title}`}
+        issueId={issue._id}
+        access={access}
+        archived={issue.archived}
+        review={false}
+      />
       <IssueHistoryCounts summary={issue.historySummary} />
       {latest ? (
         <div className="grid gap-2 rounded-lg bg-surface-secondary p-3">
@@ -153,66 +123,6 @@ export function ReviewIssue({
             </div>
           ))}
         </details>
-      ) : null}
-      {access.canWrite && !issue.archived ? (
-        <div className="grid gap-3">
-          <label className="grid gap-1 text-sm">
-            Steps followed and result
-            <textarea
-              aria-label={`Steps followed and result for ${issue.key}`}
-              rows={4}
-              maxLength={MAX_TEXT_LENGTH}
-              placeholder={
-                "1. Open the page or app\n2. Follow the steps from the start\n3. Describe what happened"
-              }
-              value={comment}
-              disabled={busy}
-              onChange={(e) => setComment(e.target.value)}
-            />
-          </label>
-          <div className="flex flex-wrap items-center gap-3">
-            <label className="text-sm">
-              Screen recording, screenshot or photo
-              <input
-                ref={fileInput}
-                className="mt-1 block max-w-full text-xs"
-                type="file"
-                accept={[...ALLOWED_IMAGE_TYPES, ...ALLOWED_VIDEO_TYPES].join(
-                  ",",
-                )}
-                multiple
-                disabled={busy}
-                onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
-              />
-            </label>
-            <div className="ml-auto flex gap-2">
-              <Button
-                variant="outline"
-                isDisabled={busy}
-                onPress={() => void save("fail")}
-              >
-                Fail — needs fix
-              </Button>
-              <Button
-                variant="primary"
-                isPending={busy}
-                onPress={() => void save("pass")}
-              >
-                Pass
-              </Button>
-            </div>
-          </div>
-          <p className="text-xs text-muted">
-            Pass marks this issue Done. Fail sends it to Needs fix with your
-            steps and result. Add a recording or picture with either choice.
-            Nothing is approved automatically.
-          </p>
-        </div>
-      ) : null}
-      {error ? (
-        <p role="alert" className="text-sm text-danger">
-          {error}
-        </p>
       ) : null}
     </article>
   );
@@ -284,6 +194,21 @@ export function SprintReviewPage({
         </p>
       )}
       <div className="issue-review-print hidden">
+        {detail.issues.map((issue) => (
+          <section className="issue-how-to-test" key={issue._id}>
+            <h2>
+              {issue.key} · {issue.title}
+            </h2>
+            {issue.proof ? (
+              <ProofContent proof={issue.proof} />
+            ) : (
+              <p>
+                How to test: steps have not been added yet. You can still test
+                this issue.
+              </p>
+            )}
+          </section>
+        ))}
         <h1>Sunpride · {detail.sprint.name} review</h1>
         <p>
           {detail.sprint.startDate} to {detail.sprint.endDate}

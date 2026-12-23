@@ -140,6 +140,10 @@ export function PlanningList({
                   <span className="block truncate" title={i.title}>
                     {i.title}
                   </span>
+                  <span className="block text-xs text-muted">
+                    {i.hasTestSteps ? "Steps added" : "No steps yet"} ·{" "}
+                    {i.hasTestProof ? "Proof attached" : "No proof yet"}
+                  </span>
                   <IssueHistoryCounts summary={i.historySummary} />
                 </span>
               </button>
@@ -209,6 +213,7 @@ export function ProjectIssuesPage() {
   const [area, setArea] = useState("");
   const [priority, setPriority] = useState("");
   const [reporter, setReporter] = useState("");
+  const [proofFilter, setProofFilter] = useState("");
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
@@ -320,6 +325,12 @@ export function ProjectIssuesPage() {
         (!priority || i.priority === priority) &&
         (!reporter || i.reporterId === reporter) &&
         (!status || i.status === status) &&
+        (!proofFilter ||
+          (proofFilter === "steps" && i.hasTestSteps) ||
+          (proofFilter === "proof" && i.hasTestProof) ||
+          (proofFilter === "both" && i.hasTestSteps && i.hasTestProof) ||
+          (proofFilter === "missing_steps" && !i.hasTestSteps) ||
+          (proofFilter === "missing_proof" && !i.hasTestProof)) &&
         (!waveParam || i.waveId === waveParam),
     );
   const backlog = filtered(
@@ -719,6 +730,18 @@ export function ProjectIssuesPage() {
                     ))}
                 </select>
                 <select
+                  aria-label="Filter test steps and proof"
+                  value={proofFilter}
+                  onChange={(e) => setProofFilter(e.target.value)}
+                >
+                  <option value="">All test instructions</option>
+                  <option value="steps">Steps added</option>
+                  <option value="proof">Proof attached</option>
+                  <option value="both">Steps and proof added</option>
+                  <option value="missing_steps">No steps yet</option>
+                  <option value="missing_proof">No proof yet</option>
+                </select>
+                <select
                   aria-label="Filter status"
                   value={status}
                   onChange={(e) => setStatus(e.target.value)}
@@ -738,6 +761,7 @@ export function ProjectIssuesPage() {
                     setPriority("");
                     setReporter("");
                     setStatus("");
+                    setProofFilter("");
                     setWave(null);
                     if (section === "all") setSprint(null);
                   }}
