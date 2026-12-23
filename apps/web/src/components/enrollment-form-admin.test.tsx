@@ -1,11 +1,10 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import {
+  ENROLLMENT_KINDS,
+  validateEnrollment,
+} from "@sunpride/customer-master";
 
-vi.mock("./customers/customer-editor", () => ({
-  useCustomerReference: () => ({
-    index: { all: () => [{ code: "10", name: "Key Accounts" }] },
-  }),
-}));
 vi.mock("../lib/auth", () => ({ usePermissions: () => ({ can: () => true }) }));
 vi.mock("../lib/api", () => ({
   apiFetch: vi.fn(),
@@ -17,13 +16,16 @@ const { FormEditor, ENROLLMENT_SAVED, reorderEnrollment } =
   await import("./enrollment-form-admin");
 
 const field = {
-  key: "cf_size",
+  key: "cf_00000000000000000000000000000001",
   label: "Store size sqm",
   kind: "number",
   choices: [],
   requiredChannels: [],
   requiredTypes: [],
 };
+
+const optionalNotice =
+  "All added questions are optional for every channel and customer type.";
 
 describe("Setup > Enrollment form (SP-0229)", () => {
   it("sits in a Setup card with labelled fields and button-styled actions", () => {
@@ -37,7 +39,50 @@ describe("Setup > Enrollment form (SP-0229)", () => {
       /<button[^>]*class="[^"]*rounded-lg[^"]*"[^>]*>Move up</,
     );
     expect(html).toContain("Field name");
-    expect(html).toContain("Key Accounts");
+    expect(html).toContain(optionalNotice);
+  });
+  it.each([false, true])(
+    "does not offer ineffective requirements for any field type (old settings: %s)",
+    (oldSettings) => {
+      const fields = ENROLLMENT_KINDS.map((kind, i) => ({
+        ...field,
+        key: `cf_${String(i).padStart(32, "0")}`,
+        label: `Sample ${kind}`,
+        kind,
+        choices: kind === "choice" ? ["Small", "Large"] : [],
+        requiredChannels: oldSettings ? ["50"] : [],
+        requiredTypes: oldSettings ? ["Sole Proprietor"] : [],
+      }));
+      const html = renderToStaticMarkup(
+        <FormEditor initial={{ revision: 1, fields }} />,
+      );
+      expect(html).toContain(optionalNotice);
+      expect(html).not.toContain("Required for channels");
+      expect(html).not.toContain("Required for customer types");
+      expect(html).not.toContain('type="checkbox"');
+      for (const f of fields) expect(html).toContain(f.label);
+      expect(html).toContain("Choices shown for new answers");
+      expect(html).toContain("Save enrollment form");
+      expect(
+        validateEnrollment(
+          fields,
+          {},
+          {
+            distributionChannelCode: "50",
+            typeOfBusiness: "Sole Proprietor",
+          },
+        ).errors,
+      ).toEqual([]);
+    },
+  );
+  it("explains optional questions before any have been added", () => {
+    const html = renderToStaticMarkup(
+      <FormEditor initial={{ revision: 1, fields: [] }} />,
+    );
+    expect(html).toContain(optionalNotice);
+    expect(html).toContain("Add field");
+    expect(html).toContain("No additional fields yet.");
+    expect(html).not.toContain('type="checkbox"');
   });
   it("shows the saved confirmation after the editor reloads", () => {
     const html = renderToStaticMarkup(
@@ -53,7 +98,7 @@ describe("Setup > Enrollment form (SP-0229)", () => {
     const b = { ...field, key: "b" };
     expect(reorderEnrollment([field, b], 1, 0).map((f) => f.key)).toEqual([
       "b",
-      "cf_size",
+      field.key,
     ]);
   });
 });

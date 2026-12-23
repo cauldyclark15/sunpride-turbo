@@ -7,7 +7,6 @@ import {
 import { Card, FormField, WorkspaceIcon } from "@sunpride/ui";
 import { apiFetch, mutate, useApi } from "../lib/api";
 import { usePermissions } from "../lib/auth";
-import { useCustomerReference } from "./customers/customer-editor";
 import { buttonClass, primaryClass } from "./customers/customer-form";
 import { useFormTelemetry } from "../lib/telemetry";
 
@@ -62,7 +61,6 @@ export function FormEditor({
   notice?: string;
   onSaved?: (message: string) => void;
 }) {
-  const { index } = useCustomerReference();
   const [fields, setFields] = useState(initial.fields);
   const [revision, setRevision] = useState(initial.revision);
   const [drag, setDrag] = useState<number | null>(null);
@@ -142,8 +140,12 @@ export function FormEditor({
           <div className="grid gap-1 text-sm text-muted">
             <p>Add customer questions and choices.</p>
             <p>
-              All additional answers are optional. Drag to reorder, or use Move
-              up and Move down. Hidden choices stay on old answers.
+              All added questions are optional for every channel and customer
+              type.
+            </p>
+            <p>
+              Drag to reorder, or use Move up and Move down. Hidden choices stay
+              on old answers.
             </p>
           </div>
           {fields.length === 0 ? (
@@ -280,54 +282,6 @@ export function FormEditor({
                   ))}
                 </fieldset>
               )}
-              {(
-                [
-                  [
-                    "distribution_channel",
-                    "requiredChannels",
-                    "Required for channels",
-                  ],
-                  [
-                    "type_of_business",
-                    "requiredTypes",
-                    "Required for customer types",
-                  ],
-                ] as const
-              ).map(([list, key, label]) => (
-                <fieldset key={key} className="grid gap-2">
-                  <legend className="text-[13px] font-medium text-foreground">
-                    {label}
-                  </legend>
-                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-                    {index
-                      .all(list)
-                      .filter(
-                        (r, n, all) =>
-                          all.findIndex((x) => x.code === r.code) === n,
-                      )
-                      .map((r) => (
-                        <label
-                          key={r.code}
-                          className="inline-flex items-center gap-2"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={f[key].includes(r.code)}
-                            onChange={(e) =>
-                              change(i, {
-                                ...f,
-                                [key]: e.target.checked
-                                  ? [...f[key], r.code]
-                                  : f[key].filter((v) => v !== r.code),
-                              })
-                            }
-                          />
-                          {r.name}
-                        </label>
-                      ))}
-                  </div>
-                </fieldset>
-              ))}
             </fieldset>
           ))}
           <div className="flex flex-wrap items-center gap-3">
