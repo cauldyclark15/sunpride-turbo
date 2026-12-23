@@ -231,7 +231,11 @@ try {
     const pending = await waitFile(`sp419-${control}-review-ready.json`);
     const reviews =
       await h.db`select * from phone_work_reviews where device_id=${saved.deviceId}`;
-    if (reviews.length !== 2 || reviews.some((r) => r.status !== "pending"))
+    const expectedReviews = control === "suspend" ? 3 : 2;
+    if (
+      reviews.length !== expectedReviews ||
+      reviews.some((r) => r.status !== "pending")
+    )
       throw Error("Both physical saves must reach office review");
     const [beforeApproval] =
       await h.db`select (select count(*)::int from op_receipts where device_id=${saved.deviceId}) as receipts,
@@ -291,6 +295,41 @@ try {
       JSON.stringify({ beforeApproval, reviews: finalReviews }, null, 2),
     );
     await phoneWrite(`sp419-${control}-review-go`, "go");
+    if (control === "suspend") {
+      const alone = await waitFile(`sp419-${control}-photo-only-ready.json`);
+      const photo = reviews.find(
+        (r) =>
+          r.client_op_id === alone.photoId &&
+          r.operation.opType === "evidence.attach",
+      );
+      if (!photo)
+        throw Error("Independent physical photo did not reach review");
+      const pictures =
+        await h.db`select sha256,bytes from phone_work_photos where review_id=${photo.id}`;
+      if (pictures.length !== 1)
+        throw Error("Independent physical photo bytes are missing");
+      await office(`phone-work-reviews/${photo.id}/decide`, {
+        action: "reject",
+        reason:
+          "SAMPLE photo queue check; keep this picture without attaching it",
+      });
+      await writeFile(
+        join(output, "photo-only-results.json"),
+        JSON.stringify(
+          {
+            physicalPhone: phone,
+            programmaticPhotoFixture: true,
+            ordinaryQueueDecided: true,
+            receivedCopies: pictures.length,
+            byteCount: pictures[0].bytes.length,
+            retainedAfterRejection: true,
+          },
+          null,
+          2,
+        ),
+      );
+      await phoneWrite(`sp419-${control}-photo-only-go`, "go");
+    }
     await waitFile(`sp419-${control}-complete-ready.json`);
     const [counts] =
       await h.db`select (select count(*)::int from op_receipts where device_id=${saved.deviceId} and client_op_id=${saved.requestId}) as receipts,

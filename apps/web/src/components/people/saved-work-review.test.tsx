@@ -30,12 +30,39 @@ const sample: SavedWorkReview = {
 const html = (element: ReturnType<typeof createElement>) =>
   renderToStaticMarkup(element).replace(/<!-- -->/g, "");
 describe("SP-0419 saved phone work review", () => {
-  it("previews nested and serialized saved signatures and inline pictures without rendering invalid coordinates",()=>{
-    const out=html(createElement(InlineEvidence,{values:{customerAcknowledgement:{name:"SAMPLE customer",strokes:[[[100,100],[200,300]]]},driverSignature:JSON.stringify({name:"SAMPLE driver",strokes:[[[300,300],[400,500],['<script>',0]]]}),proof:{photo:{base64:"SAMPLE"}}}}));
-    expect(out).toContain("SAMPLE customer");expect(out).toContain("SAMPLE driver");
+  it("previews nested and serialized saved signatures and inline pictures without rendering invalid coordinates", () => {
+    const out = html(
+      createElement(InlineEvidence, {
+        values: {
+          customerAcknowledgement: {
+            name: "SAMPLE customer",
+            strokes: [
+              [
+                [100, 100],
+                [200, 300],
+              ],
+            ],
+          },
+          driverSignature: JSON.stringify({
+            name: "SAMPLE driver",
+            strokes: [
+              [
+                [300, 300],
+                [400, 500],
+                ["<script>", 0],
+              ],
+            ],
+          }),
+          proof: { photo: { base64: "SAMPLE" } },
+        },
+      }),
+    );
+    expect(out).toContain("SAMPLE customer");
+    expect(out).toContain("SAMPLE driver");
     expect(out.match(/aria-label="Saved signature"/g)).toHaveLength(2);
     expect(out).toContain('points="300,300 400,500 ');
-    expect(out).toContain("Picture saved with this work");expect(out).not.toContain("script");
+    expect(out).toContain("Picture saved with this work");
+    expect(out).not.toContain("script");
   });
   it("uses the shared table to show who, phone, store, saved work, phone time, arrival and result", () => {
     const out = html(

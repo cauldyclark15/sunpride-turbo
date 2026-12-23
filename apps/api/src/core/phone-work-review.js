@@ -5,14 +5,18 @@ import { ApiError, conflict, forbidden, invalid, notFound } from "./errors.js";
 import { canonicalJson, isUuid, sha256Hex } from "./util.js";
 import { opName, whyText } from "./op-refusals.js";
 import { applyOne } from "./sync.js";
-import { phoneSaveWitness } from "./saved-phone-work.js";
+import {
+  reviewedBlob,
+  reviewFilePath,
+  installSavedPhotoReceipt,
+} from "./saved-phone-photos.js";
 import { scopeFilterForActor } from "../domains/org/scope.js";
 
 /** @param {any} op */
 export const phoneWorkHash = (op) => sha256Hex(canonicalJson(op));
 
-/** Unknown timing is receipt-only. A prior office witness may retry the unchanged
- * operation through ordinary checks; any refused retry remains in office review.
+/** Every newly received saved operation waits for office approval, even with
+ * an earlier office witness. A lost ordinary acknowledgement is replayed only.
  * @param {any} ctx @param {any} op */
 export async function receivePhoneWork(ctx, op) {
   return tx(ctx.db, async (t) => {
@@ -51,14 +55,6 @@ export async function receivePhoneWork(ctx, op) {
         ack: receipt.payload_hash === normalHash ? receipt.ack : null,
       };
     }
-    if(!prior && await phoneSaveWitness(t,ctx.savedWork,op)) {
-      try {
-        const known=await applyOne({...ctx,db:t,savedWork:{...ctx.savedWork,witnessed:true}},op,ctx.device.id);
-        if(known.status==="applied" || known.status==="duplicate")return known;
-      } catch(error) {
-        if(!(error instanceof ApiError))throw error;
-      }
-    }
     const row =
       prior ??
       (
@@ -89,7 +85,7 @@ export async function receivePhoneWork(ctx, op) {
 /** References are inspected in the immutable submitted copy; inline ink remains in that copy.
  * Report missing evidence honestly rather than treating an unuploaded reference as a picture.
  * @param {any} db @param {any} op @param {string} deviceId @param {string} userId */
-export async function phoneWorkEvidence(db, op, deviceId, userId) {
+export async function phoneWorkEvidence(db, op, deviceId, userId, env = {}) {
   /** @type {any[]} */ const items = [];
   /** @param {any} v @param {string} path */
   async function visit(v, path) {
@@ -106,12 +102,16 @@ export async function phoneWorkEvidence(db, op, deviceId, userId) {
           sha256Hex(Buffer.from(v.base64, "base64")) === value;
         const [stored] =
           await db`select id,path from files where sha256=${value} and device_id=${deviceId} and created_by=${userId} and status='stored' limit 1`;
-        const file=stored?.path && await Bun.file(stored.path).exists() ? stored : null;
+        const file =
+          stored?.path &&
+          (await Bun.file(reviewFilePath(env, stored.path)).exists())
+            ? stored
+            : null;
         items.push({
           label: "Photo",
           state: inline || file ? "received" : "missing",
           reference: value,
-          ...(file ? {fileId:file.id} : {}),
+          ...(file ? { fileId: file.id } : {}),
         });
       } else if (typeof value === "string" && /photo.*base64/i.test(key)) {
         items.push({
@@ -167,13 +167,16 @@ export async function saveObservation(db, op, deviceId) {
 }
 
 /** Resolve only acknowledged parents of this same phone and subject. Keep the submitted copy unchanged.
- * @param {any} t @param {any} r @param {any} f */
-async function preparedOperation(t, r, f) {
+ * @param {any} t @param {any} r @param {any} f @param {any} env */
+async function preparedOperation(t, r, f, env) {
   const op = structuredClone(r.operation),
     p = op.payload;
   /** @param {string} id */
+  // Native later notes/End depend on the previous step, not directly on Start.
+  // Resolve the explicit local Start only from this phone/person's durable receipt;
+  // applyOne separately enforces every supplied immediate dependency.
   async function entity(id) {
-    if (!isUuid(id) || !op.dependsOn.includes(id))
+    if (!isUuid(id))
       throw conflict("The earlier saved step needs approval first");
     const [a] =
       await t`select ack from op_receipts where device_id=${r.device_id} and subject=${f.user_id} and client_op_id=${id} and status='applied'`;
@@ -194,6 +197,32 @@ async function preparedOperation(t, r, f) {
     p.visitId = await entity(p.visitId.slice("@checkin:".length));
   if (typeof p.outletId === "string" && p.outletId.startsWith("@customer:"))
     p.outletId = await entity(p.outletId.slice("@customer:".length));
+  if (op.opType === "evidence.attach" && !p.blobId)
+    p.blobId = await reviewedBlob(
+      t,
+      r,
+      f,
+      env,
+      p.visitId,
+      "visit-photo",
+      p.checksum,
+    );
+  if (
+    ["workforce.prospect", "workforce.clockIn"].includes(op.opType) &&
+    p.photo &&
+    !p.photo.blobId
+  )
+    p.photo.blobId = await reviewedBlob(
+      t,
+      r,
+      f,
+      env,
+      op.clientOpId,
+      op.opType === "workforce.prospect"
+        ? "prospect-photo"
+        : "attendance-photo",
+      p.photo.checksum,
+    );
   return op;
 }
 
@@ -279,9 +308,28 @@ async function view(c, r) {
     await c.db`select inventory_tag from registered_devices where id=${r.device_id}`;
   const p = r.operation.payload;
   let id = p.outletId ?? p.customer?.outletId ?? p.customerId;
+  const localStart =
+    p.localVisitRequestId ??
+    (typeof p.visitId === "string" && p.visitId.startsWith("@checkin:")
+      ? p.visitId.slice("@checkin:".length)
+      : null);
+  if (!isUuid(id) && isUuid(localStart)) {
+    const [parent] =
+      await c.db`select r2.operation from phone_work_reviews r2 join phone_upload_cutoffs f2 on f2.id=r2.cutoff_id where r2.device_id=${r.device_id} and r2.client_op_id=${localStart} and f2.user_id=${r.actor.userId}`;
+    id = parent?.operation?.payload?.outletId;
+    if (!isUuid(id)) {
+      const [receipt] =
+        await c.db`select ack from op_receipts where device_id=${r.device_id} and subject=${r.actor.userId} and client_op_id=${localStart} and status='applied'`;
+      if (isUuid(receipt?.ack?.entityId)) {
+        const [visit] =
+          await c.db`select outlet_id from visit_executions where id=${receipt.ack.entityId} and assignee_profile_id=${r.profile_id}`;
+        id = visit?.outlet_id;
+      }
+    }
+  }
   if (!isUuid(id) && isUuid(p.visitId)) {
     const [visit] =
-      await c.db`select outlet_id from visits where id=${p.visitId}`;
+      await c.db`select outlet_id from visit_executions where id=${p.visitId} and assignee_profile_id=${r.profile_id}`;
     id = visit?.outlet_id;
   }
   const [store] = isUuid(id)
@@ -302,10 +350,25 @@ async function view(c, r) {
     await c.db`select received_at from phone_save_witnesses where device_id=${r.device_id} and client_op_id=${r.client_op_id} and payload_hash=${digest} and received_at<${r.cutoff_at}`;
   const timing = witness
     ? "The office received these exact saved details before access ended."
-    : r.status === "pending"
-      ? "The phone's save time could not be proved. Office review is required."
-      : "The phone's save time was not proved. The office decided from the retained details.";
-  const evidence=await phoneWorkEvidence(c.db,r.operation,r.device_id,r.actor.userId);
+    : r.actor.historyUnknown
+      ? "This phone was already switched off before its history was kept. Its switch-off and save times are not proved. Office review is required."
+      : r.status === "pending"
+        ? "The phone's save time could not be proved. Office review is required."
+        : "The phone's save time was not proved. The office decided from the retained details.";
+  const evidence = await phoneWorkEvidence(
+    c.db,
+    r.operation,
+    r.device_id,
+    r.actor.userId,
+    c.env,
+  );
+  const photos =
+    await c.db`select sha256 from phone_work_photos where review_id=${r.id}`;
+  for (const e of evidence)
+    if (photos.some((/** @type {any} */ p) => p.sha256 === e.reference)) {
+      e.state = "received";
+      e.fileId = true;
+    }
   return {
     id: r.id,
     deviceId: r.device_id,
@@ -317,15 +380,24 @@ async function view(c, r) {
     what: opName(r.operation.opType),
     phoneTime: r.operation.clientTime,
     receivedAt: new Date(r.received_at).getTime(),
-    switchOffAt: new Date(r.cutoff_at).getTime(),
+    switchOffAt: r.actor.historyUnknown
+      ? null
+      : new Date(r.cutoff_at).getTime(),
     switchOffReason: r.reason_code,
     status: r.status,
     decidedBy: decider?.name ?? null,
     decidedAt: r.decided_at ? new Date(r.decided_at).getTime() : null,
     reason: r.reason,
-    evidence:evidence.map((e)=>e.fileId ? {...e,imageUrl:`/api/v1/phone-work-reviews/${r.id}/photo/${e.reference}`} : e),
+    evidence: evidence.map((e) =>
+      e.fileId
+        ? {
+            ...e,
+            imageUrl: `/api/v1/phone-work-reviews/${r.id}/photo/${e.reference}`,
+          }
+        : e,
+    ),
     values: await officeValues(c.db, p),
-    inlineEvidence:{...p,retainedPhotos:r.operation.retainedMedia},
+    inlineEvidence: { ...p, retainedPhotos: r.operation.retainedMedia },
     timing,
     witnessedAt: witness ? new Date(witness.received_at).getTime() : null,
     saveObservation: await saveObservation(c.db, r.operation, r.device_id),
@@ -334,22 +406,53 @@ async function view(c, r) {
 
 /** @param {import('./router.js').Router} router */
 export function installPhoneWorkReview(router) {
-  router.get("/api/v1/phone-work-reviews/:id/photo/:sha",async(c)=>{
-    const actor=await requireCapability(c,"admin.manage");
-    if(!isUuid(c.params.id) || !/^[a-f0-9]{64}$/.test(c.params.sha))throw notFound();
-    const [r]=await c.db`select r.*,f.actor,p.org_unit_id as current_unit from phone_work_reviews r join phone_upload_cutoffs f on f.id=r.cutoff_id left join profiles p on p.id=f.profile_id where r.id=${c.params.id}`;
-    if(!r)throw notFound();
-    const {unitIds}=await scopeFilterForActor(c.db,actor);
-    if(unitIds!==null && !unitIds.includes(r.current_unit))throw notFound();
-    const evidence=await phoneWorkEvidence(c.db,r.operation,r.device_id,r.actor.userId);
-    if(!evidence.some((e)=>e.reference===c.params.sha && e.state==="received" && e.fileId))throw notFound();
-    const [file]=await c.db`select * from files where sha256=${c.params.sha} and device_id=${r.device_id} and created_by=${r.actor.userId} and status='stored' limit 1`;
-    if(!file?.path || !["image/jpeg","image/png","image/webp"].includes(file.mime) || !await Bun.file(file.path).exists())throw notFound();
-    return new Response(Bun.file(file.path),{headers:{"content-type":file.mime,"cache-control":"private, no-store","x-content-type-options":"nosniff"}});
+  installSavedPhotoReceipt(router);
+  router.get("/api/v1/phone-work-reviews/:id/photo/:sha", async (c) => {
+    const actor = await requireCapability(c, "admin.manage");
+    if (!isUuid(c.params.id) || !/^[a-f0-9]{64}$/.test(c.params.sha))
+      throw notFound();
+    const [r] =
+      await c.db`select r.*,f.actor,p.org_unit_id as current_unit from phone_work_reviews r join phone_upload_cutoffs f on f.id=r.cutoff_id left join profiles p on p.id=f.profile_id where r.id=${c.params.id}`;
+    if (!r) throw notFound();
+    const { unitIds } = await scopeFilterForActor(c.db, actor);
+    if (unitIds !== null && !unitIds.includes(r.current_unit)) throw notFound();
+    const [photo] =
+      await c.db`select bytes from phone_work_photos where review_id=${r.id} and sha256=${c.params.sha}`;
+    if (photo)
+      return new Response(photo.bytes, {
+        headers: {
+          "content-type": "image/jpeg",
+          "cache-control": "private, no-store",
+          "x-content-type-options": "nosniff",
+        },
+      });
+    const evidence = await phoneWorkEvidence(
+      c.db,
+      r.operation,
+      r.device_id,
+      r.actor.userId,
+    );
+    if (!evidence.some((e) => e.reference === c.params.sha)) throw notFound();
+    const [file] =
+      await c.db`select * from files where sha256=${c.params.sha} and device_id=${r.device_id} and created_by=${r.actor.userId} and status='stored' limit 1`;
+    const path = file?.path && reviewFilePath(c.env, file.path);
+    if (
+      !path ||
+      !["image/jpeg", "image/png", "image/webp"].includes(file.mime) ||
+      !(await Bun.file(path).exists())
+    )
+      throw notFound();
+    return new Response(Bun.file(path), {
+      headers: {
+        "content-type": file.mime,
+        "cache-control": "private, no-store",
+        "x-content-type-options": "nosniff",
+      },
+    });
   });
   router.get("/api/v1/phone-work-reviews", async (c) => {
-    const actor=await requireCapability(c, "admin.manage"); // existing Phone saves page and roles
-    const {unitIds}=await scopeFilterForActor(c.db,actor);
+    const actor = await requireCapability(c, "admin.manage"); // existing Phone saves page and roles
+    const { unitIds } = await scopeFilterForActor(c.db, actor);
     const cursor = c.url.searchParams.get("cursor");
     if (cursor && !isUuid(cursor)) throw invalid();
     const all = c.url.searchParams.get("show") === "all";
@@ -358,7 +461,7 @@ export function installPhoneWorkReview(router) {
       join phone_upload_cutoffs f on f.id=r.cutoff_id
       left join profiles p on p.id=f.profile_id
       where (${all} or r.status='pending') and (${cursor}::uuid is null or r.id>${cursor}::uuid)
-      and (${unitIds===null} or p.org_unit_id::text=any(${c.db.array(unitIds??[],"TEXT")}))
+      and (${unitIds === null} or p.org_unit_id::text=any(${c.db.array(unitIds ?? [], "TEXT")}))
       order by r.id limit 51`;
     const page = rows.slice(0, 50);
     return {
@@ -385,9 +488,11 @@ export function installPhoneWorkReview(router) {
       if (!r) throw new ApiError("not_found", 404, "Saved work not found");
       const [f] =
         await t`select * from phone_upload_cutoffs where id=${r.cutoff_id}`;
-      const {unitIds}=await scopeFilterForActor(t,actor);
-      const [person]=await t`select org_unit_id from profiles where id=${f.profile_id}`;
-      if(unitIds!==null && !unitIds.includes(person?.org_unit_id))throw forbidden("This saved work belongs to another office area");
+      const { unitIds } = await scopeFilterForActor(t, actor);
+      const [person] =
+        await t`select org_unit_id from profiles where id=${f.profile_id}`;
+      if (unitIds !== null && !unitIds.includes(person?.org_unit_id))
+        throw forbidden("This saved work belongs to another office area");
       await requireCapability(
         { db: t, actor },
         "admin.manage",
@@ -423,7 +528,7 @@ export function installPhoneWorkReview(router) {
               reviewer: actor,
             },
           },
-          await preparedOperation(t, r, f),
+          await preparedOperation(t, r, f, c.env),
           r.device_id,
         );
         if (!["applied", "duplicate"].includes(result.status))

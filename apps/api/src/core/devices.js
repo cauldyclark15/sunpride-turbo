@@ -34,6 +34,7 @@ export const SIGNED_PATHS = Object.freeze([
   "/api/sync/pull",
   "/api/sync/push",
   "/api/media/claims",
+  "/api/sync/saved-photo",
 ]);
 /** Proof headers (v2). */
 export const PROOF_HEADERS = Object.freeze({
@@ -182,7 +183,8 @@ const proofError = () =>
 export async function verifyDeviceProof(ctx) {
   ctx.v2 = true;
   const retained =
-    ctx.url.pathname === "/api/sync/push" && ctx.body?.savedWork === true
+    ["/api/sync/push", "/api/sync/saved-photo"].includes(ctx.url.pathname) &&
+    ctx.body?.savedWork === true
       ? await savedPhoneIdentity(ctx)
       : null;
   if (retained) {

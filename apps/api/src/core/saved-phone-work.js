@@ -20,6 +20,17 @@ export function savedPhoneAuthority(db, actor, deviceId) {
     : null;
 }
 
+/** Employment lookup exception for this exact office-approved subject only.
+ * @param {any} db @param {string} profileId */
+export function savedPhoneEmployment(db, profileId) {
+  const current = saved.getStore();
+  return current &&
+    ambient(db) === current.db &&
+    current.actor.profileId === profileId
+    ? current
+    : null;
+}
+
 /** Inventory records the active office approver, not an inactive ex-employee.
  * This seam is available only inside the exact reviewed operation's transaction.
  * @param {any} db @param {{userId:string|null,profileId:string|null}} original */
@@ -42,12 +53,17 @@ export async function savedPhoneIdentity(ctx) {
   // decision; the phone's old clock never authorizes a business write.
   const id = ctx.body?.deviceId;
   if (!isUuid(id)) throw unauthenticated();
-  const [row] = await ctx.db`select c.* from phone_upload_cutoffs c
+  const find = () => ctx.db`select c.* from phone_upload_cutoffs c
     join registered_devices d on d.id=c.device_id
     where c.device_id=${id}
       and d.profile_id=c.profile_id and d.key_id=c.key_id and d.credential_id=c.credential_id
       and d.bound_subject=c.user_id::text and d.public_key_spki=c.public_key_spki
     order by c.cutoff_at desc limit 1`;
+  let [row] = await find();
+  if (!row) {
+    await ctx.db`select keep_unrecorded_phone_cutoff(${id}::uuid)`;
+    [row] = await find();
+  }
   if (!row || ctx.body.app !== row.app) throw unauthenticated();
   const actor = {
     ...row.actor,
@@ -69,9 +85,17 @@ export async function savedPhoneIdentity(ctx) {
 /** Only an office-observed exact operation from the same key, access interval and
  * unchanged authority can establish an earlier save. Phone observations alone cannot.
  * @param {any} db @param {any} identity @param {any} op */
-export async function phoneSaveWitness(db,identity,op) {
-  const digest=sha256Hex(canonicalJson({opType:op.opType,payload:op.payload,clientTime:op.clientTime,dependsOn:op.dependsOn}));
-  const [witness]=await db`select w.* from phone_save_witnesses w join phone_upload_cutoffs c on c.device_id=w.device_id
+export async function phoneSaveWitness(db, identity, op) {
+  const digest = sha256Hex(
+    canonicalJson({
+      opType: op.opType,
+      payload: op.payload,
+      clientTime: op.clientTime,
+      dependsOn: op.dependsOn,
+    }),
+  );
+  const [witness] =
+    await db`select w.* from phone_save_witnesses w join phone_upload_cutoffs c on c.device_id=w.device_id
     where c.id=${identity.cutoff.id} and w.client_op_id=${op.clientOpId} and w.payload_hash=${digest} and w.key_id=c.key_id
       and w.received_at>=c.eligible_from and w.received_at<c.cutoff_at
       and w.actor->>'userId'=c.actor->>'userId' and w.actor->>'profileId'=c.actor->>'profileId'
@@ -83,16 +107,17 @@ export async function phoneSaveWitness(db,identity,op) {
 
 /** @param {any} db @param {any} identity @param {any} op @param {(authority:any)=>Promise<any>} run */
 export async function withSavedPhoneOperation(db, identity, op, run) {
-  let cutoffId=identity.cutoff?.id;
-  if(identity.witnessed===true) {
-    if(!await phoneSaveWitness(db,identity,op))throw forbidden("Saved work needs office review");
-  } else {
-    const [review]=await db`select * from phone_work_reviews where id=${identity.reviewId ?? null}
-      and device_id=${identity.device.id} and client_op_id=${op.clientOpId} and status='pending' for update`;
-    if(!review || canonicalJson(review.operation)!==canonicalJson(identity.originalOperation ?? op))
-      throw forbidden("Choose the received work in the office first");
-    cutoffId=review.cutoff_id;
-  }
+  const [review] =
+    await db`select * from phone_work_reviews where id=${identity.reviewId ?? null}
+    and device_id=${identity.device.id} and client_op_id=${op.clientOpId} and status='pending' for update`;
+  if (
+    !review ||
+    !identity.reviewer ||
+    canonicalJson(review.operation) !==
+      canonicalJson(identity.originalOperation ?? op)
+  )
+    throw forbidden("Choose the received work in the office first");
+  const cutoffId = review.cutoff_id;
   const [c] =
     await db`select * from phone_upload_cutoffs where id=${cutoffId} for share`;
   if (!c || c.user_id !== identity.actor.userId) throw forbidden();

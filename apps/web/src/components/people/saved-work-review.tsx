@@ -20,8 +20,13 @@ export type SavedWorkReview = {
   decidedBy: string | null;
   decidedAt: number | null;
   reason: string | null;
+  switchOffReason?: string;
   timing: string;
-  evidence: { label: string; state: "received" | "missing"; imageUrl?: string }[];
+  evidence: {
+    label: string;
+    state: "received" | "missing";
+    imageUrl?: string;
+  }[];
   values: Record<string, unknown>;
   inlineEvidence?: Record<string, unknown>;
 };
@@ -123,33 +128,90 @@ export function SavedWorkDecision({
   );
 }
 
-export function InlineEvidence({ values }: { values: Record<string, unknown> }) {
-  const photos=new Set<string>();
-  const signatures:{name?:string;strokes:unknown[]}[]=[];
-  function collect(value:unknown,key="") {
-    if(typeof value==="string" && /signature/i.test(key)) {
-      try {collect(JSON.parse(value) as unknown,key);}catch {/* Original text remains retained. */}
+export function InlineEvidence({
+  values,
+}: {
+  values: Record<string, unknown>;
+}) {
+  const photos = new Set<string>();
+  const signatures: { name?: string; strokes: unknown[] }[] = [];
+  function collect(value: unknown, key = "") {
+    if (typeof value === "string" && /signature/i.test(key)) {
+      try {
+        collect(JSON.parse(value) as unknown, key);
+      } catch {
+        /* Original text remains retained. */
+      }
       return;
     }
-    if(!value || typeof value!=="object")return;
-    if(Array.isArray(value)){value.forEach((v)=>collect(v,key));return;}
-    const object=value as Record<string,unknown>;
-    if(typeof object.base64==="string" && /photo/i.test(key))photos.add(object.base64);
-    if(Array.isArray(object.strokes)) {
-      signatures.push({name:typeof object.name==="string"?object.name:undefined,strokes:object.strokes});return;
+    if (!value || typeof value !== "object") return;
+    if (Array.isArray(value)) {
+      value.forEach((v) => collect(v, key));
+      return;
     }
-    Object.entries(object).forEach(([k,v])=>collect(v,`${key} ${k}`));
+    const object = value as Record<string, unknown>;
+    if (typeof object.base64 === "string" && /photo/i.test(key))
+      photos.add(object.base64);
+    if (Array.isArray(object.strokes)) {
+      signatures.push({
+        name: typeof object.name === "string" ? object.name : undefined,
+        strokes: object.strokes,
+      });
+      return;
+    }
+    Object.entries(object).forEach(([k, v]) => collect(v, `${key} ${k}`));
   }
   collect(values);
-  return <>
-    {[...photos].map((base64,i)=><Image key={i} unoptimized width={320} height={180} src={`data:image/jpeg;base64,${base64}`} alt="Picture saved with this work" />)}
-    {signatures.map((ack,index)=><div key={index}>
-      <p>{ack.name ?? "Saved signature"}</p>
-      <svg role="img" aria-label="Saved signature" viewBox="0 0 10000 10000" className="h-28 w-72 border border-border">
-        {ack.strokes.map((s,i)=><polyline key={i} points={Array.isArray(s) ? s.map((p:unknown)=>Array.isArray(p) && p.length===2 && p.every((n:unknown)=>typeof n==="number" && Number.isFinite(n)) ? p.join(",") : "").join(" ") : ""} fill="none" stroke="currentColor" strokeWidth="60" />)}
-      </svg>
-    </div>)}
-  </>;
+  return (
+    <>
+      {[...photos].map((base64, i) => (
+        <Image
+          key={i}
+          unoptimized
+          width={320}
+          height={180}
+          src={`data:image/jpeg;base64,${base64}`}
+          alt="Picture saved with this work"
+        />
+      ))}
+      {signatures.map((ack, index) => (
+        <div key={index}>
+          <p>{ack.name ?? "Saved signature"}</p>
+          <svg
+            role="img"
+            aria-label="Saved signature"
+            viewBox="0 0 10000 10000"
+            className="h-28 w-72 border border-border"
+          >
+            {ack.strokes.map((s, i) => (
+              <polyline
+                key={i}
+                points={
+                  Array.isArray(s)
+                    ? s
+                        .map((p: unknown) =>
+                          Array.isArray(p) &&
+                          p.length === 2 &&
+                          p.every(
+                            (n: unknown) =>
+                              typeof n === "number" && Number.isFinite(n),
+                          )
+                            ? p.join(",")
+                            : "",
+                        )
+                        .join(" ")
+                    : ""
+                }
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="60"
+              />
+            ))}
+          </svg>
+        </div>
+      ))}
+    </>
+  );
 }
 
 export function SavedWorkReviewTable({
@@ -216,8 +278,11 @@ export function SavedWorkReviews() {
   const [show, setShow] = useState("open");
   const [cursors, setCursors] = useState<(string | null)[]>([null]);
   const [selected, setSelected] = useState<SavedWorkReview | null>(null);
-  const detail=useRef<HTMLElement>(null);
-  useEffect(()=>{if(selected)detail.current?.scrollIntoView({block:"start",behavior:"smooth"});},[selected]);
+  const detail = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (selected)
+      detail.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+  }, [selected]);
   const cursor = cursors.at(-1);
   const list = useApi<{ rows: SavedWorkReview[]; nextCursor: string | null }>(
     ["saved-work-review", show, cursor],
@@ -310,11 +375,38 @@ export function SavedWorkReviews() {
             Phone's own time: {formatManilaDateTime(selected.phoneTime)} ·
             Arrived: {formatManilaDateTime(selected.receivedAt)}
           </p>
+          <p className="text-sm text-muted">
+            {selected.switchOffReason === "phone_paused"
+              ? "Phone paused"
+              : selected.switchOffReason === "phone_removed"
+                ? "Phone removed"
+                : selected.switchOffReason === "person_inactive"
+                  ? "Person no longer active"
+                  : "Phone access switched off"}
+          </p>
           <p className="text-sm text-muted">{selected.timing}</p>
           {selected.evidence.map((e, i) => (
             <div key={i}>
-              <p className={e.state === "missing" ? "text-danger" : "text-muted"}>{e.label}: {e.state === "missing" ? "Missing — not received from the phone." : "Received"}</p>
-              {e.imageUrl ? <Image unoptimized width={320} height={180} src={e.imageUrl} alt="Picture received with this saved work" /> : null}
+              <p
+                className={e.state === "missing" ? "text-danger" : "text-muted"}
+              >
+                {e.label === "Photo"
+                  ? `Photo ${selected.evidence.slice(0, i + 1).filter((item) => item.label === "Photo").length}`
+                  : e.label}
+                :{" "}
+                {e.state === "missing"
+                  ? "Missing — not received from the phone."
+                  : "Received"}
+              </p>
+              {e.imageUrl ? (
+                <Image
+                  unoptimized
+                  width={320}
+                  height={180}
+                  src={e.imageUrl}
+                  alt="Picture received with this saved work"
+                />
+              ) : null}
             </div>
           ))}
           <InlineEvidence values={selected.inlineEvidence ?? selected.values} />

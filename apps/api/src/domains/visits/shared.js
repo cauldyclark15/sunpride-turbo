@@ -1,3 +1,4 @@
+import { savedPhoneEmployment } from "../../core/saved-phone-work.js";
 import { requireCapability as coreCapability } from "../../core/capabilities.js";
 import { DSR_ACCESS } from "../distributors/dsr-context.js";
 /** @param {any} ctx @param {string} capability @param {string} [unit] */
@@ -72,9 +73,12 @@ export function validTime(time, now) {
 }
 /** @param {any} db @param {string} profileId @param {number} at */
 export async function employeeAt(db, profileId, at) {
+  const recovery = savedPhoneEmployment(db, profileId);
+  if (recovery)
+    at = Math.min(at, new Date(recovery.cutoff.cutoff_at).getTime() - 1);
   const rows =
     await db`select e.*, p.status, p.user_id from employee_assignments e join profiles p on p.id=e.profile_id
-    where e.profile_id=${profileId} and e.deleted_at is null and p.deleted_at is null and p.status='active'
+    where e.profile_id=${profileId} and e.deleted_at is null and (${!!recovery} or (p.deleted_at is null and p.status='active'))
     and e.effective_from<=${new Date(at)} and (e.effective_to is null or e.effective_to>${new Date(at)})`;
   if (rows.length !== 1 || !rows[0].org_unit_id)
     throw forbidden("Person has no current assignment", "out_of_scope");

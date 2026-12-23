@@ -87,6 +87,18 @@ class SavedPhoneWorkLiveDeviceTest {
                 val before=intent(System.currentTimeMillis())
                 store.enqueueDomain(before,System.currentTimeMillis()){backend.isSignedIn}
                 val bytes=before.serializedOperation
+                val photoId=if(control=="suspend")UUID.randomUUID().toString() else null
+                if(photoId!=null) {
+                    // Isolated photo-queue fixture; not a camera capture or a real visit claim.
+                    val bitmap=android.graphics.Bitmap.createBitmap(24,24,android.graphics.Bitmap.Config.ARGB_8888)
+                    bitmap.eraseColor(android.graphics.Color.rgb(20,140,70))
+                    val image=java.io.ByteArrayOutputStream().also {bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG,85,it)}.toByteArray()
+                    bitmap.recycle()
+                    com.sunpride.field.evidence.KeystorePhotoFiles(context).write(photoId,image)
+                    db.rows().insertPhoto(com.sunpride.field.storage.EvidencePhotoRow(scope.account,scope.deviceId,scope.fingerprint,
+                        photoId,before.clientVisitId,before.requestId,UUID.randomUUID().toString(),"other","image/jpeg",image.size.toLong(),
+                        com.sunpride.field.storage.EvidencePhotos.sha256Hex(image),before.createdAt,before.createdAt))
+                }
                 barrier("$control-disable",JSONObject().put("deviceId",ready.deviceId).put("requestId",before.requestId)
                     .put("entityId",JSONObject(bytes).getJSONObject("payload").getString("requestId")))
                 // The phone has made no request since the local save. It still has its old cached grant.
@@ -111,7 +123,15 @@ class SavedPhoneWorkLiveDeviceTest {
                 assertTrue(store.isHeld())
                 assertFalse(backend.isSignedIn)
                 barrier("$control-review",JSONObject().put("deviceId",ready.deviceId).put("beforeId",before.requestId).put("afterId",after.requestId))
-                assertTrue("Office decisions can be received without restoring access",sender.sendAll())
+                val firstDecision=SavedWorkSender(context,environment,{key},scheduleWork=false).sendAll()
+                if(photoId!=null) {
+                    assertFalse("Only the separate picture is still waiting",firstDecision)
+                    assertTrue(store.history().none {it.second.rejectionCode=="office_review_pending"})
+                    barrier("$control-photo-only",JSONObject().put("photoId",photoId))
+                    assertTrue("The retained photo decision survives reopening the sender",SavedWorkSender(context,environment,{key},scheduleWork=false).sendAll())
+                    assertEquals("office_review_rejected",store.localCache("local.savedPhotoDecision",photoId)?.json)
+                    assertTrue(com.sunpride.field.evidence.KeystorePhotoFiles(context).exists(photoId))
+                } else assertTrue("Office decisions can be received without restoring access",firstDecision)
                 val final=store.history().associateBy{it.first.requestId}
                 assertEquals("office_review_approved",final.getValue(before.requestId).second.rejectionCode)
                 assertEquals("office_review_rejected",final.getValue(after.requestId).second.rejectionCode)

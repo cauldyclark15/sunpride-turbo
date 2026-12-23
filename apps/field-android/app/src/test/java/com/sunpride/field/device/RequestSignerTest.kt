@@ -67,7 +67,7 @@ class RequestSignerTest {
 
     @Test fun reportsOptionalHardwareOnEveryV2CheckInPath() {
         val hardware = com.sunpride.integrity.PhoneHardware.headers(" Xiaomi ", "Redmi Note 13")
-        listOf("/api/sync/pull", "/api/sync/push", "/api/media/claims").forEach { path ->
+        listOf("/api/sync/pull", "/api/sync/push", "/api/media/claims", "/api/sync/saved-photo").forEach { path ->
             val headers = RequestSigner.headers(signer, "d", path, byteArrayOf(1),
                 "10000000-0000-4000-8000-000000000001", 1780000000000, hardware)
             assertEquals("Xiaomi", headers["x-device-manufacturer"])
