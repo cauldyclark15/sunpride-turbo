@@ -77,6 +77,7 @@ export function RecordsTable<T>({
   onRow,
   rowHref,
   rowEnd,
+  compactRow,
   onAdd,
   totals,
   children,
@@ -98,6 +99,8 @@ export function RecordsTable<T>({
   onRow?: (row: T) => void;
   rowHref?: (row: T) => string;
   rowEnd?: (row: T) => ReactNode;
+  /** Reuse ListPage's compact rows for forms inside narrow drawers. */
+  compactRow?: (row: T) => ReactNode;
   onAdd?: (name: string) => void;
   record?: (row: T) => ReactNode;
   totals?: ReactNode;
@@ -216,6 +219,7 @@ export function RecordsTable<T>({
               ((row) => setTableLocation({ [key("record")]: rowKey(row) })))
         }
         rowEnd={rowEnd}
+        compactRow={compactRow}
         onAdd={onAdd}
         addLabel="Add"
         exportName={id}

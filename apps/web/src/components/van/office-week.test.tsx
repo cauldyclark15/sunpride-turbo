@@ -143,6 +143,31 @@ describe("SP-0383 office week", () => {
     expect(html).not.toContain("Close week");
     expect(html).not.toContain("Receive cash");
   });
+  it("reopens the saved stock left and reason for correction and retains them when closed", () => {
+    const saved = {
+      ...line,
+      checkerBase: 17,
+      remainingBase: 17,
+      reason: "Sample sealed carry-over",
+    };
+    const a = {
+      ...audit,
+      basis: { ...audit.basis!, lines: [saved] },
+      facts: { ...audit.facts!, lines: [saved] },
+    };
+    const html = renderToStaticMarkup(<OfficeAuditForm audit={a} />);
+    expect(html).toContain('aria-label="Left on van Sample packs"');
+    expect(html).toContain('aria-label="Reason Sample packs"');
+    expect(html).toContain(">Sample sealed carry-over</textarea>");
+    expect(html).toContain("Checker count includes unloaded stock");
+    const closed = renderToStaticMarkup(
+      <OfficeAuditForm audit={{ ...a, locked: true }} />,
+    );
+    expect(closed).toContain("Left on van</span>17 PC");
+    expect(closed).toContain("Sample sealed carry-over");
+    expect(closed).not.toContain('aria-label="Left on van Sample packs"');
+    expect(closed).not.toContain('aria-label="Reason Sample packs"');
+  });
   it("preserves exact minor units and distinguishes missing cash from zero", () => {
     expect(officeMoney(null)).toBe("—");
     expect(officeMoney("0")).toBe("₱0.00");

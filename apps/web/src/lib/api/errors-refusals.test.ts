@@ -5,6 +5,38 @@ import { apiFetch } from "./fetch";
 
 const refusals = [
   {
+    code: "invalid_request",
+    status: 400,
+    source: "domains/truckweek/audit.js",
+    message: "Explain the van's remaining stock before signing.",
+    expected:
+      "Stock remains on the van. Enter Left on van and a reason, then Save count before closing.",
+  },
+  {
+    code: "conflict",
+    status: 409,
+    source: "domains/truckweek/loading.js",
+    message: "This van has another open day.",
+    expected:
+      "This van has another open day. Finish that day in Van trips, then start loading.",
+  },
+  {
+    code: "negative_stock",
+    status: 422,
+    source: "domains/inventory/posting.js",
+    message: "Insufficient available stock",
+    expected:
+      "Not enough stock at the depot. Lower the loaded quantity or receive stock there, then try again.",
+  },
+  {
+    code: "negative_stock",
+    status: 422,
+    source: "domains/inventory/posting.js",
+    message: "Insufficient unreserved lot stock",
+    expected:
+      "Not enough usable stock at the depot. Check the batches or lower the loaded quantity, then try again.",
+  },
+  {
     code: "price_unknown",
     status: 422,
     source: "domains/orders/service.js",

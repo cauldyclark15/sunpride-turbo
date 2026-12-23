@@ -135,6 +135,31 @@ describe("SP-0424 common records adapter", () => {
     expect(html).toContain("Showing 51–53 of 53 records");
     expect(html).not.toContain("Showing 4901");
   });
+  it("keeps shared paging, filters and downloads with compact drawer rows", () => {
+    const html = renderToStaticMarkup(
+      <RecordsTable
+        id="sample"
+        noun={{ one: "record", many: "records" }}
+        rows={rows}
+        columns={columns}
+        rowKey={(r) => r.id}
+        load={async () => rows}
+        initialParams={new URLSearchParams("sample.branch=Davao&sample.page=2")}
+        compactRow={(r) => (
+          <div>
+            {r.name}
+            <button>Edit count</button>
+          </div>
+        )}
+      />,
+    );
+    expect(html).toContain('data-testid="list-compact"');
+    expect(html).not.toContain('data-testid="list-table"');
+    expect(html).toContain("Showing 51–53 of 53 records");
+    expect(html).toContain("Edit count");
+    expect(html).toContain("Download");
+    expect(html).toContain(rows.at(-1)!.name);
+  });
   it("filters timestamp dates on the Manila date, retaining date-only values", () => {
     const column = dateFact<{ value: string | null }>(
       "date",

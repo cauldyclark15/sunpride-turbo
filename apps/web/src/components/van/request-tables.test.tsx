@@ -121,6 +121,20 @@ describe("SP-0424 stock detail authorities", () => {
       previewOfficeLines(a, { ...counts, "p-54": "" })[54]!.checkerBase,
     ).toBeUndefined();
   });
+  it("keeps the edited remainder and reason in the on-screen and downloaded count", async () => {
+    const counts = { p: "1.5" },
+      remaining = { p: "0.25" },
+      reasons = { p: "Sample carry-over" };
+    const rows = previewOfficeLines(audit, counts, remaining, reasons);
+    expect(rows[0]).toMatchObject({
+      checkerBase: 1500,
+      remainingBase: 250,
+      reason: "Sample carry-over",
+    });
+    vi.mocked(apiFetch).mockResolvedValue(audit);
+    const table = OfficeAuditTable({ audit, counts, remaining, reasons });
+    expect(await table.props.load(new AbortController().signal)).toEqual(rows);
+  });
   it("does not export count edits against a changed basis or a newly closed week", async () => {
     const table = OfficeAuditTable({ audit, counts: { p: "1.5" } });
     vi.mocked(apiFetch).mockResolvedValue({ ...audit, locked: true });

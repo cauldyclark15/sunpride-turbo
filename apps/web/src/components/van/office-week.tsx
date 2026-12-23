@@ -11,7 +11,7 @@ import {
   stockMoney,
   stockQuantity,
 } from "./weekly-truck-stock-model";
-import { routeBase } from "./route-format";
+import { officeCountLines } from "./office-count";
 import { channelLabel } from "../remittances/channels";
 import type { TruckWeek } from "./weekly-truck-stock-model";
 
@@ -163,6 +163,19 @@ export function OfficeAuditForm({ audit: a }: { audit: OfficeAuditData }) {
       ]),
     ),
   );
+  const [remaining, setRemaining] = useState<Record<string, string>>(() =>
+    Object.fromEntries(
+      (source?.lines ?? []).map((l) => [
+        l.productId,
+        stockQuantity(l.remainingBase ?? 0, { ...l, uom: "" }).trim(),
+      ]),
+    ),
+  );
+  const [reasons, setReasons] = useState<Record<string, string>>(() =>
+    Object.fromEntries(
+      (source?.lines ?? []).map((l) => [l.productId, l.reason ?? ""]),
+    ),
+  );
   const [note, setNote] = useState("");
   const [amount, setAmount] = useState(
     a.cashReceipt ? (Number(a.cashReceipt.receivedMinor) / 100).toFixed(2) : "",
@@ -176,27 +189,9 @@ export function OfficeAuditForm({ audit: a }: { audit: OfficeAuditData }) {
     try {
       let details: Record<string, unknown> = {};
       if (kind === "check") {
-        if (
-          source.lines.some(
-            (l) => !/^\d+(?:\.\d+)?$/.test(counts[l.productId] ?? ""),
-          )
-        )
-          throw new Error("Count every product.");
         details = {
           basisHash: a.basisHash,
-          lines: source.lines.map((l) => ({
-            productId: l.productId,
-            countedBase: Number(
-              routeBase(counts[l.productId]!, l.quantityScale),
-            ),
-            unsoldBase: 0,
-            damagedBase: 0,
-            expiredBase: 0,
-            customerReturnsBase: l.customerReturnsBase ?? 0,
-            empties: l.empties ?? 0,
-            remainingBase: 0,
-            reason: note,
-          })),
+          lines: officeCountLines(source.lines, counts, remaining, reasons),
         };
       } else if (kind === "receive-cash") {
         if (!/^\d+(\.\d{1,2})?$/.test(amount.trim()))
@@ -246,40 +241,66 @@ export function OfficeAuditForm({ audit: a }: { audit: OfficeAuditData }) {
           {a.locked ? "Closed" : a.check ? "Count checked" : "To count"}
         </strong>
       </div>
+      {a.canCheck && !a.locked && (
+        <p className="text-xs text-muted">
+          Checker count includes unloaded stock and stock left on the van.
+        </p>
+      )}
       <OfficeAuditTable
         audit={a}
         counts={a.canCheck && !a.locked ? counts : undefined}
+        remaining={a.canCheck && !a.locked ? remaining : undefined}
+        reasons={a.canCheck && !a.locked ? reasons : undefined}
         rowEnd={
           a.canCheck && !a.locked
             ? (l) => (
-                <FormField label={`Checker count (${l.uom})`}>
-                  <input
-                    aria-label={`Counted ${l.name}`}
-                    inputMode="decimal"
-                    value={counts[l.productId] ?? ""}
-                    onChange={(e) =>
-                      setCounts((v) => ({
-                        ...v,
-                        [l.productId]: e.target.value,
-                      }))
-                    }
-                  />
-                </FormField>
+                <div className="grid gap-2">
+                  <FormField label={`Checker count (${l.uom})`}>
+                    <input
+                      aria-label={`Counted ${l.name}`}
+                      inputMode="decimal"
+                      value={counts[l.productId] ?? ""}
+                      onChange={(e) =>
+                        setCounts((v) => ({
+                          ...v,
+                          [l.productId]: e.target.value,
+                        }))
+                      }
+                    />
+                  </FormField>
+                  <FormField label={`Left on van (${l.uom})`}>
+                    <input
+                      aria-label={`Left on van ${l.name}`}
+                      inputMode="decimal"
+                      value={remaining[l.productId] ?? "0"}
+                      onChange={(e) =>
+                        setRemaining((v) => ({
+                          ...v,
+                          [l.productId]: e.target.value,
+                        }))
+                      }
+                    />
+                  </FormField>
+                  <FormField label="Reason">
+                    <textarea
+                      rows={2}
+                      aria-label={`Reason ${l.name}`}
+                      placeholder="Optional"
+                      maxLength={300}
+                      value={reasons[l.productId] ?? ""}
+                      onChange={(e) =>
+                        setReasons((v) => ({
+                          ...v,
+                          [l.productId]: e.target.value,
+                        }))
+                      }
+                    />
+                  </FormField>
+                </div>
               )
             : undefined
         }
       />
-      {!a.locked && (a.canCheck || a.canReceive) && (
-        <FormField label="Note">
-          <input
-            aria-label="Count note"
-            placeholder="Optional"
-            value={note}
-            maxLength={300}
-            onChange={(e) => setNote(e.target.value)}
-          />
-        </FormField>
-      )}
       {a.canCheck && !a.locked && (
         <button
           className={button}
@@ -319,6 +340,17 @@ export function OfficeAuditForm({ audit: a }: { audit: OfficeAuditData }) {
           <p className="text-xs text-muted">
             Received · {a.cashReceipt.receivedBy}
           </p>
+        )}
+        {a.canReceive && !a.locked && (
+          <FormField label="Cash note">
+            <input
+              aria-label="Cash note"
+              placeholder="Optional"
+              value={note}
+              maxLength={300}
+              onChange={(e) => setNote(e.target.value)}
+            />
+          </FormField>
         )}
         {a.canReceive && !a.locked && (
           <div className="grid items-end gap-3 sm:grid-cols-[1fr_auto]">

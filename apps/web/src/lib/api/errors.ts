@@ -46,6 +46,26 @@ export class ApiError extends Error {
  */
 const refusalMessages: ReadonlyArray<readonly [string, string, string]> = [
   [
+    "invalid_request",
+    "Explain the van's remaining stock before signing.",
+    "Stock remains on the van. Enter Left on van and a reason, then Save count before closing.",
+  ],
+  [
+    "conflict",
+    "This van has another open day.",
+    "This van has another open day. Finish that day in Van trips, then start loading.",
+  ],
+  [
+    "negative_stock",
+    "Insufficient available stock",
+    "Not enough stock at the depot. Lower the loaded quantity or receive stock there, then try again.",
+  ],
+  [
+    "negative_stock",
+    "Insufficient unreserved lot stock",
+    "Not enough usable stock at the depot. Check the batches or lower the loaded quantity, then try again.",
+  ],
+  [
     "price_unknown",
     "Set up the missing prices and create a corrected order before approval",
     "Prices are missing. Set up prices, then create a corrected order before approval.",
