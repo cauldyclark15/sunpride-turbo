@@ -18,7 +18,7 @@ import java.util.concurrent.TimeUnit
 
 /** Local HTTP classification proof; no phone or live-user evidence. */
 class PhoneCheckRecoveryTest {
-    private val server = MockWebServer().apply { start(5019) }
+    private val server = MockWebServer().apply { start(System.getenv("SP_TEST_HTTP_PORT")?.toInt() ?: 0) }
     private val calls = Collections.synchronizedList(mutableListOf<Int>())
     private val client = OkHttpClient.Builder().addInterceptor(ApiCallInterceptor(
         { _, _, status, _, _ -> calls += status }, { 0L })).build()

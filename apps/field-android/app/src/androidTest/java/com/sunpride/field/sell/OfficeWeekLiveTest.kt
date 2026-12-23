@@ -83,7 +83,7 @@ class OfficeWeekLiveTest {
         f.optString("alias").takeIf{it.startsWith("sp383-") }?.let{alias=it}
         check(BuildConfig.DEBUG&&BuildConfig.APPLICATION_ID=="com.sunpride.field.dev")
         check(InstrumentationRegistry.getArguments().getString("sp383UsbProof")=="SP-0383")
-        val environment=AppEnvironment(f.getString("origin"));check(environment.apiOrigin=="http://127.0.0.1:5000")
+        val environment=AppEnvironment(f.getString("origin"));check(environment.apiOrigin=="http://127.0.0.1:5020")
         val key=KeystoreDeviceKey.loadOrCreate(context,alias)
         gate("register",JSONObject().put("alias",alias).put("publicKey",key.publicKeyBase64).put("keyId",RequestSigner.bodyDigest(key.publicKeySpki)))
         val backend=LiveFieldBackend(environment,KeystoreSessionVault(context,"$alias-session","$alias-vault"),context){key}
@@ -93,7 +93,8 @@ class OfficeWeekLiveTest {
         val owned=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate).also{scope=it}
         val controller=FieldController(backend,owned)
         runBlocking{controller.start().join()}
-        val resume=f.optString("resume")=="selling"
+        val closing=f.optString("resume")=="closing"
+        val resume=f.optString("resume") in setOf("selling","closing")
         var redraw by mutableStateOf(0);var selling by mutableStateOf(resume)
         rule.setContent{
             if(selling)FieldApp(environment,false,backend=backend,sellHostFactory={ctx,access->SellHost.create(ctx,access,printer=com.sunpride.field.sell.printing.NoPrinter(),callLocationSource={null}).also{host=it}})
@@ -101,7 +102,7 @@ class OfficeWeekLiveTest {
         }
         var id=f.optString("weekId")
         if(!resume){
-        tap("stock-request-new");rule.onNodeWithText("SAMPLE van").performScrollTo().performClick()
+        tap("stock-request-new");rule.onNodeWithText(f.optString("vehicleName","SAMPLE van")).performScrollTo().performClick()
         type("request-qty-SAMPLE383","24");shot("request");tap("stock-request-submit");allowNotification()
         waitFor{!controller.busy};backend.today(ready.deviceId,backend.loadSigner(),true)
         fun requests()=StockRequests.objects(checkNotNull(backend.domainForms("truckweek",false)).optJSONArray("requests"))
@@ -120,10 +121,11 @@ class OfficeWeekLiveTest {
         rule.runOnIdle{selling=true};waitTag("nav-sell");tap("nav-sell")
         waitFor{host?.controller?.let{it.initialized&&!it.busy&&it.trip!=null&&it.products.isNotEmpty()}==true}
         val c=checkNotNull(host).controller
-        check(c.trip?.route==null&&c.customers.size==2)
+        check(c.trip?.route==null&&c.customers.map{it.name}.containsAll(listOf("Sample Z store","Sample A store")))
+        if(!closing){
         if(c.trip?.status=="loaded"&&c.trip?.startPending!=true){
-        tap("start-day");waitTag("stock-in-${f.getString("product")}");shot("stock-in")
-        tap("confirm-truck");tap("skip-No-meter");tap("start-trip");waitFor{c.trip?.startPending==true||c.trip?.status=="active"||(!c.busy&&c.message!=null)}
+        tap("start-day");waitTag("route-loaded-${f.getString("product")}");shot("stock-in")
+        tap("confirm-route-stock");waitTag("start-trip");tap("confirm-truck");tap("skip-No-meter");tap("start-trip");waitFor{c.trip?.startPending==true||c.trip?.status=="active"||(!c.busy&&c.message!=null)}
         check(c.trip?.startPending==true||c.trip?.status=="active"){"Start day failed: ${c.message}"}
         }
         // The opt-in vault is isolated from the ordinary WorkManager account: drive the real Sync now UI.
@@ -133,17 +135,23 @@ class OfficeWeekLiveTest {
         tap("new-sale");rule.onNodeWithText("Sample Z store").performScrollTo().performClick();waitFor{c.callFlow!=null};tap("callflow-start");waitFor{c.currentCall!=null&&!c.busy}
         fun sale(method:String){tap("start-sale");waitFor{c.retailLoaded};val p=c.products.single();tag("grid-add-${p.code}").performClick();tag("grid-${p.code}-plus").performClick();tap("checkout");if(method=="cash")tap("pay-exact")else tap("pay-credit");tap("complete-sale");waitFor{c.page==Page.SALE_DONE&&!c.busy&&!c.printing};check(c.lastReceipt?.totalMinor==200L);shot("$method-sale")}
         sale("cash");val receipt=c.lastReceipt!!
-        tap("sale-done");waitFor{c.returnFacts!=null};tap("return-sale-${receipt.receiptNumber}");tap("return-add-product");tap("return-pick-0");type("return-quantity","1");tap("return-reason-wrong_item");tap("return-disposition-resellable");tap("return-line-add");tap("save-return");waitFor{c.page==Page.RETURN_DONE&&!c.busy};shot("return");tap("return-done");waitFor{c.page==Page.CUSTOMERS&&!c.busy}
+        tap("sale-done");waitFor{c.returnFacts!=null};tap("return-sale-${receipt.receiptNumber}");tap("return-add-product");tap("return-pick-0");type("return-quantity","1");tap("return-reason-wrong_item");tap("return-disposition-resellable");type("return-lot","SAMPLE-BATCH-383");tap("return-line-add");type("return-customer-name","Sample buyer");tag("return-signature").performScrollTo().performTouchInput {swipe(androidx.compose.ui.geometry.Offset(20f,40f),androidx.compose.ui.geometry.Offset(240f,110f),400)};tap("save-return");waitFor{c.page==Page.RETURN_DONE&&!c.busy};shot("return");tap("return-done");waitFor{c.page==Page.CUSTOMERS&&!c.busy}
         rule.onNodeWithText("Sample A store").performScrollTo().performClick();waitFor{c.callFlow!=null};tap("callflow-start");waitFor{c.currentCall!=null&&!c.busy};sale("credit")
         tap("sale-done");waitFor{c.page==Page.RECEIPTS&&c.savedSales.any{it.receipt.paymentKind==com.sunpride.field.sell.data.PaymentKind.CREDIT}}
         val index=c.savedSales.indexOfFirst{!it.isCollection&&it.receipt.paymentKind==com.sunpride.field.sell.data.PaymentKind.CREDIT}
         tap("receipt-$index-collect");type("collection-amount","2.00");shot("collection");tap("save-collection");waitFor{!c.busy&&c.savedSales.any{it.isCollection}};shot("collection-saved");tap("collection-next-store");waitFor{c.page==Page.CUSTOMERS&&!c.busy}
-        tap("add-walk-in");type("walk-in-name","Sample third store");type("new-store-address","Sample Cebu street");type("new-store-contact","Sample buyer");tap("save-walk-in");waitFor{c.page==Page.CUSTOMER&&c.callFlow!=null&&!c.busy};tap("callflow-start");waitFor{c.currentCall!=null&&!c.busy}
+        tap("add-walk-in");type("walk-in-name",f.optString("thirdStoreName","Sample third store"));type("new-store-address","Sample Cebu street");type("new-store-contact","Sample buyer");tap("save-walk-in");waitFor{c.page==Page.CUSTOMER&&c.callFlow!=null&&!c.busy};tap("callflow-start");waitFor{c.currentCall!=null&&!c.busy}
         tap("callflow-no-sale");tap("callflow-zero-closed");type("visit-note","SAMPLE shop closed");shot("no-sale");tap("callflow-close");waitFor{c.page==Page.CUSTOMERS&&!c.busy}
         tap("sell-tab-today");tap("open-close-trip");waitFor{c.closeSummary!=null};tap("close-go-cash");waitFor{c.cashSummary!=null};type("pieces-100","4");tap("save-cash");waitFor{c.cashCounted&&!c.busy};shot("cash-count");tap("save-cash")
         tap("open-close-trip");tap("close-go-stock");waitFor{c.stockSummary!=null};val p=c.products.single();type("stock-count-${p.productId}-available","17");type("stock-count-${p.productId}-damaged","0");tap("save-stock");waitFor{c.stockCounted&&!c.busy};shot("phone-count");tap("save-stock");tap("open-close-trip");waitFor{c.closeSummary!=null};if(rule.onAllNodesWithTag("close-reviewed").fetchSemanticsNodes().isNotEmpty())tap("close-reviewed");shot("unload");tap("close-trip");waitFor{c.tripClosed&&!c.busy}
         tap("close-trip");tap("sell-tab-more");tap("sync-now");waitFor{c.trip?.status=="closed"&&c.sync.queued==0&&c.sync.sending==0};check(c.sync.review==0)
-        shot("day-ended");gate("close",JSONObject().put("id",id).put("tripId",c.trip!!.tripId))
+        shot("day-ended");gate("check",JSONObject().put("id",id).put("tripId",c.trip!!.tripId))
+        }
+        tap("sell-tab-more");tap("sync-now");waitFor{!c.busy&&c.routeDay?.optJSONObject("audit")!=null};tap("sell-tab-today")
+        tag("route-audit-${f.getString("product")}").assertTextContains("Difference -1",substring=true);shot("checker-difference")
+        if(rule.onAllNodesWithTag("confirm-route-audit").fetchSemanticsNodes().isNotEmpty())tap("confirm-route-audit");waitTag("route-audit-confirmed");if(rule.onAllNodesWithTag("route-cash-handin").fetchSemanticsNodes().isNotEmpty())tap("route-cash-handin");waitTag("route-cash-handed");shot("cash-handed-in")
+        tap("sell-tab-more");tap("sync-now");waitFor{!c.busy&&c.sync.queued==0&&c.sync.sending==0};check(c.sync.review==0)
+        gate("close",JSONObject().put("id",id).put("tripId",c.trip!!.tripId))
         file("result.json").writeText(JSONObject().put("weekId",id).put("tripId",c.trip!!.tripId).put("sales",2).put("collections",1).put("returns",1).put("visits",3).put("screenshots",shots).toString())
     }
 }

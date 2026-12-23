@@ -22,7 +22,7 @@ import java.util.concurrent.TimeUnit
 
 /** SP-0365: production auth/vault/interceptor, sample HTTP only; no phone or live account. */
 class AuthRefreshConcurrencyTest {
-    private val server = MockWebServer().apply { start(5012) }
+    private val server = MockWebServer().apply { start(System.getenv("SP_TEST_HTTP_PORT")?.toInt() ?: 0) }
     private val environment = AppEnvironment(server.url("/").toString().trimEnd('/'))
     private val plain = InMemorySessionVault()
     private val sealed = InMemorySealedTokenStore()

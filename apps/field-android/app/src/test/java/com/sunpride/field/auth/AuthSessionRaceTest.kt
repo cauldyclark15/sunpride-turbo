@@ -21,7 +21,7 @@ import java.util.concurrent.TimeUnit
 
 /** SP-0345: real AuthClient and shared biometric-vault bodies; sample HTTP replies, no phone or live account. */
 class AuthSessionRaceTest {
-    private val server = MockWebServer().apply { start(5018) }
+    private val server = MockWebServer().apply { start(System.getenv("SP_TEST_HTTP_PORT")?.toInt() ?: 0) }
     private val environment = AppEnvironment(server.url("/").toString().trimEnd('/'))
     private val plain = InMemorySessionVault()
     private val sealed = InMemorySealedTokenStore()

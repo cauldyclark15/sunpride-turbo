@@ -38,7 +38,7 @@ class MeCallTimingTest {
 
     @Test fun slowAccountResponseIsEnrichedOnceAndFastSuccessOtherRoutesAndOldServersAreUnchanged() {
         val server = MockWebServer()
-        server.start(5013)
+        server.start(System.getenv("SP_TEST_HTTP_PORT")?.toInt() ?: 0)
         try {
             var clock = 0L
             var step = 4000L
@@ -72,7 +72,7 @@ class MeCallTimingTest {
 
     @Test fun diagnosticRecorderFailureDoesNotBreakAnAccountResponse() {
         val server = MockWebServer()
-        server.start(5013)
+        server.start(System.getenv("SP_TEST_HTTP_PORT")?.toInt() ?: 0)
         try {
             var clock = 0L
             val client = OkHttpClient.Builder().addInterceptor(ApiCallInterceptor({ _, _, _, _, _ -> },
