@@ -4,6 +4,7 @@ import { createSession } from "../src/core/auth.js";
 import { install as org } from "../src/domains/org/index.js";
 import { install as partners } from "../src/domains/partners/index.js";
 import { install as distributors } from "../src/domains/distributors/index.js";
+import { install as masters } from "../src/domains/masters/index.js";
 
 /** @type {import('./harness.js').Harness} */ let h;
 /** @type {any} */ const f = {};
@@ -25,7 +26,9 @@ async function get(path, who = f.boss) {
   return { status: res.status, body: await res.json() };
 }
 beforeAll(async () => {
-  h = await startHarness({ installers: [org, partners, distributors] });
+  h = await startHarness({
+    installers: [org, partners, distributors, masters],
+  });
   const [root] =
     await h.db`insert into org_units(organization_id,code,name,type_code,status,effective_from) values('sunpride','SUNPRIDE','Sample company','national','active','2026-01-01') returning id`;
   f.root = root.id;
@@ -79,6 +82,50 @@ afterAll(async () => {
   if (h) await h.close();
 });
 describe("SP-0422 authorized directory facts", () => {
+  test("complete place choices retain ordinary paging and authorization", async () => {
+    await h.db`insert into ph_regions(code,name) values('9900000000','SAMPLE proof region')`;
+    await h.db`insert into ph_provinces(code,region_code,name,kind) values('9901000000','9900000000','SAMPLE proof province','province')`;
+    await h.db`insert into ph_municipalities(code,province_code,region_code,name,kind) select '99'||lpad(n::text,8,'0'),'9901000000','9900000000','SAMPLE page place '||n,'municipality' from generate_series(1,56) n`;
+    const ordinary = await get(
+      "territories/places?kind=municipality&q=SAMPLE%20page",
+    );
+    expect(ordinary.body.options).toHaveLength(50);
+    expect(ordinary.body.hasMore).toBe(true);
+    const complete = await get(
+      "territories/places?kind=municipality&q=SAMPLE%20page&complete=true",
+    );
+    expect(complete.status).toBe(200);
+    expect(complete.body.options).toHaveLength(56);
+    expect(complete.body.hasMore).toBe(false);
+    expect(
+      (
+        await h.fetch(
+          "/api/v1/territories/places?kind=municipality&complete=true",
+        )
+      ).status,
+    ).toBe(401);
+  });
+  test("complete person history reads beyond the former 500-row bound without granting sales access", async () => {
+    const p = await person("History Sample", "sales", f.A);
+    await h.db`insert into employee_assignments(profile_id,org_unit_id,role,effective_from,effective_to,actor_subject,reason)
+      select ${p.id},${f.A},'sales','2024-01-01'::timestamptz+n*interval '1 day','2024-01-01'::timestamptz+(n+1)*interval '1 day','sample','SAMPLE history proof' from generate_series(0,500) n`;
+    const complete = await get(`people/history?profileId=${p.id}`);
+    expect(complete.status).toBe(200);
+    expect(complete.body).toHaveLength(502);
+    expect(
+      (await get(`people/history?profileId=${p.id}`, f.sales)).status,
+    ).toBe(403);
+  });
+  test("customer history includes changes after the former 50-entry prefix and rechecks scope", async () => {
+    const [o] = await h.db`select id from outlets where code='OA'`;
+    await h.db`insert into audit_logs(subject,action,entity_type,entity_id,details)
+      select ${f.boss.userId},'customer.update','outlets',${o.id},jsonb_build_object('changes',jsonb_build_array(jsonb_build_object('field','customerName','label','Customer name','before','SAMPLE old '||n,'after','SAMPLE new '||n))) from generate_series(1,56) n`;
+    const r = await get(`customers/${o.id}`);
+    expect(r.status).toBe(200);
+    expect(r.body.history).toHaveLength(56);
+    expect(r.body.historyTruncated).toBe(false);
+    expect((await h.fetch(`/api/v1/customers/${o.id}`)).status).toBe(401);
+  });
   test("territories include separate branch, salesperson, coverage and current store count", async () => {
     const r = await get("territories/list");
     expect(r.status).toBe(200);

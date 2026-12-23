@@ -192,7 +192,7 @@ export async function customerView(c, id) {
     customer,
   );
   const rows =
-    await c.db`select a.id,a.created_at,a.details,coalesce(p.name,'Former user') actor_name from audit_logs a left join lateral(select name from profiles where user_id::text=a.subject or auth_subject=a.subject order by id limit 1) p on true where a.entity_type='outlets' and a.entity_id=${id} and a.action='customer.update' order by a.created_at desc,a.id desc limit 51`;
+    await c.db`select a.id,a.created_at,a.details,coalesce(p.name,'Former user') actor_name from audit_logs a left join lateral(select name from profiles where user_id::text=a.subject or auth_subject=a.subject order by id limit 1) p on true where a.entity_type='outlets' and a.entity_id=${id} and a.action='customer.update' order by a.created_at desc,a.id desc`;
   const labels = new Map(
     enrollment.fields.map((f) => [`customFields.${f.key}`, f.label]),
   );
@@ -206,7 +206,7 @@ export async function customerView(c, id) {
     completeness: missingFields.length ? customer.completeness : "complete",
     fieldMissing: fieldMissing?.length ? fieldMissing : null,
     missingFields,
-    history: rows.slice(0, 50).map((/** @type {any} */ r) => ({
+    history: rows.map((/** @type {any} */ r) => ({
       id: r.id,
       at: new Date(r.created_at).getTime(),
       actor: r.actor_name,
@@ -227,7 +227,7 @@ export async function customerView(c, id) {
               : v.after,
         })) ?? [],
     })),
-    historyTruncated: rows.length > 50,
+    historyTruncated: false,
   };
 }
 

@@ -14,7 +14,7 @@ import { CustomerPriceList } from "./customer-price-list";
 import { DataKindBadge, DataKindCheckbox } from "../record-data-label";
 import { FieldIncompleteNote } from "./field-incomplete";
 import dynamic from "next/dynamic";
-import { formatDateTime } from "../../lib/format";
+import { SetupRecords } from "../list-page/setup-records";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { apiFetch, mutate, useApi } from "../../lib/api";
 import { DuplicatePanel, useDebounced } from "../store-gathering/add-store";
@@ -1088,24 +1088,52 @@ function CustomerHistory({ customer }: { customer: Customer }) {
       : typeof v === "string"
         ? v
         : JSON.stringify(v);
+  const rows = (history: Customer["history"]) =>
+    (history ?? []).flatMap((entry) =>
+      entry.changes.map((c) => ({
+        ...c,
+        id: `${entry.id}:${c.field}`,
+        actor: entry.actor,
+        at: entry.at,
+      })),
+    );
   return (
     <details className="rounded-lg border border-border p-3 text-sm">
       <summary className="cursor-pointer font-medium">Change history</summary>
-      {(customer.history ?? []).map((entry) => (
-        <section key={entry.id} className="mt-3 border-t border-border pt-2">
-          <p>
-            {entry.actor} · {formatDateTime(entry.at)}
-          </p>
-          <ul>
-            {entry.changes.map((c) => (
-              <li key={c.field}>
-                {c.label}: {value(c.before)} → {value(c.after)}
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
-      {customer.historyTruncated ? <p>Showing the latest 50 changes.</p> : null}
+      <SetupRecords
+        id="customer-change-history"
+        noun="Customer changes"
+        rows={rows(customer.history)}
+        rowKey={(r) => r.id}
+        scope={customer.id}
+        load={async (signal) =>
+          rows(
+            (
+              await apiFetch<Customer>(
+                `/api/v1/customers/${encodeURIComponent(customer.id)}`,
+                { signal },
+              )
+            ).history,
+          )
+        }
+        facts={[
+          ["Changed field", (r) => r.label, true],
+          ["Before", (r) => value(r.before)],
+          ["After", (r) => value(r.after)],
+          ["Changed by", (r) => r.actor, true],
+          ["Changed", (r) => r.at, "date"],
+          ["Next step", () => "Review customer change"],
+        ]}
+        renderFact={{
+          "Changed field": (r) => (
+            <span
+              aria-label={`${r.label}: ${value(r.before)} → ${value(r.after)}`}
+            >
+              {r.label}
+            </span>
+          ),
+        }}
+      />
     </details>
   );
 }

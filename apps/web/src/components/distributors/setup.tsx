@@ -1,10 +1,10 @@
 "use client";
-import { formatDate } from "../../lib/format";
 import { useState } from "react";
+import { SetupRecords } from "../list-page/setup-records";
+import { readPartner } from "./table-columns";
 import type { Command, Partner, Policy } from "./types";
 import {
   ActionForm,
-  Cell,
   Field,
   fieldClass,
   fileInput,
@@ -12,7 +12,6 @@ import {
   number,
   Panel,
   State,
-  Table,
   usePartnerQuery,
   value,
   when,
@@ -34,6 +33,7 @@ type SetupData = {
     name: string;
     email: string;
     grants: string[];
+    effective_from?: string;
     effective_to: string | null;
   }[];
   usersTruncated: boolean;
@@ -205,30 +205,44 @@ function SetupForms({
         </ActionForm>
       </div>
       <Panel title="Current and prior partner grants">
-        <Table headers={["User", "Email", "Grants", "Access"]}>
-          {s.users.map((u) => (
-            <tr key={u.id}>
-              <Cell>{u.name}</Cell>
-              <Cell>{u.email}</Cell>
-              <Cell>{u.grants.map(words).join(", ")}</Cell>
-              <Cell>
-                {u.effective_to ? (
-                  `Ended ${when(u.effective_to)}`
-                ) : (
-                  <ActionForm
-                    title="Withdraw access"
-                    submitLabel="End this membership"
-                    onSubmit={() => command("revoke", { membershipId: u.id })}
-                  >
-                    <p className="text-xs text-muted">
-                      Access stops immediately.
-                    </p>
-                  </ActionForm>
-                )}
-              </Cell>
-            </tr>
-          ))}
-        </Table>
+        <SetupRecords
+          id="distributor-access"
+          noun="Partner grants"
+          rows={s.users}
+          rowKey={(u) => u.id}
+          scope={s.distributor.id}
+          load={async (signal) =>
+            (await readPartner<SetupData>(s.distributor.id, "setup", signal))
+              .users
+          }
+          facts={[
+            ["User", (u) => u.name],
+            ["Email", (u) => u.email],
+            ["Grants", (u) => u.grants.map(words).join(", "), true],
+            [
+              "Status",
+              (u) =>
+                u.effective_to && Date.parse(u.effective_to) <= Date.now()
+                  ? "Inactive"
+                  : "Active",
+              true,
+            ],
+            ["Effective", (u) => u.effective_from, "date"],
+            ["Ends", (u) => u.effective_to, "date"],
+            ["Next step", () => "Review partner access"],
+          ]}
+          actions={(u) =>
+            !u.effective_to ? (
+              <ActionForm
+                title="Withdraw access"
+                submitLabel="End this membership"
+                onSubmit={() => command("revoke", { membershipId: u.id })}
+              >
+                <p className="text-xs text-muted">Access stops immediately.</p>
+              </ActionForm>
+            ) : null
+          }
+        />
         {s.usersTruncated ? (
           <p className="text-sm text-muted">
             Showing the latest 200 memberships.
@@ -296,28 +310,76 @@ function SetupForms({
             Claim types and required evidence
           </legend>
           {claimTypes.map((type, i) => (
-            <div key={i} className="grid grid-cols-2 gap-3">
-              <Field label="Claim type">
-                <input
-                  name={`kind:${i}`}
-                  defaultValue={type.kind}
-                  required
-                  className={fieldClass}
-                />
-              </Field>
-              <Field label="Minimum evidence documents">
-                <input
-                  name={`evidence:${i}`}
-                  type="number"
-                  min="1"
-                  max="20"
-                  defaultValue={type.minimumEvidence}
-                  required
-                  className={fieldClass}
-                />
-              </Field>
+            <div key={i}>
+              <input type="hidden" name={`kind:${i}`} value={type.kind} />
+              <input
+                type="hidden"
+                name={`evidence:${i}`}
+                value={type.minimumEvidence}
+              />
             </div>
           ))}
+          <SetupRecords
+            id="distributor-claim-types"
+            noun="Claim types"
+            rows={claimTypes.map((type, index) => ({ ...type, index }))}
+            rowKey={(type) => String(type.index)}
+            scope={s.distributor.id}
+            load={async (signal) => {
+              await readPartner<SetupData>(s.distributor.id, "setup", signal);
+              return claimTypes.map((type, index) => ({ ...type, index }));
+            }}
+            facts={[
+              ["Claim type", (type) => type.kind || "New claim type"],
+              ["Minimum evidence documents", (type) => type.minimumEvidence],
+              ["Next step", () => "Edit claim type"],
+            ]}
+            actionLabel="Edit"
+          >
+            {(type) => {
+              const i = type.index;
+              return (
+                <div key={i} className="grid grid-cols-2 gap-3">
+                  <Field label="Claim type">
+                    <input
+                      value={type.kind}
+                      onChange={(e) =>
+                        setClaimTypes((old) =>
+                          old.map((r, n) =>
+                            n === i ? { ...r, kind: e.target.value } : r,
+                          ),
+                        )
+                      }
+                      required
+                      className={fieldClass}
+                    />
+                  </Field>
+                  <Field label="Minimum evidence documents">
+                    <input
+                      type="number"
+                      min="1"
+                      max="20"
+                      value={type.minimumEvidence}
+                      onChange={(e) =>
+                        setClaimTypes((old) =>
+                          old.map((r, n) =>
+                            n === i
+                              ? {
+                                  ...r,
+                                  minimumEvidence: Number(e.target.value),
+                                }
+                              : r,
+                          ),
+                        )
+                      }
+                      required
+                      className={fieldClass}
+                    />
+                  </Field>
+                </div>
+              );
+            }}
+          </SetupRecords>
           <button
             type="button"
             className="text-left text-sm underline"
@@ -459,16 +521,25 @@ function SetupForms({
           <textarea name="findings" required className={fieldClass} />
         </Field>
       </ActionForm>
-      <AuditHistory audits={s.audits ?? []} truncated={!!s.auditsTruncated} />
+      <AuditHistory
+        audits={s.audits ?? []}
+        truncated={!!s.auditsTruncated}
+        load={async (signal) =>
+          (await readPartner<SetupData>(s.distributor.id, "setup", signal))
+            .audits ?? []
+        }
+      />
     </>
   );
 }
 export function AuditHistory({
   audits,
   truncated,
+  load,
 }: {
   audits: NonNullable<SetupData["audits"]>;
   truncated: boolean;
+  load?: (signal: AbortSignal) => Promise<NonNullable<SetupData["audits"]>>;
 }) {
   return (
     <Panel
@@ -479,31 +550,25 @@ export function AuditHistory({
           : "Every recorded audit, newest first."
       }
     >
-      {audits.length === 0 ? (
-        <p className="text-sm">No capability audit recorded yet.</p>
-      ) : (
-        <Table
-          headers={[
-            "Audit date",
-            "Infrastructure",
-            "Manpower",
-            "Findings",
-            "Recorded by",
-          ]}
-        >
-          {audits.map((a) => (
-            <tr key={a.id}>
-              <Cell>{formatDate(a.audit_date)}</Cell>
-              <Cell>{a.infrastructure_score} / 100</Cell>
-              <Cell>{a.manpower_score} / 100</Cell>
-              <Cell>{a.findings}</Cell>
-              <Cell>
-                {a.audited_by_name ?? "Former user"} · {when(a.created_at)}
-              </Cell>
-            </tr>
-          ))}
-        </Table>
-      )}
+      <SetupRecords
+        id="distributor-capability-audits"
+        noun="Capability audits"
+        rows={audits}
+        rowKey={(a) => a.id}
+        load={async (signal) => {
+          if (!load) throw new Error("Refresh this view before downloading.");
+          return load(signal);
+        }}
+        facts={[
+          ["Findings", (a) => a.findings],
+          ["Audit date", (a) => a.audit_date, "date"],
+          ["Infrastructure / 100", (a) => a.infrastructure_score],
+          ["Manpower / 100", (a) => a.manpower_score],
+          ["Recorded by", (a) => a.audited_by_name ?? "Former user", true],
+          ["Recorded", (a) => a.created_at, "date"],
+          ["Next step", () => "Review findings"],
+        ]}
+      />
     </Panel>
   );
 }
