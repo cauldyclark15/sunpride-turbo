@@ -143,6 +143,16 @@ describe("SP-0422 authorized directory facts", () => {
     expect(r.body.page.map((/** @type {any} */ r) => r._id)).toEqual([f.tA]);
     expect(JSON.stringify(r.body)).not.toContain("Sample Branch B");
   });
+  test("store lists say whether a city or barangay is on file, matching setup health", async () => {
+    const [o] = await h.db`select id from outlets where code='OA'`;
+    const read = async () =>
+      (await get("outlets/list")).body.page.find(
+        (/** @type {any} */ r) => r._id === o.id,
+      );
+    expect((await read()).hasPlace).toBe(false);
+    await h.db`insert into customer_profiles(outlet_id,municipality_code,updated_by) values(${o.id},'0702217000',${f.boss.userId}) on conflict(outlet_id) do update set municipality_code=excluded.municipality_code`;
+    expect((await read()).hasPlace).toBe(true);
+  });
   test("routes contain their territory, branch, current salesperson and store count", async () => {
     const r = await get("territories/routes/list", f.sales);
     expect(r.status).toBe(200);

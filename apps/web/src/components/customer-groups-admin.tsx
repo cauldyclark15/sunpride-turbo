@@ -37,6 +37,8 @@ export function CustomerGroupsAdmin() {
       setTableLocation({
         missingCoverage: null,
         "group-stores.coverage": "Missing",
+        // Setup health counts active stores only.
+        "group-stores.status": "Active",
       });
   }, [missingOnly]);
   const [editing, setEditing] = useState<CustomerGroup>();
@@ -152,10 +154,7 @@ export function CustomerGroupsAdmin() {
     setupColumn<Outlet>(
       "coverage",
       "Place or group",
-      (r) =>
-        !r.customerGroupId && !r.municipalityCode && !r.barangayCode
-          ? "Missing"
-          : "Set",
+      (r) => (!r.customerGroupId && !r.hasPlace ? "Missing" : "Set"),
       { filter: true },
     ),
     setupColumn<Outlet>("next", "Next step", (r) =>

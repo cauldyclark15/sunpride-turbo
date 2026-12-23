@@ -19,6 +19,10 @@ export async function directoryFacts(c, kind, rows, unitIds) {
       await db`select p.id,max(s.created_at) last_sign_in_at from profiles p
       left join sessions s on s.user_id=p.user_id
       where p.id=any(${db.array(ids, "UUID")}) group by p.id`;
+  if (kind === "outlets")
+    facts = await db`select o.id,(exists(select 1 from customer_profiles cp
+        where cp.outlet_id=o.id and cp.deleted_at is null and (cp.municipality_code is not null or cp.barangay_code is not null))) has_place
+      from outlets o where o.id=any(${db.array(ids, "UUID")})`;
   if (kind === "teams")
     facts =
       await db`select t.id,(select count(*)::int from team_memberships m where m.team_id=t.id and m.effective_from<=now() and (m.effective_to is null or m.effective_to>now())) member_count

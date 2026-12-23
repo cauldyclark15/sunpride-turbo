@@ -138,6 +138,8 @@ export type Pin = Base &
 export type Outlet = Base & {
   municipalityCode?: string;
   barangayCode?: string;
+  /** Outlet lists only: the store's profile has a city or barangay. */
+  hasPlace?: boolean;
   code: string;
   name: string;
   status: "active" | "inactive" | "prospect";
