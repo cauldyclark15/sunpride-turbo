@@ -2,9 +2,10 @@
 
 import { useId, useState } from "react";
 import Link from "next/link";
-import { FormField, Pager } from "@sunpride/ui";
+import { FormField } from "@sunpride/ui";
 import { useQuery } from "./master-data/api";
-import { SetupSearch } from "./master-data/setup-health";
+import { SetupRecords } from "./list-page/setup-records";
+import { readSetupRows, readSetupValue } from "./list-page/setup-reader";
 import type { Coverage, CoverageInput, ReadMap } from "./master-data/model";
 
 export function readCoverageForm(data: Pick<FormData, "get">): CoverageInput {
@@ -33,18 +34,13 @@ export function TerritoryCoverageFields({
     () => initial?.coverage ?? [],
   );
   const [kind, setKind] = useState("municipality");
-  const [search, setSearch] = useState("");
-  const [offset, setOffset] = useState(0);
-  const [cursors, setCursors] = useState<(string | null)[]>([null]);
   const places = useQuery(
     "territories/places",
-    type === "location" && search.trim() ? { kind, q: search, offset } : "skip",
+    type === "location" ? { kind, complete: true } : "skip",
   );
   const groups = useQuery(
     "customer-groups/list",
-    type === "customer_group"
-      ? { q: search, paginationOpts: { numItems: 50, cursor: cursors.at(-1) } }
-      : "skip",
+    type === "customer_group" ? { allPages: true } : "skip",
   );
   const options: Coverage[] =
     type === "location"
@@ -80,9 +76,6 @@ export function TerritoryCoverageFields({
           onChange={(e) => {
             setType(e.target.value as typeof type);
             setChosen([]);
-            setSearch("");
-            setOffset(0);
-            setCursors([null]);
           }}
         >
           <option value="location">Location</option>
@@ -98,7 +91,6 @@ export function TerritoryCoverageFields({
             value={kind}
             onChange={(e) => {
               setKind(e.target.value);
-              setOffset(0);
             }}
           >
             <option value="municipality">City / Municipality</option>
@@ -106,96 +98,110 @@ export function TerritoryCoverageFields({
           </select>
         </FormField>
       )}
-      <FormField
-        label={
-          type === "location"
-            ? "Search Philippine places"
-            : "Search customer groups"
-        }
-      >
-        <input
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setOffset(0);
-            setCursors([null]);
-          }}
-          placeholder={
-            type === "location"
-              ? "Cebu, Mandaue, Lapu-Lapu or Guadalupe"
-              : "SM or Gaisano"
-          }
-        />
-      </FormField>
-      {type === "location" && !search.trim() ? (
-        <p>Type a city, municipality or barangay name to find it.</p>
-      ) : !places && !groups ? (
-        <p>Loading choices…</p>
-      ) : options.length === 0 ? (
-        <p>No matches found.</p>
-      ) : (
-        <ul className="grid max-h-60 gap-2 overflow-auto">
-          {options.map((row) => {
-            const exists = chosen.some(
-              (r) =>
-                (r.municipalityCode ?? r.barangayCode ?? r.customerGroupId) ===
-                row._id,
-            );
+      <SetupRecords<Coverage>
+        id={`coverage-choices-${type}-${kind}`}
+        noun="Coverage choices"
+        rows={places || groups ? options : null}
+        rowKey={(r) => r._id}
+        load={async (signal) => {
+          if (type === "customer_group")
             return (
-              <li
-                key={row._id}
-                className="flex items-center justify-between gap-2"
-              >
-                <span>{label(row)}</span>
-                <button
-                  type="button"
-                  className={button}
-                  disabled={exists}
-                  onClick={() => setChosen((old) => [...old, row])}
-                >
-                  {exists ? "Added" : "Add"}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      <Pager
-        label="Coverage choices pages"
-        page={type === "location" ? offset / 50 + 1 : cursors.length}
-        canPrevious={type === "location" ? offset > 0 : cursors.length > 1}
-        canNext={
-          type === "location" ? !!places?.hasMore : !!groups && !groups.isDone
-        }
-        onPrevious={() =>
-          type === "location"
-            ? setOffset((n) => Math.max(0, n - 50))
-            : setCursors((old) => old.slice(0, -1))
-        }
-        onNext={() =>
-          type === "location"
-            ? setOffset((n) => n + 50)
-            : groups && setCursors((old) => [...old, groups.continueCursor])
-        }
-      />
-      <h4>Selected {type === "location" ? "places" : "groups"}</h4>
-      <ul className="grid gap-2">
-        {chosen.map((row) => (
-          <li key={row._id} className="flex items-center justify-between gap-2">
-            <span>{label(row)}</span>
+              await readSetupRows<Coverage>("customer-groups/list", {}, signal)
+            ).map((r) => ({ ...r, customerGroupId: r._id }));
+          return (
+            await readSetupValue(
+              "territories/places",
+              { kind, complete: true },
+              signal,
+            )
+          ).options.map((r) => ({
+            ...r,
+            _id: r.code,
+            ...(kind === "municipality"
+              ? { municipalityCode: r.code }
+              : { barangayCode: r.code }),
+          }));
+        }}
+        facts={[
+          ["Place or group", (r) => r.name],
+          ["Municipality", (r) => r.municipalityName, true],
+          ["Province", (r) => r.provinceName, true],
+          ["Code", (r) => r.municipalityCode ?? r.barangayCode],
+          ["Next step", () => "Add to territory"],
+        ]}
+        actions={(row) => {
+          const exists = chosen.some(
+            (r) =>
+              (r.municipalityCode ?? r.barangayCode ?? r.customerGroupId) ===
+              row._id,
+          );
+          return (
             <button
               type="button"
               className={button}
-              aria-label={`Remove ${label(row)}`}
-              onClick={() =>
-                setChosen((old) => old.filter((r) => r._id !== row._id))
-              }
+              disabled={exists}
+              onClick={() => setChosen((old) => [...old, row])}
             >
-              Remove
+              {exists ? "Added" : "Add"}
             </button>
-          </li>
-        ))}
-      </ul>
+          );
+        }}
+      />
+      <h4>Selected {type === "location" ? "places" : "groups"}</h4>
+      <SetupRecords<Coverage>
+        id={`coverage-selected-${type}`}
+        noun="Selected coverage"
+        rows={chosen}
+        rowKey={(r) => r._id}
+        load={async (signal) => {
+          const allowed =
+            type === "customer_group"
+              ? await readSetupRows<Coverage>(
+                  "customer-groups/list",
+                  {},
+                  signal,
+                )
+              : (
+                  await Promise.all(
+                    ["municipality", "barangay"].map(async (k) =>
+                      (
+                        await readSetupValue(
+                          "territories/places",
+                          { kind: k, complete: true },
+                          signal,
+                        )
+                      ).options.map((r) => ({ ...r, _id: r.code })),
+                    ),
+                  )
+                ).flat();
+          return chosen.filter((r) =>
+            allowed.some(
+              (a) =>
+                a._id ===
+                (r.customerGroupId ?? r.municipalityCode ?? r.barangayCode),
+            ),
+          );
+        }}
+        facts={[
+          ["Place or group", (r) => r.name],
+          ["Municipality", (r) => r.municipalityName, true],
+          ["Province", (r) => r.provinceName, true],
+          ["Code", (r) => r.municipalityCode ?? r.barangayCode],
+          ["Next step", () => "Keep or remove"],
+        ]}
+        actions={(row) => (
+          <button
+            type="button"
+            className={button}
+            aria-label={`Remove ${label(row)}`}
+            onClick={() =>
+              setChosen((old) => old.filter((r) => r._id !== row._id))
+            }
+          >
+            Remove
+          </button>
+        )}
+      />
       {!chosen.length && (
         <p>
           No places or groups selected. Manual assignments will keep working.
@@ -229,13 +235,11 @@ export function storeListArgs(
 export function TerritoryStores({ territoryId }: { territoryId: string }) {
   const listId = useId();
   const [showStores, setShowStores] = useState(true);
-  const [cursors, setCursors] = useState<(string | null)[]>([null]);
-  // Lazy initial value: sibling tests count plain useState("") calls by position.
-  const [search, setSearch] = useState(() => "");
-  const stores = useQuery(
-    "outlets/list",
-    storeListArgs(search, cursors.at(-1) ?? null, { territoryId }),
-  );
+  const stores = useQuery("outlets/list", {
+    territoryId,
+    status: "active",
+    allPages: true,
+  });
   return (
     <section className="grid min-w-0 gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -252,45 +256,28 @@ export function TerritoryStores({ territoryId }: { territoryId: string }) {
       </div>
       <div id={listId} hidden={!showStores}>
         <div className="grid gap-2">
-          <SetupSearch
-            label="Search stores"
-            value={search}
-            onChange={(value) => {
-              setSearch(value);
-              setCursors([null]);
-            }}
-          />
-          {!stores ? (
-            <p>Loading stores…</p>
-          ) : !stores.page.length ? (
-            <p>
-              {search
-                ? "No stores match this search."
-                : "No active stores here yet."}
-            </p>
-          ) : (
-            <ul>
-              {stores.page.map((row) => (
-                <li key={row._id}>
-                  <Link
-                    className="underline"
-                    href={`/customers?edit=${row._id}`}
-                  >
-                    {row.name} · {row.code}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-          <Pager
-            label="Territory stores pages"
-            page={cursors.length}
-            canPrevious={cursors.length > 1}
-            canNext={!!stores && !stores.isDone}
-            onPrevious={() => setCursors((old) => old.slice(0, -1))}
-            onNext={() =>
-              stores && setCursors((old) => [...old, stores.continueCursor])
+          <SetupRecords
+            id="territory-stores"
+            noun="Territory stores"
+            rows={stores?.page ?? null}
+            rowKey={(r) => r._id}
+            scope={territoryId}
+            load={(signal) =>
+              readSetupRows<ReadMap["outlets/list"]["page"][number]>(
+                "outlets/list",
+                { territoryId, status: "active" },
+                signal,
+              )
             }
+            facts={[
+              ["Store", (r) => r.name],
+              ["Code", (r) => r.code],
+              ["Status", (r) => r.status, true],
+              ["Channel", (r) => r.channel, true],
+              ["Address", (r) => r.address],
+              ["Next step", () => "Review customer"],
+            ]}
+            rowHref={(r) => `/customers?edit=${r._id}`}
           />
         </div>
       </div>

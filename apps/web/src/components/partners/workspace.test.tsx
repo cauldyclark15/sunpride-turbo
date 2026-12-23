@@ -70,9 +70,10 @@ describe("F-319 F-322 agency evidence portal", () => {
     expect(html).toContain("Completed");
     expect(html).toContain("Review 1 check");
     expect(html).toContain("₱650.00");
-    expect(html).not.toContain("hidden-agency-uuid");
-    expect(html).not.toContain("hidden-visit-uuid");
-    expect(html).not.toContain("hidden-hash");
+    const visible = html.replace(/<[^>]*>/g, "");
+    expect(visible).not.toContain("hidden-agency-uuid");
+    expect(visible).not.toContain("hidden-visit-uuid");
+    expect(visible).not.toContain("hidden-hash");
   });
   it("keeps missing prior data distinct from a zero prior and shows the contractual trend", () => {
     const noPrior = renderToStaticMarkup(

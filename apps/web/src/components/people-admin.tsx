@@ -9,7 +9,6 @@ import { useMutation, useQuery } from "./master-data/api";
 import type { FunctionArgs } from "./master-data/api";
 import { useCallback, useState, type FormEvent } from "react";
 import { AdminSelectField } from "./org-admin";
-import { formatManilaDate } from "../lib/manila-date";
 import { readSetupValue } from "./list-page/setup-reader";
 import { SetupRecords } from "./list-page/setup-records";
 import { useSetupParam } from "./master-data/location";

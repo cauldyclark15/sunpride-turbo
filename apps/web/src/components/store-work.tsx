@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { apiFetch, useApi, useLive, useMutate } from "../lib/api";
 import { countOf } from "../lib/format";
+import { SetupRecords } from "./list-page/setup-records";
 import { SetupTable, setupColumn } from "./list-page/setup-table";
 import type { SlotInput, StoreWork } from "./coverage-model";
 
@@ -198,31 +199,51 @@ export function StoreWorkAdmin() {
           {editing.kind === "activity" && (
             <fieldset disabled={busy}>
               <legend>Distribution Channels · select at least one</legend>
-              {(data.distributionChannels ?? []).map((channel) => (
-                <label
-                  key={channel.id}
-                  className="flex items-center gap-2 py-1"
-                >
-                  <input
-                    type="checkbox"
-                    aria-label={channelLabel(channel)}
-                    checked={editing.distributionChannelIds.includes(
-                      channel.id,
-                    )}
-                    onChange={(e) =>
-                      setEditing({
-                        ...editing,
-                        distributionChannelIds: e.target.checked
-                          ? [...editing.distributionChannelIds, channel.id]
-                          : editing.distributionChannelIds.filter(
-                              (id) => id !== channel.id,
-                            ),
-                      })
-                    }
-                  />
-                  {channelLabel(channel)}
-                </label>
-              ))}
+              <SetupRecords
+                id="activity-channel-choices"
+                noun="Distribution Channels"
+                rows={data.distributionChannels ?? []}
+                rowKey={(c) => c.id}
+                load={async (signal) =>
+                  (
+                    await apiFetch<StoreWorkCatalog>(
+                      "/api/v1/store-work/catalog",
+                      { signal },
+                    )
+                  ).distributionChannels
+                }
+                facts={[
+                  ["Channel", (c) => c.name],
+                  ["Code", (c) => c.code],
+                  ["Sales organization", (c) => c.salesOrgCode, true],
+                  ["Next step", () => "Include or remove channel"],
+                ]}
+                actions={(channel) => (
+                  <label
+                    key={channel.id}
+                    className="flex items-center gap-2 py-1"
+                  >
+                    <input
+                      type="checkbox"
+                      aria-label={channelLabel(channel)}
+                      checked={editing.distributionChannelIds.includes(
+                        channel.id,
+                      )}
+                      onChange={(e) =>
+                        setEditing({
+                          ...editing,
+                          distributionChannelIds: e.target.checked
+                            ? [...editing.distributionChannelIds, channel.id]
+                            : editing.distributionChannelIds.filter(
+                                (id) => id !== channel.id,
+                              ),
+                        })
+                      }
+                    />
+                    {channelLabel(channel)}
+                  </label>
+                )}
+              />
               {!(data.distributionChannels ?? []).length && (
                 <p>
                   No Distribution Channels are available in the master list.
@@ -233,32 +254,51 @@ export function StoreWorkAdmin() {
           {editing.kind === "routine" && (
             <fieldset>
               <legend>Activities in this routine</legend>
-              {data.activities.map((a) => (
-                <label
-                  key={a.activityId}
-                  className="flex items-center gap-2 py-1"
-                >
-                  <input
-                    type="checkbox"
-                    checked={editing.activityIds.includes(a.activityId)}
-                    disabled={
-                      !a.active && !editing.activityIds.includes(a.activityId)
-                    }
-                    onChange={(e) =>
-                      setEditing({
-                        ...editing,
-                        activityIds: e.target.checked
-                          ? [...editing.activityIds, a.activityId]
-                          : editing.activityIds.filter(
-                              (id) => id !== a.activityId,
-                            ),
-                      })
-                    }
-                  />
-                  {a.name}
-                  {!a.active && " (inactive)"}
-                </label>
-              ))}
+              <SetupRecords
+                id="routine-activity-choices"
+                noun="Routine activities"
+                rows={data.activities}
+                rowKey={(a) => a.activityId}
+                load={async (signal) =>
+                  (
+                    await apiFetch<StoreWorkCatalog>(
+                      "/api/v1/store-work/catalog",
+                      { signal },
+                    )
+                  ).activities
+                }
+                facts={[
+                  ["Activity", (a) => a.name],
+                  ["Status", (a) => (a.active ? "Active" : "Inactive"), true],
+                  ["Next step", () => "Include or remove activity"],
+                ]}
+                actions={(a) => (
+                  <label
+                    key={a.activityId}
+                    className="flex items-center gap-2 py-1"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={editing.activityIds.includes(a.activityId)}
+                      disabled={
+                        !a.active && !editing.activityIds.includes(a.activityId)
+                      }
+                      onChange={(e) =>
+                        setEditing({
+                          ...editing,
+                          activityIds: e.target.checked
+                            ? [...editing.activityIds, a.activityId]
+                            : editing.activityIds.filter(
+                                (id) => id !== a.activityId,
+                              ),
+                        })
+                      }
+                    />
+                    {a.name}
+                    {!a.active && " (inactive)"}
+                  </label>
+                )}
+              />
             </fieldset>
           )}
           <label>

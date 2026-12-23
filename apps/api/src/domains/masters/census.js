@@ -939,9 +939,9 @@ export async function censusQueue(ctx) {
     (select count(*)::int from census_captures c where c.batch_id=b.id and c.kind='new') captured,
     (select count(*)::int from census_captures c join census_reviews r on r.capture_id=c.id where c.batch_id=b.id and c.kind='new' and r.decision='accept') accepted,
     (select count(*)::int from census_captures c left join census_reviews r on r.capture_id=c.id where c.batch_id=b.id and r.id is null) pending
-    from census_batches b where (${unitIds === null} or org_unit_id::text=any(${ctx.db.array(unitIds ?? [], "TEXT")})) order by b.created_at desc limit 101`;
+    from census_batches b where (${unitIds === null} or org_unit_id::text=any(${ctx.db.array(unitIds ?? [], "TEXT")})) order by b.created_at desc`;
   const rows =
-    await ctx.db`select c.id,c.name,c.address,c.accuracy_meters,c.captured_at,c.owner_name,c.owner_phone,c.estimated_class,p.name agent,b.name batch,coalesce(case when pc.status='verified' then pc.place_latitude end,c.latitude) latitude,coalesce(case when pc.status='verified' then pc.place_longitude end,c.longitude) longitude,c.location_source,c.formatted_address,c.address_components,c.landmark,c.duplicate_flag,c.duplicate_candidates,c.acknowledged_duplicate_ids,c.actor_profile_id,(case when c.latitude is null then 'unconfirmed' when c.location_source='gps' then 'verified' when pc.capture_id is null then 'pending' else pc.status end) location_status,c.latitude device_latitude,c.longitude device_longitude,pc.place_latitude,pc.place_longitude,ch.label channel,sc.label subchannel,c.kind,c.target_outlet_id,c.previous_values,(c.photo_file_id is not null) has_photo,t.code target_code from census_captures c left join outlets t on t.id=c.target_outlet_id join profiles p on p.id=c.actor_profile_id join census_batches b on b.id=c.batch_id left join census_place_checks pc on pc.capture_id=c.id left join lateral (select v.label from master_versions v where v.master_id=c.channel_id order by v.version desc limit 1) ch on true left join lateral (select v.label from master_versions v where v.master_id=c.subchannel_id order by v.version desc limit 1) sc on true left join census_reviews r on r.capture_id=c.id where r.id is null and (${unitIds === null} or b.org_unit_id::text=any(${ctx.db.array(unitIds ?? [], "TEXT")})) order by c.captured_at limit 101`;
+    await ctx.db`select c.id,c.name,c.address,c.accuracy_meters,c.captured_at,c.owner_name,c.owner_phone,c.estimated_class,p.name agent,b.name batch,coalesce(case when pc.status='verified' then pc.place_latitude end,c.latitude) latitude,coalesce(case when pc.status='verified' then pc.place_longitude end,c.longitude) longitude,c.location_source,c.formatted_address,c.address_components,c.landmark,c.duplicate_flag,c.duplicate_candidates,c.acknowledged_duplicate_ids,c.actor_profile_id,(case when c.latitude is null then 'unconfirmed' when c.location_source='gps' then 'verified' when pc.capture_id is null then 'pending' else pc.status end) location_status,c.latitude device_latitude,c.longitude device_longitude,pc.place_latitude,pc.place_longitude,ch.label channel,sc.label subchannel,c.kind,c.target_outlet_id,c.previous_values,(c.photo_file_id is not null) has_photo,t.code target_code from census_captures c left join outlets t on t.id=c.target_outlet_id join profiles p on p.id=c.actor_profile_id join census_batches b on b.id=c.batch_id left join census_place_checks pc on pc.capture_id=c.id left join lateral (select v.label from master_versions v where v.master_id=c.channel_id order by v.version desc limit 1) ch on true left join lateral (select v.label from master_versions v where v.master_id=c.subchannel_id order by v.version desc limit 1) sc on true left join census_reviews r on r.capture_id=c.id where r.id is null and (${unitIds === null} or b.org_unit_id::text=any(${ctx.db.array(unitIds ?? [], "TEXT")})) order by c.captured_at`;
   for (const row of rows) {
     if (row.kind === "change") continue;
     const [tag] =
@@ -958,7 +958,7 @@ export async function censusQueue(ctx) {
     }
   }
   return {
-    batches: batches.slice(0, 100).map((/** @type {any} */ b) => ({
+    batches: batches.map((/** @type {any} */ b) => ({
       ...b,
       coveragePct: Math.min(100, (100 * b.accepted) / b.expected_outlets),
       targetPct: 98,
@@ -966,9 +966,9 @@ export async function censusQueue(ctx) {
     // B1: stored candidates were computed at capture time; drop any this reader cannot see now.
     rows: await withChanges(
       ctx.db,
-      await candidatesInScope(ctx.db, rows.slice(0, 100), unitIds),
+      await candidatesInScope(ctx.db, rows, unitIds),
     ),
-    truncated: rows.length > 100 || batches.length > 100,
+    truncated: false,
   };
 }
 /** Edit store rows: old -> new per field, against the store as it is NOW (the snapshot taken

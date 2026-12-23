@@ -236,6 +236,7 @@ it("SP-0402 clicking the row requests that phone and person directly", () => {
   render();
   expect(state.query).toHaveBeenCalledWith("people/devices/report", {
     deviceId: phone.deviceId,
+    complete: true,
   });
 });
 it("SP-0398 downloads every filtered phone page as separate fields with no partial download", async () => {

@@ -5,6 +5,22 @@ import {
   validateEnrollment,
 } from "@sunpride/customer-master";
 
+// Render the record editor callback as open, alongside its actual shared table.
+vi.mock("./list-page/setup-records", async (original) => {
+  const actual = await original<typeof import("./list-page/setup-records")>();
+  type Props = Parameters<typeof actual.SetupRecords>[0];
+  return {
+    ...actual,
+    SetupRecords: (props: Props) => (
+      <div>
+        <actual.SetupRecords {...props} />
+        {props.rows?.map((row, i) => (
+          <div key={i}>{props.children?.(row)}</div>
+        ))}
+      </div>
+    ),
+  };
+});
 vi.mock("../lib/auth", () => ({ usePermissions: () => ({ can: () => true }) }));
 vi.mock("../lib/api", () => ({
   apiFetch: vi.fn(),
@@ -59,7 +75,9 @@ describe("Setup > Enrollment form (SP-0229)", () => {
       expect(html).toContain(optionalNotice);
       expect(html).not.toContain("Required for channels");
       expect(html).not.toContain("Required for customer types");
-      expect(html).not.toContain('type="checkbox"');
+      // The shared table's row ticks are the only checkboxes left on the page.
+      for (const box of html.match(/<input[^>]*type="checkbox"[^>]*>/g) ?? [])
+        expect(box).toContain('aria-label="Select');
       for (const f of fields) expect(html).toContain(f.label);
       expect(html).toContain("Choices shown for new answers");
       expect(html).toContain("Save enrollment form");
@@ -82,7 +100,6 @@ describe("Setup > Enrollment form (SP-0229)", () => {
     expect(html).toContain(optionalNotice);
     expect(html).toContain("Add field");
     expect(html).toContain("No additional fields yet.");
-    expect(html).not.toContain('type="checkbox"');
   });
   it("shows the saved confirmation after the editor reloads", () => {
     const html = renderToStaticMarkup(

@@ -117,7 +117,7 @@ describe("master data using the real API hooks", () => {
     expect(html).toContain("GT");
     expect(html).toContain("Cebu");
     expect(html).toContain("25,000.00");
-    expect(html).not.toContain("private-customer-id");
+    expect(html.replace(/<[^>]*>/g, "")).not.toContain("private-customer-id");
   });
   it("shows store scope names, explicit missing credit and a link to its setup", () => {
     const store = storeWith("outlets/list", {

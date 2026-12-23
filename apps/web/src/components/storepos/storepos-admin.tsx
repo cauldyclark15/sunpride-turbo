@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { mutate, useApi, useLive } from "../../lib/api";
+import { apiFetch, mutate, useApi, useLive } from "../../lib/api";
+import { SetupRecords } from "../list-page/setup-records";
 import { Panel } from "../cockpit/kit";
 import { formatPhp as cockpitPhp, formatDayTime } from "../cockpit/format";
 const formatPhp = (value: number | null | undefined) =>
@@ -287,31 +288,45 @@ export function StorePosAdmin({ deviceId }: { deviceId: string }) {
               No cashier is assigned to this register.
             </p>
           ) : (
-            <ul className="grid gap-1">
-              {assignedCashiers.map((c) => (
-                <li
-                  key={c.id}
-                  className="flex items-center justify-between gap-2"
+            <SetupRecords
+              id="register-cashiers"
+              noun="Assigned cashiers"
+              rows={assignedCashiers}
+              rowKey={(c) => c.id}
+              scope={activeRegisterId}
+              load={async (signal) =>
+                (
+                  (
+                    await apiFetch<StorePosWorkspace>(
+                      "/api/v1/storepos/workspace",
+                      { signal },
+                    )
+                  ).cashiers ?? []
+                ).filter((c) => c.register_id === activeRegisterId)
+              }
+              facts={[
+                ["Cashier", (c) => c.name],
+                ["Status", () => "Active", true],
+                ["Next step", () => "Keep or remove cashier"],
+              ]}
+              actions={(c) => (
+                <button
+                  className={button}
+                  type="button"
+                  disabled={busy}
+                  aria-label={`Remove cashier ${c.name}`}
+                  onClick={() =>
+                    void send("cashiers/save", {
+                      registerId: activeRegisterId,
+                      profileId: c.profile_id,
+                      enabled: false,
+                    })
+                  }
                 >
-                  <span className="min-w-0 break-words">{c.name}</span>
-                  <button
-                    className={button}
-                    type="button"
-                    disabled={busy}
-                    aria-label={`Remove cashier ${c.name}`}
-                    onClick={() =>
-                      void send("cashiers/save", {
-                        registerId: activeRegisterId,
-                        profileId: c.profile_id,
-                        enabled: false,
-                      })
-                    }
-                  >
-                    Remove cashier
-                  </button>
-                </li>
-              ))}
-            </ul>
+                  Remove cashier
+                </button>
+              )}
+            />
           )}
         </div>
         <Select

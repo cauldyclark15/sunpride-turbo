@@ -1,5 +1,4 @@
 "use client";
-import { formatDate } from "../../lib/format";
 
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
@@ -190,13 +189,23 @@ export function AgencyEvidenceView({
             recorded call checks and the configured contract only.
           </p>
         ) : null}
-        {data.rows
-          .filter((r) => r.billingIssue)
-          .map((r) => (
-            <p key={`${r.profileId}-${r.date}`} className="mt-2 text-sm">
-              {r.name} · {formatDate(r.date)}: {r.billingIssue}
-            </p>
-          ))}
+        <SetupRecords
+          id="agency-billing-checks"
+          noun="Billing checks"
+          rows={data.rows.filter((r) => r.billingIssue)}
+          rowKey={(r) => `${r.profileId}:${r.date}`}
+          load={async (signal) => {
+            if (!reload)
+              throw new Error("Refresh this view before downloading.");
+            return (await reload(signal)).rows.filter((r) => r.billingIssue);
+          }}
+          facts={[
+            ["Person", (r) => r.name, true],
+            ["Date", (r) => r.date, "date"],
+            ["Needs attention", (r) => r.billingIssue, true],
+            ["Next step", () => "Review calls before billing"],
+          ]}
+        />
       </section>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {[
@@ -305,6 +314,10 @@ export function AgencyEvidenceView({
             ],
             ["Checks", (v) => v.issues.length],
             [
+              "Needs attention",
+              (v) => v.issues.join("; ") || "No outstanding checks",
+            ],
+            [
               "Next step",
               (v) =>
                 v.compliant
@@ -345,6 +358,12 @@ export function AgencyEvidenceView({
         </SetupRecords>
       </section>
       <p className="text-xs text-muted">{data.source}</p>
+      {!data.visits.length ? (
+        <p className="text-sm text-muted">
+          Attendance and billable work are not inferred from a staff day without
+          recorded calls.
+        </p>
+      ) : null}
     </div>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { SetupRecords } from "./list-page/setup-records";
 import {
   ENROLLMENT_KINDS,
   type EnrollmentField,
@@ -153,137 +154,185 @@ export function FormEditor({
               No additional fields yet. Use Add field to ask for more.
             </p>
           ) : null}
-          {fields.map((f, i) => (
-            <fieldset
-              key={f.key}
-              aria-label={`Field ${i + 1}`}
-              disabled={busy}
-              className="grid min-w-0 gap-3 rounded-xl border border-border bg-surface p-4"
-              draggable
-              onDragStart={() => setDrag(i)}
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={(e) => {
-                e.preventDefault();
-                if (drag !== null)
-                  setFields(reorderEnrollment(fields, drag, i));
-                setDrag(null);
-              }}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-[13px] font-semibold text-foreground">
-                  Field {i + 1}
-                  {f.label ? ` · ${f.label}` : ""}
-                </h3>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    className={buttonClass}
-                    disabled={i === 0}
-                    onClick={() =>
-                      setFields(reorderEnrollment(fields, i, i - 1))
-                    }
-                  >
-                    Move up
-                  </button>
-                  <button
-                    type="button"
-                    className={buttonClass}
-                    disabled={i === fields.length - 1}
-                    onClick={() =>
-                      setFields(reorderEnrollment(fields, i, i + 1))
-                    }
-                  >
-                    Move down
-                  </button>
-                  {!initial.fields.some((o) => o.key === f.key) ? (
-                    <button
-                      type="button"
-                      className={buttonClass}
-                      onClick={() =>
-                        setFields(fields.filter((_, n) => n !== i))
-                      }
-                    >
-                      Remove unsaved field
-                    </button>
-                  ) : null}
-                </div>
-              </div>
-              <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-                <FormField label="Field name">
-                  <input
-                    value={f.label}
-                    maxLength={100}
-                    onChange={(e) => change(i, { ...f, label: e.target.value })}
-                  />
-                </FormField>
-                <FormField
-                  label="Field type"
-                  hint={
-                    initial.fields.some((o) => o.key === f.key)
-                      ? "A saved field keeps its type."
-                      : undefined
-                  }
+          <SetupRecords
+            id="enrollment-questions"
+            noun="Enrollment questions"
+            rows={fields.map((f, index) => ({ ...f, index }))}
+            rowKey={(f) => f.key}
+            load={async (signal) => {
+              await apiFetch<EnrollmentForm>(
+                "/api/v1/customers/enrollment-form",
+                { signal },
+              );
+              return fields.map((f, index) => ({ ...f, index }));
+            }}
+            facts={[
+              ["Question", (f) => f.label || "New question"],
+              ["Order", (f) => f.index + 1],
+              ["Type", (f) => KIND_LABEL[f.kind] ?? f.kind, true],
+              ["Choices", (f) => f.choices.length],
+              ["Hidden choices", (f) => f.hiddenChoices?.length ?? 0],
+              ["Next step", () => "Edit question"],
+            ]}
+            actionLabel="Edit"
+          >
+            {(f) => {
+              const i = f.index;
+              return (
+                <fieldset
+                  key={f.key}
+                  aria-label={`Field ${i + 1}`}
+                  disabled={busy}
+                  className="grid min-w-0 gap-3 rounded-xl border border-border bg-surface p-4"
+                  draggable
+                  onDragStart={() => setDrag(i)}
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    if (drag !== null)
+                      setFields(reorderEnrollment(fields, drag, i));
+                    setDrag(null);
+                  }}
                 >
-                  <select
-                    value={f.kind}
-                    disabled={initial.fields.some((o) => o.key === f.key)}
-                    onChange={(e) =>
-                      change(i, {
-                        ...f,
-                        kind: e.target.value,
-                        choices:
-                          e.target.value === "choice" ? ["First choice"] : [],
-                      })
-                    }
-                  >
-                    {ENROLLMENT_KINDS.map((k) => (
-                      <option key={k} value={k}>
-                        {KIND_LABEL[k] ?? k}
-                      </option>
-                    ))}
-                  </select>
-                </FormField>
-              </div>
-              {f.kind === "choice" ? (
-                <FormField
-                  label="Choices shown for new answers"
-                  hint="One choice per line. Removing or renaming a saved choice hides the old wording; old answers keep it."
-                >
-                  <textarea
-                    value={f.choices.join("\n")}
-                    onChange={(e) =>
-                      change(i, { ...f, choices: e.target.value.split("\n") })
-                    }
-                  />
-                </FormField>
-              ) : null}
-              {f.kind === "choice" && !!f.hiddenChoices?.length && (
-                <fieldset className="grid gap-2">
-                  <legend>Hidden choices</legend>
-                  {f.hiddenChoices.map((value) => (
-                    <div key={value} className="flex items-center gap-3">
-                      <span>{value}</span>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-[13px] font-semibold text-foreground">
+                      Field {i + 1}
+                      {f.label ? ` · ${f.label}` : ""}
+                    </h3>
+                    <div className="flex flex-wrap gap-2">
                       <button
                         type="button"
                         className={buttonClass}
+                        disabled={i === 0}
                         onClick={() =>
+                          setFields(reorderEnrollment(fields, i, i - 1))
+                        }
+                      >
+                        Move up
+                      </button>
+                      <button
+                        type="button"
+                        className={buttonClass}
+                        disabled={i === fields.length - 1}
+                        onClick={() =>
+                          setFields(reorderEnrollment(fields, i, i + 1))
+                        }
+                      >
+                        Move down
+                      </button>
+                      {!initial.fields.some((o) => o.key === f.key) ? (
+                        <button
+                          type="button"
+                          className={buttonClass}
+                          onClick={() =>
+                            setFields(fields.filter((_, n) => n !== i))
+                          }
+                        >
+                          Remove unsaved field
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                  <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+                    <FormField label="Field name">
+                      <input
+                        value={f.label}
+                        maxLength={100}
+                        onChange={(e) =>
+                          change(i, { ...f, label: e.target.value })
+                        }
+                      />
+                    </FormField>
+                    <FormField
+                      label="Field type"
+                      hint={
+                        initial.fields.some((o) => o.key === f.key)
+                          ? "A saved field keeps its type."
+                          : undefined
+                      }
+                    >
+                      <select
+                        value={f.kind}
+                        disabled={initial.fields.some((o) => o.key === f.key)}
+                        onChange={(e) =>
                           change(i, {
                             ...f,
-                            choices: [...f.choices, value],
-                            hiddenChoices: f.hiddenChoices?.filter(
-                              (v) => v !== value,
-                            ),
+                            kind: e.target.value,
+                            choices:
+                              e.target.value === "choice"
+                                ? ["First choice"]
+                                : [],
                           })
                         }
                       >
-                        Show {value}
-                      </button>
-                    </div>
-                  ))}
+                        {ENROLLMENT_KINDS.map((k) => (
+                          <option key={k} value={k}>
+                            {KIND_LABEL[k] ?? k}
+                          </option>
+                        ))}
+                      </select>
+                    </FormField>
+                  </div>
+                  {f.kind === "choice" ? (
+                    <FormField
+                      label="Choices shown for new answers"
+                      hint="One choice per line. Removing or renaming a saved choice hides the old wording; old answers keep it."
+                    >
+                      <textarea
+                        value={f.choices.join("\n")}
+                        onChange={(e) =>
+                          change(i, {
+                            ...f,
+                            choices: e.target.value.split("\n"),
+                          })
+                        }
+                      />
+                    </FormField>
+                  ) : null}
+                  {f.kind === "choice" && !!f.hiddenChoices?.length && (
+                    <fieldset className="grid gap-2">
+                      <legend>Hidden choices</legend>
+                      <SetupRecords
+                        id={`enrollment-hidden-${f.key}`}
+                        noun="Hidden choices"
+                        rows={f.hiddenChoices}
+                        rowKey={(v) => v}
+                        load={async (signal) => {
+                          await apiFetch<EnrollmentForm>(
+                            "/api/v1/customers/enrollment-form",
+                            { signal },
+                          );
+                          return f.hiddenChoices ?? [];
+                        }}
+                        facts={[
+                          ["Choice", (v) => v],
+                          ["Status", () => "Inactive", true],
+                          ["Next step", () => "Show for new answers"],
+                        ]}
+                        actions={(value) => (
+                          <button
+                            type="button"
+                            className={buttonClass}
+                            onClick={() =>
+                              change(i, {
+                                ...f,
+                                choices: [...f.choices, value],
+                                hiddenChoices: f.hiddenChoices?.filter(
+                                  (v) => v !== value,
+                                ),
+                              })
+                            }
+                          >
+                            Show {value}
+                          </button>
+                        )}
+                      />
+                    </fieldset>
+                  )}
                 </fieldset>
-              )}
-            </fieldset>
-          ))}
+              );
+            }}
+          </SetupRecords>
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"

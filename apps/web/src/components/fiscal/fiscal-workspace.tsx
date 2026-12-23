@@ -1073,46 +1073,37 @@ export function FiscalWorkspace({
                   "Minimum",
                   (r) => formatPhp(r.min_centavos),
                   false,
-                  (r) => Number(r.min_centavos),
+                  (r) => String(r.min_centavos),
                 ],
                 [
                   "Maximum",
                   (r) => formatPhp(r.max_centavos),
                   false,
-                  (r) => Number(r.max_centavos),
+                  (r) => String(r.max_centavos),
                 ],
                 [
                   "Own limit",
                   (r) => formatPhp(r.self_limit_centavos),
                   false,
-                  (r) => Number(r.self_limit_centavos),
+                  (r) => String(r.self_limit_centavos),
                 ],
                 ["Effective", (r) => String(r.effective_from), "date"],
                 ["Next step", () => "Review authority"],
               ]}
-              actionLabel={data.canManage ? "Edit" : undefined}
-            >
-              {(r) => (
-                <p
-                  key={String(r.id)}
-                  className="border-b border-border py-3 text-sm"
-                >
-                  {r.branch_name} · {word(r.role)} ·{" "}
-                  {r.channel === "*" ? "All channels" : word(r.channel)} ·{" "}
-                  {overrideWord(r.kind)}: {formatPhp(r.min_centavos)}–
-                  {formatPhp(r.max_centavos)}, own limit{" "}
-                  {formatPhp(r.self_limit_centavos)}
-                  {data.canManage ? (
-                    <button
-                      className={`${button} ml-3`}
-                      onClick={() => setEditingRule(r)}
-                    >
-                      Schedule replacement
-                    </button>
-                  ) : null}
-                </p>
-              )}
-            </SetupRecords>
+              actions={
+                data.canManage
+                  ? (r) => (
+                      <button
+                        type="button"
+                        className={button}
+                        onClick={() => setEditingRule(r)}
+                      >
+                        Edit
+                      </button>
+                    )
+                  : undefined
+              }
+            />
             {data.canManage ? (
               <details
                 id="authority-editor"

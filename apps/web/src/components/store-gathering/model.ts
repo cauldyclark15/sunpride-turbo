@@ -85,6 +85,7 @@ export type Capture = {
   /** "change" = field Edit store: a change to an existing store (old -> new per field). */
   kind?: "new" | "change";
   target?: { id: string; code: string | null; name: string | null } | null;
+  target_code?: string | null;
   changes?: StoreChange[];
   has_photo?: boolean;
   /** Who sent it; that person cannot review it (two-person rule). */
@@ -111,6 +112,7 @@ export type Batch = {
   id: string;
   name: string;
   expected_outlets: number;
+  captured?: number;
   accepted: number;
   pending: number;
   coveragePct: number;

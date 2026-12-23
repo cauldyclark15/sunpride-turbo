@@ -1,10 +1,9 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
-import { Drawer } from "../cockpit/kit/drawer";
+import type { ReactNode } from "react";
 import { SetupTable, setupColumn } from "./setup-table";
 
-/** Typed, explicit columns for embedded Setup records; ListPage is the only renderer. */
+/** Explicit independent facts for embedded records; ListPage remains the renderer. */
 export type SetupFact<T> = readonly [
   label: string,
   value: (row: T) => string | number | null | undefined,
@@ -25,6 +24,8 @@ export function SetupRecords<T>({
   onRetry,
   actions,
   onRow,
+  rowHref,
+  renderFact,
 }: {
   id: string;
   noun: string;
@@ -39,46 +40,32 @@ export function SetupRecords<T>({
   onRetry?: () => void;
   actions?: (row: T) => ReactNode;
   onRow?: (row: T) => void;
+  rowHref?: (row: T) => string;
+  renderFact?: Record<string, (row: T) => ReactNode>;
 }) {
-  const [selected, setSelected] = useState<string | null>(null);
-  const row = rows?.find((r) => rowKey(r) === selected);
-  const columns = facts.map(([label, value, filter, sort], i) => ({
-    ...setupColumn<T>(String(i), label, value, { primary: i === 0, filter }),
-    ...(sort ? { sortValue: sort } : {}),
-  }));
   return (
-    <>
-      <SetupTable<T>
-        id={id}
-        noun={{ one: noun, many: noun }}
-        rows={rows}
-        rowKey={rowKey}
-        columns={columns}
-        load={load}
-        scope={scope}
-        error={error}
-        onRetry={onRetry}
-        onRow={onRow ?? (children ? (r) => setSelected(rowKey(r)) : undefined)}
-        rowEnd={
-          actions ??
-          (actionLabel && children
-            ? (r) => (
-                <button
-                  type="button"
-                  className="min-h-11 rounded-lg border border-border px-3 py-2 text-sm"
-                  onClick={() => setSelected(rowKey(r))}
-                >
-                  {actionLabel}
-                </button>
-              )
-            : undefined)
-        }
-      />
-      {children && (
-        <Drawer open={!!row} title={noun} onClose={() => setSelected(null)}>
-          {row && <div className="grid gap-4">{children(row)}</div>}
-        </Drawer>
-      )}
-    </>
+    <SetupTable<T>
+      id={id}
+      noun={{ one: noun, many: noun }}
+      rows={rows}
+      rowKey={rowKey}
+      columns={facts.map(([label, value, filter, sort], i) => ({
+        ...setupColumn<T>(String(i), label, value, {
+          primary: i === 0,
+          filter,
+        }),
+        ...(sort ? { sortValue: sort } : {}),
+        ...(renderFact?.[label] ? { render: renderFact[label] } : {}),
+      }))}
+      load={load}
+      scope={scope}
+      error={error}
+      onRetry={onRetry}
+      onRow={onRow}
+      rowHref={rowHref}
+      rowEnd={actions}
+      detail={children}
+      actionLabel={actionLabel}
+    />
   );
 }

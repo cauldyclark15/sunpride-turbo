@@ -499,7 +499,7 @@ export function OutletEditor({
             ["Longitude", (r) => r.longitude],
             ["Radius in metres", (r) => r.radiusMeters],
             ["Source", (r) => r.source.replaceAll("_", " "), true],
-            ["Proposed by", (r) => r.proposerName ?? "Office user", true],
+            ["Set by", (r) => r.proposerName ?? "Office user", true],
             ["Evidence", (r) => r.evidenceNote],
             ["Reviewed by", (r) => r.verifierName, true],
             ["Review reason", (r) => r.reviewerReason],

@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Card, Notice } from "@sunpride/ui";
 import { apiFetch, mutate, useApi } from "../../lib/api";
 import { usePermissions } from "../../lib/auth";
@@ -23,7 +23,9 @@ import {
   type PinChoice,
   type Queue,
 } from "./model";
-import type { Page, Pin, Outlet } from "../master-data/model";
+import type { Pin, Outlet } from "../master-data/model";
+import { SetupRecords } from "../list-page/setup-records";
+import { readSetupRows } from "../list-page/setup-reader";
 
 const PinMap = dynamic(() => import("./pin-map").then((m) => m.PinMap), {
   ssr: false,
@@ -40,6 +42,18 @@ const primary =
   "inline-flex h-9 items-center justify-center rounded-lg border border-foreground bg-foreground px-3 text-[13px] font-medium text-background hover:opacity-90 disabled:opacity-50";
 
 export type Decision = "accept" | "duplicate" | "reject";
+
+async function readReviewCapture(id: string, signal: AbortSignal) {
+  const fresh = await apiFetch<Queue>("/api/v1/masters/census-queue", {
+    signal,
+  });
+  const row = fresh.rows.find((r) => r.id === id);
+  if (!row)
+    throw new Error(
+      "This customer is no longer waiting for review. Refresh the list.",
+    );
+  return row;
+}
 
 /** One row of the gathering list: photo, store, agent, time, location badge, duplicate flag. */
 export function CaptureRow({
@@ -107,47 +121,61 @@ export function CandidateList({
   candidates,
   acknowledged = [],
   onSame,
+  load = async () => {
+    throw new Error("Refresh the review before downloading.");
+  },
 }: {
   candidates: Candidate[];
   acknowledged?: string[];
   onSame?: (c: Candidate) => void;
+  load?: (signal: AbortSignal) => Promise<Candidate[]>;
 }) {
-  if (!candidates.length)
-    return <p className="text-sm text-muted">No similar stores found.</p>;
   return (
-    <ul className="grid gap-2" aria-label="Possible matches">
-      {candidates.map((c) => (
-        <li
-          key={c.id}
-          className="flex items-start justify-between gap-3 rounded-lg border border-border p-2"
-        >
-          <span className="min-w-0">
-            <span className="block text-sm font-medium">
-              {c.name}
-              {c.kind === "capture" ? (
-                <span className="ml-1 text-xs font-normal text-muted">
-                  (also waiting for review)
-                </span>
-              ) : null}
-            </span>
-            <span className="block text-xs text-muted">
-              {c.address || "No address"} · {formatDistance(c.distanceMeters)}
-            </span>
-            <span className="block text-xs">{reasonWords(c.reasons)}</span>
-            {acknowledged.includes(c.id) ? (
-              <span className="block text-xs text-muted">
-                The agent said this is a different customer.
-              </span>
-            ) : null}
-          </span>
-          {onSame && c.kind === "outlet" ? (
-            <button type="button" className={button} onClick={() => onSame(c)}>
-              Same customer
-            </button>
-          ) : null}
-        </li>
-      ))}
-    </ul>
+    <SetupRecords
+      id="gathering-possible-matches"
+      noun="Possible matches"
+      rows={candidates}
+      rowKey={(c) => `${c.kind}:${c.id}`}
+      load={load}
+      facts={[
+        ["Customer", (c) => c.name],
+        ["Code", (c) => c.code],
+        [
+          "Status",
+          (c) =>
+            c.kind === "capture" ? "Waiting for review" : "Existing customer",
+          true,
+        ],
+        ["Address", (c) => c.address],
+        [
+          "Distance",
+          (c) => formatDistance(c.distanceMeters),
+          false,
+          (c) => c.distanceMeters,
+        ],
+        ["Why it matches", (c) => reasonWords(c.reasons)],
+        [
+          "Agent says different",
+          (c) => (acknowledged.includes(c.id) ? "Yes" : "No"),
+          true,
+        ],
+        ["Next step", () => "Compare customers"],
+      ]}
+      actions={
+        onSame
+          ? (c) =>
+              c.kind === "outlet" ? (
+                <button
+                  type="button"
+                  className={button}
+                  onClick={() => onSame(c)}
+                >
+                  Same customer
+                </button>
+              ) : null
+          : undefined
+      }
+    />
   );
 }
 
@@ -320,6 +348,26 @@ export function CaptureDetail({
         </h4>
         <CandidateList
           candidates={candidates}
+          load={async (signal) => {
+            const fresh = await readReviewCapture(capture.id, signal);
+            const checked = await apiFetch<{ candidates: Candidate[] }>(
+              "/api/v1/masters/census/duplicate-check",
+              {
+                signal,
+                body: {
+                  name: fresh.name,
+                  phone: fresh.owner_phone,
+                  latitude: fresh.latitude,
+                  longitude: fresh.longitude,
+                  excludeCaptureId: fresh.id,
+                },
+              },
+            );
+            return mergeCandidates(
+              fresh.duplicate_candidates ?? [],
+              checked.candidates,
+            );
+          }}
           acknowledged={capture.acknowledged_duplicate_ids}
           onSame={(c) => {
             onDecision("duplicate");
@@ -471,38 +519,32 @@ export function ChangeDetail({
           Close
         </button>
       </div>
-      <table className="w-full text-sm" aria-label="Changes">
-        <thead>
-          <tr className="text-left text-xs text-muted">
-            <th className="py-1 pr-3 font-normal">What</th>
-            <th className="py-1 pr-3 font-normal">Now</th>
-            <th className="py-1 font-normal">New</th>
-          </tr>
-        </thead>
-        <tbody>
-          {(capture.changes ?? []).map((c) => (
-            <tr
-              key={c.field}
-              className="border-t border-border align-top"
+      <SetupRecords
+        id="gathering-customer-changes"
+        noun="Changes"
+        rows={capture.changes ?? []}
+        rowKey={(c) => c.field}
+        scope={capture.id}
+        load={async (signal) =>
+          (await readReviewCapture(capture.id, signal)).changes ?? []
+        }
+        facts={[
+          ["What", (c) => c.label],
+          ["Now", (c) => c.old],
+          ["New", (c) => c.new],
+          ["Next step", () => "Approve or reject change"],
+        ]}
+        renderFact={{
+          What: (c) => (
+            <span
               data-testid={`change-${c.field}`}
               aria-label={`${c.label}: ${changeLine(c)}`}
             >
-              <td className="py-2 pr-3 text-xs text-muted">{c.label}</td>
-              <td className="py-2 pr-3 text-muted line-through">
-                {c.old ?? "Not set"}
-              </td>
-              <td className="py-2 font-medium">{c.new ?? "Not set"}</td>
-            </tr>
-          ))}
-          {!capture.changes?.length ? (
-            <tr>
-              <td colSpan={3} className="py-2 text-muted">
-                The customer already matches this change.
-              </td>
-            </tr>
-          ) : null}
-        </tbody>
-      </table>
+              {c.label}
+            </span>
+          ),
+        }}
+      />
       {capture.has_photo ? (
         /* eslint-disable-next-line @next/next/no-img-element -- protected same-origin photo */
         <img
@@ -609,16 +651,6 @@ export function StoreGatheringReview({
   const [live, setLive] = useState<Candidate[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const [filter, setFilter] = useState<"all" | "flagged" | "changes">("all");
-  const rows = useMemo(
-    () =>
-      (queue.data?.rows ?? []).filter(
-        (r) =>
-          filter === "all" ||
-          (filter === "changes" ? isChange(r) : r.duplicate_flag),
-      ),
-    [queue.data, filter],
-  );
   const selected = queue.data?.rows.find((r) => r.id === selectedId) ?? null;
   useEffect(() => {
     if (!selected || isChange(selected)) return;
@@ -701,65 +733,82 @@ export function StoreGatheringReview({
       </p>
       {queue.data?.batches.length ? (
         <div className="my-3 flex flex-wrap gap-2 text-xs">
-          {queue.data.batches.map((b) => (
-            <span
-              key={b.id}
-              className="rounded-lg border border-border px-2 py-1"
-            >
-              {b.name}: {b.accepted} approved · {b.pending} waiting
-            </span>
-          ))}
+          <span>
+            {queue.data.batches.reduce((n, b) => n + b.accepted, 0)} approved ·{" "}
+            {queue.data.batches.reduce((n, b) => n + b.pending, 0)} waiting
+          </span>
         </div>
       ) : null}
-      <div className="mb-2 flex gap-2" role="tablist" aria-label="Show">
-        {(
-          [
-            ["all", "All waiting"],
-            ["flagged", "Maybe already listed"],
-            ["changes", "Changes"],
-          ] as const
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={filter === id}
-            className={filter === id ? primary : button}
-            onClick={() => setFilter(id)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,20rem)_1fr]">
+      <SetupRecords
+        id="gathering-rounds"
+        noun="Gathering rounds"
+        rows={queue.data?.batches ?? null}
+        rowKey={(b) => b.id}
+        load={async (signal) =>
+          (await apiFetch<Queue>("/api/v1/masters/census-queue", { signal }))
+            .batches
+        }
+        error={queue.error?.userMessage}
+        onRetry={() => void queue.refetch()}
+        facts={[
+          ["Round", (b) => b.name],
+          ["Expected customers", (b) => b.expected_outlets],
+          ["Captured", (b) => b.captured],
+          ["Approved", (b) => b.accepted],
+          ["Waiting", (b) => b.pending],
+          ["Next step", () => "Review waiting customers"],
+        ]}
+      />
+      <div className="grid gap-4">
         <div className="grid content-start gap-2">
-          {rows.length ? (
-            rows.map((c) => (
-              <CaptureRow
-                key={c.id}
-                capture={c}
-                selected={c.id === selectedId}
-                onOpen={() => {
-                  setSelectedId(c.id);
-                  setDecision("accept");
-                  setSurvivor(null);
-                  setPinChoice(null);
-                  setLive([]);
-                }}
-              />
-            ))
-          ) : queue.data ? (
-            <p className="text-sm text-muted">
-              {emptyHint ?? "Nothing waiting for review."}
-            </p>
-          ) : (
-            <p className="text-sm text-muted">Loading…</p>
-          )}
-          {queue.data?.truncated ? (
-            <Notice
-              title="Showing the first 100. Review these to see more."
-              tone="warning"
-            />
+          <SetupRecords
+            id="gathering-waiting-customers"
+            noun="Customers waiting for review"
+            rows={queue.data?.rows ?? null}
+            rowKey={(c) => c.id}
+            load={async (signal) =>
+              (
+                await apiFetch<Queue>("/api/v1/masters/census-queue", {
+                  signal,
+                })
+              ).rows
+            }
+            error={queue.error?.userMessage}
+            onRetry={() => void queue.refetch()}
+            facts={[
+              ["Customer", (c) => c.name],
+              ["Code", (c) => c.target_code],
+              [
+                "Work",
+                (c) => (isChange(c) ? "Customer change" : "New customer"),
+                true,
+              ],
+              ["Salesperson", (c) => c.agent, true],
+              ["Round", (c) => c.batch, true],
+              ["Address", (c) => c.address],
+              ["Owner", (c) => c.owner_name],
+              ["Owner phone", (c) => c.owner_phone],
+              ["Channel", (c) => c.channel, true],
+              ["Sub-channel", (c) => c.subchannel, true],
+              ["Location", (c) => c.location_status, true],
+              [
+                "Possible duplicate",
+                (c) => (c.duplicate_flag ? "Yes" : "No"),
+                true,
+              ],
+              ["Saved", (c) => c.captured_at, "date"],
+              ["Next step", () => "Approve or reject"],
+            ]}
+            onRow={(c) => {
+              setSelectedId(c.id);
+              setDecision("accept");
+              setSurvivor(null);
+              setPinChoice(null);
+              setLive([]);
+            }}
+          />
+          {queue.data && !queue.data.rows.length && emptyHint ? (
+            <p>{emptyHint}</p>
           ) : null}
         </div>
         {selected && isChange(selected) ? (
@@ -890,9 +939,15 @@ export function PinToConfirmRow({
 
 /** SP-0162: proposed pins (office Add store) confirmed by a different person with outlet.verify. */
 function PinsToConfirm({ onDone }: { onDone: (m: string) => void }) {
-  const pins = useApi<Page<Pin & { outlet: Outlet }>>(
+  const pins = useApi<{ page: (Pin & { outlet: Outlet })[] }>(
     ["masters", "pins"],
-    "/api/v1/outlets/pins/queue?limit=50",
+    async ({ signal }) => ({
+      page: await readSetupRows<Pin & { outlet: Outlet }>(
+        "outlets/pins/queue",
+        {},
+        signal,
+      ),
+    }),
   );
   const [busy, setBusy] = useState(false);
   const rows = pins.data?.page ?? [];
@@ -942,16 +997,48 @@ function PinsToConfirm({ onDone }: { onDone: (m: string) => void }) {
         Someone else set these map pins. Check each one; the person who set a
         pin cannot confirm it.
       </p>
-      <ul className="grid gap-2">
-        {rows.map((p) => (
-          <PinToConfirmRow
-            key={p._id}
-            pin={p}
-            busy={busy}
-            onDecide={(d) => decide(p, d)}
-          />
-        ))}
-      </ul>
+      <SetupRecords
+        id="gathering-pins-to-confirm"
+        noun="Pins to confirm"
+        rows={rows}
+        rowKey={(p) => p._id}
+        load={(signal) =>
+          readSetupRows<Pin & { outlet: Outlet }>(
+            "outlets/pins/queue",
+            {},
+            signal,
+          )
+        }
+        facts={[
+          ["Customer", (p) => storeTitle(p.outlet)],
+          ["Code", (p) => p.outlet.code],
+          ["Source", (p) => pinSourceLabel(p.source), true],
+          ["Latitude", (p) => p.latitude],
+          ["Longitude", (p) => p.longitude],
+          ["Accuracy (m)", (p) => p.radiusMeters],
+          ["Next step", () => "Confirm location"],
+        ]}
+        actions={(p) => (
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              className={button}
+              disabled={busy}
+              onClick={() => void decide(p, "verified")}
+            >
+              Pin is right
+            </button>
+            <button
+              type="button"
+              className={button}
+              disabled={busy}
+              onClick={() => void decide(p, "rejected")}
+            >
+              Pin is wrong
+            </button>
+          </div>
+        )}
+      />
     </section>
   );
 }
