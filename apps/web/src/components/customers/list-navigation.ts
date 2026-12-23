@@ -20,6 +20,19 @@ const LIST_KEYS = [
   "sortDirection",
   ...LIST_FILTER_KEYS,
   ...PERIOD_KEYS,
+  ...[
+    "q",
+    "page",
+    "sortBy",
+    "sortDirection",
+    "status",
+    "channel",
+    "territory",
+    "lastOrder.from",
+    "lastOrder.to",
+    "lastVisit.from",
+    "lastVisit.to",
+  ].map((key) => `performance.${key}`),
 ] as const;
 
 function pickParams(params: URLSearchParams, keys: readonly string[]) {

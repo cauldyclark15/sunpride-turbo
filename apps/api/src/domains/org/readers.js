@@ -3,6 +3,7 @@ import {
   requireNationalScope,
 } from "../../core/capabilities.js";
 import { phoneModelLabel } from "../../core/phone-hardware.js";
+import { directoryFacts } from "./directory-facts.js";
 import { teamAt } from "./teams.js";
 import { ApiError } from "../../core/errors.js";
 import { coverageRows } from "./territory-coverage.js";
@@ -416,6 +417,7 @@ export async function list(c, kind, p) {
       allowedApp: r.app,
       model: phoneModelLabel(r),
     }));
+  result.page = await directoryFacts(c, kind, result.page, unitIds);
   return result;
 }
 

@@ -25,7 +25,8 @@ vi.mock("react", async (original) => ({
   ...(await original<typeof import("react")>()),
   useState: (initial: unknown) => {
     const index = state.cursor++;
-    if (!(index in state.values)) state.values[index] = initial;
+    if (!(index in state.values))
+      state.values[index] = typeof initial === "function" ? initial() : initial;
     return [
       state.values[index],
       (value: unknown) => {
@@ -83,6 +84,7 @@ function control(type: string, label?: string) {
       c.type === type &&
       (!label ||
         c.props["aria-label"] === label ||
+        (label === "Add" && c.props["data-testid"] === "list-add") ||
         (Array.isArray(c.props.children)
           ? c.props.children.join("")
           : c.props.children) === label),
@@ -137,12 +139,12 @@ it("maintenance handles an empty list, loading, failures and read-only national-
   state.error = undefined;
   const html = render();
   expect(html).toContain("Only national office administrators");
-  expect(html).toContain("No office activities yet");
-  expect(html).not.toContain("Add non-visit activity");
+  expect(html).toContain("No activities yet");
+  expect(html).not.toContain('data-testid="list-add"');
 });
 it("the actual add and edit form handlers send trimmed names, the prior version and the off choice", async () => {
   render();
-  click("Add non-visit activity");
+  click("Add");
   render();
   change(control("input", "Non-visit activity name"), " SAMPLE new activity ");
   render();

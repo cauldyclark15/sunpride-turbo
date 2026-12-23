@@ -1,12 +1,14 @@
 "use client";
-import { Card, FormField, Pager, IconTile, WorkspaceIcon } from "@sunpride/ui";
+import { Card, FormField, WorkspaceIcon } from "@sunpride/ui";
 import { Button } from "@heroui/react";
 import { api } from "./master-data/api";
 import type { Id } from "./master-data/model";
 import { useMutation, useQuery } from "./master-data/api";
 import type { FunctionArgs } from "./master-data/api";
-import { useState, type FormEvent } from "react";
-import { SetupSearch } from "./master-data/setup-health";
+import { useEffect, useState, type FormEvent } from "react";
+import { SetupTable, setupColumn } from "./list-page/setup-table";
+import { readSetupRows } from "./list-page/setup-reader";
+import { setTableLocation } from "./list-page/table-location";
 import { useSetupParam } from "./master-data/location";
 import {
   formatManilaDate,
@@ -80,8 +82,15 @@ export async function performAssignmentAction(
   });
 }
 export function OutletAssignments() {
-  const [search, setSearch] = useState<string | undefined>(undefined);
   const onlyUnassigned = useSetupParam("unassigned") === "true";
+  useEffect(() => {
+    if (onlyUnassigned)
+      setTableLocation({
+        unassigned: null,
+        "assignments.territory": "Unassigned",
+        "assignments.page": null,
+      });
+  }, [onlyUnassigned]);
   const permissions = useQuery(api.lib.capabilities.currentPermissions, {});
   const canRead = permissions?.capabilities.includes("outlet.read") ?? false;
   const canRoute = permissions?.capabilities.includes("route.read") ?? false;
@@ -94,8 +103,6 @@ export function OutletAssignments() {
   const [selected, setSelected] = useState<Id<"outlets">[]>([]);
   const [outletId, setOutletId] = useState<Id<"outlets"> | null>(null);
   const [order, setOrder] = useState<Id<"outlets">[] | null>(null);
-  const [cursor, setCursor] = useState<string | null>(null);
-  const [page, setPage] = useState(1);
   const [previewDate, setPreviewDate] = useState("");
   const asOf = previewDate ? manilaDateToUtcMs(previewDate) : undefined;
   const [error, setError] = useState("");
@@ -103,27 +110,15 @@ export function OutletAssignments() {
   const [pending, setPending] = useState(false);
   const territories = useQuery(
     api.territories.queries.list,
-    canRead ? { paginationOpts: { numItems: 100, cursor: null } } : "skip",
+    canRead ? { allPages: true } : "skip",
   );
   const routes = useQuery(
     api.territories.routes.list,
-    canRoute && territoryId
-      ? { territoryId, paginationOpts: { numItems: 100, cursor: null } }
-      : "skip",
+    canRoute && territoryId ? { territoryId, allPages: true } : "skip",
   );
   const outlets = useQuery(
     api.outlets.queries.list,
-    canRead
-      ? {
-          ...(search ? { q: search } : {}),
-          ...(onlyUnassigned ? { unassigned: "true" } : {}),
-          paginationOpts: { numItems: 100, cursor },
-        }
-      : "skip",
-  );
-  const unassigned = useQuery(
-    api.outlets.assignments.unassigned,
-    canRead ? { paginationOpts: { numItems: 100, cursor: null } } : "skip",
+    canRead ? { allPages: true } : "skip",
   );
   const stops = useQuery(
     api.outlets.assignments.routeStops,
@@ -179,15 +174,6 @@ export function OutletAssignments() {
           <p>Outlet read access required.</p>
         ) : (
           <>
-            <SetupSearch
-              label="Search assignment stores"
-              value={search ?? ""}
-              onChange={(value) => {
-                setSearch(value);
-                setCursor(null);
-                setPage(1);
-              }}
-            />
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <FormField label="Preview date">
                 <input
@@ -242,75 +228,84 @@ export function OutletAssignments() {
             <h3 className="text-[11px] font-medium uppercase tracking-wide text-muted">
               Outlets
             </h3>
-            <ul className="overflow-hidden rounded-xl border border-border">
-              {outlets?.page.map((o) => (
-                <li
-                  key={o._id}
-                  className="border-b border-separator last:border-b-0"
-                >
-                  <div className="flex min-h-14 items-center gap-3 px-4">
-                    <input
-                      aria-label={`Select ${o.name}`}
-                      type="checkbox"
-                      checked={selected.includes(o._id)}
-                      onChange={(e) =>
-                        setSelected((old) =>
-                          e.target.checked
-                            ? [...old, o._id]
-                            : old.filter((id) => id !== o._id),
-                        )
-                      }
-                    />
-                    <IconTile icon={<WorkspaceIcon name="field" />} />
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-medium">
-                        {o.name}
-                      </div>
-                      <div className="truncate text-[13px] text-muted">
-                        {o.code}
-                      </div>
-                    </div>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onPress={() => setOutletId(o._id)}
-                    >
-                      History
-                    </Button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-            <Pager
-              label="Outlets pages"
-              page={page}
-              canPrevious={cursor !== null}
-              canNext={!!outlets && !outlets.isDone}
-              onPrevious={() => {
-                setCursor(null);
-                setPage(1);
-              }}
-              onNext={() => {
-                if (outlets) {
-                  setCursor(outlets.continueCursor);
-                  setPage((old) => old + 1);
-                }
-              }}
+            <SetupTable<NonNullable<typeof outlets>["page"][number]>
+              id="assignments"
+              noun={{ one: "store", many: "stores" }}
+              rows={outlets?.page ?? null}
+              rowKey={(r) => r._id}
+              load={(signal) =>
+                readSetupRows(api.outlets.queries.list, {}, signal)
+              }
+              scope={JSON.stringify(permissions)}
+              columns={[
+                setupColumn("name", "Store", (r) => r.name, { primary: true }),
+                setupColumn("code", "Code", (r) => r.code),
+                setupColumn(
+                  "territory",
+                  "Territory",
+                  (r) => r.territoryName ?? "Unassigned",
+                  { filter: true },
+                ),
+                setupColumn(
+                  "route",
+                  "Route",
+                  (r) => r.routeName ?? "No route",
+                  { filter: true },
+                ),
+                setupColumn("channel", "Channel", (r) => r.channel, {
+                  filter: true,
+                }),
+                setupColumn(
+                  "status",
+                  "Status",
+                  (r) => r.status.replace(/^./, (v) => v.toUpperCase()),
+                  { filter: true },
+                ),
+                setupColumn("address", "Address", (r) => r.address),
+                setupColumn("next", "Next step", (r) =>
+                  !r.territoryName
+                    ? "Assign territory"
+                    : !r.routeName
+                      ? "Choose route"
+                      : "Review assignment",
+                ),
+              ]}
+              onRow={(r) => setOutletId(r._id)}
+              rowEnd={
+                canAssign
+                  ? (r) => (
+                      <Button
+                        variant="outline"
+                        onPress={() => {
+                          setOutletId(r._id);
+                          setSelected([r._id]);
+                          document
+                            .getElementById("assignment-form")
+                            ?.scrollIntoView({ block: "center" });
+                        }}
+                      >
+                        Assign
+                      </Button>
+                    )
+                  : undefined
+              }
+              bulkActions={
+                canAssign
+                  ? [
+                      {
+                        label: "Assign stores",
+                        run: (rows) => {
+                          setSelected(rows.map((r) => r._id));
+                          setOutletId(rows[0]?._id ?? null);
+                          document
+                            .getElementById("assignment-form")
+                            ?.scrollIntoView({ block: "center" });
+                        },
+                      },
+                    ]
+                  : []
+              }
             />
-            {!!unassigned?.page.length && (
-              <section className="grid gap-2">
-                <h3 className="text-[11px] font-medium uppercase tracking-wide text-muted">
-                  Unassigned
-                </h3>
-                <ul className="grid gap-1 text-[13px] text-muted">
-                  {unassigned.page.map((o) => (
-                    <li key={o._id}>
-                      {o.name} · {o.code}
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
             {outletId && (
               <>
                 <h3 className="text-[11px] font-medium uppercase tracking-wide text-muted">
@@ -402,6 +397,7 @@ export function OutletAssignments() {
             {canAssign && (
               <form
                 data-telemetry-id="outlet_assignments"
+                id="assignment-form"
                 className="grid gap-3 border-t border-separator pt-4"
                 onSubmit={(e) =>
                   void submit(
@@ -421,6 +417,7 @@ export function OutletAssignments() {
                 <h3 className="text-[11px] font-medium uppercase tracking-wide text-muted">
                   Assign outlets
                 </h3>
+                <p>{selected.length} stores chosen</p>
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   <FormField label="Starting sequence">
                     <input name="sequence" type="number" min="1" />

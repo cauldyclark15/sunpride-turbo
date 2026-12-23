@@ -8,7 +8,7 @@ import { BaseUnitSelect, MasterDataWorkspace } from "./master-data-workspace";
 import { SetupHealth } from "./setup-health";
 import type { CommandArgs } from "./model";
 
-const args = { q: "", paginationOpts: { numItems: 25, cursor: null } };
+const args = { allPages: true };
 function storeWith(path: string, data: unknown) {
   const store = new ApiStore();
   store.setData(["setup", "org/permissions", {}], {
@@ -182,7 +182,7 @@ describe("master data using the real API hooks", () => {
     const html = render(store, createElement(MasterDataWorkspace));
     expect(html).toContain("No products yet");
     expect(html).not.toContain(">Edit<");
-    expect(html).not.toContain("Add product");
+    expect(html).not.toContain('data-testid="list-add"');
     expect(html).not.toContain("Loading master data");
   });
   it("keeps Add product and row Edit when SAP does not own products", () => {
@@ -192,7 +192,7 @@ describe("master data using the real API hooks", () => {
       continueCursor: "",
     });
     const html = render(store, createElement(MasterDataWorkspace));
-    expect(html).toContain("Add product");
+    expect(html).toContain('data-testid="list-add"');
     expect(html).toContain(">Edit</button>");
     expect(html).not.toContain("come from SAP");
   });
@@ -211,7 +211,7 @@ describe("master data using the real API hooks", () => {
     });
     const html = render(store, createElement(MasterDataWorkspace));
     expect(html).toContain("Sample meat");
-    expect(html).not.toContain("Add product");
+    expect(html).not.toContain('data-testid="list-add"');
     expect(html).not.toContain(">Edit<");
     expect(html.match(/Products come from SAP\./g)).toHaveLength(1);
   });

@@ -8,7 +8,10 @@ import { CatalogueEditor } from "./catalogue-editor";
 import { TaxonomyMigration } from "./taxonomy-migration";
 import { ReferenceMasters } from "./reference-masters";
 import { Card, Notice } from "@sunpride/ui";
-import { mutate, useApi, useLive } from "../../lib/api";
+import { apiFetch, mutate, useApi, useLive } from "../../lib/api";
+import { SetupTable, setupColumn } from "../list-page/setup-table";
+import { setTableLocation } from "../list-page/table-location";
+import { useSetupParam } from "../master-data/location";
 import { usePermissions } from "../../lib/auth";
 import {
   MASTER_SECTIONS,
@@ -78,8 +81,13 @@ export function MastersWorkspace() {
 function LegacyMastersWorkspace() {
   const session = usePermissions(),
     canManage = session.can("masterdata.manage");
-  const [kind, setKind] = useState<MasterKind>("geography"),
-    [selected, setSelected] = useState("");
+  const requested = useSetupParam("definition");
+  const kind: MasterKind = MASTER_SECTIONS.some(([id]) => id === requested)
+    ? (requested as MasterKind)
+    : "geography";
+  const selected = useSetupParam("definitionId");
+  const setSelected = (id: string) =>
+    setTableLocation({ definitionId: id || null });
   const setup = useApi<Setup>(
     canManage ? ["masters", "setup"] : null,
     "/api/v1/masters/setup",
@@ -118,42 +126,94 @@ function LegacyMastersWorkspace() {
             key={id}
             className={`rounded-lg border px-3 py-2 text-sm ${kind === id ? "border-foreground bg-foreground text-background" : "border-border"}`}
             onClick={() => {
-              setKind(id);
-              setSelected("");
+              setTableLocation({ definition: id, definitionId: null });
             }}
           >
             {label}
           </button>
         ))}
       </div>
-      <div className="grid gap-4 xl:grid-cols-[320px_minmax(0,1fr)]">
+      <div className="grid min-w-0 gap-4">
         <Card
           label={MASTER_SECTIONS.find((s) => s[0] === kind)?.[1] ?? "Masters"}
-          actions={
-            <Button variant="primary" onPress={() => setSelected("")}>
-              Add
-            </Button>
-          }
         >
-          <div className="grid gap-1">
-            {rows.length ? (
-              rows.map((r) => (
-                <button
-                  key={r.id}
-                  onClick={() => setSelected(r.id)}
-                  className={`rounded-lg border p-3 text-left ${selected === r.id ? "border-foreground" : "border-border"}`}
-                >
-                  <span className="block text-sm font-medium">{r.label}</span>
-                  <span className="text-xs text-muted">
-                    Copy {r.version} · {formatStatus(r.status)}
-                    {r.sample ? " · Sample" : ""}
-                  </span>
-                </button>
-              ))
-            ) : (
-              <p className="text-sm text-muted">Nothing here yet.</p>
+          <SetupTable<Master>
+            id={`definitions-${kind}`}
+            noun={{ one: "entry", many: "entries" }}
+            rows={rows}
+            rowKey={(r) => r.id}
+            load={async (signal) =>
+              (await apiFetch<Setup>("/api/v1/masters/setup", { signal }))
+                .sections[kind]
+            }
+            columns={[
+              setupColumn("name", "Name", (r) => r.label, { primary: true }),
+              setupColumn("code", "Code", (r) => r.code),
+              setupColumn("status", "Status", (r) => formatStatus(r.status), {
+                filter: true,
+              }),
+              setupColumn(
+                "branch",
+                "Branch or area",
+                (r) =>
+                  options.data?.units.find((u) => u.id === r.orgUnitId)?.name,
+                { filter: true },
+              ),
+              ...(kind === "beat" || kind === "branch"
+                ? [
+                    setupColumn<Master>(
+                      "person",
+                      "Salesperson",
+                      (r) =>
+                        options.data?.people.find((p) => p.id === r.data.repId)
+                          ?.name,
+                      { filter: true },
+                    ),
+                  ]
+                : []),
+              ...(kind === "beat"
+                ? [
+                    setupColumn<Master>(
+                      "stores",
+                      "Expected stores",
+                      (r) => r.data.expectedOutlets,
+                    ),
+                    setupColumn<Master>(
+                      "cycle",
+                      "Cycle weeks",
+                      (r) => r.data.cycleWeeks,
+                    ),
+                  ]
+                : []),
+              ...(kind === "msl"
+                ? [
+                    setupColumn<Master>(
+                      "products",
+                      "Products",
+                      (r) => r.data.productIds?.length,
+                    ),
+                  ]
+                : []),
+              setupColumn("effective", "Effective", (r) => r.effectiveFrom, {
+                filter: "date",
+              }),
+              setupColumn("version", "Revision", (r) => r.version),
+              setupColumn(
+                "data",
+                "Data label",
+                (r) => (r.sample ? "Sample" : "Office"),
+                { filter: true },
+              ),
+              setupColumn("next", "Next step", () => "Review definition"),
+            ]}
+            onRow={(r) => setSelected(r.id)}
+            onAdd={() => setSelected("")}
+            rowEnd={(r) => (
+              <Button variant="outline" onPress={() => setSelected(r.id)}>
+                Edit
+              </Button>
             )}
-          </div>
+          />
         </Card>
         <MasterEditor
           key={`${kind}:${current?.id ?? "new"}:${current?.version ?? 0}`}

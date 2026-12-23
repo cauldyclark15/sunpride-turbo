@@ -332,10 +332,11 @@ export function install(router, ctx) {
         };
       }
       await requireCapability(cc, "integration.read");
-      const all = bound(
-          await cc.db`select id,name,source,org_unit_id from distributors where partner_kind='agency' order by name,id limit 201`,
-          200,
-        ),
+      const all =
+          await cc.db`select d.id,d.code,d.name,d.status,d.source,d.org_unit_id,u.name as branch_name,d.updated_at,
+          (select count(*)::int from distributor_users m where m.distributor_id=d.id and m.effective_from<=now() and (m.effective_to is null or m.effective_to>now())) staff_count,
+          (select count(*)::int from partner_outlet_assignments a where a.distributor_id=d.id and a.effective_from<=now() and (a.effective_to is null or a.effective_to>now())) store_count
+          from distributors d left join org_units u on u.id=d.org_unit_id where d.partner_kind='agency' order by d.name,d.id`,
         rows = [];
       for (const p of all) {
         try {

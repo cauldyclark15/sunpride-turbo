@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { apiFetch, useApi, useLive, useMutate } from "../lib/api";
+import { SetupTable, setupColumn } from "./list-page/setup-table";
 
 export type NonVisitActivity = {
   id: string;
@@ -120,15 +121,6 @@ export function NonVisitActivitiesAdmin() {
       {data && !data.canManage && (
         <p>Only national office administrators can change this list.</p>
       )}
-      {data?.canManage && (
-        <button
-          className={button}
-          type="button"
-          onClick={() => setEditing({ name: "", active: true })}
-        >
-          Add non-visit activity
-        </button>
-      )}
       {data?.canManage && editing && (
         <form
           data-telemetry-id="non_visit_activities"
@@ -170,33 +162,47 @@ export function NonVisitActivitiesAdmin() {
           </div>
         </form>
       )}
-      {data && !data.activities.length && (
-        <p>
-          No office activities yet. Add the office&apos;s first non-visit
-          activity here.
-        </p>
-      )}
-      <ul>
-        {data?.activities.map((activity) => (
-          <li
-            key={activity.id}
-            className="flex flex-wrap items-center justify-between gap-2 border-b border-border py-2"
-          >
-            <span>
-              {activity.name} · {activity.active ? "Active" : "Off"}
-            </span>
-            {data.canManage && (
-              <button
-                className={button}
-                type="button"
-                onClick={() => setEditing(activity)}
-              >
-                Edit {activity.name}
-              </button>
-            )}
-          </li>
-        ))}
-      </ul>
+      <SetupTable<NonVisitActivity>
+        id="non-visit"
+        noun={{ one: "activity", many: "activities" }}
+        rows={data?.activities ?? null}
+        rowKey={(r) => r.id}
+        load={async (signal) =>
+          (await apiFetch<NonVisitCatalog>(endpoint, { signal })).activities
+        }
+        columns={[
+          setupColumn("name", "Activity", (r) => r.name, { primary: true }),
+          setupColumn(
+            "status",
+            "Status",
+            (r) => (r.active ? "Active" : "Inactive"),
+            { filter: true },
+          ),
+          setupColumn("version", "Revision", (r) => r.version),
+          setupColumn("next", "Next step", (r) =>
+            r.active ? "Use in coverage plans" : "Edit to use again",
+          ),
+        ]}
+        scope={String(data?.canManage)}
+        onAdd={
+          data?.canManage
+            ? () => setEditing({ name: "", active: true })
+            : undefined
+        }
+        rowEnd={
+          data?.canManage
+            ? (r) => (
+                <button
+                  className={button}
+                  aria-label={`Edit ${r.name}`}
+                  onClick={() => setEditing(r)}
+                >
+                  Edit
+                </button>
+              )
+            : undefined
+        }
+      />
     </section>
   );
 }

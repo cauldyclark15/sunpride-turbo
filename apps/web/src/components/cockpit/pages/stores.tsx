@@ -20,6 +20,7 @@ import {
   customerRecordHref,
 } from "../../customers/list-navigation";
 import { CustomerDraftList } from "../../customers/customer-drafts";
+import { withCustomerActivity } from "../../customers/customer-activity";
 import { CustomerUpload } from "../../customer-upload/customer-upload";
 import { usePermissions } from "../../../lib/auth";
 import { useApi, useLive } from "../../../lib/api";
@@ -48,7 +49,6 @@ import {
 import {
   CockpitPage,
   DrillTable,
-  SharedDrillTable,
   EmptyState,
   KpiGrid,
   PageData,
@@ -60,6 +60,9 @@ import {
 } from "../kit";
 import type { StoreResponse, StoresResponse, StoreRow } from "../types";
 import { buttonClass, usePageQuery } from "./shared";
+import { PerformanceTable } from "./performance-table";
+import { readStoreTable } from "./store-table-reader";
+import type { AnalyticsQuery } from "../api";
 
 export function storeColumns(now: number): DrillColumn<StoreRow>[] {
   return [
@@ -168,18 +171,17 @@ export function storeColumns(now: number): DrillColumn<StoreRow>[] {
 /** Performance tab: period figures, the weekly chart and a sales table. Finding and editing stores is the Customers list. */
 export function StoresView({
   data,
-  csv,
-  now: nowProp,
+  query = {},
   link = (href) => href,
   listParams = new URLSearchParams(),
 }: {
   data: StoresResponse;
   csv: string;
   now?: number;
+  query?: AnalyticsQuery;
   link?: (href: string) => string;
   listParams?: URLSearchParams;
 }) {
-  const now = nowProp ?? data.freshness.asOf;
   return (
     <div className="grid gap-4">
       <KpiGrid kpis={data.kpis} />
@@ -200,17 +202,11 @@ export function StoresView({
         />
       </Panel>
       <Panel title="Sales by store" flush>
-        <SharedDrillTable
-          csvHref={csv}
-          label="Sales by store"
-          initialSort={{ key: "sales", dir: "desc" }}
-          columns={storeColumns(now)}
+        <PerformanceTable
           rows={data.rows}
-          rowKey={(r) => r.storeId}
-          rowHref={(r) => link(customerRecordHref(r.storeId, listParams))}
-          empty={
-            <EmptyState variant="zero" title="No store sales in this period" />
-          }
+          query={query}
+          link={link}
+          listParams={listParams}
         />
       </Panel>
     </div>
@@ -436,6 +432,20 @@ function CustomersListTab({
   const { index, enrollmentFields } = useCustomerReference();
   const { can } = usePermissions();
   const result = useCustomerList(q, status, filters, page, awaitingApproval);
+  const activity = useApi<StoresResponse>(
+    can("report.read") ? ["analytics", "stores-table", {}] : null,
+    ({ signal }) => readStoreTable({}, signal),
+  );
+  useLive(can("report.read") ? "analytics" : null, [["analytics"]]);
+  const listError =
+    result.error || (can("report.read") ? activity.error : undefined);
+  const listRows =
+    !listError && result.data && (!can("report.read") || activity.data)
+      ? withCustomerActivity(
+          result.data.rows,
+          can("report.read") ? activity.data?.rows : undefined,
+        )
+      : null;
   const onSearch = useCallback(
     (next: string) => set({ q: next || null, page: null }, { replace: true }),
     [set],
@@ -444,13 +454,21 @@ function CustomersListTab({
     <CustomerListView
       index={index}
       enrollmentFields={enrollmentFields}
-      rows={result.error ? null : (result.data?.rows ?? null)}
+      rows={listRows}
       error={
-        result.error
-          ? result.error.userMessage || "Could not load customers"
+        listError
+          ? listError.userMessage || "Could not load customers"
           : undefined
       }
-      onRetry={() => void result.refetch()}
+      onRetry={() => {
+        void result.refetch();
+        if (can("report.read")) void activity.refetch();
+      }}
+      loadActivity={
+        can("report.read")
+          ? async (signal) => (await readStoreTable({}, signal)).rows
+          : undefined
+      }
       statusCounts={result.data?.statusCounts ?? null}
       canManageFrequency={can("outlet.frequency.manage")}
       canExport={can("masterdata.manage")}
@@ -467,7 +485,7 @@ function CustomersListTab({
       q={q}
       status={status}
       filters={filters}
-      loading={result.data === undefined && !result.error}
+      loading={listRows === null && !listError}
       canAdd={canAdd}
       onSearch={onSearch}
       onPage={(n) => set({ page: n > 1 ? String(n) : null })}
@@ -510,8 +528,11 @@ const PERFORMANCE_VIEWS = ["distribution", "retail"] as const;
 function PerformanceTab() {
   const [view, setView] = useUrlTab(PERFORMANCE_VIEWS, "distribution", "view");
   const { query, params, link } = usePageQuery([]);
-  // The top 200 stores (API limit) are enough for a ranked sales table.
-  const result = useAnalytics("stores", { ...query, limit: "200" });
+  const result = useApi<StoresResponse>(
+    ["analytics", "stores-table", query],
+    ({ signal }) => readStoreTable(query, signal),
+  );
+  useLive("analytics", [["analytics"]]);
   return (
     <div className="grid gap-4">
       <PeriodScopeBar scopeLabel={result.data?.scope.label} />
@@ -540,6 +561,7 @@ function PerformanceTab() {
           {(data) => (
             <StoresView
               data={data}
+              query={query}
               csv={csvHref("stores", query)}
               link={link}
               listParams={params}

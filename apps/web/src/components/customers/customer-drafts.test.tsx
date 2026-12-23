@@ -82,12 +82,19 @@ describe("SP-0244 office drafts", () => {
     expect(out).not.toMatch(/<button|<input|\/approve/);
   });
   it("explains when drafts become visible and keeps more than one row", () => {
-    data.response = { rows: [draft("one"), draft("two")], hasMore: true };
+    data.response = {
+      rows: Array.from({ length: 56 }, (_, i) =>
+        draft(String(i), { form: { registeredName: `Sample draft ${i}` } }),
+      ),
+      hasMore: false,
+    };
     const out = renderToStaticMarkup(<CustomerDraftList />);
     expect(out).toContain("Drafts appear when phones send them");
-    expect(out.match(/data-testid="customer-office-draft"/g)).toHaveLength(2);
-    expect(out).toMatch(/disabled=""[^>]*>Previous/);
-    expect(out).toContain(">Next</button>");
+    expect(out).toContain("Sample draft 0");
+    expect(out).toContain("Sample draft 49");
+    expect(out).not.toContain("Sample draft 55</");
+    expect(out).toContain("56 drafts");
+    expect(out).toContain('data-testid="list-pages"');
   });
   it("shows a failed read instead of an empty success message", () => {
     data.error = new ApiError({
@@ -96,7 +103,7 @@ describe("SP-0244 office drafts", () => {
     });
     const out = renderToStaticMarkup(<CustomerDraftList />);
     expect(out).toContain('role="alert"');
-    expect(out).toContain("Could not finish. Check details, then try again.");
+    expect(out).toContain("Could not load drafts. Try again.");
     expect(out).not.toContain("No customer drafts");
     data.error = null;
   });

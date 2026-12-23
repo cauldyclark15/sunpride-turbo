@@ -141,6 +141,9 @@ export type CustomerRow = {
   territoryName: string | null;
   branchName?: string | null;
   responsibleNames?: string | null;
+  lastVisitAt?: number | null;
+  lastOrderAt?: number | null;
+  balanceCentavos?: number | null;
   /** SP-0188: fields a field app save left for the office (older servers omit it). */
   fieldMissing?: FieldMissing[] | null;
   /** SP-0175 "who added what" (older servers omit these). */

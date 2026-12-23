@@ -9,6 +9,9 @@ import {
 } from "../page-visuals";
 import { CUSTOMER_NAME_FIELDS, FIELDS } from "@sunpride/customer-master";
 import { useApi } from "../../lib/api";
+import { SetupTable, setupColumn } from "../list-page/setup-table";
+import { readOffsetRows } from "../list-page/setup-reader";
+import { Drawer } from "../cockpit/kit/drawer";
 import { formatDate, formatDateTime } from "../../lib/format";
 import { useCustomerReference } from "./customer-editor";
 import type { EnrollmentField } from "@sunpride/customer-master";
@@ -39,9 +42,11 @@ export type SharedCustomerDraft = {
 export function CustomerDraftRows({
   rows,
   fields = [],
+  expanded = false,
 }: {
   rows: SharedCustomerDraft[];
   fields?: EnrollmentField[];
+  expanded?: boolean;
 }) {
   if (!rows.length) return <p>No shared drafts yet</p>;
   return (
@@ -62,6 +67,7 @@ export function CustomerDraftRows({
         ];
         return (
           <details
+            open={expanded}
             key={r.rowKey ?? r.id}
             className="group rounded-xl border border-border"
             data-testid="customer-office-draft"
@@ -165,11 +171,19 @@ export function CustomerDraftRows({
 }
 
 export function CustomerDraftList() {
-  const [page, setPage] = useState(0);
+  const [selected, setSelected] = useState<SharedCustomerDraft | null>(null);
   const { enrollmentFields } = useCustomerReference();
-  const result = useApi<{ rows: SharedCustomerDraft[]; hasMore: boolean }>(
-    ["masters", "customer-drafts", page],
-    `/api/v1/customers/drafts?offset=${page * 50}`,
+  const load = (signal?: AbortSignal) =>
+    readOffsetRows<SharedCustomerDraft>(
+      "/api/v1/customers/drafts",
+      {},
+      50,
+      (r) => r.rowKey ?? r.id,
+      signal,
+    );
+  const result = useApi<{ rows: SharedCustomerDraft[] }>(
+    ["masters", "customer-drafts", "all"],
+    async ({ signal }) => ({ rows: await load(signal) }),
   );
   const counts = useApi<{ total: number }>(
     ["masters", "customer-drafts", "count"],
@@ -212,29 +226,93 @@ export function CustomerDraftList() {
         <summary className="cursor-pointer">About drafts</summary>Drafts appear
         when phones send them. Not yet for approval.
       </details>
-      {result.error ? (
-        <p role="alert">{result.error.userMessage}</p>
-      ) : result.data ? (
-        <CustomerDraftRows rows={result.data.rows} fields={enrollmentFields} />
-      ) : (
-        <p>Loading drafts…</p>
-      )}
-      <div className="flex gap-3">
-        <button
-          type="button"
-          disabled={page === 0}
-          onClick={() => setPage(page - 1)}
-        >
-          Previous
-        </button>
-        <button
-          type="button"
-          disabled={!result.data?.hasMore}
-          onClick={() => setPage(page + 1)}
-        >
-          Next
-        </button>
-      </div>
+      <SetupTable<SharedCustomerDraft>
+        id="customer-drafts"
+        noun={{ one: "draft", many: "drafts" }}
+        rows={result.data?.rows ?? null}
+        rowKey={(r) => r.rowKey ?? r.id}
+        load={load}
+        error={result.error?.userMessage}
+        onRetry={() => void result.refetch()}
+        onRow={setSelected}
+        columns={[
+          setupColumn(
+            "name",
+            "Customer Name",
+            (r) =>
+              r.profile.form?.registeredName ||
+              [
+                r.profile.form?.firstName,
+                r.profile.form?.middleName,
+                r.profile.form?.lastName,
+              ]
+                .filter(Boolean)
+                .join(" ") ||
+              r.profile.form?.customerName ||
+              "Unnamed customer",
+            { primary: true },
+          ),
+          setupColumn(
+            "code",
+            "Customer Code",
+            (r) => r.customerCode ?? "Not assigned",
+          ),
+          setupColumn("person", "Added by", (r) => r.addedByName, {
+            filter: true,
+          }),
+          setupColumn(
+            "address",
+            "Address",
+            (r) => r.profile.details?.address ?? r.profile.form?.address,
+          ),
+          setupColumn(
+            "municipality",
+            "Municipality",
+            (r) =>
+              r.profile.details?.municipalityName ??
+              r.profile.form?.municipalityName,
+            { filter: true },
+          ),
+          setupColumn(
+            "channel",
+            "Channel",
+            (r) =>
+              r.profile.details?.distributionChannelCode ??
+              r.profile.form?.distributionChannelCode,
+            { filter: true },
+          ),
+          setupColumn(
+            "phone",
+            "Phone",
+            (r) => r.profile.form?.mobileNo ?? r.profile.details?.mobileNo,
+          ),
+          setupColumn("updated", "Last shared", (r) => r.updatedAt, {
+            filter: "date",
+          }),
+          setupColumn("status", "Status", () => "Draft", { filter: true }),
+          setupColumn("photo", "Photo", (r) =>
+            r.profile.photoPresent ? "Kept on phone" : "Not taken",
+          ),
+          setupColumn(
+            "next",
+            "Next step",
+            () => "Finish on the phone, then Submit for approval",
+          ),
+        ]}
+      />
+      <Drawer
+        open={!!selected}
+        title="Customer draft"
+        onClose={() => setSelected(null)}
+      >
+        {selected && (
+          <CustomerDraftRows
+            rows={[selected]}
+            fields={enrollmentFields}
+            expanded
+          />
+        )}
+      </Drawer>
     </section>
   );
 }

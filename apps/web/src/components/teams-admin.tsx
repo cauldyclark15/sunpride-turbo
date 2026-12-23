@@ -7,7 +7,6 @@ import { api } from "./master-data/api";
 import type { Id } from "./master-data/model";
 import {
   Card,
-  DataTable,
   ListRow,
   FormField,
   Pager,
@@ -20,7 +19,8 @@ import type { FunctionArgs } from "./master-data/api";
 import { useState, type FormEvent } from "react";
 import { AdminSelectField } from "./org-admin";
 import { formatManilaDate, futureManilaDateToUtcMs } from "../lib/manila-date";
-import { SetupSearch } from "./master-data/setup-health";
+import { SetupTable, setupColumn } from "./list-page/setup-table";
+import { readSetupRows } from "./list-page/setup-reader";
 
 type TeamAction = "create" | "edit" | "add" | "remove" | "deactivate";
 type TeamMutations = {
@@ -89,17 +89,9 @@ export async function performTeamAction(
 }
 
 export function TeamsAdmin() {
-  const [search, setSearch] = useState<string | undefined>(undefined);
   const permissions = useQuery(api.lib.capabilities.currentPermissions, {});
   const canManage = permissions?.capabilities.includes("admin.manage") ?? false;
-  const [cursors, setCursors] = useState<(string | null)[]>([null]);
-  const teams = useQuery(api.teams.queries.list, {
-    ...(search ? { q: search } : {}),
-    paginationOpts: {
-      numItems: 25,
-      cursor: cursors[cursors.length - 1] ?? null,
-    },
-  });
+  const teams = useQuery(api.teams.queries.list, { allPages: true });
   const [selectedId, setSelectedId] = useState<Id<"teams"> | null>(null);
   const detail = useQuery(
     api.teams.queries.detail,
@@ -167,11 +159,9 @@ export function TeamsAdmin() {
     }
   }
 
-  const teamRows = (teams?.page ?? []).map((team) => ({
-    ...team,
-    id: team._id,
-  }));
-  const columns: DataColumn<(typeof teamRows)[number]>[] = [
+  const columns: DataColumn<
+    NonNullable<typeof teams>["page"][number] & { id: string }
+  >[] = [
     {
       key: "name",
       label: "Team",
@@ -232,50 +222,60 @@ export function TeamsAdmin() {
         label="Teams"
         icon={<WorkspaceIcon name="user" />}
         count={teams?.page.length}
-        actions={
-          canManage ? (
-            <Button
-              variant="primary"
-              className="h-10 rounded-[10px]"
-              onPress={() => {
-                setAction("create");
-                setError("");
-              }}
-            >
-              Add team
-            </Button>
-          ) : undefined
-        }
         flush
       >
-        <SetupSearch
-          label="Search teams"
-          value={search ?? ""}
-          onChange={(value) => {
-            setSearch(value);
-            setCursors([null]);
+        <SetupTable<NonNullable<typeof teams>["page"][number]>
+          id="teams"
+          noun={{ one: "team", many: "teams" }}
+          rows={teams?.page ?? null}
+          rowKey={(r) => r._id}
+          load={(signal) => readSetupRows(api.teams.queries.list, {}, signal)}
+          scope={JSON.stringify(permissions)}
+          columns={[
+            setupColumn("name", "Team", (r) => r.name, { primary: true }),
+            setupColumn("code", "Code", (r) => r.code),
+            setupColumn(
+              "branch",
+              "Branch",
+              (r) => units?.find((u) => u._id === r.orgUnitId)?.name,
+              { filter: true },
+            ),
+            setupColumn("supervisor", "Supervisor", (r) => r.supervisorName, {
+              filter: true,
+            }),
+            setupColumn("members", "Members", (r) => r.memberCount),
+            setupColumn("status", "Status", (r) => formatStatus(r.status), {
+              filter: true,
+            }),
+            setupColumn("effective", "Effective", (r) => r.effectiveFrom, {
+              filter: "date",
+            }),
+            setupColumn("next", "Next step", (r) =>
+              r.status !== "active"
+                ? "Review team"
+                : !r.supervisorProfileId
+                  ? "Assign supervisor"
+                  : "Manage members",
+            ),
+          ]}
+          onRow={(r) => {
+            setSelectedId(r._id);
+            setHistoryProfileId(null);
+            setAction(null);
           }}
-        />
-        {teams === undefined ? (
-          <p className="p-4 text-sm text-muted">Loading teams…</p>
-        ) : (
-          <DataTable
-            bare
-            rows={teamRows}
-            columns={columns}
-            empty={<p className="p-4 text-sm text-muted">No teams yet</p>}
-          />
-        )}
-        <Pager
-          label="Teams pages"
-          page={cursors.length}
-          canPrevious={cursors.length > 1}
-          canNext={!!teams && !teams.isDone}
-          onPrevious={() => setCursors((old) => old.slice(0, -1))}
-          onNext={() => {
-            if (teams && !teams.isDone)
-              setCursors((old) => [...old, teams.continueCursor]);
-          }}
+          rowEnd={(r) =>
+            columns
+              .find((c) => c.key === "actions")
+              ?.render({ ...r, id: r._id })
+          }
+          onAdd={
+            canManage
+              ? () => {
+                  setAction("create");
+                  setError("");
+                }
+              : undefined
+          }
         />
       </Card>
       {selectedId &&

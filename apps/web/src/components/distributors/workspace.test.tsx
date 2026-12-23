@@ -37,7 +37,7 @@ vi.mock("../../lib/auth/session", () => ({
   }),
 }));
 vi.mock("../../lib/api", () => ({
-  useApi: (key: unknown[] | null, path: string) => {
+  useApi: (key: unknown[] | null, path: unknown) => {
     if (key)
       state.calls.push(
         typeof path === "string" ? path : "/api/v1/distributors",

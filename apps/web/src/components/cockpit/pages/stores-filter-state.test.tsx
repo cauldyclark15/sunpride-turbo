@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useApi } from "../../../lib/api";
 import { analyticsFixture } from "../fixtures";
+import type { StoresResponse } from "../types";
 import { LIST_FILTER_KEYS, indexReference } from "../../customers/model";
 import {
   customerListHref,
@@ -25,6 +26,10 @@ vi.mock("next/link", () => ({
   default: ({ href, children }: { href: string; children: ReactNode }) => (
     <a href={href}>{children}</a>
   ),
+}));
+vi.mock("../../list-page/table-location", () => ({
+  useTableLocation: () => new URLSearchParams(nav.search),
+  setTableLocation: vi.fn(),
 }));
 vi.mock("../../../lib/auth", () => ({
   usePermissions: () => ({
@@ -113,7 +118,21 @@ beforeEach(() => {
       data = { rows: fixtureRows, total: fixtureRows.length, nextCursor: null };
     if (key[0] === "org") data = [];
     if (key[0] === "analytics") {
-      data = analyticsFixture(key[1] as "store" | "stores", {}, NOW);
+      const page = key[1] === "stores-table" ? "stores" : key[1];
+      data = analyticsFixture(page as "store" | "stores", {}, NOW);
+      if (key[1] === "stores-table") {
+        const sample = data as StoresResponse;
+        data = {
+          ...sample,
+          rows: Array.from({ length: 56 }, (_, i) => ({
+            ...sample.rows[0],
+            storeId: `sample-perf-${i}`,
+            name: `Sample performance ${i}`,
+            code: `SP-${i}`,
+          })),
+          total: 56,
+        };
+      }
     }
     return {
       data,
@@ -153,7 +172,13 @@ describe("SP-0258 customer list round trip", () => {
         records.map((href) =>
           new URL(href, "http://localhost").searchParams.get("storeId"),
         ),
-      ).toEqual(fixtureRows.slice(100, 111).map((row) => row.id));
+      ).toEqual(
+        fixtureRows
+          .slice(0, 111)
+          .reverse()
+          .slice(100)
+          .map((row) => row.id),
+      );
       const record = records[0];
       expect(record).toBeTruthy();
       navigate(record!);
@@ -194,10 +219,11 @@ describe("SP-0258 customer list round trip", () => {
 
   it("Performance list records return to the same period and view", () => {
     navigate(
-      "/customers?tab=performance&view=distribution&period=week&channel=gt&compare=ly",
+      "/customers?tab=performance&view=distribution&period=week&channel=gt&compare=ly&performance.q=Sample&performance.page=2&performance.sortBy=code&performance.sortDirection=desc",
     );
     const before = new URLSearchParams(nav.search);
     const markup = renderPage();
+    expect(markup).toContain("Showing 51–56 of 56 stores");
     const record = [...markup.matchAll(/href="([^"]*)"/g)]
       .map((match) => match[1]!)
       .find((href) => href.startsWith("/customers/customer?"));
@@ -207,6 +233,7 @@ describe("SP-0258 customer list round trip", () => {
     expect(Object.fromEntries(new URLSearchParams(nav.search))).toEqual(
       Object.fromEntries(before),
     );
+    expect(renderPage()).toContain("Showing 51–56 of 56 stores");
   });
 });
 

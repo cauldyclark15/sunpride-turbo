@@ -100,10 +100,7 @@ it("SP-0400 data filter offers all, live, test and not marked", () => {
 });
 it("SP-0400 Setup starts with customers and exposes every supported record type", () => {
   const html = renderToStaticMarkup(createElement(RecordDataWorkspace));
-  expect(state.queries[0]).toEqual([
-    "record-data",
-    { type: "outlets", q: "", dataKind: "", offset: 0 },
-  ]);
+  expect(state.queries[0]).toEqual(["record-data", { type: "outlets" }]);
   for (const [, label] of RECORD_DATA_TYPES)
     expect(html).toContain(label.replaceAll("&", "&amp;"));
   expect(html).toContain("Not marked");
@@ -112,17 +109,11 @@ it("SP-0400 Setup starts with customers and exposes every supported record type"
 it("SP-0400 direct links open People and invalid record types fall back to Customers", () => {
   state.requested = "profiles";
   renderToStaticMarkup(createElement(RecordDataWorkspace));
-  expect(state.queries[0]).toEqual([
-    "record-data",
-    { type: "profiles", q: "", dataKind: "", offset: 0 },
-  ]);
+  expect(state.queries[0]).toEqual(["record-data", { type: "profiles" }]);
   state.requested = "not-a-table";
   state.queries = [];
   renderToStaticMarkup(createElement(RecordDataWorkspace));
-  expect(state.queries[0]).toEqual([
-    "record-data",
-    { type: "outlets", q: "", dataKind: "", offset: 0 },
-  ]);
+  expect(state.queries[0]).toEqual(["record-data", { type: "outlets" }]);
 });
 it("SP-0400 selected rows mark only those exact identities and invalidate both lists", async () => {
   renderToStaticMarkup(createElement(RecordDataWorkspace));

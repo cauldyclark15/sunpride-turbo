@@ -3,7 +3,10 @@
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { Card, FormField, Notice } from "@sunpride/ui";
-import { mutate, useApi, useLive } from "../lib/api";
+import { mutate, useApi, useLive, apiFetch } from "../lib/api";
+import { SetupTable, setupColumn } from "./list-page/setup-table";
+import { setTableLocation } from "./list-page/table-location";
+import { useSetupParam } from "./master-data/location";
 
 export type SelectionRow = {
   id: string;
@@ -69,8 +72,7 @@ export function BusinessChoiceSelect({
 }
 
 export function SelectionLists() {
-  const [list, setList] = useState("unit");
-  const [q, setQ] = useState("");
+  const list = useSetupParam("choices") || "unit";
   const [current, setCurrent] = useState<SelectionRow | null | undefined>();
   const [message, setMessage] = useState("");
   const setup = useApi<Setup>(
@@ -125,8 +127,7 @@ export function SelectionLists() {
               aria-label="List"
               value={list}
               onChange={(e) => {
-                setList(e.target.value);
-                setQ("");
+                setTableLocation({ choices: e.target.value });
                 setCurrent(undefined);
                 setMessage("");
                 setError("");
@@ -147,63 +148,83 @@ export function SelectionLists() {
             <p>Loading choices…</p>
           ) : (
             <>
-              <div className="flex flex-wrap items-end gap-3">
-                <FormField label="Find a choice">
-                  <input value={q} onChange={(e) => setQ(e.target.value)} />
-                </FormField>
-                <button
-                  className={button}
-                  disabled={busy}
-                  onClick={() => setCurrent(null)}
-                >
-                  Add choice
-                </button>
-              </div>
-              {!setup.data.rows.length && (
-                <p>No choices yet. Add the first one.</p>
-              )}
-              <ul className="grid gap-2">
-                {setup.data.rows
-                  .filter((r) =>
-                    `${r.name} ${r.code}`
-                      .toLowerCase()
-                      .includes(q.toLowerCase()),
-                  )
-                  .map((r) => (
-                    <li
-                      key={r.id}
-                      className="flex flex-wrap items-center justify-between gap-3 border-b border-border py-2"
+              <SetupTable<SelectionRow>
+                id={`choices-${list}`}
+                noun={{ one: "choice", many: "choices" }}
+                rows={setup.data.rows}
+                rowKey={(r) => r.id}
+                load={async (signal) =>
+                  (
+                    await apiFetch<Setup>(
+                      `/api/v1/masters/selection-lists?list=${list}`,
+                      { signal },
+                    )
+                  ).rows
+                }
+                onAdd={() => setCurrent(null)}
+                columns={[
+                  setupColumn("name", "Name", (r) => r.name, { primary: true }),
+                  setupColumn("code", "Code", (r) => r.code),
+                  setupColumn(
+                    "status",
+                    "Status",
+                    (r) => (r.active ? "Active" : "Inactive"),
+                    { filter: true },
+                  ),
+                  ...(spec?.parents ?? []).map((field) =>
+                    setupColumn<SelectionRow>(
+                      field,
+                      parentNames[field]!,
+                      (r) =>
+                        r[
+                          field as "salesOrgCode" | "channelCode" | "group1Code"
+                        ],
+                      { filter: true },
+                    ),
+                  ),
+                  ...(list === "unit"
+                    ? [
+                        setupColumn<SelectionRow>(
+                          "dimension",
+                          "Measures",
+                          (r) => r.dimension,
+                          { filter: true },
+                        ),
+                        setupColumn<SelectionRow>(
+                          "decimals",
+                          "Decimal places",
+                          (r) => r.decimalPlaces,
+                        ),
+                      ]
+                    : []),
+                  setupColumn("updated", "Updated", (r) => r.updatedAt, {
+                    filter: "date",
+                  }),
+                  setupColumn("next", "Next step", (r) =>
+                    r.active ? "Use on forms" : "Show to use again",
+                  ),
+                ]}
+                rowEnd={(r) => (
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      className={button}
+                      aria-label={`Edit ${r.name}`}
+                      disabled={busy}
+                      onClick={() => setCurrent(r)}
                     >
-                      <div className="min-w-0 flex-1 break-words">
-                        <span>{r.name}</span>
-                        <span className="ml-2 break-all text-sm text-muted">
-                          {[r.salesOrgCode, r.channelCode, r.group1Code, r.code]
-                            .filter(Boolean)
-                            .join(" / ")}
-                          {r.active ? "" : " · Hidden"}
-                        </span>
-                      </div>
-                      <div className="flex gap-2">
-                        <button
-                          className={button}
-                          aria-label={`Edit ${r.name}`}
-                          disabled={busy}
-                          onClick={() => setCurrent(r)}
-                        >
-                          Edit
-                        </button>
-                        <button
-                          className={button}
-                          aria-label={`${r.active ? "Hide" : "Show"} ${r.name}`}
-                          disabled={busy}
-                          onClick={() => void toggle(r)}
-                        >
-                          {r.active ? "Hide" : "Show"}
-                        </button>
-                      </div>
-                    </li>
-                  ))}
-              </ul>
+                      Edit
+                    </button>
+                    <button
+                      className={button}
+                      aria-label={`${r.active ? "Hide" : "Show"} ${r.name}`}
+                      disabled={busy}
+                      onClick={() => void toggle(r)}
+                    >
+                      {r.active ? "Hide" : "Show"}
+                    </button>
+                  </div>
+                )}
+              />
               {current !== undefined && spec && (
                 <SelectionForm
                   key={`${list}:${current?.id ?? "new"}:${current?.updatedAt ?? ""}`}

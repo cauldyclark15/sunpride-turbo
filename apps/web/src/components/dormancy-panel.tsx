@@ -1,7 +1,8 @@
 "use client";
 import { formatDate, formatDay } from "../lib/format";
 import { useRef, useState } from "react";
-import { useApi, useLive, useMutate } from "../lib/api";
+import { apiFetch, useApi, useLive, useMutate } from "../lib/api";
+import { SetupTable, setupColumn } from "./list-page/setup-table";
 import { currentManilaDate } from "../lib/coverage-calendar";
 
 type Action = {
@@ -208,133 +209,202 @@ export function DormancyPanel({
               </article>
             ))}
           </div>
-          <table aria-label="Dormancy trend" className="text-sm">
-            <thead>
-              <tr>
-                <th className="text-left">Week</th>
-                <th className="text-right">Detected dormant</th>
-                <th className="text-right">Recovered</th>
-              </tr>
-            </thead>
-            <tbody>
-              {d.trend.map((w) => (
-                <tr key={w.weekStart}>
-                  <td>{shortDate(w.weekStart)}</td>
-                  <td className="text-right tabular-nums">{w.opened}</td>
-                  <td className="text-right tabular-nums">{w.recovered}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {d.cases.length === 0 && <p>No dormant stores in your area.</p>}
-          {[
-            ...openCases.filter((c) => !c.actions.length),
-            ...openCases.filter((c) => c.actions.length),
-            ...d.cases.filter((c) => c.status !== "open"),
-          ].map((c) => (
-            <article key={c.id} className={card}>
-              <h3 className="font-medium">
-                <a
-                  href={`/customers/customer?storeId=${c.storeId}`}
-                  className="underline"
-                >
-                  {c.name}
-                </a>{" "}
-                · {c.code} · {c.territory}
-              </h3>
-              <p className="text-sm">{caseLine(c)}</p>
-              <p className="text-sm font-medium">Next: {nextStep(c)}</p>
-              {c.actions.length > 0 && (
-                <ul className="mt-2 text-sm">
-                  {c.actions.map((a, i) => (
-                    <li key={i}>
-                      {ACTION[a.kind]} by {a.actor}
-                      {a.dueOn ? `, due ${formatDate(a.dueOn)}` : ""}: {a.note}
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {d.canAct && c.status === "open" && (
-                <div className="mt-3">
-                  {open === c.id ? (
-                    <form
-                      data-telemetry-id="dormancy_1"
-                      aria-label={`Act on ${c.name}`}
-                      className="grid gap-2"
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        void send(
-                          "action",
-                          {
-                            caseId: c.id,
-                            kind,
-                            note,
-                            dueOn:
-                              kind === "recovery_visit" ||
-                              kind === "win_back_offer"
-                                ? dueOn
-                                : null,
-                          },
-                          kind === "close"
-                            ? "Case closed with your reason."
-                            : "Win-back action recorded.",
-                        );
-                      }}
-                    >
-                      <label className="grid gap-1 text-sm">
-                        Action
-                        <select
-                          value={kind}
-                          onChange={(e) => setKind(e.target.value)}
-                        >
-                          <option value="recovery_visit">
-                            Plan a recovery visit
-                          </option>
-                          <option value="win_back_offer">
-                            Make a win-back offer
-                          </option>
-                          <option value="owner_review">
-                            Owner review note
-                          </option>
-                          <option value="close">Close with a reason</option>
-                        </select>
-                      </label>
-                      {(kind === "recovery_visit" ||
-                        kind === "win_back_offer") && (
+          <SetupTable<Dormancy["trend"][number]>
+            id="dormancy-trend"
+            noun={{ one: "week", many: "weeks" }}
+            rows={d.trend}
+            rowKey={(r) => r.weekStart}
+            load={async (signal) =>
+              (
+                await apiFetch<Dormancy>("/api/v1/coverage/dormancy", {
+                  signal,
+                })
+              ).trend
+            }
+            columns={[
+              setupColumn("week", "Week", (r) => r.weekStart, {
+                primary: true,
+                filter: "date",
+              }),
+              setupColumn("opened", "Detected dormant", (r) => r.opened),
+              setupColumn("recovered", "Recovered", (r) => r.recovered),
+            ]}
+          />
+          <SetupTable<DormancyCase>
+            id="winback"
+            noun={{ one: "case", many: "cases" }}
+            rows={[
+              ...openCases.filter((c) => !c.actions.length),
+              ...openCases.filter((c) => c.actions.length),
+              ...d.cases.filter((c) => c.status !== "open"),
+            ]}
+            rowKey={(c) => c.id}
+            load={async (signal) =>
+              (
+                await apiFetch<Dormancy>("/api/v1/coverage/dormancy", {
+                  signal,
+                })
+              ).cases
+            }
+            columns={[
+              setupColumn("name", "Customer", (c) => c.name, { primary: true }),
+              setupColumn("code", "Code", (c) => c.code),
+              setupColumn("territory", "Territory", (c) => c.territory, {
+                filter: true,
+              }),
+              setupColumn(
+                "status",
+                "Status",
+                (c) => c.status.replace(/^./, (v) => v.toUpperCase()),
+                { filter: true },
+              ),
+              setupColumn("missed", "Missed cycles", (c) => c.missedCycles),
+              setupColumn("last", "Last order", (c) => c.lastPurchaseOn, {
+                filter: "date",
+              }),
+              setupColumn("since", "Dormant since", crossedOn, {
+                filter: "date",
+              }),
+              setupColumn("visit", "Next visit", (c) => c.nextVisit, {
+                filter: "date",
+              }),
+              setupColumn(
+                "responsible",
+                "Last action by",
+                (c) => c.actions.at(-1)?.actor,
+                { filter: true },
+              ),
+              setupColumn("next", "Next step", nextStep),
+            ]}
+            onRow={(c) => {
+              setOpen(c.id);
+              requestAnimationFrame(() =>
+                document
+                  .getElementById("winback-detail")
+                  ?.scrollIntoView({ block: "center" }),
+              );
+            }}
+            rowEnd={
+              d.canAct
+                ? (c) =>
+                    c.status === "open" ? (
+                      <button className={button} onClick={() => setOpen(c.id)}>
+                        Record step
+                      </button>
+                    ) : null
+                : undefined
+            }
+          />
+          {d.cases
+            .filter((c) => c.id === open)
+            .map((c) => (
+              <article key={c.id} id="winback-detail" className={card}>
+                <button className={button} onClick={() => setOpen("")}>
+                  Close
+                </button>
+                <h3 className="font-medium">
+                  <a
+                    href={`/customers/customer?storeId=${c.storeId}`}
+                    className="underline"
+                  >
+                    {c.name}
+                  </a>{" "}
+                  · {c.code} · {c.territory}
+                </h3>
+                <p className="text-sm">{caseLine(c)}</p>
+                <p className="text-sm font-medium">Next: {nextStep(c)}</p>
+                {c.actions.length > 0 && (
+                  <ul className="mt-2 text-sm">
+                    {c.actions.map((a, i) => (
+                      <li key={i}>
+                        {ACTION[a.kind]} by {a.actor}
+                        {a.dueOn ? `, due ${formatDate(a.dueOn)}` : ""}:{" "}
+                        {a.note}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {d.canAct && c.status === "open" && (
+                  <div className="mt-3">
+                    {open === c.id ? (
+                      <form
+                        data-telemetry-id="dormancy_1"
+                        aria-label={`Act on ${c.name}`}
+                        className="grid gap-2"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          void send(
+                            "action",
+                            {
+                              caseId: c.id,
+                              kind,
+                              note,
+                              dueOn:
+                                kind === "recovery_visit" ||
+                                kind === "win_back_offer"
+                                  ? dueOn
+                                  : null,
+                            },
+                            kind === "close"
+                              ? "Case closed with your reason."
+                              : "Win-back action recorded.",
+                          );
+                        }}
+                      >
                         <label className="grid gap-1 text-sm">
-                          Due day
-                          <input
-                            type="date"
+                          Action
+                          <select
+                            value={kind}
+                            onChange={(e) => setKind(e.target.value)}
+                          >
+                            <option value="recovery_visit">
+                              Plan a recovery visit
+                            </option>
+                            <option value="win_back_offer">
+                              Make a win-back offer
+                            </option>
+                            <option value="owner_review">
+                              Owner review note
+                            </option>
+                            <option value="close">Close with a reason</option>
+                          </select>
+                        </label>
+                        {(kind === "recovery_visit" ||
+                          kind === "win_back_offer") && (
+                          <label className="grid gap-1 text-sm">
+                            Due day
+                            <input
+                              type="date"
+                              required
+                              value={dueOn}
+                              onChange={(e) => setDueOn(e.target.value)}
+                            />
+                          </label>
+                        )}
+                        <label className="grid gap-1 text-sm">
+                          Note
+                          <textarea
                             required
-                            value={dueOn}
-                            onChange={(e) => setDueOn(e.target.value)}
+                            value={note}
+                            onChange={(e) => setNote(e.target.value)}
                           />
                         </label>
-                      )}
-                      <label className="grid gap-1 text-sm">
-                        Note
-                        <textarea
-                          required
-                          value={note}
-                          onChange={(e) => setNote(e.target.value)}
-                        />
-                      </label>
-                      <button
-                        className={button}
-                        disabled={busy || !note.trim()}
-                      >
-                        Save action
+                        <button
+                          className={button}
+                          disabled={busy || !note.trim()}
+                        >
+                          Save action
+                        </button>
+                      </form>
+                    ) : (
+                      <button className={button} onClick={() => setOpen(c.id)}>
+                        Record win-back step
                       </button>
-                    </form>
-                  ) : (
-                    <button className={button} onClick={() => setOpen(c.id)}>
-                      Record win-back step
-                    </button>
-                  )}
-                </div>
-              )}
-            </article>
-          ))}
+                    )}
+                  </div>
+                )}
+              </article>
+            ))}
         </>
       ) : null}
       {part !== "cases" ? (

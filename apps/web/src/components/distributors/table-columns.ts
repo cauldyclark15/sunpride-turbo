@@ -9,6 +9,8 @@ export const partnerColumns: RecordColumn<Partner>[] = [
   fact("branch", "Branch", (p) => p.branch ?? "Not assigned", {
     filter: "select",
   }),
+  fact("staff", "Staff", (p) => p.staff_count),
+  fact("stores", "Stores", (p) => p.store_count),
   fact("source", "Data", (p) => words(p.source), { filter: "select" }),
   dateFact("updated", "Updated", (p) => p.updatedAt),
   fact("next", "Next step", (p) =>

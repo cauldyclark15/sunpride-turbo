@@ -22,9 +22,14 @@ vi.mock("./master-data/api", async (original) => ({
       return { capabilities: state.permissions };
     if (state.showOutlet && name === "outlets/queries:list")
       return {
-        page: [{ _id: "outlet-1", name: "North market", code: "N-01" }],
-        continueCursor: "next",
-        isDone: false,
+        page: Array.from({ length: 56 }, (_, i) => ({
+          _id: `outlet-${i}`,
+          name: i ? `Sample market ${i}` : "North market",
+          code: `N-${i}`,
+          status: "active",
+        })),
+        continueCursor: "",
+        isDone: true,
       };
     return undefined;
   },
@@ -72,12 +77,13 @@ describe("outlet assignment screen", () => {
     const row = html.match(/<li[^>]*>(.*?)<\/li>/)?.[1] ?? "";
     expect(row).toContain('aria-label="Select North market"');
     expect(row.indexOf('aria-label="Select North market"')).toBeLessThan(
-      row.indexOf(">North market</div>"),
+      row.indexOf(">North market</button>"),
     );
-    expect(row).toContain(">History</button>");
+    expect(row).toContain(">North market</button>");
+    expect(row).toContain(">Assign</button>");
     expect(row).not.toContain("History / assign");
-    expect(html).toContain('aria-label="Outlets pages"');
-    expect(html).toContain("Page 1");
+    expect(html).toContain('aria-label="Pages"');
+    expect(html).toContain("Showing 1–50 of 56 stores");
     expect(html).toContain("Assign outlets");
     expect(html).toContain("Assign selected");
     expect(html).toContain("Select outlets to assign");

@@ -78,7 +78,7 @@ describe("SP-0271 required territory reason choices", () => {
   });
   it("provides a separate admin maintenance form with add and edit actions", () => {
     const html = render(<TerritoryReasonsAdmin />);
-    expect(html).toContain("Add territory reason");
+    expect(html).toContain('data-testid="list-add"');
     expect(html).toContain("Edit Expansion of Coverage");
     expect(html).toContain("Reason name");
     expect(html).toContain("Save territory reason");

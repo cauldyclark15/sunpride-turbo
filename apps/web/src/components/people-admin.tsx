@@ -20,7 +20,7 @@ import {
 import { PanelErrorBoundary } from "./panel-error-boundary";
 import { useApiStore } from "../lib/api";
 import { filterTableRows, type TableFilter } from "./list-page/table-model";
-import { formatDate, manilaDay } from "../lib/format";
+import { formatDate, formatDateTime, manilaDay } from "../lib/format";
 import { Drawer } from "./cockpit/kit/drawer";
 import { ResetPasswordAction, canResetPassword } from "./people/reset-password";
 import { AppModeChoice, BulkAppMode, appModePill } from "./people/app-mode";
@@ -584,6 +584,18 @@ function PeopleTable() {
     },
     { label: "Field app", text: (row) => appModePill(row) },
     { label: "Assigned on", text: (row) => formatDate(row.effectiveFrom) },
+    ...(permissions &&
+    ["super_admin", "admin", "manager"].includes(permissions.role)
+      ? [
+          {
+            label: "Last sign-in",
+            text: (row: Person) =>
+              row.lastSignInAt
+                ? formatDateTime(row.lastSignInAt)
+                : "Not recorded",
+          },
+        ]
+      : []),
     {
       label: "Next step",
       text: (row) =>
@@ -627,8 +639,13 @@ function PeopleTable() {
       primary: c.label === "Name",
       render: (row: Person) => c.text(row),
       text: (row: Person) => String(c.text(row) ?? ""),
-      ...(c.label === "Assigned on"
-        ? { sortValue: (row: Person) => row.effectiveFrom ?? null }
+      ...(c.label === "Assigned on" || c.label === "Last sign-in"
+        ? {
+            sortValue: (row: Person) =>
+              (c.label === "Assigned on"
+                ? row.effectiveFrom
+                : row.lastSignInAt) ?? null,
+          }
         : {}),
     })),
     {

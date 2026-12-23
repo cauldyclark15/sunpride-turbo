@@ -614,6 +614,7 @@ describe("People list", () => {
       "Status",
       "Field app",
       "Assigned on",
+      "Last sign-in",
       "Next step",
     ]);
     expect(state.exportGrid[1]).toEqual([
@@ -628,6 +629,7 @@ describe("People list", () => {
       "Active",
       "Customer mapping",
       "—",
+      "Not recorded",
       "View person",
     ]);
     expect(state.exportGrid).toHaveLength(3);
@@ -936,7 +938,7 @@ describe("Organization admin", () => {
     };
     const view = html(createElement(OrgAdmin));
     expect(view).toMatch(/disabled=""[^>]*>Add below/);
-    expect(view).toMatch(/disabled=""[^>]*>Add entry</);
+    expect(view).not.toContain('data-testid="list-add"');
   });
   it("routes create and reparent to their mutations with future Manila instants and reparent reason", async () => {
     const actions = {
@@ -1379,7 +1381,7 @@ describe("Teams admin", () => {
     expect(tab).toContain("NCR team");
     expect(state.queryCalls).toContainEqual({
       name: "teams/queries:list",
-      args: { paginationOpts: { numItems: 25, cursor: null } },
+      args: { allPages: true },
     });
     state.selectedOverride = teamId;
     state.historyId = person._id;
@@ -1519,7 +1521,7 @@ describe("Phones admin", () => {
     expect(view).not.toContain('aria-label="Setup sections"');
     expect(state.queryCalls).toContainEqual({
       name: "mobile/devices:list",
-      args: { paginationOpts: { numItems: 25, cursor: null } },
+      args: { allPages: true },
     });
     expect(state.queryCalls.some((q) => q.name === "org/queries:tree")).toBe(
       false,
@@ -1535,12 +1537,14 @@ describe("Phones admin", () => {
     const view = html(createElement(AdminWorkspace));
     expect(view).toContain("Phones");
     expect(view).toContain("PHONE-7");
-    expect(view).toContain("Android · Galaxy A55");
+    expect(view).toContain("Galaxy A55");
+    expect(view).toContain("Platform");
+    expect(view).toContain("Android");
     expect(view).toContain("Ana Reyes");
     expect(view).toContain("Suspended");
     expect(state.queryCalls).toContainEqual({
       name: "mobile/devices:list",
-      args: { paginationOpts: { numItems: 25, cursor: null } },
+      args: { allPages: true },
     });
   });
   it("keeps the phone list full-width and long codes available without wrapping", () => {
@@ -1553,10 +1557,10 @@ describe("Phones admin", () => {
     const view = html(createElement(DevicesAdmin));
     expect(view).toContain('class="grid min-w-0 grid-cols-1 gap-4"');
     expect(view).not.toContain("xl:grid-cols");
-    expect(view).toContain(`title="${inventoryTag}"`);
-    expect(view).toContain(`aria-label="Copy phone code ${inventoryTag}"`);
-    expect(view).toContain("min-w-0 flex-1 truncate font-mono text-sm");
-    expect(view).toContain("Phone pages");
+    expect(view).toContain(inventoryTag);
+    expect(view).toContain("Phone code");
+    expect(view).toContain('data-testid="list-table"');
+    expect(view).toContain("sm:hidden");
   });
   it("shows what reached the server, what did not, and the audit history", () => {
     state.selectedOverride = deviceId;
@@ -1649,10 +1653,8 @@ describe("Phones admin", () => {
       lastAcknowledgedAt: null,
     };
     const view = html(createElement(DevicesAdmin));
-    expect(
-      view.match(/Android · Model not sent yet/g)?.length,
-    ).toBeGreaterThanOrEqual(2);
-    expect(view).not.toContain("Not recorded");
+    expect(view.match(/Model not sent yet/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(view).not.toContain("Model not recorded");
   });
   it("offers only legal transitions and sends reason codes", async () => {
     expect(deviceActionsFor("active")).toEqual(["suspend", "revoke"]);
