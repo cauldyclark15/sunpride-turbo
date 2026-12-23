@@ -746,7 +746,8 @@ export async function recountReceive(c, b, row, opts = {}) {
     invalid("Count what arrived on each line");
   /** @type {MovementLine[]} */ const receipts = [];
   /** @type {MovementLine[]} */ const changes = [];
-  /** @type {Array<{productId:string,status:string,delta:bigint}>} */ const deltas = [];
+  /** @type {Array<{productId:string,status:string,delta:bigint}>} */ const deltas =
+    [];
   const seen = new Set();
   for (const l of b.lines) {
     const line = lines.find((/** @type {any} */ x) => x.id === l.lineId);
@@ -873,10 +874,28 @@ export async function recountReceive(c, b, row, opts = {}) {
   let movementId = null;
   if (receipts.length)
     movementId = (
-      await move(c, b, "recv", "transfer_receive", "stock_transfer", row.id, receipts, authorized)
+      await move(
+        c,
+        b,
+        "recv",
+        "transfer_receive",
+        "stock_transfer",
+        row.id,
+        receipts,
+        authorized,
+      )
     ).movementId;
   if (changes.length)
-    await move(c, b, "recount", "status_change", "stock_transfer", row.id, changes, authorized);
+    await move(
+      c,
+      b,
+      "recount",
+      "status_change",
+      "stock_transfer",
+      row.id,
+      changes,
+      authorized,
+    );
   await c.db`update stock_transfers set received_by=${c.actor.userId},first_received_at=coalesce(first_received_at,now()),receipt_movement_id=coalesce(${movementId},receipt_movement_id) where id=${row.id}`;
   await refreshLines(c, row.id);
   const result = await settle(c, b, row, { final: true, movementId });
@@ -1150,7 +1169,8 @@ export async function resolveVariance(c, b, row) {
 export async function resolveVarianceByAgreement(db, org, transferId, a) {
   const [row] =
     await db`select * from stock_transfers where id=${id(transferId, "Document")} and organization_id=${org} for update`;
-  if (!row) throw new ApiError("not_found", 404, "That document does not exist");
+  if (!row)
+    throw new ApiError("not_found", 404, "That document does not exist");
   state(row, OPEN_VARIANCE_STATES);
   const clerk = text(a?.clerkId, "Clerk", 100),
     seller = text(a?.sellerId, "Seller", 100);
@@ -1167,7 +1187,8 @@ export async function resolveVarianceByAgreement(db, org, transferId, a) {
       "The seller who agrees must be the person who received this load",
     );
   const allocs = await allocationsOf(db, row.id);
-  /** @type {Map<string, {clerk:number, seller:number}>} */ const said = new Map();
+  /** @type {Map<string, {clerk:number, seller:number}>} */ const said =
+    new Map();
   for (const l of Array.isArray(a.lines) ? a.lines : []) {
     const key = `${id(l.productId, "Product")}:${l.lotId ?? ""}`;
     if (said.has(key)) invalid("A load line is listed twice");
@@ -1184,7 +1205,9 @@ export async function resolveVarianceByAgreement(db, org, transferId, a) {
     const key = `${al.product_id}:${al.lot_id ?? ""}`;
     const got = said.get(key);
     if (!got)
-      invalid("Every line with a difference needs both counts before it can be agreed");
+      invalid(
+        "Every line with a difference needs both counts before it can be agreed",
+      );
     if (got.clerk !== got.seller)
       throw new ApiError(
         "counts_differ",
@@ -1211,8 +1234,10 @@ export async function resolveVarianceByAgreement(db, org, transferId, a) {
       0,
     );
   const note = a.note == null ? null : text(a.note, "Note", 500);
-  if (open("short") > 0) await requireReason(db, org, shortReason, { direction: "out", note });
-  if (open("over") > 0) await requireReason(db, org, overReason, { direction: "in", note });
+  if (open("short") > 0)
+    await requireReason(db, org, shortReason, { direction: "out", note });
+  if (open("over") > 0)
+    await requireReason(db, org, overReason, { direction: "in", note });
   const key = a.idempotencyKey ?? `agree:${row.id}`;
   const who = await actorFor(db, clerk);
   if (!who)
@@ -1327,9 +1352,7 @@ export async function reopenForRecount(c, transferId, reason) {
       "A van load is recounted from the Van day board, with the clerk and the seller",
     );
   const allocs = await allocationsOf(c.db, row.id);
-  const anyPosted = allocs.some(
-    (/** @type {any} */ a) => posted(a) > 0,
-  );
+  const anyPosted = allocs.some((/** @type {any} */ a) => posted(a) > 0);
   const [{ round }] =
     await c.db`select coalesce(max(round),0)+1 as round from stock_transfer_recounts where transfer_id=${row.id}`;
   const snapshot = {
@@ -1600,7 +1623,7 @@ async function listRoute(ctx) {
     source = q.get("source"),
     open = q.get("open") === "1";
   const rows =
-    await ctx.db`select * from stock_transfers where organization_id=${ORGANIZATION} order by created_at desc,id desc limit 500`;
+    await ctx.db`select * from stock_transfers where organization_id=${ORGANIZATION} order by created_at desc,id desc`;
   const out = [];
   for (const row of rows) {
     if (

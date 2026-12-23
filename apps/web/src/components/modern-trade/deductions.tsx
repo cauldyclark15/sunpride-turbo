@@ -1,11 +1,10 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import { useApi } from "../../lib/api";
+import { apiFetch, useApi } from "../../lib/api";
+import { RecordTable, fact } from "../list-page/record-table";
 import type { Deduction, DeductionQueue, Options } from "./model";
-import { deductionExport } from "./export";
 import {
-  ExportActions,
   Field,
   Form,
   Notice,
@@ -34,14 +33,6 @@ export function DeductionWorkspace({
     ),
     cmd = useCommand(),
     [binding, setBinding] = useState(options.bindings[0]?.id ?? "");
-  const [filter, setFilter] = useState("open");
-  const rows = query.data?.rows.filter(
-    (r) =>
-      filter === "all" ||
-      (filter === "overdue"
-        ? r.overdue_days > 0 && r.status !== "resolved"
-        : r.status !== "resolved"),
-  );
   return (
     <div className="grid gap-5">
       <div className="grid gap-3 sm:grid-cols-3">
@@ -206,36 +197,79 @@ export function DeductionWorkspace({
           </div>
         </details>
       ) : null}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold">Resolve exceptions first</h2>
-        <select
-          className="rounded-lg border border-border p-2 text-sm"
-          aria-label="Case filter"
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-        >
-          <option value="open">Open cases</option>
-          <option value="overdue">Past SLA</option>
-          <option value="all">All cases</option>
-        </select>
-      </div>
-      {rows ? (
-        <ExportActions name="account-deductions" rows={deductionExport(rows)} />
-      ) : null}
-      {rows?.map((r) => (
-        <DeductionCase
-          key={`${r.id}:${r.status}:${r.owner_profile_id}:${r.disputes.length}`}
-          row={r}
-          options={options}
-          canEdit={canEdit}
-          canApprove={canApprove}
-        />
-      ))}
-      {rows?.length === 0 ? (
-        <Notice>
-          No cases in this view. There may be resolved cases in the archive.
-        </Notice>
-      ) : null}
+      <RecordTable<Deduction>
+        id="deductions"
+        noun={{ one: "deduction", many: "deductions" }}
+        rows={query.error ? null : (query.data?.rows ?? null)}
+        rowKey={(r) => r.id}
+        error={query.error?.userMessage}
+        onRetry={() => void query.refetch()}
+        load={async (signal) =>
+          (await apiFetch<DeductionQueue>("/api/v1/mt/deductions", { signal }))
+            .rows
+        }
+        columns={[
+          {
+            ...fact<Deduction>("name", "Branch", (r) => r.branchLabel),
+            primary: true,
+          },
+          fact("reference", "Reference", (r) => r.reference),
+          fact("type", "Type", (r) => r.type_label),
+          fact("status", "Status", (r) => label(r.status)),
+          fact("person", "Responsible", (r) => r.owner_name),
+          fact(
+            "amount",
+            "Amount",
+            (r) => php(r.amountCentavos),
+            (r) => r.amountCentavos,
+          ),
+          fact(
+            "due",
+            "Due date",
+            (r) => dateText(r.due_on),
+            (r) => r.due_on,
+          ),
+          fact("invoice", "Invoice", (r) => r.invoice_number ?? "Not linked"),
+          fact("claim", "Claim", (r) => r.claim_reference ?? "Not linked"),
+          fact("next", "Next step", (r) =>
+            r.status === "resolved"
+              ? "View history"
+              : r.overdue_days > 0
+                ? "Follow up overdue case"
+                : "Review deduction",
+          ),
+        ]}
+        filters={[
+          { key: "status", label: "Status", value: (r) => label(r.status) },
+          { key: "branch", label: "Branch", value: (r) => r.branchLabel },
+          { key: "person", label: "Responsible", value: (r) => r.owner_name },
+          { key: "type", label: "Type", value: (r) => r.type_label },
+          {
+            key: "overdue",
+            label: "Due",
+            value: (r) =>
+              r.overdue_days > 0 && r.status !== "resolved"
+                ? "Overdue"
+                : "Not overdue",
+          },
+        ]}
+        actions={(_r, open) =>
+          canEdit || canApprove ? (
+            <button type="button" className={action} onClick={open}>
+              Edit
+            </button>
+          ) : null
+        }
+        detail={(r) => (
+          <DeductionCase
+            key={`${r.id}:${r.status}:${r.owner_profile_id}:${r.disputes.length}`}
+            row={r}
+            options={options}
+            canEdit={canEdit}
+            canApprove={canApprove}
+          />
+        )}
+      />
     </div>
   );
 }

@@ -229,13 +229,16 @@ export function SearchBox({
 export function ListPageFailure({
   noun,
   onRetry,
+  detail,
 }: {
   noun: string;
   onRetry?: () => void;
+  detail?: string;
 }) {
   return (
     <div role="alert" className="rounded-xl border border-border p-4">
       <p>Could not load {noun}. Try again.</p>
+      {detail ? <p className="mt-1 text-sm text-muted">{detail}</p> : null}
       {onRetry ? (
         <button
           type="button"
@@ -296,6 +299,8 @@ export function ListPage<T>({
   totals,
   children,
   legacySelectedExport = true,
+  sortPrefix = "",
+  pageQueryKey,
 }: {
   noun: { one: string; many: string };
   rows: T[] | null;
@@ -361,11 +366,18 @@ export function ListPage<T>({
   children?: ReactNode;
   /** Legacy page-local CSV is disabled by complete-report adapters. */
   legacySelectedExport?: boolean;
+  /** Embedded adapters retain their existing URL keys. stateKey takes priority. */
+  sortPrefix?: string;
+  pageQueryKey?: string;
 }) {
   const location = useTableLocation();
-  const sortKey = stateKey ? `${stateKey}.sortBy` : "sortBy";
-  const directionKey = stateKey ? `${stateKey}.sortDirection` : "sortDirection";
-  const pageKey = stateKey ? `${stateKey}.page` : "page";
+  const sortKey = stateKey ? `${stateKey}.sortBy` : `${sortPrefix}sortBy`;
+  const directionKey = stateKey
+    ? `${stateKey}.sortDirection`
+    : `${sortPrefix}sortDirection`;
+  const pageKey = stateKey
+    ? `${stateKey}.page`
+    : (pageQueryKey ?? `${sortPrefix}page`);
   const sort = {
     key: location.get(sortKey) ?? initialSort?.key ?? "",
     direction: location.has(directionKey)
@@ -643,7 +655,9 @@ export function ListPage<T>({
           </button>
         </div>
       ) : null}
-      {error ? <ListPageFailure noun={noun.many} onRetry={onRetry} /> : null}
+      {error ? (
+        <ListPageFailure noun={noun.many} onRetry={onRetry} detail={error} />
+      ) : null}
 
       <div className="flex min-h-6 items-center gap-3 text-[13px] text-muted tabular-nums">
         <p data-testid="list-count" aria-live="polite">
@@ -925,6 +939,7 @@ export function ListPage<T>({
                 return (
                   <li
                     key={key}
+                    data-row-key={key}
                     role="row"
                     className={`grid grid-cols-[1.25rem_minmax(0,1fr)] min-h-14 items-start sm:items-center gap-x-3 sm:gap-x-4 px-4 py-3 hover:bg-default-soft ${rowHref || onRow ? "cursor-pointer" : ""} ${subgrid}`}
                     onClick={(event) => {
@@ -934,11 +949,11 @@ export function ListPage<T>({
                         )
                       )
                         return;
-                      if (onRow) onRow(r);
-                      else if (rowHref)
+                      if (href)
                         event.currentTarget
                           .querySelector<HTMLAnchorElement>("a")
                           ?.click();
+                      else if (onRow) onRow(r);
                     }}
                   >
                     <input

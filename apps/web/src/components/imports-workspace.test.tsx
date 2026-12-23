@@ -1,7 +1,7 @@
 import React, { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ImportsWorkspace } from "./imports-workspace";
+import { ImportsWorkspace, readImportHistory } from "./imports-workspace";
 import { OPERATIONAL_HEADERS, errorCsv } from "../lib/import-csv-export";
 import {
   PRICE_HEADERS,
@@ -114,6 +114,10 @@ vi.mock("../lib/api", () => ({
     return { data: state.history };
   },
 }));
+vi.mock("../lib/api/fetch", async (original) => ({
+  ...(await original<typeof import("../lib/api/fetch")>()),
+  apiFetch: (...args: unknown[]) => state.query(...args),
+}));
 vi.mock("@heroui/react", () => ({
   Button: ({
     children,
@@ -135,8 +139,12 @@ vi.mock("@sunpride/ui", () => ({
 vi.mock("react/jsx-runtime", async (original) => {
   const actual = await original<typeof import("react/jsx-runtime")>();
   const capture = (type: unknown, props: Record<string, unknown>) => {
-    if (type === "button" && props.onClick)
-      state.buttons[String(props["aria-label"])] = props.onClick as () => void;
+    if (type === "button" && props.onClick && !props.disabled)
+      state.buttons[String(props["aria-label"] ?? props.children)] =
+        props.onClick as () => void;
+    if (type === "button" && props["data-export-name"])
+      state.buttons[`Download ${props["data-export-name"]}`] =
+        props.onClick as () => void;
     if ((type === "input" || type === "select") && props.onChange)
       state.inputs[String(props["aria-label"])] =
         props.onChange as (typeof state.inputs)[string];
@@ -165,8 +173,11 @@ vi.mock("react/jsx-dev-runtime", async (original) => {
       source: unknown,
       self: unknown,
     ) => {
-      if (type === "button" && props.onClick)
-        state.buttons[String(props["aria-label"])] =
+      if (type === "button" && props.onClick && !props.disabled)
+        state.buttons[String(props["aria-label"] ?? props.children)] =
+          props.onClick as () => void;
+      if (type === "button" && props["data-export-name"])
+        state.buttons[`Download ${props["data-export-name"]}`] =
           props.onClick as () => void;
       if ((type === "input" || type === "select") && props.onChange)
         state.inputs[String(props["aria-label"])] =
@@ -419,7 +430,7 @@ describe("task-based API import workspace", () => {
       "imports",
       "runs",
       "cycle_count",
-      null,
+      "table",
     ]);
   });
   it.each([
@@ -537,8 +548,17 @@ describe("task-based API import workspace", () => {
     expect(render()).toContain("Enter a nonzero stock change.");
     expect(render()).not.toContain(">zero_delta<");
     const read = download();
-    state.buttons["Download errors"]!();
-    expect((await read()).text).toContain("2,quantity_delta,zero_delta");
+    state.buttons["Download upload-errors-stock_adjustment"]!();
+    await vi.waitFor(() => {
+      render();
+      expect(state.buttons.CSV).toBeDefined();
+    });
+    state.buttons.CSV!();
+    await vi.waitFor(async () =>
+      expect((await read()).text).toContain(
+        '"2","quantity_delta","zero_delta"',
+      ),
+    );
   });
   it("shows only counted quantities even when a response contains approver-only fields", async () => {
     choose("Stock count");
@@ -606,13 +626,35 @@ describe("task-based API import workspace", () => {
     state.buttons.Cancel!();
     expect(render()).not.toContain("upload.csv");
   });
-  it("renders persisted history errors and keeps paging through empty pages", () => {
-    state.history = { rows: [], next: "50" };
-    choose("Products");
-    expect(state.buttons["More history"]).toBeDefined();
-    state.buttons["More history"]!();
-    render();
-    expect(state.calls).toContainEqual(["imports", "runs", "products", "50"]);
+  it("walks an empty history page before presenting the complete history", async () => {
+    const run = {
+      id: "sample-run",
+      kind: "products",
+      status: "failed",
+      rowCount: 1,
+      accepted: 0,
+      failed: 1,
+      createdAt: Date.UTC(2026, 11, 22),
+      errors: [
+        {
+          rowNumber: 2,
+          column: "code",
+          code: "unknown",
+          message: "Check the product code.",
+        },
+      ],
+    };
+    state.query
+      .mockResolvedValueOnce({ rows: [], next: "50" })
+      .mockResolvedValueOnce({ rows: [run], next: null });
+    state.history = await readImportHistory("products");
+    const html = choose("Products");
+    expect(
+      state.query.mock.calls.map(([, options]) => options.query.cursor),
+    ).toEqual([null, "50"]);
+    expect(state.history.rows).toEqual([run]);
+    expect(html).toContain('data-row-key="sample-run"');
+    expect(html).toContain("Fix rejected rows");
   });
   it("loads valid route rows into the selected draft with original header and row numbers", async () => {
     choose("Route plans");

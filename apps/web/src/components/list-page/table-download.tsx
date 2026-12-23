@@ -190,6 +190,7 @@ export function TableDownloadButton<T>({
       <button
         type="button"
         className="h-12 w-full rounded-xl border border-border px-5 font-medium disabled:opacity-40"
+        data-export-name={name}
         disabled={disabled}
         aria-expanded={state.open}
         onClick={() => void open()}

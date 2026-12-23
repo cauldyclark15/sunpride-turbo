@@ -6,13 +6,19 @@ import {
   Card,
   FormField,
   ListRow,
-  Pager,
   StatusPill,
   WorkspaceIcon,
 } from "@sunpride/ui";
 import { apiFetch, mutate, useApi, useLive } from "../lib/api";
 import { usePermissions, useSession } from "../lib/auth";
-import type { Candidates, OutsideOptions, OutsidePage } from "./orders/model";
+import type {
+  Candidates,
+  OutsideOptions,
+  OutsidePage,
+  OutsideRow,
+} from "./orders/model";
+import { RecordTable, fact, dateFilters } from "./list-page/record-table";
+import { collectTablePages } from "./list-page/table-model";
 import { useState, type FormEvent } from "react";
 import { formatManilaDate } from "../lib/manila-date";
 import {
@@ -26,7 +32,6 @@ import {
   RECEIVED_VIA_LABELS,
   STATUS_LABELS,
   type DraftLine,
-  type OutsideCallStatus,
 } from "../lib/outside-calls";
 
 const message = (cause: unknown) =>
@@ -36,6 +41,30 @@ const message = (cause: unknown) =>
       : cause.message
     : String(cause);
 const blankLine = (): DraftLine => ({ productId: "", quantity: "" });
+
+export async function readOutsideCallTable(signal?: AbortSignal) {
+  let first: OutsidePage | undefined;
+  const page = await collectTablePages(
+    async (cursor) => {
+      const result = await apiFetch<OutsidePage>(
+        "/api/v1/orders/outside-calls/list",
+        { query: { status: "all", cursor }, signal },
+      );
+      first ??= result;
+      if (first.total !== result.total)
+        throw new Error("The list changed. Try again.");
+      return {
+        rows: result.page,
+        next: result.isDone ? null : result.continueCursor,
+      };
+    },
+    (r) => r.order._id,
+    signal,
+  );
+  if (!first || page.length !== first.total)
+    throw new Error("The list changed. Try again.");
+  return { ...first, page, isDone: true };
+}
 
 /**
  * CALL-09: a store sends a PO on a day it is not in the salesperson's MCP. The sales admin
@@ -49,13 +78,11 @@ export function OutsideCallOrders() {
   const canRecord = has("visit.record");
   const canRead = has("visit.read");
   const ownOnly = profile?.role === "sales";
-  const [status, setStatus] = useState<OutsideCallStatus>("awaiting_activity");
-  const [cursors, setCursors] = useState<(string | null)[]>([null]);
-  const query = { status, cursor: cursors.at(-1) ?? undefined };
+  const query = { status: "all" };
+  const read = readOutsideCallTable;
   const listed = useApi<OutsidePage>(
     canRead && profile ? ["orders", "outside-calls", query] : null,
-    ({ signal }) =>
-      apiFetch("/api/v1/orders/outside-calls/list", { query, signal }),
+    ({ signal }) => read(signal),
   );
   useLive(["orders"], [["orders"]]);
   const cancel = (body: { orderId: string; reason: string }) =>
@@ -125,206 +152,301 @@ export function OutsideCallOrders() {
             POs a store sent on a day it was not in the salesperson&apos;s plan.
             They are not counted as calls.
           </p>
-          <FormField label="Show">
-            <select
-              aria-label="Status"
-              value={status}
-              onChange={(event) => {
-                setStatus(event.target.value as OutsideCallStatus);
-                setCursors([null]);
-              }}
-            >
-              {Object.entries(STATUS_LABELS).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </FormField>
-          {listed.error ? (
-            <p role="alert">{listed.error.userMessage}</p>
-          ) : rows === undefined ? (
-            <p className="text-sm text-muted">Loading POs…</p>
-          ) : rows.length === 0 ? (
-            <p className="text-sm text-muted">No POs here.</p>
-          ) : (
-            <ul aria-label="Outside-call PO list" className="grid gap-3">
-              {rows.map((row) => {
-                const { order } = row;
-                const own =
-                  !!profile && profile.id === order.salespersonProfileId;
-                return (
-                  <li
-                    key={order._id}
-                    className="grid gap-2 rounded-xl border border-border p-3"
+          <RecordTable<OutsideRow>
+            id="outside-orders"
+            noun={{ one: "purchase order", many: "purchase orders" }}
+            rows={rows ?? null}
+            rowKey={(r) => r.order._id}
+            error={listed.error?.userMessage}
+            onRetry={() => void listed.refetch()}
+            load={async (signal) => (await read(signal)).page}
+            columns={[
+              {
+                ...fact<OutsideRow>(
+                  "number",
+                  "PO number",
+                  (r) => r.order.poNumber,
+                ),
+                primary: true,
+              },
+              fact("name", "Customer", (r) => r.outletName),
+              fact("code", "Code", (r) => r.outletCode),
+              fact("status", "Status", (r) => STATUS_LABELS[r.order.status]),
+              fact("person", "Salesperson", (r) => r.salespersonName),
+              fact("encoder", "Encoded by", (r) => r.encodedByName),
+              fact(
+                "via",
+                "Received via",
+                (r) => RECEIVED_VIA_LABELS[r.order.receivedVia],
+              ),
+              fact(
+                "date",
+                "Order date",
+                (r) => formatDate(r.order.serviceDate),
+                (r) => r.order.serviceDate,
+              ),
+              fact(
+                "items",
+                "Items",
+                (r) => String(r.order.lines.length),
+                (r) => r.order.lines.length,
+              ),
+              fact("note", "Note", (r) => r.order.note ?? "None"),
+              fact(
+                "reason",
+                "Cancel reason",
+                (r) => r.order.cancelReason ?? "None",
+              ),
+              fact("contact", "Activity contact", (r) =>
+                r.order.activity
+                  ? CONTACT_LABELS[r.order.activity.contact]
+                  : "Not recorded",
+              ),
+              fact(
+                "activities",
+                "Activities",
+                (r) =>
+                  r.order.activity?.codes
+                    .map(
+                      (code) =>
+                        OUTSIDE_CALL_ACTIVITY_LABELS[
+                          code as keyof typeof OUTSIDE_CALL_ACTIVITY_LABELS
+                        ] ?? code,
+                    )
+                    .join(", ") || "Not recorded",
+              ),
+              fact(
+                "activityNote",
+                "Activity note",
+                (r) => r.order.activity?.note || "None",
+              ),
+              fact("next", "Next step", (r) =>
+                r.order.status === "awaiting_activity"
+                  ? canRecord && profile?.id === r.order.salespersonProfileId
+                    ? "Add activity"
+                    : "Waiting for salesperson"
+                  : "View history",
+              ),
+            ]}
+            filters={[
+              {
+                key: "status",
+                label: "Status",
+                value: (r) => STATUS_LABELS[r.order.status],
+              },
+              {
+                key: "person",
+                label: "Salesperson",
+                value: (r) => r.salespersonName,
+              },
+              {
+                key: "encoder",
+                label: "Encoded by",
+                value: (r) => r.encodedByName,
+              },
+              {
+                key: "via",
+                label: "Received via",
+                value: (r) => RECEIVED_VIA_LABELS[r.order.receivedVia],
+              },
+              ...dateFilters<OutsideRow>((r) => r.order.serviceDate),
+            ]}
+            actions={(r, open) => (
+              <div className="flex gap-2">
+                {canRecord &&
+                  profile?.id === r.order.salespersonProfileId &&
+                  r.order.status === "awaiting_activity" && (
+                    <Button
+                      variant="outline"
+                      onPress={() => {
+                        setTarget({
+                          id: r.order._id,
+                          action: "record",
+                          requestKey: crypto.randomUUID(),
+                        });
+                        open();
+                      }}
+                    >
+                      Add activity
+                    </Button>
+                  )}
+                {canEncode && r.order.status !== "cancelled" && (
+                  <Button
+                    variant="outline"
+                    onPress={() => {
+                      setTarget({
+                        id: r.order._id,
+                        action: "cancel",
+                        requestKey: crypto.randomUUID(),
+                      });
+                      open();
+                    }}
                   >
-                    <ListRow
-                      icon={<WorkspaceIcon name="commercial" />}
-                      title={`${row.outletName} · PO ${order.poNumber}`}
-                      meta={`${row.outletCode} · ${formatDate(order.serviceDate)} · ${RECEIVED_VIA_LABELS[order.receivedVia]} · for ${row.salespersonName} · encoded by ${row.encodedByName} on ${formatManilaDate(order.encodedAt)}`}
-                      value={
-                        <StatusPill
-                          tone={
-                            order.status === "activity_recorded"
-                              ? "success"
-                              : order.status === "cancelled"
-                                ? "danger"
-                                : "warning"
-                          }
-                        >
-                          {STATUS_LABELS[order.status]}
-                        </StatusPill>
-                      }
-                    />
-                    <p className="text-sm">{linesSummary(order.lines)}</p>
-                    {order.note && (
-                      <p className="text-sm text-muted">Note: {order.note}</p>
-                    )}
-                    {order.activity && (
-                      <p className="text-sm">
-                        {CONTACT_LABELS[order.activity.contact]} ·{" "}
-                        {order.activity.codes
-                          .map(
-                            (code) =>
-                              OUTSIDE_CALL_ACTIVITY_LABELS[
-                                code as keyof typeof OUTSIDE_CALL_ACTIVITY_LABELS
-                              ] ?? code,
-                          )
-                          .join(", ")}
-                        {order.activity.note ? ` · ${order.activity.note}` : ""}
-                      </p>
-                    )}
-                    {order.cancelReason && (
-                      <p className="text-sm text-muted">
-                        Cancelled: {order.cancelReason}
-                      </p>
-                    )}
-                    <div className="flex flex-wrap gap-2">
-                      {canRecord &&
-                        own &&
-                        order.status === "awaiting_activity" && (
-                          <Button
-                            variant="outline"
-                            className="h-8"
-                            onPress={() =>
-                              setTarget({
-                                id: order._id,
-                                action: "record",
-                                requestKey: crypto.randomUUID(),
-                              })
-                            }
-                          >
-                            Add activity
-                          </Button>
-                        )}
-                      {canEncode && order.status !== "cancelled" && (
+                    Cancel PO
+                  </Button>
+                )}
+              </div>
+            )}
+            detail={(row) => {
+              const { order } = row;
+              const own =
+                !!profile && profile.id === order.salespersonProfileId;
+              return (
+                <div
+                  key={order._id}
+                  className="grid gap-2 rounded-xl border border-border p-3"
+                >
+                  <ListRow
+                    icon={<WorkspaceIcon name="commercial" />}
+                    title={`${row.outletName} · PO ${order.poNumber}`}
+                    meta={`${row.outletCode} · ${formatDate(order.serviceDate)} · ${RECEIVED_VIA_LABELS[order.receivedVia]} · for ${row.salespersonName} · encoded by ${row.encodedByName} on ${formatManilaDate(order.encodedAt)}`}
+                    value={
+                      <StatusPill
+                        tone={
+                          order.status === "activity_recorded"
+                            ? "success"
+                            : order.status === "cancelled"
+                              ? "danger"
+                              : "warning"
+                        }
+                      >
+                        {STATUS_LABELS[order.status]}
+                      </StatusPill>
+                    }
+                  />
+                  <p className="text-sm">{linesSummary(order.lines)}</p>
+                  {order.note && (
+                    <p className="text-sm text-muted">Note: {order.note}</p>
+                  )}
+                  {order.activity && (
+                    <p className="text-sm">
+                      {CONTACT_LABELS[order.activity.contact]} ·{" "}
+                      {order.activity.codes
+                        .map(
+                          (code) =>
+                            OUTSIDE_CALL_ACTIVITY_LABELS[
+                              code as keyof typeof OUTSIDE_CALL_ACTIVITY_LABELS
+                            ] ?? code,
+                        )
+                        .join(", ")}
+                      {order.activity.note ? ` · ${order.activity.note}` : ""}
+                    </p>
+                  )}
+                  {order.cancelReason && (
+                    <p className="text-sm text-muted">
+                      Cancelled: {order.cancelReason}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap gap-2">
+                    {canRecord &&
+                      own &&
+                      order.status === "awaiting_activity" && (
                         <Button
                           variant="outline"
                           className="h-8"
                           onPress={() =>
                             setTarget({
                               id: order._id,
-                              action: "cancel",
+                              action: "record",
                               requestKey: crypto.randomUUID(),
                             })
                           }
                         >
-                          Cancel PO
+                          Add activity
                         </Button>
                       )}
-                    </div>
-                    {target?.id === order._id && (
-                      <form
-                        data-telemetry-id="outside_call_orders_1"
-                        onSubmit={submit}
-                        aria-label={
-                          target.action === "cancel"
-                            ? "Cancel PO"
-                            : "Add activity"
+                    {canEncode && order.status !== "cancelled" && (
+                      <Button
+                        variant="outline"
+                        className="h-8"
+                        onPress={() =>
+                          setTarget({
+                            id: order._id,
+                            action: "cancel",
+                            requestKey: crypto.randomUUID(),
+                          })
                         }
-                        className="grid gap-3"
                       >
-                        {target.action === "cancel" ? (
-                          <FormField label="Reason">
-                            <input name="reason" required />
-                          </FormField>
-                        ) : (
-                          <>
-                            <FormField label="How you reached the store">
-                              <select name="contact" required defaultValue="">
-                                <option value="" disabled>
-                                  Choose
-                                </option>
-                                {Object.entries(CONTACT_LABELS).map(
-                                  ([value, label]) => (
-                                    <option key={value} value={value}>
-                                      {label}
-                                    </option>
-                                  ),
-                                )}
-                              </select>
-                            </FormField>
-                            <fieldset className="grid gap-1">
-                              <legend className="text-[13px] font-medium">
-                                Also done for this store (purchase order is
-                                always included)
-                              </legend>
-                              {Object.entries(OUTSIDE_CALL_ACTIVITY_LABELS)
-                                .filter(([code]) => code !== "purchase_order")
-                                .map(([code, label]) => (
-                                  <label
-                                    key={code}
-                                    className="flex items-center gap-2 text-sm"
-                                  >
-                                    <input
-                                      type="checkbox"
-                                      name="codes"
-                                      value={code}
-                                    />
-                                    {label}
-                                  </label>
-                                ))}
-                            </fieldset>
-                            <FormField label="Note">
-                              <input name="note" maxLength={500} />
-                            </FormField>
-                          </>
-                        )}
-                        <div className="flex gap-2">
-                          <Button
-                            type="submit"
-                            className="h-8"
-                            isDisabled={busy}
-                          >
-                            {target.action === "cancel"
-                              ? "Cancel PO"
-                              : "Save activity"}
-                          </Button>
-                          <Button
-                            variant="outline"
-                            className="h-8"
-                            onPress={() => setTarget(null)}
-                          >
-                            Back
-                          </Button>
-                        </div>
-                      </form>
+                        Cancel PO
+                      </Button>
                     )}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          <Pager
-            page={cursors.length}
-            canPrevious={cursors.length > 1}
-            canNext={!!result && !result.isDone}
-            onPrevious={() => setCursors((old) => old.slice(0, -1))}
-            onNext={() => {
-              if (result && !result.isDone)
-                setCursors((old) => [...old, result.continueCursor]);
+                  </div>
+                  {target?.id === order._id && (
+                    <form
+                      data-telemetry-id="outside_call_orders_1"
+                      onSubmit={submit}
+                      aria-label={
+                        target.action === "cancel"
+                          ? "Cancel PO"
+                          : "Add activity"
+                      }
+                      className="grid gap-3"
+                    >
+                      {target.action === "cancel" ? (
+                        <FormField label="Reason">
+                          <input name="reason" required />
+                        </FormField>
+                      ) : (
+                        <>
+                          <FormField label="How you reached the store">
+                            <select name="contact" required defaultValue="">
+                              <option value="" disabled>
+                                Choose
+                              </option>
+                              {Object.entries(CONTACT_LABELS).map(
+                                ([value, label]) => (
+                                  <option key={value} value={value}>
+                                    {label}
+                                  </option>
+                                ),
+                              )}
+                            </select>
+                          </FormField>
+                          <fieldset className="grid gap-1">
+                            <legend className="text-[13px] font-medium">
+                              Also done for this store (purchase order is always
+                              included)
+                            </legend>
+                            {Object.entries(OUTSIDE_CALL_ACTIVITY_LABELS)
+                              .filter(([code]) => code !== "purchase_order")
+                              .map(([code, label]) => (
+                                <label
+                                  key={code}
+                                  className="flex items-center gap-2 text-sm"
+                                >
+                                  <input
+                                    type="checkbox"
+                                    name="codes"
+                                    value={code}
+                                  />
+                                  {label}
+                                </label>
+                              ))}
+                          </fieldset>
+                          <FormField label="Note">
+                            <input name="note" maxLength={500} />
+                          </FormField>
+                        </>
+                      )}
+                      <div className="flex gap-2">
+                        <Button type="submit" className="h-8" isDisabled={busy}>
+                          {target.action === "cancel"
+                            ? "Cancel PO"
+                            : "Save activity"}
+                        </Button>
+                        <Button
+                          variant="outline"
+                          className="h-8"
+                          onPress={() => setTarget(null)}
+                        >
+                          Back
+                        </Button>
+                      </div>
+                    </form>
+                  )}
+                </div>
+              );
             }}
-            label="Outside-call PO pages"
           />
           {error && (
             <p role="alert" className="text-danger">

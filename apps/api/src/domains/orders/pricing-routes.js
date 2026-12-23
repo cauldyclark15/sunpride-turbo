@@ -201,11 +201,7 @@ export function installPricingRoutes(router) {
     await requireCapability(c, "report.read");
     const rows =
       await c.db`select p.*, (select count(*) from price_list_lines l where l.price_list_id = p.id and l.deleted_at is null) as line_count
-      from price_lists p where p.organization_id = ${ORGANIZATION} and p.deleted_at is null order by p.channel_key nulls first,p.effective_from desc limit 501`;
-    if (rows.length > 500)
-      fail(
-        "More than 500 price versions; narrow the price history before managing it",
-      );
+      from price_lists p where p.organization_id = ${ORGANIZATION} and p.deleted_at is null order by p.channel_key nulls first,p.effective_from desc,p.id`;
     return { rows: rows.map(listView) };
   });
   router.get(
@@ -281,8 +277,7 @@ export function installPricingRoutes(router) {
       "viewer",
     ]);
     const rows =
-      await c.db`select * from promotions where organization_id = ${ORGANIZATION} and deleted_at is null order by code limit 501`;
-    if (rows.length > 500) fail("Promotion history exceeds 500 rows");
+      await c.db`select * from promotions where organization_id = ${ORGANIZATION} and deleted_at is null order by code,id`;
     return {
       rows: rows.map((/** @type {any} */ r) => ({
         id: r.id,

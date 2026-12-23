@@ -13,6 +13,21 @@ import type { Options, Intake, Term, Deduction, PortalOverview } from "./model";
 const state = vi.hoisted(() => ({
   data: undefined as unknown,
   error: undefined as unknown,
+  selected: null as unknown,
+}));
+vi.mock("react", async (original) => {
+  const actual = await original<typeof import("react")>();
+  return {
+    ...actual,
+    useState: (initial: unknown) =>
+      actual.useState(
+        initial === null && state.selected ? state.selected : initial,
+      ),
+  };
+});
+vi.mock("../cockpit/kit/drawer", () => ({
+  Drawer: ({ open, children }: { open: boolean; children: React.ReactNode }) =>
+    open ? <aside>{children}</aside> : null,
 }));
 vi.mock("../../lib/api", () => ({
   useApi: () => ({ ...state, refetch: vi.fn() }),
@@ -48,6 +63,7 @@ const options: Options = {
 beforeEach(() => {
   state.data = undefined;
   state.error = undefined;
+  state.selected = null;
 });
 describe("F-306 F-307 F-309 F-611 modern trade web", () => {
   it("F-309 exports quoted UTF-8 CSV without spreadsheet formula execution", () => {
@@ -160,6 +176,7 @@ describe("F-306 F-307 F-309 F-611 modern trade web", () => {
       events: [],
     };
     state.data = { rows: [term] };
+    state.selected = term;
     const html = renderToStaticMarkup(
       <TradeTerms
         options={options}
@@ -173,7 +190,7 @@ describe("F-306 F-307 F-309 F-611 modern trade web", () => {
     expect(html).toContain("₱1,000.00");
     expect(html).toContain("2%");
     expect(html).toContain("Approve");
-    expect(html).not.toContain("term-secret-id");
+    expect(html.replace(/<[^>]+>/g, "")).not.toContain("term-secret-id");
     expect(
       renderToStaticMarkup(
         <TradeTerms
@@ -323,7 +340,12 @@ describe("portal access label (WEB-143)", () => {
   it("names the access in force, a future one, or none", () => {
     expect(portalAccessLabel(null)).toBe(" · no access yet");
     expect(
-      portalAccessLabel({ kind: "account", key: "SAMPLE-CHAIN-A", current: true, to: null }),
+      portalAccessLabel({
+        kind: "account",
+        key: "SAMPLE-CHAIN-A",
+        current: true,
+        to: null,
+      }),
     ).toBe(" · has account SAMPLE-CHAIN-A");
     expect(
       portalAccessLabel({

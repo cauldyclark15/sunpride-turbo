@@ -109,7 +109,11 @@ async function attachPhotos(c, dispositionId, digests) {
       invalid("That photo could not be read. Take it again.");
     const [file] =
       await c.db`select id from files where sha256=${digest} and created_by=${c.actor.userId} and purpose='disposition-photo' and status='stored' and mime='image/jpeg' order by created_at desc limit 1`;
-    if (!file) invalid("That photo is not uploaded yet. Upload it, then try again.", "photo_missing");
+    if (!file)
+      invalid(
+        "That photo is not uploaded yet. Upload it, then try again.",
+        "photo_missing",
+      );
     const r =
       await c.db`insert into inventory_disposition_photos (disposition_id,file_id,sha256,added_by) values (${dispositionId},${file.id},${digest},${c.actor.userId}) on conflict (disposition_id,file_id) do nothing returning id`;
     added += r.length;
@@ -154,7 +158,8 @@ function quantityFrom(body, units) {
     invalid("Case size not set for this product", "uom_missing");
   if (pieces && !units.basePerPiece)
     invalid("Piece size not set for this product", "uom_missing");
-  const base = cases * (units.basePerCase ?? 0) + pieces * (units.basePerPiece ?? 0);
+  const base =
+    cases * (units.basePerCase ?? 0) + pieces * (units.basePerPiece ?? 0);
   return integer(base, "Quantity", 1);
 }
 
@@ -198,9 +203,12 @@ export function installDispositionCommands() {
         );
       let reason = null;
       const note = typeof b.note === "string" ? b.note.trim() : "";
-      const photosNow = Array.isArray(b.photoDigests) ? b.photoDigests.length : 0;
+      const photosNow = Array.isArray(b.photoDigests)
+        ? b.photoDigests.length
+        : 0;
       if (decision === "release") {
-        if (!note) invalid("Say why this stock is fine to sell again.", "note_required");
+        if (!note)
+          invalid("Say why this stock is fine to sell again.", "note_required");
       } else {
         reason = await requireReason(c.db, ORGANIZATION, b.reasonCode, {
           direction: "out",
@@ -208,8 +216,14 @@ export function installDispositionCommands() {
           photoCount: photosNow,
         });
       }
-      if (decision === "return_to_supplier" && !String(b.supplierRef ?? "").trim())
-        invalid("Add the supplier or return slip number.", "supplier_ref_required");
+      if (
+        decision === "return_to_supplier" &&
+        !String(b.supplierRef ?? "").trim()
+      )
+        invalid(
+          "Add the supplier or return slip number.",
+          "supplier_ref_required",
+        );
       const [bal] =
         await c.db`select weighted_average_cost_minor as wac from inventory_balances where organization_id=${ORGANIZATION} and product_id=${product.id} and location_id=${b.locationId}`;
       const value = valueOf(quantityBase, bal?.wac ?? 0, p.units.scale);
@@ -219,7 +233,11 @@ export function installDispositionCommands() {
       const number_ = await nextDocNumber(c.db, ORGANIZATION, {
         type: "DSP",
         locationCode:
-          String(loc.code).toUpperCase().replace(/[^A-Z0-9-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 20) || "LOC",
+          String(loc.code)
+            .toUpperCase()
+            .replace(/[^A-Z0-9-]+/g, "-")
+            .replace(/^-+|-+$/g, "")
+            .slice(0, 20) || "LOC",
         at: c.now,
       });
       const [row] =
@@ -271,7 +289,11 @@ export function installDispositionCommands() {
       if (verdict === "reject") {
         if (!note) invalid("Say why this is declined.", "note_required");
         await c.db`update inventory_dispositions set status='rejected',decided_by=${c.actor.userId},decided_at=now(),decision_note=${note} where id=${row.id}`;
-        return { id: row.id, number: row.disposition_number, status: "rejected" };
+        return {
+          id: row.id,
+          number: row.disposition_number,
+          status: "rejected",
+        };
       }
       const photos = await photoCount(c.db, row.id);
       if (row.decision === "destroy" && photos < 1)
@@ -292,12 +314,18 @@ export function installDispositionCommands() {
       });
       const qty = number(row.quantity_base);
       if (qty > free.have)
-        invalid("The stock changed since this was requested. Ask again with today's quantity.", "stock_changed");
+        invalid(
+          "The stock changed since this was requested. Ask again with today's quantity.",
+          "stock_changed",
+        );
       if (row.decision === "release" && row.lot_id) {
         const [lot] =
           await c.db`select expires_at from inventory_lots where id=${row.lot_id}`;
         if (lot?.expires_at && new Date(lot.expires_at).getTime() <= c.now)
-          invalid("This batch is past its expiry date. It can't go back on sale.", "disposition_not_releasable");
+          invalid(
+            "This batch is past its expiry date. It can't go back on sale.",
+            "disposition_not_releasable",
+          );
       }
       const line = {
         productId: row.product_id,
@@ -342,7 +370,12 @@ export function installDispositionCommands() {
     prepare: async (c, b) => {
       const locationId = id(b.locationId, "Location");
       await locationGate(c, "inventory.adjustment.request", locationId);
-      const action = choice(b.action, ["hold", "bad_order", "prioritise", "unprioritise"]);
+      const action = choice(b.action, [
+        "hold",
+        "bad_order",
+        "prioritise",
+        "unprioritise",
+      ]);
       if (action === "hold" || action === "bad_order")
         await locationGate(c, "inventory.write", locationId);
       const [lot] =
@@ -367,16 +400,28 @@ export function installDispositionCommands() {
       const [lb] =
         await c.db`select available_base from inventory_lot_balances where organization_id=${ORGANIZATION} and lot_id=${lot.id} and location_id=${b.locationId} and stock_status='available'`;
       const free = number(lb?.available_base ?? 0);
-      const qty = b.quantityBase == null ? free : integer(b.quantityBase, "Quantity", 1);
+      const qty =
+        b.quantityBase == null ? free : integer(b.quantityBase, "Quantity", 1);
       if (qty < 1 || qty > free)
-        invalid(free < 1 ? "There is nothing available from this batch to move." : "That is more than what is available from this batch.", "quantity_unavailable");
+        invalid(
+          free < 1
+            ? "There is nothing available from this batch to move."
+            : "That is more than what is available from this batch.",
+          "quantity_unavailable",
+        );
       if (action === "bad_order")
-        await requireReason(c.db, ORGANIZATION, b.reasonCode ?? "EXP", { direction: "out", note });
+        await requireReason(c.db, ORGANIZATION, b.reasonCode ?? "EXP", {
+          direction: "out",
+          note,
+        });
       const movement = await post(
         c,
         {
           idempotencyKey: `expiry:${b.idempotencyKey}`,
-          note: action === "hold" ? `Held for expiry check ${note}` : `Moved to bad order (expiry) ${note}`,
+          note:
+            action === "hold"
+              ? `Held for expiry check ${note}`
+              : `Moved to bad order (expiry) ${note}`,
         },
         "status_change",
         "expiry_board",
@@ -396,7 +441,12 @@ export function installDispositionCommands() {
       );
       const [r] =
         await c.db`insert into inventory_expiry_actions (organization_id,lot_id,location_id,product_id,action,quantity_base,note,movement_id,acted_by) values (${ORGANIZATION},${lot.id},${b.locationId},${lot.product_id},${action},${qty},${note || null},${movement.movementId},${c.actor.userId}) returning id`;
-      return { id: r.id, action, movementId: movement.movementId, quantityBase: qty };
+      return {
+        id: r.id,
+        action,
+        movementId: movement.movementId,
+        quantityBase: qty,
+      };
     },
   };
 }
@@ -409,14 +459,19 @@ export async function queue(ctx, { includeWaiting = true } = {}) {
   return snapshot(ctx.db, async (db) => {
     const c = { ...ctx, db };
     const actor = await requireCapability(c, "inventory.read");
-    const status = choice(ctx.url.searchParams.get("status"), ["requested", "posted", "rejected", "all"], "requested");
+    const status = choice(
+      ctx.url.searchParams.get("status"),
+      ["requested", "posted", "rejected", "all"],
+      "requested",
+    );
     const locations = await visibleLocations(c);
     const ids = locations.map((l) => l.id);
     await blindStockGate(c, ids);
     const locName = new Map(locations.map((l) => [l.id, l]));
     /** @type {Map<string,any>} */ const pres = new Map();
     const present = async (/** @type {string} */ productId) => {
-      if (!pres.has(productId)) pres.set(productId, await presenter(db, productId, ctx.now));
+      if (!pres.has(productId))
+        pres.set(productId, await presenter(db, productId, ctx.now));
       return pres.get(productId);
     };
     const requests = ids.length
@@ -425,14 +480,19 @@ export async function queue(ctx, { includeWaiting = true } = {}) {
           (select coalesce(jsonb_agg(x.id order by x.created_at),'[]'::jsonb) from inventory_disposition_photos x where x.disposition_id=d.id) as photo_ids
         from inventory_dispositions d join products p on p.id=d.product_id left join inventory_lots lot on lot.id=d.lot_id
         where d.organization_id=${ORGANIZATION} and d.location_id in ${db(ids)} and (${status}='all' or d.status=${status})
-        order by d.requested_at desc,d.id limit 500`
+        order by d.requested_at desc,d.id`
       : [];
     const outRequests = [];
     for (const d of requests) {
       const p = await present(d.product_id);
       const canTouch =
         d.status === "requested" &&
-        roleHas(actor.role, d.approval_level === "manager" ? "inventory.approve" : "inventory.adjustment.approve");
+        roleHas(
+          actor.role,
+          d.approval_level === "manager"
+            ? "inventory.approve"
+            : "inventory.adjustment.approve",
+        );
       outRequests.push({
         id: d.id,
         number: d.disposition_number,
@@ -455,10 +515,14 @@ export async function queue(ctx, { includeWaiting = true } = {}) {
         note: d.note,
         supplierRef: d.supplier_ref,
         approvalLevel: d.approval_level,
-        approvalLimitCentavos: d.threshold_minor == null ? null : number(d.threshold_minor),
+        approvalLimitCentavos:
+          d.threshold_minor == null ? null : number(d.threshold_minor),
         needsPhoto: d.decision === "destroy" && d.photos < 1,
         photos: d.photos,
-        photoUrls: d.photo_ids.map((/** @type {string} */ x) => `/api/v1/inventory/dispositions/photo?id=${x}`),
+        photoUrls: d.photo_ids.map(
+          (/** @type {string} */ x) =>
+            `/api/v1/inventory/dispositions/photo?id=${x}`,
+        ),
         requestedBy: d.requested_by,
         requestedAt: new Date(d.requested_at).getTime(),
         decidedAt: d.decided_at ? new Date(d.decided_at).getTime() : null,
@@ -470,11 +534,13 @@ export async function queue(ctx, { includeWaiting = true } = {}) {
     // stock sitting in a bad status that nobody has asked about yet
     const waiting = [];
     if (includeWaiting && ids.length) {
-      const lotRows = await db`select lb.product_id,lb.location_id,lb.lot_id,lb.stock_status,lb.physical_base,l.lot_number,l.expires_at,p.code,p.name,b.weighted_average_cost_minor as wac
+      const lotRows =
+        await db`select lb.product_id,lb.location_id,lb.lot_id,lb.stock_status,lb.physical_base,l.lot_number,l.expires_at,p.code,p.name,b.weighted_average_cost_minor as wac
         from inventory_lot_balances lb join inventory_lots l on l.id=lb.lot_id join products p on p.id=lb.product_id
         left join inventory_balances b on b.organization_id=lb.organization_id and b.product_id=lb.product_id and b.location_id=lb.location_id
         where lb.organization_id=${ORGANIZATION} and lb.location_id in ${db(ids)} and lb.stock_status in ('damaged','expired','rejected','quarantine','quality_hold') and lb.physical_base>0`;
-      const prodRows = await db`select b.product_id,b.location_id,b.damaged_base,b.expired_base,b.rejected_base,b.quarantine_base,b.quality_hold_base,b.weighted_average_cost_minor as wac,p.code,p.name
+      const prodRows =
+        await db`select b.product_id,b.location_id,b.damaged_base,b.expired_base,b.rejected_base,b.quarantine_base,b.quality_hold_base,b.weighted_average_cost_minor as wac,p.code,p.name
         from inventory_balances b join products p on p.id=b.product_id
         where b.organization_id=${ORGANIZATION} and b.location_id in ${db(ids)} and (b.damaged_base>0 or b.expired_base>0 or b.rejected_base>0 or b.quarantine_base>0 or b.quality_hold_base>0)`;
       /** @type {Map<string,number>} */ const lotSum = new Map();
@@ -482,21 +548,44 @@ export async function queue(ctx, { includeWaiting = true } = {}) {
         const k = `${r.product_id}:${r.location_id}:${r.stock_status}`;
         lotSum.set(k, (lotSum.get(k) ?? 0) + number(r.physical_base));
       }
-      const open = await db`select product_id,location_id,lot_id,from_stock_status,sum(quantity_base)::bigint as q from inventory_dispositions where organization_id=${ORGANIZATION} and status='requested' group by product_id,location_id,lot_id,from_stock_status`;
+      const open =
+        await db`select product_id,location_id,lot_id,from_stock_status,sum(quantity_base)::bigint as q from inventory_dispositions where organization_id=${ORGANIZATION} and status='requested' group by product_id,location_id,lot_id,from_stock_status`;
       /** @type {Map<string,number>} */ const pending = new Map();
       for (const o of open)
-        pending.set(`${o.product_id}:${o.location_id}:${o.lot_id ?? ""}:${o.from_stock_status}`, number(o.q));
+        pending.set(
+          `${o.product_id}:${o.location_id}:${o.lot_id ?? ""}:${o.from_stock_status}`,
+          number(o.q),
+        );
       const candidates = [
-        ...lotRows.map((/** @type {any} */ r) => ({ ...r, lotKey: r.lot_id, qty: number(r.physical_base), st: r.stock_status })),
+        ...lotRows.map((/** @type {any} */ r) => ({
+          ...r,
+          lotKey: r.lot_id,
+          qty: number(r.physical_base),
+          st: r.stock_status,
+        })),
       ];
       for (const r of prodRows)
         for (const st of DISPOSITION_STATUSES) {
           const have = number(r[STATUS_FIELD[st]]);
-          const rest = have - (lotSum.get(`${r.product_id}:${r.location_id}:${st}`) ?? 0);
-          if (rest > 0) candidates.push({ ...r, lot_id: null, lotKey: null, lot_number: null, expires_at: null, qty: rest, st });
+          const rest =
+            have - (lotSum.get(`${r.product_id}:${r.location_id}:${st}`) ?? 0);
+          if (rest > 0)
+            candidates.push({
+              ...r,
+              lot_id: null,
+              lotKey: null,
+              lot_number: null,
+              expires_at: null,
+              qty: rest,
+              st,
+            });
         }
       for (const r of candidates) {
-        const wait = r.qty - (pending.get(`${r.product_id}:${r.location_id}:${r.lotKey ?? ""}:${r.st}`) ?? 0);
+        const wait =
+          r.qty -
+          (pending.get(
+            `${r.product_id}:${r.location_id}:${r.lotKey ?? ""}:${r.st}`,
+          ) ?? 0);
         if (wait <= 0) continue;
         const p = await present(r.product_id);
         waiting.push({
@@ -528,7 +617,8 @@ export async function queue(ctx, { includeWaiting = true } = {}) {
           .filter((r) => r.status === "requested")
           .reduce((s, r) => s + r.valueCentavos, 0),
         waitingCount: waiting.length,
-        requestedCount: outRequests.filter((r) => r.status === "requested").length,
+        requestedCount: outRequests.filter((r) => r.status === "requested")
+          .length,
       },
     };
   });
@@ -543,7 +633,10 @@ export async function photo(ctx) {
   if (!row) return new Response("Not found", { status: 404 });
   await locationGate(ctx, "inventory.read", row.location_id);
   return new Response(Bun.file(join(filesDir(ctx.env), row.path)), {
-    headers: { "content-type": "image/jpeg", "cache-control": "private, no-store" },
+    headers: {
+      "content-type": "image/jpeg",
+      "cache-control": "private, no-store",
+    },
   });
 }
 
@@ -562,7 +655,10 @@ export async function uploadPhoto(ctx) {
     bytes[1] !== 0xd8 ||
     bytes[2] !== 0xff
   )
-    invalid("That file is not a photo. Take the photo again.", "photo_unreadable");
+    invalid(
+      "That file is not a photo. Take the photo again.",
+      "photo_unreadable",
+    );
   const digest = new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
   const rel = `${digest.slice(0, 2)}/${digest}`;
   const root = filesDir(ctx.env);
@@ -596,8 +692,14 @@ export async function expiryBoard(ctx) {
     }
     await blindStockGate(c, ids);
     const now = ctx.now ?? Date.now();
-    const days = integer(Number(ctx.url.searchParams.get("days") ?? 90), "Days", 1);
-    const productFilter = ctx.url.searchParams.get("productId") ? id(ctx.url.searchParams.get("productId"), "Product") : null;
+    const days = integer(
+      Number(ctx.url.searchParams.get("days") ?? 90),
+      "Days",
+      1,
+    );
+    const productFilter = ctx.url.searchParams.get("productId")
+      ? id(ctx.url.searchParams.get("productId"), "Product")
+      : null;
     const locName = new Map(locations.map((l) => [l.id, l]));
     const rows = ids.length
       ? await db`select lb.product_id,lb.location_id,lb.lot_id,lb.stock_status,lb.physical_base,lb.reserved_base,lb.available_base,l.lot_number,l.expires_at,p.code,p.name,b.weighted_average_cost_minor as wac,
@@ -611,16 +713,24 @@ export async function expiryBoard(ctx) {
         order by l.expires_at,p.code`
       : [];
     /** @type {Map<string,any>} */ const pres = new Map();
-    const buckets = BUCKETS.filter((b) => b.max === 0 || b.max - 30 < days).map((b) => ({
-      ...b,
-      rows: /** @type {any[]} */ ([]),
-      valueCentavos: 0,
-    }));
+    const buckets = BUCKETS.filter((b) => b.max === 0 || b.max - 30 < days).map(
+      (b) => ({
+        ...b,
+        rows: /** @type {any[]} */ ([]),
+        valueCentavos: 0,
+      }),
+    );
     for (const r of rows) {
-      if (!pres.has(r.product_id)) pres.set(r.product_id, await presenter(db, r.product_id, now));
+      if (!pres.has(r.product_id))
+        pres.set(r.product_id, await presenter(db, r.product_id, now));
       const p = pres.get(r.product_id);
-      const left = Math.ceil((new Date(r.expires_at).getTime() - now) / 86400000);
-      const bucket = buckets.find((b) => (b.max === 0 ? left <= 0 : left <= b.max && left > b.max - 30)) ?? buckets[buckets.length - 1];
+      const left = Math.ceil(
+        (new Date(r.expires_at).getTime() - now) / 86400000,
+      );
+      const bucket =
+        buckets.find((b) =>
+          b.max === 0 ? left <= 0 : left <= b.max && left > b.max - 30,
+        ) ?? buckets[buckets.length - 1];
       const value = valueOf(number(r.physical_base), r.wac ?? 0, p.units.scale);
       bucket.rows.push({
         productId: r.product_id,
@@ -634,7 +744,9 @@ export async function expiryBoard(ctx) {
         daysLeft: left,
         status: r.stock_status,
         quantity: p.quantity(number(r.physical_base)),
-        availableToMove: p.quantity(r.stock_status === "available" ? number(r.available_base) : 0),
+        availableToMove: p.quantity(
+          r.stock_status === "available" ? number(r.available_base) : 0,
+        ),
         valueCentavos: value,
         onRecall: r.recall_held,
         prioritised: r.prioritised,

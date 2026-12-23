@@ -3,7 +3,13 @@ import { formatDate, formatStatus } from "../../lib/format";
 
 import { useState } from "react";
 import Link from "next/link";
-import { useApi, useLive, mutate } from "../../lib/api";
+import { apiFetch, useApi, useLive, mutate } from "../../lib/api";
+import { RecordTable, fact } from "../list-page/record-table";
+import {
+  useTableLocation,
+  setTableLocation,
+} from "../list-page/table-location";
+import { Drawer } from "../cockpit/kit/drawer";
 import { Panel } from "../cockpit/kit";
 import { formatPhp as cockpitPhp } from "../cockpit/format";
 
@@ -258,13 +264,6 @@ function downloadXml(name: string, xml: string) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-function download(
-  name: string,
-  headers: string[],
-  rows: (string | number)[][],
-) {
-  downloadXml(name, excelWorkbook(headers, rows));
-}
 function Select({
   label,
   value,
@@ -323,9 +322,14 @@ function Field({
 
 /** F-R08 owner question: which retail store is behind, and what should we act on next? */
 export function RetailWorkspace() {
-  const [from, setFrom] = useState(today),
-    [to, setTo] = useState(today),
-    [selected, setSelected] = useState("");
+  const location = useTableLocation();
+  const from = location.get("retailFrom") ?? today(),
+    to = location.get("retailTo") ?? today();
+  const setFrom = (value: string) =>
+    setTableLocation({ retailFrom: value || null, "retail-stores_page": null });
+  const setTo = (value: string) =>
+    setTableLocation({ retailTo: value || null, "retail-stores_page": null });
+  const [selected, setSelected] = useState("");
   const result = useApi<{ from: string; to: string; rows: RetailRow[] }>(
     [...reportKey, from, to],
     `/api/v1/storepos/report?from=${from}&to=${to}`,
@@ -338,43 +342,6 @@ export function RetailWorkspace() {
     prior = rows.reduce((n, r) => n + r.prior, 0);
   return (
     <div className="grid gap-4">
-      <div className="flex flex-wrap items-end gap-3">
-        <Field label="From" type="date" value={from} set={setFrom} />
-        <Field label="To" type="date" value={to} set={setTo} />
-        <button
-          className={button}
-          disabled={!rows.length}
-          onClick={() =>
-            download(
-              "retail-stores.xml",
-              [
-                "Store",
-                "Register",
-                "Sales PHP",
-                "Target PHP",
-                "Prior PHP",
-                "Average basket PHP",
-                "Transactions",
-                "Shrink base units",
-                "Next action",
-              ],
-              rows.map((r) => [
-                r.name,
-                r.register,
-                r.sales / 100,
-                r.target / 100,
-                r.prior / 100,
-                r.basket / 100,
-                r.orders,
-                r.shrink ?? "Restricted",
-                r.nextAction,
-              ]),
-            )
-          }
-        >
-          Excel XML export
-        </button>
-      </div>
       {result.error ? (
         <p role="alert">
           Could not load retail stores. Check the dates and retry.
@@ -411,76 +378,121 @@ export function RetailWorkspace() {
             title="Store performance"
             question="Exceptions first. Choose a store to review its register, stock and cash."
           >
-            {!rows.length ? (
-              <p>
-                No store registers in your area. Add a store location and
-                terminal in Setup → Phones.
-              </p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead>
-                    <tr>
-                      {[
-                        "Store",
-                        "Sales / target",
-                        "Prior",
-                        "Basket",
-                        "Shrink",
-                        "Next action",
-                      ].map((h) => (
-                        <th className="p-2" key={h}>
-                          {h}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {[...rows]
-                      .sort((a, b) => a.sales - a.target - (b.sales - b.target))
-                      .map((s) => (
-                        <tr className="border-t border-separator" key={s.id}>
-                          <td className="p-2">
-                            <button
-                              className="text-left underline"
-                              onClick={() => setSelected(s.id)}
-                            >
-                              {s.name}
-                              <span className="block text-xs text-muted">
-                                {s.register}
-                              </span>
-                            </button>
-                          </td>
-                          <td className="p-2">
-                            {formatPhp(s.sales)} /{" "}
-                            {s.target ? formatPhp(s.target) : "No target"}
-                          </td>
-                          <td className="p-2">{formatPhp(s.prior)}</td>
-                          <td className="p-2">
-                            {formatPhp(s.basket)} · {s.orders} baskets
-                          </td>
-                          <td className="p-2">
-                            {s.shrink === null
-                              ? "Approver only"
-                              : `${s.shrink} base units`}
-                          </td>
-                          <td className="p-2">
-                            <button
-                              onClick={() => setSelected(s.id)}
-                              className="underline"
-                            >
-                              {s.nextAction}
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+            <RecordTable<RetailRow>
+              id="retail-stores"
+              scope={`${from}:${to}`}
+              noun={{ one: "store", many: "stores" }}
+              rows={[...rows].sort(
+                (a, b) => a.sales - a.target - (b.sales - b.target),
+              )}
+              rowKey={(r) => r.id}
+              onRow={(r) => setSelected(r.id)}
+              load={async (signal) =>
+                (
+                  await apiFetch<{ rows: RetailRow[] }>(
+                    "/api/v1/storepos/report",
+                    { query: { from, to }, signal },
+                  )
+                ).rows
+              }
+              downloadNote="All records includes every permitted store in the chosen period."
+              columns={[
+                {
+                  ...fact<RetailRow>("name", "Store", (r) => r.name),
+                  primary: true,
+                },
+                fact("register", "Register", (r) => r.register),
+                ...(
+                  [
+                    ["sales", "Sales"],
+                    ["target", "Target"],
+                    ["prior", "Prior"],
+                    ["basket", "Average basket"],
+                  ] as const
+                ).map(([key, label]) =>
+                  fact<RetailRow>(
+                    key,
+                    label,
+                    (r) => formatPhp(r[key]),
+                    (r) => r[key],
+                  ),
+                ),
+                fact(
+                  "orders",
+                  "Transactions",
+                  (r) => String(r.orders),
+                  (r) => r.orders,
+                ),
+                fact(
+                  "shrink",
+                  "Shrink",
+                  (r) =>
+                    r.shrink == null
+                      ? "Approver only"
+                      : `${r.shrink} base units`,
+                  (r) => r.shrink,
+                ),
+                fact("next", "Next step", (r) => r.nextAction),
+              ]}
+              filters={[
+                {
+                  key: "register",
+                  label: "Register",
+                  value: (r) => r.register,
+                },
+                {
+                  key: "status",
+                  label: "Target",
+                  value: (r) =>
+                    !r.target
+                      ? "No target"
+                      : r.sales < r.target
+                        ? "Behind target"
+                        : "On target",
+                },
+              ]}
+              filterPanel={{
+                active: Number(from !== today()) + Number(to !== today()),
+                node: (
+                  <>
+                    <Field
+                      label="From"
+                      type="date"
+                      value={from}
+                      set={setFrom}
+                    />
+                    <Field label="To" type="date" value={to} set={setTo} />
+                  </>
+                ),
+              }}
+              externalFilters={[
+                ...(from !== today()
+                  ? [
+                      {
+                        key: "from",
+                        label: `From: ${formatDate(from)}`,
+                        clear: () => setFrom(today()),
+                      },
+                    ]
+                  : []),
+                ...(to !== today()
+                  ? [
+                      {
+                        key: "to",
+                        label: `To: ${formatDate(to)}`,
+                        clear: () => setTo(today()),
+                      },
+                    ]
+                  : []),
+              ]}
+              onClearExternal={() => {
+                setFrom(today());
+                setTo(today());
+              }}
+            />
           </Panel>
           {r && (
-            <>
+            <Drawer open title={r.name} onClose={() => setSelected("")} wide>
               <Panel
                 title={`${r.name} · daily trend and category mix`}
                 question="Where did sales change, and which categories explain it?"
@@ -515,7 +527,7 @@ export function RetailWorkspace() {
                 )}
               </Panel>
               <StoreRegisterDrill key={r.id} row={r} from={from} to={to} />
-            </>
+            </Drawer>
           )}
         </>
       )}

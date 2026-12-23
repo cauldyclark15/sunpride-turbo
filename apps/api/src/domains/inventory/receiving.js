@@ -231,7 +231,7 @@ async function queueRoute(ctx) {
     await ctx.db`select t.*,s.name as source_name,d.name as destination_name from stock_transfers t
     join inventory_locations s on s.id=t.source_location_id join inventory_locations d on d.id=t.destination_location_id
     where t.organization_id=${ORGANIZATION} and t.status in ('shipped','partially_received','review_needed','review_required')
-    and (t.destination_location_id in ${ctx.db(ids)} or t.source_location_id in ${ctx.db(ids)}) order by t.dispatched_at nulls last,t.created_at limit 200`;
+    and (t.destination_location_id in ${ctx.db(ids)} or t.source_location_id in ${ctx.db(ids)}) order by t.dispatched_at nulls last,t.created_at,t.id`;
   const lineTotals =
     await ctx.db`select transfer_id,count(*)::int as lines,sum(shipped_base)::text as dispatched,sum(received_base)::text as received from stock_transfer_lines where transfer_id in ${ctx.db(transfers.length ? transfers.map((/** @type {any} */ t) => t.id) : ["00000000-0000-0000-0000-000000000000"])} group by transfer_id`;
   const shape = (/** @type {any} */ t) => {
@@ -273,8 +273,7 @@ async function queueRoute(ctx) {
     and not exists (select 1 from van_observation_decisions d where d.observation_id=o.id) order by o.captured_at limit 100`;
   return {
     expectedDeliveries: [],
-    expectedDeliveriesNote:
-      "No purchase orders are linked yet.",
+    expectedDeliveriesNote: "No purchase orders are linked yet.",
     inboundTransfers: inbound.map(shape),
     vanLoadIns: [
       ...waiting.map((/** @type {any} */ w) => ({
@@ -306,7 +305,7 @@ async function receiptsRoute(ctx) {
   const one = q.get("id");
   const rows = one
     ? await ctx.db`select * from goods_receipts where organization_id=${ORGANIZATION} and id=${id(one)}`
-    : await ctx.db`select * from goods_receipts where organization_id=${ORGANIZATION} order by created_at desc limit 200`;
+    : await ctx.db`select * from goods_receipts where organization_id=${ORGANIZATION} order by created_at desc,id desc`;
   const out = [];
   for (const r of rows) {
     if (!ids.has(r.receiving_location_id)) continue;

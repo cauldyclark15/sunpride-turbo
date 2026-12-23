@@ -191,7 +191,7 @@ describe("till day detail", () => {
     expect(view).toContain("TILL-REG01-261106-0001");
     expect(view).toContain("SHF-REG01-261106-0001");
     expect(view).toContain("₱1,500.00");
-    expect(view).not.toMatch(/6d0f1f2e/);
+    expect(view.replace(/<[^>]+>/g, "")).not.toMatch(/6d0f1f2e/);
     expect(view.toLowerCase()).not.toContain("centavo");
     expect(view).not.toContain("blind declaration");
     expect(view).toContain("Cashier sessions");
@@ -278,7 +278,7 @@ describe("cash movements", () => {
     expect(view).toContain("Store supervisor");
     expect(view).toMatch(/[−-]₱5,000\.00/);
     expect(html(createElement(MovementsList, { movements: [] }))).toContain(
-      "No cash drops, pickups or paid-outs today.",
+      "No movements yet",
     );
   });
   it("the form needs an open session and one clear primary action", () => {
@@ -363,7 +363,7 @@ describe("supervisor approvals", () => {
     );
     expect(drops).not.toContain("Customer left");
     expect(html(createElement(OverridesList, { rows: [] }))).toContain(
-      "No supervisor approvals",
+      "No approvals yet",
     );
   });
 });
@@ -413,9 +413,9 @@ describe("X and Z sheets", () => {
     // WEB-087: the day in words, never ISO.
     expect(view).toContain("Nov 7, 2026");
     expect(view).not.toContain("2026-11-07");
-    expect(view.match(/View and print/g)).toHaveLength(1);
+    expect(view.match(/>View and print<\/button>/g)).toHaveLength(1);
     expect(html(createElement(ZHistoryList, { readings: [] }))).toContain(
-      "No Z readings",
+      "No readings yet",
     );
   });
 });
@@ -438,8 +438,9 @@ describe("registers and the day queue", () => {
         ],
       }),
     );
-    expect(view.indexOf("Till B")).toBeLessThan(view.indexOf("Till C"));
-    expect(view.indexOf("Till C")).toBeLessThan(view.indexOf("Till A"));
+    const table = view.slice(view.indexOf('data-testid="list-grid"'));
+    expect(table.indexOf("Till B")).toBeLessThan(table.indexOf("Till C"));
+    expect(table.indexOf("Till C")).toBeLessThan(table.indexOf("Till A"));
     expect(view).toContain("Run Z reading");
     expect(view).toContain("Day closed (Z done)");
   });
@@ -453,9 +454,10 @@ describe("registers and the day queue", () => {
         ],
       }),
     );
-    expect(view.match(/Till one/g)).toHaveLength(1);
+    expect(view.match(/data-row-key="new"/g)).toHaveLength(1);
+    expect(view).not.toContain('data-row-key="old"');
     expect(view).toContain("Nov 6, 2026");
-    expect(view).toContain("Ready for Z reading");
+    expect(view).toContain("Run Z reading");
     expect(view).toContain("₱9,000.00");
   });
 });

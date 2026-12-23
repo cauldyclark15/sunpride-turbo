@@ -30,7 +30,7 @@ vi.mock("react", async () => {
         state.stateIndex === 1
           ? state.tab
           : state.tab === "receiving"
-            ? (({ 3: "p", 6: "3", 7: "6", 9: "l" } as Record<number, unknown>)[
+            ? (({ 4: "3", 5: "6", 7: "l" } as Record<number, unknown>)[
                 state.stateIndex
               ] ?? initial)
             : initial;
@@ -38,6 +38,17 @@ vi.mock("react", async () => {
     },
   };
 });
+vi.mock("./list-page/table-location", () => ({
+  useTableLocation: () =>
+    new URLSearchParams(
+      typeof window === "undefined"
+        ? state.tab === "receiving"
+          ? "product=p"
+          : ""
+        : window.location.search,
+    ),
+  setTableLocation: vi.fn(),
+}));
 const q = {
   base: 1920,
   cases: 40,
@@ -266,7 +277,12 @@ describe("Inventory owner overview on the v2 API", () => {
     });
     try {
       render();
-      expect(state.readKeys).toContainEqual(["inventory", "movements", "p9"]);
+      expect(state.readKeys).toContainEqual([
+        "inventory",
+        "movements",
+        "p9",
+        "table",
+      ]);
     } finally {
       vi.unstubAllGlobals();
     }
@@ -279,20 +295,22 @@ describe("Inventory owner overview on the v2 API", () => {
     expect(html).not.toContain("1,920 cases");
     expect(html).toContain("Main depot");
     expect(html).toContain("₱24,000.00");
-    expect(html).toContain("Target 50 cs");
-    expect(html).toContain("28 days ago 38 cs");
+    expect(html).toContain("Target");
+    expect(html).toContain(">50 cs<");
+    expect(html).toContain("28 days ago");
+    expect(html).toContain(">38 cs<");
     expect(html).toContain("Stock value over the last 14 days");
     expect(html).toContain("/operations/transfers?add=1&amp;from=");
     expect(html).toContain("Count</button>");
     expect(html).toContain("Adjust</button>");
-    expect(html).toContain("Export CSV");
+    expect(html).toContain("Download");
     expect(html).not.toContain("Inventory is ready");
   });
   it("keeps configured location count distinct from empty stock", () => {
     state.empty = true;
     const html = render();
     expect(html).toContain("Locations configured 1");
-    expect(html).toContain("No stock yet");
+    expect(html).toContain("No stock rows yet");
     expect(html).toContain("₱0.00");
   });
   it("offers a setup destination only when inventory is not configured", () => {

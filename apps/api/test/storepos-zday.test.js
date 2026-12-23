@@ -942,9 +942,15 @@ test(
     });
     expect(c.forced_by).toBe(boss.profile.id);
     // IP-INT3FIX: whoever force-closed it cannot also decide its review
-    const own = await webRaw("shifts/decide", { closureId: c.id, decision: "accepted", reason: "ok" });
+    const own = await webRaw("shifts/decide", {
+      closureId: c.id,
+      decision: "accepted",
+      reason: "ok",
+    });
     expect(own.status).toBe(403);
-    expect(await h.db`select 1 from store_shift_decisions where closure_id=${c.id}`).toHaveLength(0);
+    expect(
+      await h.db`select 1 from store_shift_decisions where closure_id=${c.id}`,
+    ).toHaveLength(0);
     const device = (
       await h.db`select * from registered_devices where id=${B.s.deviceId}`
     )[0];
@@ -1060,6 +1066,40 @@ test(
       netSalesCentavos: "1234",
       typed: false,
     });
+  },
+  T,
+);
+
+test(
+  "SP-0423 complete till and Z directories include historical records beyond the old display cap",
+  async () => {
+    const [before] =
+      await h.db`select count(*)::int as n from store_till_days where register_id=${register}`;
+    const historical = 501;
+    await h.db`insert into store_till_days(register_id,business_date,status,doc_number)
+    select ${register},'2020-01-01'::date + n,'closed_no_z','SAMPLE-TABLE-' || n
+    from generate_series(0,${historical - 1}) n`;
+    const complete = await get(`days?all=1&registerId=${register}`);
+    expect(complete.status).toBe(200);
+    expect(complete.body.truncated).toBe(false);
+    expect(complete.body.days).toHaveLength(before.n + historical);
+    expect(
+      new Set(complete.body.days.map((/** @type {any} */ row) => row.id)).size,
+    ).toBe(complete.body.days.length);
+    const bounded = await get(`days?registerId=${register}`);
+    expect(
+      bounded.body.days.some((/** @type {any} */ row) =>
+        row.number?.startsWith("SAMPLE-TABLE-"),
+      ),
+    ).toBe(false);
+    const readings = await get(`z-readings?all=1&registerId=${register}`);
+    expect(readings.status).toBe(200);
+    expect(
+      readings.body.legacy.some(
+        (/** @type {any} */ row) => row.zCounter === 97,
+      ),
+    ).toBe(true);
+    expect((await h.fetch("/api/v1/storepos/days?all=1")).status).toBe(401);
   },
   T,
 );

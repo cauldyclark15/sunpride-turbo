@@ -22,6 +22,9 @@ export function orderView(o) {
     salespersonProfileId: o.salesperson_profile_id,
     channel: o.channel_key,
     territoryName: o.territory_name,
+    branchName: o.branch_name ?? null,
+    itemCount: o.item_count == null ? null : Number(o.item_count),
+    reason: o.last_reason ?? null,
     territoryId: o.territory_id,
     serviceDate: o.service_date
       ? new Date(o.service_date).toISOString().slice(0, 10)
@@ -121,7 +124,10 @@ export async function list(ctx) {
       : Math.min(100, Math.max(1, Number(q.get("limit") ?? 30)));
   if (!Number.isInteger(limit)) fail("Page size is invalid");
   const rows = await ctx.db.unsafe(
-    `select o.*,c.name as customer_name,p.name as salesperson_name,territory.name as territory_name ${ORDER_FROM}
+    `select o.*,c.name as customer_name,p.name as salesperson_name,territory.name as territory_name,
+    (select name from org_units u where u.id=coalesce(o.org_unit_id,loc.org_unit_id,p.org_unit_id)) as branch_name,
+    (select count(*)::int from order_lines line where line.order_id=o.id and line.deleted_at is null) as item_count,
+    (select reason from order_history history where history.order_id=o.id and history.to_status=o.status order by history.created_at desc,history.id desc limit 1) as last_reason ${ORDER_FROM}
     where ${condition} and ${dateExpr} between $11::date and $12::date
     and $13::date <= $14::date and ($15::timestamptz is null or (o.created_at,o.id) < ($15::timestamptz,$16::uuid))
     order by o.created_at desc,o.id desc limit $17`,

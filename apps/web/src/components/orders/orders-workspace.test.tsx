@@ -127,7 +127,7 @@ describe("commercial control workspace", () => {
     ).toContain("North Cebu");
     expect(html).toContain('data-testid="list-table"');
     expect(html).not.toContain("data-compact-queue-row");
-    expect(html).not.toContain("raw-order-id");
+    expect(html.replace(/<[^>]*>/g, "")).not.toContain("raw-order-id");
     expect(html).not.toContain("raw-person");
     expect(html).not.toContain("pending_approval</td>");
   });
@@ -180,7 +180,8 @@ describe("commercial control workspace", () => {
       "Order detail",
       "Close order detail",
       "Canned food",
-      "2 CS",
+      "Quantity",
+      "Unit",
       "Office channel price",
       "Promotions applied",
       "Credit unknown",
@@ -189,6 +190,8 @@ describe("commercial control workspace", () => {
       "Save decision",
     ])
       expect(html).toContain(text);
+    expect(html).toContain(">2<");
+    expect(html).toContain(">CS<");
     expect(html).not.toContain("raw-history");
   });
   it("Escape closes the drawer and prevents the underlying page handling it", () => {

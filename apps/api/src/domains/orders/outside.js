@@ -144,13 +144,13 @@ export function installOutsideRoutes(router) {
         q = c.url.searchParams;
       const status = choice(
         q.get("status") ?? "awaiting_activity",
-        ["awaiting_activity", "activity_recorded", "cancelled"],
+        ["awaiting_activity", "activity_recorded", "cancelled", "all"],
         "Status",
       );
       const rows =
         await c.db`select o.*,s.name as outlet_name,s.code as outlet_code,p.name as salesperson_name,e.name as encoder_name
       from outside_call_orders o join outlets s on s.id = o.outlet_id join profiles p on p.id = o.salesperson_profile_id join profiles e on e.id = o.encoded_by_profile_id
-      where o.organization_id = ${ORGANIZATION} and o.status = ${status} and o.deleted_at is null
+      where o.organization_id = ${ORGANIZATION} and (${status === "all"} or o.status = ${status}) and o.deleted_at is null
       and (${actor.role === "sales"} = false or o.salesperson_profile_id = ${actor.profileId}) order by o.encoded_at desc,o.id desc`;
       const visible = [];
       for (const row of rows) {

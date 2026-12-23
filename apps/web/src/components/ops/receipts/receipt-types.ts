@@ -122,6 +122,8 @@ export type JournalEntry = {
 
 export type ReceiptRow = {
   id: string;
+  areaName?: string | null;
+  sellerName?: string | null;
   saleId: string;
   sourceType: string;
   documentNumber: string;

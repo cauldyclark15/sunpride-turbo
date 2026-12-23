@@ -8,6 +8,7 @@ import {
   CONDITION_FILE_LIMIT,
 } from "@sunpride/import-templates/price-conditions";
 import { apiFetch, mutate, ApiError } from "../../lib/api";
+import { RecordTable, fact } from "../list-page/record-table";
 import { downloadCsv } from "../../lib/import-csv-export";
 
 export type ConditionUploadReport = {
@@ -42,34 +43,52 @@ export function ConditionUploadRows({
           Row {e.rowNumber}: {e.message}
         </p>
       ))}
-      {report.rows.length ? (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr>
-                <th className="p-2">Row</th>
-                <th className="p-2">Material</th>
-                <th className="p-2">Result</th>
-              </tr>
-            </thead>
-            <tbody>
-              {report.rows.map((r) => (
-                <tr key={r.rowNumber} className="border-t border-border">
-                  <td className="p-2">{r.rowNumber}</td>
-                  <td className="p-2">{r.materialCode}</td>
-                  <td className="p-2">
-                    {report.imported
-                      ? "Uploaded"
-                      : r.status === "fix"
-                        ? `Please fix: ${r.message}`
-                        : "Ready to upload"}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : null}
+      <RecordTable<ConditionUploadReport["rows"][number]>
+        id="price-upload"
+        noun={{ one: "row", many: "rows" }}
+        rows={report.rows}
+        rowKey={(r) => String(r.rowNumber)}
+        scope={JSON.stringify(report)}
+        load={async () => report.rows}
+        columns={[
+          {
+            ...fact<ConditionUploadReport["rows"][number]>(
+              "row",
+              "Row",
+              (r) => String(r.rowNumber),
+              (r) => r.rowNumber,
+            ),
+            primary: true,
+          },
+          fact("code", "Material", (r) => r.materialCode),
+          fact("status", "Status", (r) =>
+            report.imported
+              ? "Uploaded"
+              : r.status === "fix"
+                ? "Please fix"
+                : "Ready to upload",
+          ),
+          fact("next", "Next step", (r) =>
+            r.status === "fix"
+              ? r.message
+              : report.imported
+                ? "Review prices"
+                : "Upload checked prices",
+          ),
+        ]}
+        filters={[
+          {
+            key: "status",
+            label: "Status",
+            value: (r) =>
+              report.imported
+                ? "Uploaded"
+                : r.status === "fix"
+                  ? "Please fix"
+                  : "Ready to upload",
+          },
+        ]}
+      />
     </div>
   );
 }

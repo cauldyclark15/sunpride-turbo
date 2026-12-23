@@ -1,5 +1,7 @@
 "use client";
 
+import { RecordTable, fact, dateFilters } from "../../list-page/record-table";
+import { formatDateTime } from "../../../lib/format";
 import { Button } from "@heroui/react";
 import {
   Card,
@@ -24,7 +26,6 @@ import {
   CHARGE_CHOICES,
   decideBody,
   decideProblems,
-  filterItems,
   openLabel,
   verdictLabels,
   waitingName,
@@ -50,6 +51,7 @@ export function DecideRow({
   onSend,
   pending,
   error,
+  detailsOnly = false,
 }: {
   item: DecideItem;
   now: number;
@@ -61,33 +63,38 @@ export function DecideRow({
   onSend: () => void;
   pending?: boolean;
   error?: string | null;
+  detailsOnly?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
   const labels = verdictLabels(item.kind, item.extra?.forced === true);
   const problems = open ? decideProblems(item, form) : [];
-  const showing = expanded || open;
+  const showing = detailsOnly || expanded || open;
   return (
-    <li data-kind={item.kind}>
-      <CompactQueueRow
-        name={waitingName(item)}
-        meta={item.sentBack ? `${item.kindLabel} · Sent back` : item.kindLabel}
-        amount={<Peso centavos={item.valueCentavos} />}
-        age={ageText(item.askedAt, now)}
-        action={
-          <button
-            type="button"
-            aria-label={`${showing ? "Close" : "Open"} ${waitingName(item)}`}
-            aria-expanded={showing}
-            onClick={() => {
-              setExpanded(!showing);
-              if (open) onCancel();
-            }}
-            className="inline-flex h-8 items-center rounded-lg border border-border bg-surface px-3 text-[13px] font-medium text-foreground hover:bg-default-soft"
-          >
-            {showing ? "Close" : "Open"}
-          </button>
-        }
-      />
+    <div data-kind={item.kind}>
+      {!detailsOnly && (
+        <CompactQueueRow
+          name={waitingName(item)}
+          meta={
+            item.sentBack ? `${item.kindLabel} · Sent back` : item.kindLabel
+          }
+          amount={<Peso centavos={item.valueCentavos} />}
+          age={ageText(item.askedAt, now)}
+          action={
+            <button
+              type="button"
+              aria-label={`${showing ? "Close" : "Open"} ${waitingName(item)}`}
+              aria-expanded={showing}
+              onClick={() => {
+                setExpanded(!showing);
+                if (open) onCancel();
+              }}
+              className="inline-flex h-8 items-center rounded-lg border border-border bg-surface px-3 text-[13px] font-medium text-foreground hover:bg-default-soft"
+            >
+              {showing ? "Close" : "Open"}
+            </button>
+          }
+        />
+      )}
       {showing ? (
         <div className="grid gap-3 border-t border-separator bg-default-soft/30 px-4 py-4">
           <div className="flex flex-wrap items-center gap-2">
@@ -257,7 +264,7 @@ export function DecideRow({
           ) : null}
         </div>
       ) : null}
-    </li>
+    </div>
   );
 }
 
@@ -266,7 +273,6 @@ export function DecideInboxView({
   heading = true,
   data,
   kind,
-  onKind,
   openId,
   form,
   onOpen,
@@ -275,6 +281,7 @@ export function DecideInboxView({
   onSend,
   pending,
   error,
+  load = async () => data,
 }: {
   /** Off when a page already has the heading. */
   heading?: boolean;
@@ -289,11 +296,11 @@ export function DecideInboxView({
   onSend: (item: DecideItem) => void;
   pending?: boolean;
   error?: string | null;
+  load?: (signal: AbortSignal) => Promise<DecideInboxData>;
 }) {
   const kinds = (Object.keys(data.kinds) as DecideKind[]).filter(
     (k) => (data.counts[k] ?? 0) > 0,
   );
-  const shown = filterItems(data.items, kind);
   const summary = waitingSummary(data.items);
   return (
     <div className="grid min-w-0 gap-4">
@@ -346,64 +353,108 @@ export function DecideInboxView({
           meta={data.warnings.map((w) => w.message).join(" ")}
         />
       ) : null}
-      <div
-        className="flex gap-2 overflow-x-auto pb-1"
-        role="tablist"
-        aria-label="Kinds of approval"
-      >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={kind === null}
-          onClick={() => onKind(null)}
-          className={`min-h-12 shrink-0 rounded-full border px-4 text-base text-foreground ${kind === null ? "border-accent bg-accent-soft font-medium" : "border-border bg-surface"}`}
-        >
-          Everything {data.total}
-        </button>
-        {kinds.map((k) => (
-          <button
-            key={k}
-            type="button"
-            role="tab"
-            aria-selected={kind === k}
-            onClick={() => onKind(kind === k ? null : k)}
-            className={`min-h-12 shrink-0 rounded-full border px-4 text-base text-foreground ${kind === k ? "border-accent bg-accent-soft font-medium" : "border-border bg-surface"}`}
-          >
-            {data.kinds[k]} {data.counts[k]}
-          </button>
-        ))}
-      </div>
-      <Card
-        label={kind ? `${data.kinds[kind]} waiting` : "Waiting"}
-        count={shown.length}
-        flush
-      >
-        {shown.length ? (
-          <ul className="divide-y divide-separator">
-            {shown.map((item) => (
-              <DecideRow
-                key={item.id}
-                item={item}
-                now={data.asOf}
-                open={openId === item.id}
-                form={form}
-                onOpen={(v) => onOpen(item, v)}
-                onForm={onForm}
-                onCancel={onCancel}
-                onSend={() => onSend(item)}
-                pending={pending}
-                error={openId === item.id ? error : null}
-              />
-            ))}
-          </ul>
-        ) : (
-          <p className="p-4 text-base text-muted">
-            {kind
-              ? "Nothing of this kind is waiting."
-              : "Nothing is waiting for you."}
-          </p>
+      <RecordTable<DecideItem>
+        id="decide"
+        noun={{ one: "approval", many: "approvals" }}
+        rows={data.items}
+        rowKey={(r) => r.id}
+        initialParams={new URLSearchParams({ decide_kind: kind ?? "" })}
+        columns={[
+          { ...fact<DecideItem>("name", "Name", waitingName), primary: true },
+          fact("number", "Number", (r) => r.documentNumber ?? "Not set"),
+          fact("type", "Type", (r) => r.kindLabel),
+          fact("person", "Requested by", (r) => r.askedBy ?? "Not set"),
+          fact(
+            "amount",
+            "Amount",
+            (r) => formatPeso(r.valueCentavos),
+            (r) => r.valueCentavos,
+          ),
+          fact(
+            "date",
+            "Requested on",
+            (r) => (r.askedAt == null ? "Not set" : formatDateTime(r.askedAt)),
+            (r) => r.askedAt,
+          ),
+          fact("status", "Status", (r) =>
+            r.sentBack ? "Sent back" : "Waiting",
+          ),
+          ...(data.items.some((r) => r.sentBack)
+            ? [
+                fact<DecideItem>(
+                  "returnedBy",
+                  "Sent back by",
+                  (r) => r.sentBack?.by ?? "Not set",
+                ),
+                fact<DecideItem>(
+                  "reason",
+                  "Reason sent back",
+                  (r) => r.sentBack?.reason ?? "None",
+                ),
+              ]
+            : []),
+          fact(
+            "next",
+            "Next step",
+            (r) =>
+              r.blockedReason ??
+              (r.canDecide ? "Review approval" : "View record"),
+          ),
+        ]}
+        filters={[
+          {
+            key: "kind",
+            label: "Type",
+            value: (r) => r.kind,
+            options: kinds.map((k) => ({ value: k, label: data.kinds[k] })),
+          },
+          {
+            key: "person",
+            label: "Requested by",
+            value: (r) => r.askedBy ?? "Not set",
+          },
+          {
+            key: "status",
+            label: "Status",
+            value: (r) => (r.sentBack ? "Sent back" : "Waiting"),
+          },
+          ...dateFilters<DecideItem>((r) => r.askedAt),
+        ]}
+        load={async (signal) => {
+          const fresh = await load(signal);
+          if (fresh.warnings.length)
+            throw new Error(
+              "Some lists could not be read. Try again before downloading.",
+            );
+          return fresh.items;
+        }}
+        actions={(r, open) =>
+          r.canDecide ? (
+            <button
+              type="button"
+              className="min-h-11 rounded-lg border border-border px-4"
+              onClick={open}
+            >
+              Review
+            </button>
+          ) : null
+        }
+        detail={(item) => (
+          <DecideRow
+            item={item}
+            detailsOnly
+            now={data.asOf}
+            open={openId === item.id}
+            form={form}
+            onOpen={(v) => onOpen(item, v)}
+            onForm={onForm}
+            onCancel={onCancel}
+            onSend={() => onSend(item)}
+            pending={pending}
+            error={openId === item.id ? error : null}
+          />
         )}
-      </Card>
+      />
       {data.recent.length ? (
         <Card label="Decided recently" count={data.recent.length} flush>
           <ul className="divide-y divide-separator">
@@ -480,6 +531,9 @@ export function DecideInbox({ heading = true }: { heading?: boolean }) {
       <DecideInboxView
         heading={heading}
         data={inbox.data}
+        load={(signal) =>
+          apiFetch<DecideInboxData>("/api/v1/decide/inbox", { signal })
+        }
         kind={kind}
         onKind={setKind}
         openId={openId}

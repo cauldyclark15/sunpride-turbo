@@ -1,5 +1,4 @@
 "use client";
-import { formatDateTime } from "../../lib/format";
 
 /**
  * SP-0170 "Upload customers" (machinery from SP-0169) — five-step flow shared by the Customers
@@ -15,24 +14,25 @@ import { Card } from "@sunpride/ui";
 import type { EnrollmentField, ReferenceRow } from "@sunpride/customer-master";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { apiFetch, useApi, useLive } from "../../lib/api";
-import { downloadCsv } from "../../lib/import-csv-export";
 import {
-  CUSTOMER_COLUMNS,
+  UploadErrorTable,
+  UploadPreviewTable,
+  UploadHistoryTable,
+  UploadResultTable,
+  readCustomerUploadHistory,
+} from "./upload-tables";
+import {
   CUSTOMER_MAX_ROWS,
   CUSTOMER_UPLOAD_API,
   PREVIEW_BATCH,
   STATUS_LABEL,
   STEPS,
-  columnLabel,
   downloadTemplateCsv,
   downloadTemplateXlsx,
-  errorIndex,
-  errorsCsv,
   isLive,
   mergePreviews,
   percent,
   readCustomerFile,
-  reportCsv,
   syncValidate,
   type PreviewResult,
   type RunRow,
@@ -47,9 +47,6 @@ type Picked = {
   header: string[];
   rows: UploadRow[];
 };
-
-const when = (ms: number | null) => (ms ? formatDateTime(ms) : "—");
-const errorLabel = (e: UploadError) => e.label ?? columnLabel(e.column);
 
 export function UploadStepper({ step }: { step: Step }) {
   return (
@@ -106,28 +103,7 @@ export function ProgressBar({
 
 /** Problems list: row + the client's column label + value + what to fix. */
 export function ErrorList({ errors }: { errors: UploadError[] }) {
-  if (!errors.length) return null;
-  return (
-    <ul className="grid gap-1 text-sm" aria-label="Problems found">
-      {errors.slice(0, 200).map((e, i) => (
-        <li key={`${e.rowNumber}-${e.column}-${i}`}>
-          <span className="font-medium">
-            {e.rowNumber > 1 ? `Row ${e.rowNumber}` : "File"}
-            {e.column ? ` · ${errorLabel(e)}` : ""}
-          </span>
-          {e.value && e.rowNumber > 1 ? (
-            <span className="text-muted"> (“{e.value}”)</span>
-          ) : null}
-          : {e.message}
-        </li>
-      ))}
-      {errors.length > 200 && (
-        <li className="text-muted">
-          Showing 200 of {errors.length}. Download the errors file for all.
-        </li>
-      )}
-    </ul>
-  );
+  return <UploadErrorTable errors={errors} />;
 }
 
 /** Row table with the exact bad cells marked; message on hover and inline under the row. */
@@ -136,112 +112,23 @@ export function PreviewTable({
   errors,
   actions,
   errorsOnly,
-  limit = 200,
+  onErrorsOnly,
 }: {
   rows: UploadRow[];
   errors: UploadError[];
   actions?: Map<number, "new" | "update">;
   errorsOnly: boolean;
   limit?: number;
+  onErrorsOnly?: (value: boolean) => void;
 }) {
-  const index = useMemo(() => errorIndex(errors), [errors]);
-  const shown = rows.filter((r) => !errorsOnly || index.has(r.rowNumber));
-  // "Only rows with problems" also narrows to the columns with problems (plus the code and
-  // name), so every bad cell is on screen without scrolling across 52 columns.
-  const columns = useMemo(() => {
-    if (!errorsOnly) return CUSTOMER_COLUMNS;
-    const bad = new Set(errors.map((e) => e.column));
-    return CUSTOMER_COLUMNS.filter(
-      (c) => c.id === "code" || c.id === "customerName" || bad.has(c.id),
-    );
-  }, [errors, errorsOnly]);
   return (
-    <div className="grid gap-2">
-      <div className="max-h-[60vh] overflow-auto rounded-lg border border-separator">
-        <table className="w-full text-left text-xs" aria-label="Rows preview">
-          <thead className="sticky top-0 z-10 bg-background">
-            <tr>
-              <th className="p-2">Row</th>
-              <th className="p-2">Result</th>
-              {columns.map((c) => (
-                <th
-                  key={c.id}
-                  className="whitespace-nowrap p-2"
-                  title={c.section}
-                >
-                  {columnLabel(c.id)}
-                  {c.required ? <span className="text-danger"> *</span> : null}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {shown.slice(0, limit).map((r) => {
-              const rowErrors = index.get(r.rowNumber);
-              const all = rowErrors ? [...rowErrors.values()].flat() : [];
-              return [
-                <tr
-                  key={r.rowNumber}
-                  data-row={r.rowNumber}
-                  data-invalid={all.length ? "true" : undefined}
-                  className={`border-t border-separator ${all.length ? "bg-danger/5" : ""}`}
-                >
-                  <td className="p-2 tabular-nums">{r.rowNumber}</td>
-                  <td className="whitespace-nowrap p-2">
-                    {all.length
-                      ? `${all.length} problem${all.length > 1 ? "s" : ""}`
-                      : actions?.get(r.rowNumber) === "update"
-                        ? "Update"
-                        : "New"}
-                  </td>
-                  {columns.map((c) => {
-                    const cellErrors = rowErrors?.get(c.id);
-                    return (
-                      <td
-                        key={c.id}
-                        data-column={c.id}
-                        data-error={
-                          cellErrors ? cellErrors[0]!.code : undefined
-                        }
-                        title={cellErrors?.map((e) => e.message).join("\n")}
-                        className={`max-w-64 truncate whitespace-nowrap p-2 ${cellErrors ? "font-medium text-danger outline outline-1 -outline-offset-1 outline-danger" : ""}`}
-                      >
-                        {r.values[c.id] || (cellErrors ? "(blank)" : "")}
-                      </td>
-                    );
-                  })}
-                </tr>,
-                all.length ? (
-                  <tr key={`${r.rowNumber}-msg`} className="bg-danger/5">
-                    <td />
-                    <td colSpan={columns.length + 1} className="p-2 pt-0">
-                      <ul className="sticky left-2 grid max-w-[44rem] gap-0.5 whitespace-normal text-danger">
-                        {all.map((e, i) => (
-                          <li key={i}>
-                            {e.column ? (
-                              <span className="font-medium">
-                                {errorLabel(e)}:{" "}
-                              </span>
-                            ) : null}
-                            {e.message}
-                          </li>
-                        ))}
-                      </ul>
-                    </td>
-                  </tr>
-                ) : null,
-              ];
-            })}
-          </tbody>
-        </table>
-      </div>
-      {shown.length > limit && (
-        <p className="text-xs text-muted">
-          Showing {limit} of {shown.length} rows. Download the errors file for
-          the full list.
-        </p>
-      )}
-    </div>
+    <UploadPreviewTable
+      rows={rows}
+      errors={errors}
+      actions={actions}
+      errorsOnly={errorsOnly}
+      onErrorsOnly={onErrorsOnly}
+    />
   );
 }
 
@@ -294,7 +181,6 @@ export function RunReport({
   onRetryFailed?: () => void;
   busy?: boolean;
 }) {
-  const failed = (rows ?? []).filter((r) => r.status === "failed");
   return (
     <div className="grid gap-4">
       <p className="text-sm" role="status">
@@ -306,20 +192,8 @@ export function RunReport({
           " The import stopped before finishing (the server restarted or lost its connection). Rows already saved are kept; resume to process only the rest."}
       </p>
       <RunCounts run={run} />
+      <UploadResultTable run={run} rows={rows} />
       <div className="flex flex-wrap gap-2">
-        {rows && (
-          <Button
-            variant="outline"
-            onPress={() =>
-              downloadCsv(
-                `${run.fileName.replace(/\.(csv|xlsx)$/i, "")}-report.csv`,
-                reportCsv(rows),
-              )
-            }
-          >
-            Download report
-          </Button>
-        )}
         {run.status === "interrupted" && run.pending > 0 && onResume && (
           <Button isDisabled={busy} onPress={onResume}>
             Resume ({run.pending} rows)
@@ -331,20 +205,6 @@ export function RunReport({
           </Button>
         )}
       </div>
-      {failed.length > 0 && (
-        <ErrorList
-          errors={failed.flatMap((r) =>
-            r.errors.map((e) => ({
-              rowNumber: r.rowNumber,
-              column: e.column ?? undefined,
-              label: e.label ?? undefined,
-              code: e.code,
-              message: e.message,
-              value: e.value,
-            })),
-          )}
-        />
-      )}
     </div>
   );
 }
@@ -352,49 +212,24 @@ export function RunReport({
 export function RunHistory({
   rows,
   onOpen,
+  load,
+  error,
+  onRetry,
 }: {
   rows: RunSummary[];
   onOpen: (id: string) => void;
+  load?: (signal: AbortSignal) => Promise<RunSummary[]>;
+  error?: string;
+  onRetry?: () => void;
 }) {
-  if (!rows.length)
-    return <p className="text-sm text-muted">No uploads yet.</p>;
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-left text-sm" aria-label="Upload history">
-        <thead>
-          <tr className="text-muted">
-            <th className="p-2">When</th>
-            <th className="p-2">Who</th>
-            <th className="p-2">File</th>
-            <th className="p-2">Rows</th>
-            <th className="p-2">New</th>
-            <th className="p-2">Updated</th>
-            <th className="p-2">Failed</th>
-            <th className="p-2">Status</th>
-            <th className="p-2" />
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.id} className="border-t border-separator">
-              <td className="p-2">{when(r.createdAt)}</td>
-              <td className="p-2">{r.actorName ?? "—"}</td>
-              <td className="p-2">{r.fileName}</td>
-              <td className="p-2 tabular-nums">{r.rowCount}</td>
-              <td className="p-2 tabular-nums">{r.created}</td>
-              <td className="p-2 tabular-nums">{r.updated}</td>
-              <td className="p-2 tabular-nums">{r.failed}</td>
-              <td className="p-2">{STATUS_LABEL[r.status]}</td>
-              <td className="p-2">
-                <Button size="sm" variant="ghost" onPress={() => onOpen(r.id)}>
-                  Open
-                </Button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <UploadHistoryTable
+      rows={rows}
+      onOpen={onOpen}
+      load={load}
+      error={error}
+      onRetry={onRetry}
+    />
   );
 }
 
@@ -414,8 +249,8 @@ export function CustomerUpload({ compact = false }: { compact?: boolean }) {
   const [busy, setBusy] = useState(false);
   const epoch = useRef(0);
   const history = useApi<{ rows: RunSummary[]; next: string | null }>(
-    ["imports", "customer-upload", "runs"],
-    `${CUSTOMER_UPLOAD_API}/runs`,
+    ["imports", "customer-upload", "runs", "table"],
+    ({ signal }) => readCustomerUploadHistory(signal),
   );
   useLive(["imports"], [["imports", "customer-upload"]]);
 
@@ -573,6 +408,7 @@ export function CustomerUpload({ compact = false }: { compact?: boolean }) {
     setFile(null);
     setPreview(null);
     setRunRows(null);
+    setRun(null);
     try {
       const detail = await apiFetch<{ run: RunSummary; rows: RunRow[] }>(
         `${CUSTOMER_UPLOAD_API}/runs/${id}`,
@@ -763,27 +599,6 @@ export function CustomerUpload({ compact = false }: { compact?: boolean }) {
               </span>
             </p>
             <div className="flex flex-wrap items-center gap-2">
-              <label className="inline-flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={errorsOnly}
-                  onChange={(e) => setErrorsOnly(e.target.checked)}
-                />
-                Show only rows with problems
-              </label>
-              {allErrors.length > 0 && (
-                <Button
-                  variant="outline"
-                  onPress={() =>
-                    downloadCsv(
-                      `${file.name.replace(/\.(csv|xlsx)$/i, "")}-errors.csv`,
-                      errorsCsv(allErrors),
-                    )
-                  }
-                >
-                  Download errors
-                </Button>
-              )}
               {filePicker}
             </div>
             <PreviewTable
@@ -791,6 +606,7 @@ export function CustomerUpload({ compact = false }: { compact?: boolean }) {
               errors={allErrors}
               actions={actions}
               errorsOnly={errorsOnly}
+              onErrorsOnly={setErrorsOnly}
             />
             <div className="flex flex-wrap gap-2">
               <Button
@@ -860,6 +676,9 @@ export function CustomerUpload({ compact = false }: { compact?: boolean }) {
             <RunHistory
               rows={history.data.rows}
               onOpen={(id) => void open(id)}
+              load={async (signal) =>
+                (await readCustomerUploadHistory(signal)).rows
+              }
             />
           )}
         </Card>

@@ -1,4 +1,7 @@
 export type OrderRow = {
+  branchName?: string | null;
+  itemCount?: number | null;
+  reason?: string | null;
   id: string;
   orderNumber: string;
   status: string;

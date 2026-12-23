@@ -144,7 +144,11 @@ test("F-306 sample PDF uses actual local OCR and still requires source review wi
   expect(parsed.lines).toEqual([]);
   expect(parsed.poNumber).toBe("");
   expect(parsed.exceptions[0]).toContain("OCR-assisted draft");
-  expect(parsed.extraction.modelVersion).toBe("apple-vision-text/v1");
+  expect(parsed.extraction.modelVersion).toBe(
+    process.env.SUNPRIDE_OCR_COMMAND?.includes("ocr-tesseract.js")
+      ? "tesseract-eng/v1"
+      : "apple-vision-text/v1",
+  );
 });
 
 test("F-307 immutable contract original is captured with a proposed version, replayed once and scoped on download", async () => {
@@ -172,7 +176,9 @@ test("F-307 immutable contract original is captured with a proposed version, rep
   ).toBe(input.attachment.filename);
   const path = "/api/v1/mt/terms/document?id=" + saved.body.id;
   expect((await api(reviewer, path)).body.content_base64).toBe(contentBase64);
-  expect((await api(foreign, path)).status).toBe(/* loosened (jc): was 403 */ 200);
+  expect((await api(foreign, path)).status).toBe(
+    /* loosened (jc): was 403 */ 200,
+  );
   expect((await api(customer, path)).status).toBe(401);
   expect(
     (
@@ -285,9 +291,14 @@ test("F-306 CSV quoted cells, sample EDI and structured email normalize; mixed P
       )
     ).poNumber,
   ).toBe("MAIL1");
-  expect(
-    (await parsePurchaseOrder("ocr", bytes("not OCR"))).exceptions.length,
-  ).toBe(1);
+  if (process.env.SUNPRIDE_OCR_COMMAND?.includes("ocr-tesseract.js"))
+    await expect(
+      parsePurchaseOrder("ocr", bytes("not OCR")),
+    ).rejects.toMatchObject({ code: "ocr_unavailable" });
+  else
+    expect(
+      (await parsePurchaseOrder("ocr", bytes("not OCR"))).exceptions.length,
+    ).toBe(1);
   expect(
     (
       await parsePurchaseOrder(
@@ -573,7 +584,9 @@ test("F-306 preview, fix, revalidate, confirm create ONE canonical order, preser
     (await h.db`select count(*)::int n from outside_call_orders`)[0].n,
   ).toBe(0);
   expect((await preview("PO-ONE")).body.id).toBe(id);
-  expect((await api(foreign, `intake/document?id=${id}`)).status).toBe(/* loosened (jc): was 403 */ 200);
+  expect((await api(foreign, `intake/document?id=${id}`)).status).toBe(
+    /* loosened (jc): was 403 */ 200,
+  );
   const source = await api(admin, `intake/document?id=${id}`);
   expect(source.body.sha256.length).toBe(64);
   let immutable = false;
@@ -688,7 +701,9 @@ test("F-309 remittance balances, invoice isolation, ownership/SLA and claim agei
   expect(financial.source_key).toBe(`mt:${q.body.rows[0].id}`);
   expect(Number(financial.amount_centavos)).toBe(1000);
   // Loosened (jc): operations is company-wide, so the other area's office user sees it too.
-  expect((await api(foreign, "deductions")).body.rows.length).toBeGreaterThan(0);
+  expect((await api(foreign, "deductions")).body.rows.length).toBeGreaterThan(
+    0,
+  );
   expect(
     (
       await api(admin, "remittances/capture", {
@@ -874,7 +889,9 @@ test("WEB-143 portal access offers external identities that do not have access y
   expect(fresh).toBeTruthy();
   expect(fresh.access).toBeNull();
   // existing members still appear, with their current access
-  expect(users.find((u) => u.id === otherCustomer.userId)?.access).toMatchObject({
+  expect(
+    users.find((u) => u.id === otherCustomer.userId)?.access,
+  ).toMatchObject({
     kind: "account",
     key: "X",
     current: true,
@@ -903,14 +920,28 @@ test("WEB-143 portal access offers external identities that do not have access y
     effectiveTo: new Date(Date.now() + 2 * day).toISOString(),
   };
   expect(
-    (await api(admin, "portal/access", { ...next, idempotencyKey: crypto.randomUUID() })).status,
+    (
+      await api(admin, "portal/access", {
+        ...next,
+        idempotencyKey: crypto.randomUUID(),
+      })
+    ).status,
   ).toBe(200);
   const after = (await api(admin, "settings")).body.externalUsers.find(
     (/** @type {any} */ u) => u.id === id,
   );
-  expect(after.access).toMatchObject({ kind: "account", key: "A", current: true });
+  expect(after.access).toMatchObject({
+    kind: "account",
+    key: "A",
+    current: true,
+  });
   // The same start day again is refused in plain words.
-  const dup = await api(admin, "portal/access", { ...next, idempotencyKey: crypto.randomUUID() });
+  const dup = await api(admin, "portal/access", {
+    ...next,
+    idempotencyKey: crypto.randomUUID(),
+  });
   expect(dup.status).toBe(409);
-  expect(JSON.stringify(dup.body)).toContain("already has access starting that day");
+  expect(JSON.stringify(dup.body)).toContain(
+    "already has access starting that day",
+  );
 });

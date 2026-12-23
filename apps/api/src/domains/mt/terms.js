@@ -1,6 +1,7 @@
 import { requireCapability } from "../../core/capabilities.js";
 import { ApiError } from "../../core/errors.js";
 import { choice, text, uuid } from "../orders/validation.js";
+import { outletContext } from "../orders/access.js";
 import {
   scopeAccess,
   bindingAccess,
@@ -65,13 +66,7 @@ export function installTerms(router) {
   router.get("/api/v1/mt/terms", async (/** @type {any} */ c) => {
     await officeRead(c);
     const all =
-      await c.db`select * from mt_trade_terms order by created_at desc limit 501`;
-    if (all.length > 500)
-      throw new ApiError(
-        "capacity",
-        422,
-        "Narrow the terms archive before continuing",
-      );
+      await c.db`select * from mt_trade_terms order by created_at desc,id desc`;
     const rows = [];
     for (const t of all)
       try {
@@ -259,27 +254,19 @@ export function installTerms(router) {
     await officeRead(c);
     const rows = await bindings(c.db, c.now);
     /** @type {any[]} */ const visible = [];
-    if (rows.length > 2000)
-      throw new ApiError(
-        "capacity",
-        422,
-        "Narrow the account hierarchy before continuing",
-      );
     for (const r of rows)
       try {
-        await bindingAccess(c, r.id);
+        await outletContext(c, r.outlet_id);
         visible.push(r);
       } catch (e) {
         if (!(e instanceof ApiError) || e.status !== 403) throw e;
       }
     const products =
-      await c.db`select code,name,uom from products where active and deleted_at is null and (organization_id is null or organization_id='sunpride') order by name limit 2001`;
-    if (products.length > 2000)
-      throw new ApiError("capacity", 422, "Narrow the product catalog");
+      await c.db`select code,name,uom from products where active and deleted_at is null and (organization_id is null or organization_id='sunpride') order by name,id`;
     const types =
       await c.db`select * from mt_deduction_types where effective_from<=statement_timestamp() and (effective_to is null or effective_to>statement_timestamp()) order by label`;
     const people =
-      await c.db`select id,name,org_unit_id from profiles where status='active' and deleted_at is null order by name limit 2001`;
+      await c.db`select id,name,org_unit_id from profiles where status='active' and deleted_at is null order by name,id`;
     const owners = [];
     for (const p of people)
       try {
@@ -289,7 +276,7 @@ export function installTerms(router) {
         if (!(e instanceof ApiError) || e.status !== 403) throw e;
       }
     const invoices =
-      await c.db`select id,binding_id,invoice_number,amount_centavos from mt_invoice_replicas order by issued_on desc limit 2001`;
+      await c.db`select id,binding_id,invoice_number,amount_centavos from mt_invoice_replicas order by issued_on desc,id desc`;
     return {
       bindings: visible,
       products,

@@ -35,8 +35,14 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/operations/transfers",
 }));
 vi.mock("next/link", () => ({
-  default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) =>
-    createElement("a", { href, ...rest }, children),
+  default: ({
+    href,
+    children,
+    ...rest
+  }: {
+    href: string;
+    children: React.ReactNode;
+  }) => createElement("a", { href, ...rest }, children),
 }));
 
 const wrap = (node: ReactElement, store = new ApiStore()) =>
@@ -122,10 +128,13 @@ describe("Transfers list", () => {
     expect(html).toContain("TRF-CEB-261106-0012");
     expect(html).toContain("In transit");
     expect(html).toContain("Needs review");
-    expect(html).toContain("Cebu main depot → Mandaue store");
+    expect(html).toContain("From");
+    expect(html).toContain("Cebu main depot");
+    expect(html).toContain("To");
+    expect(html).toContain("Mandaue store");
     expect(html).toContain("₱960.00");
-    for (const f of ["All", "Open", "In transit", "Needs a decision", "Closed"])
-      expect(html).toContain(f);
+    expect(html).toContain("Filters");
+    expect(html).toContain('aria-label="Remove Status: Open"');
   });
   it("puts Add transfer in the header row, before the list", () => {
     const html = view();
@@ -133,15 +142,16 @@ describe("Transfers list", () => {
     expect(add).toBeGreaterThan(-1);
     expect(add).toBeLessThan(html.indexOf('data-testid="list-table"'));
     expect(html).toContain("Add transfer");
-    expect(html).toContain("Search by number, place or driver");
+    expect(html).toContain("Search transfers");
   });
   it("hides Add for people who may not add transfers", () => {
     expect(view({ onAdd: undefined })).not.toContain("Add transfer");
   });
-  it("each row opens the transfer and shows a visible Edit", () => {
+  it("each row opens the transfer without a duplicate basic-read button", () => {
     const html = view();
     expect(html).toContain('href="/operations/transfers/t1"');
-    expect(html).toMatch(/>Edit</);
+    expect(html).toContain('data-row-key="t1"');
+    expect(html).not.toMatch(/>Open<\/button>|>Edit<\/(?:button|a)>/);
   });
   it("searches as you type across number, place and driver", () => {
     const t = summary({});
@@ -173,39 +183,90 @@ describe("Transfers list", () => {
   it("reads filter, search and page from the URL", async () => {
     nav.params = new URLSearchParams("filter=open&q=mandaue");
     const store = new ApiStore();
-    store.setData(["inventory", "transfers", "list", "open"], {
-      transfers: [summary({}), summary({ id: "t9", number: "TRF-X", destination: { id: "z", code: "ILO", name: "Iloilo", type: "warehouse" } })],
+    store.setData(["inventory", "transfers", "list", "all"], {
+      transfers: [
+        summary({}),
+        summary({
+          id: "t9",
+          number: "TRF-X",
+          destination: {
+            id: "z",
+            code: "ILO",
+            name: "Iloilo",
+            type: "warehouse",
+          },
+        }),
+      ],
     });
     const html = wrap(createElement(TransfersList, {}), store);
     expect(html).toContain("TRF-CEB-261106-0012");
     expect(html).not.toContain("TRF-X");
-    expect(html).toContain('aria-label="Remove Open"');
+    expect(html).toContain('aria-label="Remove Status: Open"');
     nav.params = new URLSearchParams();
   });
 });
 
 describe("Add transfer form", () => {
   const places = [
-    { id: "a", code: "CEB", name: "Cebu main depot", type: "warehouse", active: true },
-    { id: "b", code: "MDE", name: "Mandaue store", type: "warehouse", active: true },
-    { id: "tr", code: "TRN", name: "In transit", type: "in_transit", active: true },
+    {
+      id: "a",
+      code: "CEB",
+      name: "Cebu main depot",
+      type: "warehouse",
+      active: true,
+    },
+    {
+      id: "b",
+      code: "MDE",
+      name: "Mandaue store",
+      type: "warehouse",
+      active: true,
+    },
+    {
+      id: "tr",
+      code: "TRN",
+      name: "In transit",
+      type: "in_transit",
+      active: true,
+    },
   ];
   const products = [
-    { id: "p", code: "SP1", name: "Ube 1L", units: { basePerCase: 12, basePerPiece: 1 } as never },
+    {
+      id: "p",
+      code: "SP1",
+      name: "Ube 1L",
+      units: { basePerCase: 12, basePerPiece: 1 } as never,
+    },
   ];
   it("says why Save is off, one line", () => {
     expect(addTransferProblems(emptyAddTransfer, places, products)[0]).toBe(
       "Pick where it comes from.",
     );
     expect(
-      addTransferProblems({ ...emptyAddTransfer, source: "a", destination: "a", productId: "p", cases: "1" }, places, products),
+      addTransferProblems(
+        {
+          ...emptyAddTransfer,
+          source: "a",
+          destination: "a",
+          productId: "p",
+          cases: "1",
+        },
+        places,
+        products,
+      ),
     ).toContain("From and To must be different.");
-    expect(addTransferProblems(emptyAddTransfer, places.slice(0, 2), products)).toContain(
-      "Set up an in-transit place first.",
-    );
+    expect(
+      addTransferProblems(emptyAddTransfer, places.slice(0, 2), products),
+    ).toContain("Set up an in-transit place first.");
   });
   it("sends the same request the old /inventory form sent", () => {
-    const form = { source: "a", destination: "b", productId: "p", cases: "2", pieces: "3" };
+    const form = {
+      source: "a",
+      destination: "b",
+      productId: "p",
+      cases: "2",
+      pieces: "3",
+    };
     expect(addTransferProblems(form, places, products)).toEqual([]);
     expect(addTransferPayload(form, places, products)).toEqual({
       sourceLocationId: "a",
@@ -296,8 +357,8 @@ describe("Transfer detail", () => {
     expect(html).toContain("8 cs");
     expect(html).toContain("1 cs");
     expect(html).toContain("6 pc");
-    expect(html).toContain("Batch B-100");
-    expect(html).toContain("days)");
+    expect(html).toContain("B-100");
+    expect(html).toContain("Days to expiry");
   });
   it("flags an open difference and a decision already made", () => {
     const open = detail(
@@ -419,14 +480,23 @@ describe("WEB-073: the next step is offered only to someone who may take it", ()
       }),
     );
   it("an office clerk without approval sees who approves next, not an Approve button or Cancel", () => {
-    const html = as(base({ status: "requested" }), (c) => c === "inventory.write");
+    const html = as(
+      base({ status: "requested" }),
+      (c) => c === "inventory.write",
+    );
     expect(html).not.toContain("Approve and hold the stock");
     expect(html).not.toContain(">Cancel<");
-    expect(html).toContain("Waiting for an approver to approve it and hold the stock.");
+    expect(html).toContain(
+      "Waiting for an approver to approve it and hold the stock.",
+    );
   });
   it("an approver sees Approve; the clerk sees Start picking once approved", () => {
-    expect(as(base({ status: "requested" }), (c) => c === "inventory.approve")).toContain("Approve and hold the stock");
-    expect(as(base({ status: "approved" }), (c) => c === "inventory.write")).toContain("Start picking");
+    expect(
+      as(base({ status: "requested" }), (c) => c === "inventory.approve"),
+    ).toContain("Approve and hold the stock");
+    expect(
+      as(base({ status: "approved" }), (c) => c === "inventory.write"),
+    ).toContain("Start picking");
   });
   it("the dispatch facts are bordered inputs", () => {
     const html = as(base({ status: "picking" }), () => true);

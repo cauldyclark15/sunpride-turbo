@@ -1,10 +1,10 @@
 "use client";
 import { useState } from "react";
-import { useApi } from "../../lib/api";
+import { apiFetch, useApi } from "../../lib/api";
+import { RecordTable, fact, dateFilters } from "../list-page/record-table";
 import type { Options, Term } from "./model";
 import { filePayload, downloadDocument } from "./documents";
 import {
-  ExportActions,
   Field,
   Form,
   Notice,
@@ -89,39 +89,6 @@ export function TradeTerms({
       <Notice>Sample terms · Approval required</Notice>
       {cmd.error ? <Notice>{cmd.error}</Notice> : null}
       {query.error ? <Notice>{query.error.userMessage}</Notice> : null}
-      {query.data ? (
-        <ExportActions
-          name="account-terms"
-          rows={[
-            [
-              "Terms",
-              "Account scope",
-              "Status",
-              "From",
-              "Until",
-              "Condition",
-              "Product",
-              "Unit",
-              "Centavos",
-              "Basis points",
-            ],
-            ...query.data.rows.flatMap((t) =>
-              t.conditions.map((l) => [
-                t.name,
-                t.scopeLabel,
-                t.status,
-                dateText(t.effective_from),
-                dateText(t.effective_to),
-                label(l.kind),
-                l.product_name ?? "",
-                l.uom ?? "",
-                l.amount_centavos ?? "",
-                l.rate_bps ?? "",
-              ]),
-            ),
-          ]}
-        />
-      ) : null}
       {canEdit ? (
         <details className={panel}>
           <summary className="cursor-pointer font-semibold">
@@ -375,143 +342,193 @@ export function TradeTerms({
           </div>
         </details>
       ) : null}
-      {query.data?.rows.map((t) => (
-        <article className={panel} key={t.id}>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="font-semibold">{t.name}</h2>
-              {t.attachment ? (
+      <RecordTable<Term>
+        id="trade-terms"
+        noun={{ one: "agreement", many: "agreements" }}
+        rows={query.error ? null : (query.data?.rows ?? null)}
+        rowKey={(r) => r.id}
+        error={query.error?.userMessage}
+        onRetry={() => void query.refetch()}
+        load={async (signal) =>
+          (await apiFetch<{ rows: Term[] }>("/api/v1/mt/terms", { signal }))
+            .rows
+        }
+        columns={[
+          { ...fact<Term>("name", "Name", (r) => r.name), primary: true },
+          fact("scope", "Account", (r) => r.scopeLabel),
+          fact("level", "Level", (r) => label(r.scope_kind)),
+          fact("status", "Status", (r) => label(r.status)),
+          fact(
+            "from",
+            "Start date",
+            (r) => dateText(r.effective_from),
+            (r) => r.effective_from,
+          ),
+          fact(
+            "to",
+            "End date",
+            (r) => (r.effective_to ? dateText(r.effective_to) : "No end date"),
+            (r) => r.effective_to,
+          ),
+          fact(
+            "items",
+            "Conditions",
+            (r) => String(r.conditions.length),
+            (r) => r.conditions.length,
+          ),
+          fact("next", "Next step", (r) =>
+            r.status === "submitted"
+              ? "Review approval"
+              : r.status === "draft"
+                ? "Submit for approval"
+                : "Review terms",
+          ),
+        ]}
+        filters={[
+          { key: "status", label: "Status", value: (r) => label(r.status) },
+          { key: "scope", label: "Account", value: (r) => r.scopeLabel },
+          ...dateFilters<Term>((r) => r.effective_from),
+        ]}
+        actions={(r, open) =>
+          canEdit || canApprove ? (
+            <button type="button" className={action} onClick={open}>
+              Review
+            </button>
+          ) : null
+        }
+        detail={(t) => (
+          <article className={panel} key={t.id}>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-semibold">{t.name}</h2>
+                {t.attachment ? (
+                  <button
+                    type="button"
+                    className="my-2 text-sm underline underline-offset-4"
+                    onClick={() =>
+                      void downloadDocument(
+                        "/api/v1/mt/terms/document",
+                        t.id,
+                      ).catch(() => undefined)
+                    }
+                  >
+                    Download source · {t.attachment.filename}
+                  </button>
+                ) : null}
+                <p className="text-sm text-muted">
+                  {t.scopeLabel} · {label(t.scope_kind)} · {label(t.status)} ·{" "}
+                  {label(t.source)} data
+                </p>
+                <p className="text-sm text-muted">
+                  {dateText(t.effective_from)} →{" "}
+                  {t.effective_to ? dateText(t.effective_to) : "Open ended"}
+                </p>
+              </div>
+              {canApprove &&
+              t.status === "submitted" &&
+              t.requested_by !== userId ? (
+                <div className="flex gap-2">
+                  <button
+                    className={action}
+                    disabled={cmd.pending}
+                    onClick={() =>
+                      void cmd.run("/api/v1/mt/terms/approve", {
+                        id: t.id,
+                        note: "Reviewed account conditions",
+                      })
+                    }
+                  >
+                    Approve
+                  </button>
+                  <button
+                    className={action}
+                    disabled={cmd.pending}
+                    onClick={() =>
+                      void cmd.run("/api/v1/mt/terms/reject", {
+                        id: t.id,
+                        note: "Account conditions need revision",
+                      })
+                    }
+                  >
+                    Reject
+                  </button>
+                </div>
+              ) : null}
+              {canEdit && t.status === "draft" ? (
                 <button
-                  type="button"
-                  className="my-2 text-sm underline underline-offset-4"
+                  className={action}
+                  disabled={cmd.pending}
                   onClick={() =>
-                    void downloadDocument(
-                      "/api/v1/mt/terms/document",
-                      t.id,
-                    ).catch(() => undefined)
+                    void cmd.run("/api/v1/mt/terms/submit", { id: t.id })
                   }
                 >
-                  Download source · {t.attachment.filename}
+                  Submit for approval
                 </button>
               ) : null}
-              <p className="text-sm text-muted">
-                {t.scopeLabel} · {label(t.scope_kind)} · {label(t.status)} ·{" "}
-                {label(t.source)} data
-              </p>
-              <p className="text-sm text-muted">
-                {dateText(t.effective_from)} →{" "}
-                {t.effective_to ? dateText(t.effective_to) : "Open ended"}
-              </p>
             </div>
             {canApprove &&
-            t.status === "submitted" &&
+            t.status === "approved" &&
+            t.source === "sample" &&
             t.requested_by !== userId ? (
-              <div className="flex gap-2">
-                <button
-                  className={action}
-                  disabled={cmd.pending}
-                  onClick={() =>
-                    void cmd.run("/api/v1/mt/terms/approve", {
-                      id: t.id,
-                      note: "Reviewed account conditions",
-                    })
-                  }
-                >
-                  Approve
-                </button>
-                <button
-                  className={action}
-                  disabled={cmd.pending}
-                  onClick={() =>
-                    void cmd.run("/api/v1/mt/terms/reject", {
-                      id: t.id,
-                      note: "Account conditions need revision",
-                    })
-                  }
-                >
-                  Reject
-                </button>
-              </div>
+              <details className="mt-3">
+                <summary className="cursor-pointer text-sm underline">
+                  Schedule an end or replacement
+                </summary>
+                <div className="mt-3">
+                  <Form
+                    onSubmit={async (f) => {
+                      await cmd.run("/api/v1/mt/terms/end", {
+                        id: t.id,
+                        effectiveTo: iso(f, "end"),
+                        note: text(f, "reason"),
+                      });
+                    }}
+                  >
+                    <Field label="Effective until · future Manila date">
+                      <input
+                        name="end"
+                        type="date"
+                        required
+                        className={inputClass}
+                      />
+                    </Field>
+                    <Field label="Reason">
+                      <input name="reason" required className={inputClass} />
+                    </Field>
+                    <button className={action} disabled={cmd.pending}>
+                      Approve end of terms
+                    </button>
+                  </Form>
+                </div>
+              </details>
             ) : null}
-            {canEdit && t.status === "draft" ? (
-              <button
-                className={action}
-                disabled={cmd.pending}
-                onClick={() =>
-                  void cmd.run("/api/v1/mt/terms/submit", { id: t.id })
-                }
-              >
-                Submit for approval
-              </button>
-            ) : null}
-          </div>
-          {canApprove &&
-          t.status === "approved" &&
-          t.source === "sample" &&
-          t.requested_by !== userId ? (
-            <details className="mt-3">
-              <summary className="cursor-pointer text-sm underline">
-                Schedule an end or replacement
-              </summary>
-              <div className="mt-3">
-                <Form
-                  onSubmit={async (f) => {
-                    await cmd.run("/api/v1/mt/terms/end", {
-                      id: t.id,
-                      effectiveTo: iso(f, "end"),
-                      note: text(f, "reason"),
-                    });
-                  }}
-                >
-                  <Field label="Effective until · future Manila date">
-                    <input
-                      name="end"
-                      type="date"
-                      required
-                      className={inputClass}
-                    />
-                  </Field>
-                  <Field label="Reason">
-                    <input name="reason" required className={inputClass} />
-                  </Field>
-                  <button className={action} disabled={cmd.pending}>
-                    Approve end of terms
-                  </button>
-                </Form>
-              </div>
-            </details>
-          ) : null}
-          <ConditionRows
-            conditions={t.conditions.filter((l) => l.kind !== "price")}
-          />
-          <details className="mb-4 text-sm">
-            <summary className="cursor-pointer">
-              Account price list ·{" "}
-              {t.conditions.filter((l) => l.kind === "price").length} selling{" "}
-              {t.conditions.filter((l) => l.kind === "price").length === 1
-                ? "unit"
-                : "units"}
-            </summary>
             <ConditionRows
-              conditions={t.conditions.filter((l) => l.kind === "price")}
+              conditions={t.conditions.filter((l) => l.kind !== "price")}
             />
-          </details>
-          <details className="text-sm">
-            <summary className="cursor-pointer">Approval history</summary>
-            {t.events.map((e, i) => (
-              <p key={i} className="mt-2">
-                {dateText(e.created_at)} · {e.actor_name ?? "Account team"} ·{" "}
-                {label(e.action)} · {e.note}
-              </p>
-            ))}
-          </details>
-        </article>
-      ))}
-      {query.data?.rows.length === 0 ? (
-        <Notice>
-          No account terms yet. Propose a sample agreement to start.
-        </Notice>
-      ) : null}
+            <details className="mb-4 text-sm">
+              <summary className="cursor-pointer">
+                Account price list ·{" "}
+                {t.conditions.filter((l) => l.kind === "price").length} selling{" "}
+                {t.conditions.filter((l) => l.kind === "price").length === 1
+                  ? "unit"
+                  : "units"}
+              </summary>
+              <ConditionRows
+                conditions={t.conditions.filter((l) => l.kind === "price")}
+              />
+            </details>
+            <details className="text-sm">
+              <summary className="cursor-pointer">Approval history</summary>
+              {t.events.map((e, i) => (
+                <p key={i} className="mt-2">
+                  {dateText(e.created_at)} · {e.actor_name ?? "Account team"} ·{" "}
+                  {label(e.action)} · {e.note}
+                </p>
+              ))}
+            </details>
+          </article>
+        )}
+      />
     </div>
   );
 }

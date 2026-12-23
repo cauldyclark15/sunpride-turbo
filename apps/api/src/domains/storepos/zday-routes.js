@@ -253,7 +253,11 @@ export function installZday(router, platform) {
         CASH_KINDS.map(async (k) => ({
           kind: k,
           label: CASH_KIND_LABELS[k],
-          reasons: await cashReasonsFor(c.db, actor.organizationId ?? "sunpride", k),
+          reasons: await cashReasonsFor(
+            c.db,
+            actor.organizationId ?? "sunpride",
+            k,
+          ),
         })),
       ),
     };
@@ -310,6 +314,7 @@ export function installZday(router, platform) {
       await requireCapability({ db, actor }, "van.read");
       await requireOffice(db, actor);
       const q = c.url.searchParams;
+      const complete = q.get("all") === "1";
       const to = q.get("to") ? date(q.get("to")) : today();
       const from = q.get("from")
         ? date(q.get("from"))
@@ -329,34 +334,36 @@ export function installZday(router, platform) {
           (select count(*)::int from store_reversals v join store_shifts h on h.id=v.shift_id where h.till_day_id=d.id and v.status='pending') as pending_reversals,
           z.id as z_id,z.doc_number as z_doc,z.z_counter
           from store_till_days d join store_registers r on r.id=d.register_id join inventory_locations l on l.id=r.location_id left join store_z_readings z on z.till_day_id=d.id
-          where d.business_date between ${from}::date and ${to}::date and (${sc.all} or l.org_unit_id in ${db(sc.ids)}) and (${registerId}::uuid is null or d.register_id=${registerId})
-          order by d.business_date desc,r.name limit 501`;
+          where (${complete} or d.business_date between ${from}::date and ${to}::date) and (${sc.all} or l.org_unit_id in ${db(sc.ids)}) and (${registerId}::uuid is null or d.register_id=${registerId})
+          order by d.business_date desc,r.name,d.id limit ${complete ? null : 501}`;
       return {
         from,
         to,
-        truncated: rows.length > 500,
-        days: rows.slice(0, 500).map((/** @type {any} */ d) => ({
-          id: d.id,
-          registerId: d.register_id,
-          registerName: d.register_name,
-          terminal: d.terminal_code,
-          storeName: d.store_name,
-          businessDate: d.business_date,
-          status: d.status,
-          number: d.doc_number,
-          sessions: d.sessions,
-          openSessions: d.open_sessions,
-          pendingReversals: d.pending_reversals,
-          netSalesCentavos: d.net_sales,
-          zId: d.z_id,
-          zNumber: d.z_doc,
-          zCounter: d.z_counter == null ? null : Number(d.z_counter),
-          canZ:
-            (d.status === "open" || d.status === "closing") &&
-            d.open_sessions === 0 &&
-            d.pending_reversals === 0 &&
-            d.sessions > 0,
-        })),
+        truncated: !complete && rows.length > 500,
+        days: (complete ? rows : rows.slice(0, 500)).map(
+          (/** @type {any} */ d) => ({
+            id: d.id,
+            registerId: d.register_id,
+            registerName: d.register_name,
+            terminal: d.terminal_code,
+            storeName: d.store_name,
+            businessDate: d.business_date,
+            status: d.status,
+            number: d.doc_number,
+            sessions: d.sessions,
+            openSessions: d.open_sessions,
+            pendingReversals: d.pending_reversals,
+            netSalesCentavos: d.net_sales,
+            zId: d.z_id,
+            zNumber: d.z_doc,
+            zCounter: d.z_counter == null ? null : Number(d.z_counter),
+            canZ:
+              (d.status === "open" || d.status === "closing") &&
+              d.open_sessions === 0 &&
+              d.pending_reversals === 0 &&
+              d.sessions > 0,
+          }),
+        ),
       };
     }),
   );
@@ -477,6 +484,7 @@ export function installZday(router, platform) {
       const actor = await currentActor(db, c.actor);
       await requireOffice(db, actor);
       const q = c.url.searchParams;
+      const complete = q.get("all") === "1";
       const to = q.get("to") ? date(q.get("to")) : today();
       const from = q.get("from")
         ? date(q.get("from"))
@@ -484,21 +492,23 @@ export function installZday(router, platform) {
       const sc = await scopeIds(db, actor);
       const registerId = q.get("registerId") ? uuid(q.get("registerId")) : null;
       const typed =
-        await db`select z.* from store_z_readings z join store_registers r on r.id=z.register_id join inventory_locations l on l.id=r.location_id where z.business_date between ${from}::date and ${to}::date and (${sc.all} or l.org_unit_id in ${db(sc.ids)}) and (${registerId}::uuid is null or z.register_id=${registerId}) order by z.business_date desc,z.z_counter desc limit 501`;
+        await db`select z.* from store_z_readings z join store_registers r on r.id=z.register_id join inventory_locations l on l.id=r.location_id where (${complete} or z.business_date between ${from}::date and ${to}::date) and (${sc.all} or l.org_unit_id in ${db(sc.ids)}) and (${registerId}::uuid is null or z.register_id=${registerId}) order by z.business_date desc,z.z_counter desc,z.id desc limit ${complete ? null : 501}`;
       const legacy =
-        await db`select x.id,x.register_id,x.sequence::text,x.snapshot,x.captured_at from store_reads x join store_registers r on r.id=x.register_id join inventory_locations l on l.id=r.location_id where x.kind='z' and not exists(select 1 from store_z_readings z where z.read_id=x.id) and x.snapshot->>'date' between ${from} and ${to} and (${sc.all} or l.org_unit_id in ${db(sc.ids)}) and (${registerId}::uuid is null or x.register_id=${registerId}) order by x.captured_at desc limit 501`;
+        await db`select x.id,x.register_id,x.sequence::text,x.snapshot,x.captured_at from store_reads x join store_registers r on r.id=x.register_id join inventory_locations l on l.id=r.location_id where x.kind='z' and not exists(select 1 from store_z_readings z where z.read_id=x.id) and (${complete} or x.snapshot->>'date' between ${from} and ${to}) and (${sc.all} or l.org_unit_id in ${db(sc.ids)}) and (${registerId}::uuid is null or x.register_id=${registerId}) order by x.captured_at desc,x.id desc limit ${complete ? null : 501}`;
       return {
-        readings: typed.slice(0, 500).map(zView),
-        legacy: legacy.slice(0, 500).map((/** @type {any} */ x) => ({
-          legacy: true,
-          id: x.id,
-          readId: x.id,
-          registerId: x.register_id,
-          zCounter: Number(x.sequence),
-          businessDate: x.snapshot.date,
-          netSalesCentavos: money(x.snapshot.salesCentavos),
-          typed: false,
-        })),
+        readings: (complete ? typed : typed.slice(0, 500)).map(zView),
+        legacy: (complete ? legacy : legacy.slice(0, 500)).map(
+          (/** @type {any} */ x) => ({
+            legacy: true,
+            id: x.id,
+            readId: x.id,
+            registerId: x.register_id,
+            zCounter: Number(x.sequence),
+            businessDate: x.snapshot.date,
+            netSalesCentavos: money(x.snapshot.salesCentavos),
+            typed: false,
+          }),
+        ),
       };
     }),
   );

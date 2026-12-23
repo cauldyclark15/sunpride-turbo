@@ -74,21 +74,28 @@ describe("Receive queue", () => {
       createElement(ReceiveQueueView, {
         data: queue,
         onOpenTransfer: vi.fn(),
+        onOpenLoadIn: vi.fn(),
         onUnplanned: vi.fn(),
       }),
     );
     expect(html).toContain("Add delivery");
     expect(html).not.toContain("Unplanned delivery");
-    expect(html.indexOf("Add delivery")).toBeLessThan(html.indexOf("Expected deliveries"));
+    expect(html.indexOf("Add delivery")).toBeLessThan(
+      html.indexOf("Expected deliveries"),
+    );
     expect(html).toContain("TRF-CEB-261106-0012");
-    expect(html).toContain("Cebu main depot → Mandaue store");
-    expect(html).toContain("driver Juan Dela Cruz");
+    expect(html).toContain("From");
+    expect(html).toContain("Cebu main depot");
+    expect(html).toContain("To");
+    expect(html).toContain("Mandaue store");
+    expect(html).toContain("Driver");
+    expect(html).toContain("Juan Dela Cruz");
     expect(html).toContain("ABC 1234");
     expect(html).toContain("In transit");
-    expect(html).toContain("Van ABC-1234 is back");
+    expect(html).toContain("Van ABC-1234");
     expect(html).toContain("Receive truck stock");
     expect(html).toContain("See difference");
-    expect(html).toContain("waiting for a supervisor");
+    expect(html).toContain("Difference");
     expect(html).toContain("No purchase orders are linked yet.");
   });
   it("reads the queue from the API store", () => {
@@ -161,7 +168,9 @@ describe("Receive grid for a transfer", () => {
     );
     // EDGE-030 (r6): an auto-accepted over must not be promised to a supervisor.
     expect(html).not.toContain("only after a supervisor decides");
-    expect(html).toContain("Inside the allowed difference it is added to your stock at once");
+    expect(html).toContain(
+      "Inside the allowed difference it is added to your stock at once",
+    );
     expect(html).toContain("recorded as over");
     expect(html).toContain("This batch goes On hold, it is not refused.");
   });

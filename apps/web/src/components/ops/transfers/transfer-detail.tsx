@@ -7,15 +7,10 @@ import { apiFetch, useApi, useMutate } from "@/lib/api";
 import { usePermissions } from "@/lib/auth";
 import { DocNumber } from "../doc-number";
 import { Peso } from "../peso";
-import { QtyCasesPieces } from "../qty-cases-pieces";
+import { TransferDocumentTables } from "./transfer-document-tables";
 import { ReceiveTransfer } from "../receive/receive-transfer";
 import { StatusPill } from "../status-pill";
-import {
-  daysToExpiry,
-  nextStep,
-  type Transfer,
-  type TransferStatus,
-} from "./transfer-model";
+import { nextStep, type Transfer, type TransferStatus } from "./transfer-model";
 import { useIntent } from "./use-intent";
 import { VarianceResolution } from "./variance-resolution";
 
@@ -211,28 +206,7 @@ export function TransferDetailView({
       {panel}
 
       <Card label="Lines" count={transfer.lines.length} flush>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[720px] text-sm">
-            <thead className="text-left text-xs uppercase text-muted">
-              <tr>
-                <th className="px-4 py-2">Product</th>
-                <Num>Asked</Num>
-                <Num>Approved</Num>
-                <Num>Sent</Num>
-                <Num>Good</Num>
-                <Num>On hold</Num>
-                <Num>Damaged</Num>
-                <Num>Short</Num>
-                <Num>Over</Num>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-separator">
-              {transfer.lines.map((l) => (
-                <LineRows key={l.id} l={l} />
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <TransferDocumentTables transfer={transfer} />
       </Card>
 
       {transfer.resolutions?.length ? (
@@ -256,9 +230,6 @@ export function TransferDetailView({
   );
 }
 
-const Num = ({ children }: { children: ReactNode }) => (
-  <th className="px-2 py-2 text-right">{children}</th>
-);
 function Fact({ label, value }: { label: string; value: string | null }) {
   return (
     <div className="flex gap-2">
@@ -267,83 +238,6 @@ function Fact({ label, value }: { label: string; value: string | null }) {
     </div>
   );
 }
-function LineRows({ l }: { l: Transfer["lines"][number] }) {
-  const q = (n: number) => (
-    <td className="px-2 py-2 text-right tabular-nums">
-      {n ? <QtyCasesPieces base={n} basePerCase={l.basePerCase} /> : "—"}
-    </td>
-  );
-  return (
-    <>
-      <tr>
-        <td className="px-4 py-2 font-medium">{l.name}</td>
-        {q(l.requestedBase)}
-        {q(l.approvedBase)}
-        {q(l.dispatchedBase)}
-        {q(l.receivedGoodBase)}
-        {q(l.receivedHoldBase)}
-        {q(l.receivedDamagedBase)}
-        <td className="px-2 py-2 text-right tabular-nums text-danger">
-          {l.shortBase ? (
-            <QtyCasesPieces base={l.shortBase} basePerCase={l.basePerCase} />
-          ) : (
-            "—"
-          )}
-        </td>
-        <td className="px-2 py-2 text-right tabular-nums text-warning">
-          {l.overBase ? (
-            <QtyCasesPieces base={l.overBase} basePerCase={l.basePerCase} />
-          ) : (
-            "—"
-          )}
-        </td>
-      </tr>
-      {l.allocations
-        .filter((a) => a.batch)
-        .map((a) => {
-          const days = daysToExpiry(a.expiresAt);
-          return (
-            <tr key={a.id} className="text-xs text-muted">
-              <td className="px-4 pb-2 pl-8">
-                Batch {a.batch}
-                {days != null ? ` (${days} days)` : ""}
-                {a.held ? " · On hold" : ""}
-              </td>
-              <td />
-              <td />
-              <td className="px-2 pb-2 text-right">
-                <QtyCasesPieces
-                  base={a.dispatchedBase}
-                  basePerCase={l.basePerCase}
-                />
-              </td>
-              <td className="px-2 pb-2 text-right">
-                <QtyCasesPieces
-                  base={a.receivedGoodBase}
-                  basePerCase={l.basePerCase}
-                />
-              </td>
-              <td className="px-2 pb-2 text-right">
-                <QtyCasesPieces
-                  base={a.receivedHoldBase}
-                  basePerCase={l.basePerCase}
-                />
-              </td>
-              <td className="px-2 pb-2 text-right">
-                <QtyCasesPieces
-                  base={a.receivedDamagedBase}
-                  basePerCase={l.basePerCase}
-                />
-              </td>
-              <td />
-              <td />
-            </tr>
-          );
-        })}
-    </>
-  );
-}
-
 const SIMPLE = ["approve", "pick", "dispatch", "cancel"] as const;
 
 /** Container: loads one document and runs its commands. Receive and decide open their own panels. */

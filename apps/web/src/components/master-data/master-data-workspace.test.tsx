@@ -16,7 +16,14 @@ function storeWith(path: string, data: unknown) {
     role: "super_admin",
     scopeUnitIds: [],
   });
-  store.setData(["setup", path, args], data);
+  store.setData(
+    [
+      "setup",
+      path,
+      path === "catalog/products/list" ? { allPages: true } : args,
+    ],
+    data,
+  );
   return store;
 }
 const render = (store: ApiStore, node: React.ReactNode) =>
@@ -50,26 +57,29 @@ describe("master data using the real API hooks", () => {
           conversions: [],
         },
       ],
-      isDone: false,
-      continueCursor: "next-page",
+      isDone: true,
+      continueCursor: "",
     });
     const html = render(store, createElement(MasterDataWorkspace));
     expect(html).toContain("1 case = 24 pcs");
     expect(html).toContain("Sample meat");
-    expect(html).not.toContain("private-product-id");
+    expect(html).not.toContain(">private-product-id<");
     expect(html).not.toContain("₱0");
-    expect(html).toContain("Search products by name or code");
-    expect(html).toContain("Master data pages");
-    expect(html).toContain("Export CSV");
+    expect(html).toContain("Search products");
+    expect(html).toContain('data-testid="list-pages"');
+    expect(html).toContain("Download");
     // Add product sits in the header row, before the table
     expect(html).toMatch(/data-testid="list-add"[^>]*>.*Add product/);
-    expect(html).toContain('data-testid="list-compact"');
-    expect(html.indexOf("list-add")).toBeLessThan(html.indexOf("list-compact"));
+    expect(html).toContain('data-testid="list-table"');
+    expect(html.indexOf("list-add")).toBeLessThan(html.indexOf("list-table"));
     // a visible Edit on the row; no repeated price jargon, no intro paragraph
     expect(html).toMatch(/aria-label="Edit Sample meat"[^>]*>Edit<\/button>/);
     expect(html).not.toContain("Governed price");
     expect(html).not.toContain("governed price lists");
-    expect(html).toContain("No price yet");
+    expect(html).toContain("Price list");
+    expect(html).toContain("Not set");
+    expect(html).toContain("Date added");
+    expect(html).toContain("Review prices");
     // phone: ListPage rows become cards; no sideways-scrolling <table>
     expect(html).not.toContain("<table");
   });

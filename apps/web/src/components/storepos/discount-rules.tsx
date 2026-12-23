@@ -3,6 +3,7 @@ import { formatDateTime } from "../../lib/format";
 
 import { useState, type FormEvent } from "react";
 import { mutate, useApi, useLive } from "../../lib/api";
+import { TillBuildsTable } from "./till-builds-table";
 
 /**
  * IP-SCPWD-CAP: two office settings that belong to the store tills, on one screen.
@@ -379,63 +380,7 @@ export function LegacyZCard({
       >
         {data.summary.advice}
       </p>
-      {data.devices.length ? (
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <caption className="sr-only">
-              Tills and the app build each is on
-            </caption>
-            <thead className="text-left text-xs uppercase text-muted">
-              <tr>
-                <th className="py-2 pr-3">Till</th>
-                <th className="py-2 pr-3">Person</th>
-                <th className="py-2 pr-3">App build</th>
-                <th className="py-2 pr-3">Last seen</th>
-                <th className="py-2 pr-3">Old way used (30 days)</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.devices.map((d) => (
-                <tr key={d.deviceId} className="border-t border-separator">
-                  <td className="py-2 pr-3">
-                    {d.store ?? "No store"}
-                    <span className="block text-xs text-muted">
-                      {d.register ?? d.tag}
-                    </span>
-                  </td>
-                  <td className="py-2 pr-3">{d.person}</td>
-                  <td
-                    className={`py-2 pr-3 ${d.needsUpdate ? "font-semibold text-[#B45309]" : ""}`}
-                  >
-                    {d.stateWords}
-                    {d.needsUpdate ? (
-                      <span className="block text-xs">Needs an update</span>
-                    ) : null}
-                  </td>
-                  <td className="py-2 pr-3">
-                    {when(d.lastSeenAt)}
-                    {d.quiet ? (
-                      <span className="block text-xs text-muted">
-                        Quiet for {data.quietDays}+ days
-                      </span>
-                    ) : null}
-                  </td>
-                  <td className="py-2 pr-3">
-                    {d.legacyZ30d}
-                    {d.lastLegacyZ ? (
-                      <span className="block text-xs text-muted">
-                        last {when(d.lastLegacyZ)}
-                      </span>
-                    ) : null}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        <p className="text-sm text-muted">No store tills are set up yet.</p>
-      )}
+      <TillBuildsTable data={data} />
       {data.canManage ? (
         <form
           data-telemetry-id="storepos_discount_rules_3"

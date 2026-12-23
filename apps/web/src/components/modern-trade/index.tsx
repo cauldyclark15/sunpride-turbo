@@ -4,7 +4,14 @@ import { useUrlTab } from "../../lib/use-url-tab";
 import { formatDate } from "../../lib/format";
 import { useApi, useLive } from "../../lib/api";
 import { usePermissions, useSession } from "../../lib/auth/session";
-import type { DeductionType, Options } from "./model";
+import type { Options } from "./model";
+import {
+  MappingTable,
+  DeductionTypeTable,
+  BranchMappingTable,
+  PortalAccessTable,
+  type SettingsData,
+} from "./settings-tables";
 import { IntakeConsole } from "./intake";
 import { TradeTerms } from "./terms";
 import { DeductionWorkspace } from "./deductions";
@@ -13,7 +20,6 @@ import {
   Form,
   Notice,
   action,
-  dateText,
   inputClass,
   iso,
   panel,
@@ -130,35 +136,7 @@ function Settings({ options }: { options: Options }) {
         {saved.text}
       </p>
     ) : null;
-  const query = useApi<{
-    types: DeductionType[];
-    stores: {
-      outlet_id: string;
-      outlet_name: string;
-      customer_id: string;
-      customer_name: string;
-    }[];
-    externalUsers: {
-      id: string;
-      name: string;
-      email: string;
-      access: {
-        kind: string;
-        key: string;
-        current?: boolean;
-        from?: number;
-        to?: number | null;
-      } | null;
-    }[];
-    profiles: {
-      id: string;
-      account_key: string;
-      format: string;
-      columns: Record<string, string>;
-      effective_from: string;
-      effective_to: string | null;
-    }[];
-  }>(["mt", "settings"], "/api/v1/mt/settings");
+  const query = useApi<SettingsData>(["mt", "settings"], "/api/v1/mt/settings");
   const { can } = usePermissions();
   return (
     <div className="grid gap-5">
@@ -231,13 +209,11 @@ function Settings({ options }: { options: Options }) {
           </button>
         </Form>
         {savedNote("parser")}
-        {query.data?.profiles.map((p) => (
-          <p className="mt-3 text-sm text-muted" key={p.id}>
-            {p.account_key} · {p.format.toUpperCase()} · from{" "}
-            {dateText(p.effective_from)}
-            {p.effective_to ? ` until ${dateText(p.effective_to)}` : ""}
-          </p>
-        ))}
+        <MappingTable
+          data={query.data ?? null}
+          error={query.error?.userMessage}
+          onRetry={() => void query.refetch()}
+        />
       </section>
       <section className={panel}>
         <h2 className="mb-4 font-semibold">Deduction types & follow-up SLA</h2>
@@ -286,14 +262,11 @@ function Settings({ options }: { options: Options }) {
           </button>
         </Form>
         {savedNote("type")}
-        <ul className="mt-4 grid gap-2 text-sm">
-          {query.data?.types.map((t) => (
-            <li key={t.id}>
-              {t.label} · {t.sla_days} days · {dateText(t.effective_from)}
-              {t.effective_to ? ` → ${dateText(t.effective_to)}` : ""}
-            </li>
-          ))}
-        </ul>
+        <DeductionTypeTable
+          data={query.data ?? null}
+          error={query.error?.userMessage}
+          onRetry={() => void query.refetch()}
+        />
       </section>
       <section className={panel}>
         <h2 className="mb-2 font-semibold">Branch adapter mappings</h2>
@@ -350,6 +323,7 @@ function Settings({ options }: { options: Options }) {
           </button>
         </Form>
         {savedNote("binding")}
+        <BranchMappingTable rows={options.bindings} />
       </section>
       {can("admin.manage") ? (
         <section className={panel}>
@@ -426,6 +400,11 @@ function Settings({ options }: { options: Options }) {
           </Form>
           {savedNote("access")}
           {errorNote("access")}
+          <PortalAccessTable
+            data={query.data ?? null}
+            error={query.error?.userMessage}
+            onRetry={() => void query.refetch()}
+          />
           <p className="mt-3 text-sm text-muted">
             The portal is at /portal/login. Customer identities have no employee
             profile or office permissions. Sample passwords are written only to

@@ -1,7 +1,9 @@
 "use client";
 
-import { Card, Notice, PageHeader, CompactQueueRow } from "@sunpride/ui";
-import { ItemDetails, VisualSummary } from "../visual-summary";
+import { RecordTable, fact } from "../../list-page/record-table";
+import { formatDate } from "../../../lib/format";
+import { Notice, PageHeader } from "@sunpride/ui";
+import { VisualSummary } from "../visual-summary";
 import { useRef, useState } from "react";
 import { apiFetch, useApi, useLive, useMutate } from "@/lib/api";
 import {
@@ -62,21 +64,19 @@ export function BadOrders({
   /** Uploads the photo bytes and returns its SHA-256. Defaults to the office upload route (purpose disposition-photo). */
   uploadPhoto?: (file: File) => Promise<string>;
 }) {
-  const [status, setStatus] = useState<
-    "requested" | "posted" | "rejected" | "all"
-  >("requested");
+  const status = "all";
+  const read = (signal?: AbortSignal) =>
+    apiFetch<DispositionQueue>("/api/v1/inventory/dispositions", {
+      signal,
+      query: { status },
+    });
   const data = useApi<DispositionQueue>(
     ["inventory", "dispositions", { status }],
-    ({ signal }) =>
-      apiFetch<DispositionQueue>("/api/v1/inventory/dispositions", {
-        signal,
-        query: { status },
-      }),
+    ({ signal }) => read(signal),
   );
   useLive(["inventory"], [["inventory", "dispositions"]]);
   const write = useMutate();
   const keys = useRef(new Map<string, string>());
-  const [open, setOpen] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   async function run(action: string, body: Record<string, unknown>) {
     if (write.pending) return false;
@@ -136,99 +136,158 @@ export function BadOrders({
         }))}
       />
 
-      <Card label="Needs approval">
-        <div className="mb-3 flex gap-1" role="group" aria-label="Show">
-          {(["requested", "posted", "rejected", "all"] as const).map((s) => (
+      <RecordTable<DispositionRequest>
+        id="bad-order-requests"
+        noun={{ one: "request", many: "requests" }}
+        rows={data.error ? null : (q?.requests ?? null)}
+        rowKey={(r) => r.id}
+        load={async (signal) => (await read(signal)).requests}
+        error={data.error?.userMessage}
+        onRetry={() => void data.refetch()}
+        columns={[
+          {
+            ...fact<DispositionRequest>("name", "Product", (r) => r.name),
+            primary: true,
+          },
+          fact("code", "Code", (r) => r.code),
+          fact("number", "Request", (r) => r.number),
+          fact("location", "Location", (r) => r.locationName ?? "Not set"),
+          fact("batch", "Batch", (r) => r.lotNumber ?? "No batch"),
+          fact("status", "Status", (r) => r.status),
+          fact("decision", "Requested action", (r) => r.decisionLabel),
+          fact(
+            "quantity",
+            "Quantity",
+            (r) => r.quantity.display,
+            (r) => r.quantity.base,
+          ),
+          fact(
+            "value",
+            "Value",
+            (r) => formatPeso(r.valueCentavos),
+            (r) => r.valueCentavos,
+          ),
+          fact(
+            "date",
+            "Requested on",
+            (r) => formatDate(r.requestedAt),
+            (r) => r.requestedAt,
+          ),
+          fact("responsible", "Approval", (r) => approvalHint(r, formatPeso)),
+          fact("next", "Next step", (r) =>
+            r.needsPhoto
+              ? "Add a photo"
+              : r.status === "requested"
+                ? "Review request"
+                : "View decision",
+          ),
+        ]}
+        filters={[
+          { key: "status", label: "Status", value: (r) => r.status },
+          {
+            key: "location",
+            label: "Location",
+            value: (r) => r.locationName ?? "Not set",
+          },
+          {
+            key: "decision",
+            label: "Requested action",
+            value: (r) => r.decisionLabel,
+          },
+        ]}
+        actions={(r, openDetail) =>
+          r.canDecide ? (
             <button
-              key={s}
               type="button"
-              aria-pressed={status === s}
-              onClick={() => setStatus(s)}
-              className={`min-h-12 rounded-xl border px-4 text-sm ${status === s ? "border-blue-600 bg-blue-50 text-blue-700" : "border-gray-300"}`}
+              className="min-h-11 rounded-lg border border-border px-4"
+              onClick={openDetail}
             >
-              {
-                {
-                  requested: "Waiting",
-                  posted: "Done",
-                  rejected: "Declined",
-                  all: "All",
-                }[s]
-              }
+              Review
             </button>
-          ))}
-        </div>
-        {q?.requests.length ? (
-          <ul className="divide-y divide-gray-100">
-            {q.requests.map((r) => (
-              <RequestRow
-                key={r.id}
-                r={r}
-                pending={write.pending}
-                onDecide={(verdict, note) =>
-                  run("dispositions/decide", {
-                    dispositionId: r.id,
-                    verdict,
-                    note,
-                  })
-                }
-              />
-            ))}
-          </ul>
-        ) : (
-          <p className="py-6 text-center text-gray-500">
-            {data.isLoading ? "Loading…" : "Nothing here."}
-          </p>
+          ) : null
+        }
+        detail={(r) => (
+          <RequestRow
+            r={r}
+            pending={write.pending}
+            onDecide={(verdict, note) =>
+              run("dispositions/decide", { dispositionId: r.id, verdict, note })
+            }
+          />
         )}
-      </Card>
-
-      <Card label="Stock waiting">
-        {q?.waiting.length ? (
-          <ul className="divide-y divide-gray-100">
-            {q.waiting.map((w) => {
-              const id = `${w.productId}:${w.locationId}:${w.lotId ?? ""}:${w.status}`;
-              return (
-                <li key={id} className="py-3">
-                  <CompactQueueRow
-                    name={w.name}
-                    meta={`${w.locationName ?? w.code} · ${w.quantity.display}`}
-                    amount={<Peso centavos={w.valueCentavos} />}
-                    age={w.statusLabel}
-                    action={
-                      <button
-                        type="button"
-                        className="h-8 rounded-[10px] border border-border px-3 text-[13px]"
-                        onClick={() => setOpen(open === id ? null : id)}
-                      >
-                        Decide
-                      </button>
-                    }
-                  />
-                  {open === id ? (
-                    <RequestForm
-                      w={w}
-                      pending={write.pending}
-                      uploadPhoto={uploadPhoto}
-                      onSend={async (body) => {
-                        if (await run("dispositions/request", body))
-                          setOpen(null);
-                      }}
-                    />
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
-        ) : (
-          <p className="py-6 text-center text-gray-500">
-            {data.isLoading ? "Loading…" : "No bad stock is waiting. Nice."}
-          </p>
+      />
+      <RecordTable<WaitingStock>
+        id="bad-stock"
+        noun={{ one: "stock row", many: "stock rows" }}
+        rows={data.error ? null : (q?.waiting ?? null)}
+        rowKey={(r) =>
+          `${r.productId}:${r.locationId}:${r.lotId ?? ""}:${r.status}`
+        }
+        load={async (signal) => (await read(signal)).waiting}
+        error={data.error?.userMessage}
+        onRetry={() => void data.refetch()}
+        columns={[
+          {
+            ...fact<WaitingStock>("name", "Product", (r) => r.name),
+            primary: true,
+          },
+          fact("code", "Code", (r) => r.code),
+          fact("location", "Location", (r) => r.locationName ?? "Not set"),
+          fact("batch", "Batch", (r) => r.lotNumber ?? "No batch"),
+          fact("status", "Status", (r) => r.statusLabel),
+          fact("unit", "Unit", (r) => r.units.baseCode),
+          fact(
+            "quantity",
+            "Quantity",
+            (r) => r.quantity.display,
+            (r) => r.quantity.base,
+          ),
+          fact(
+            "value",
+            "Value",
+            (r) => formatPeso(r.valueCentavos),
+            (r) => r.valueCentavos,
+          ),
+          fact(
+            "expiry",
+            "Expiry",
+            (r) =>
+              r.expiresAt == null ? "No expiry" : formatDate(r.expiresAt),
+            (r) => r.expiresAt,
+          ),
+          fact("next", "Next step", () => "Decide what happens to this stock"),
+        ]}
+        filters={[
+          { key: "status", label: "Status", value: (r) => r.statusLabel },
+          {
+            key: "location",
+            label: "Location",
+            value: (r) => r.locationName ?? "Not set",
+          },
+        ]}
+        actions={(_r, openDetail) => (
+          <button
+            type="button"
+            className="min-h-11 rounded-lg border border-border px-4"
+            onClick={openDetail}
+          >
+            Decide
+          </button>
         )}
-      </Card>
+        detail={(w) => (
+          <RequestForm
+            w={w}
+            pending={write.pending}
+            uploadPhoto={uploadPhoto}
+            onSend={(body) => run("dispositions/request", body)}
+          />
+        )}
+      />
     </div>
   );
 }
 
-function RequestRow({
+export function RequestRow({
   r,
   pending,
   onDecide,
@@ -239,101 +298,93 @@ function RequestRow({
 }) {
   const [note, setNote] = useState("");
   return (
-    <li>
-      <ItemDetails
-        name={r.name}
-        meta={r.decisionLabel}
-        amount={<Peso centavos={r.valueCentavos} />}
-        age={r.status}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <div className="font-medium">
-              {r.name}{" "}
-              <span className="text-gray-500">· {r.decisionLabel}</span>
-            </div>
-            <div className="text-xs text-gray-500">
-              <DocNumber value={r.number} /> · {r.fromStatusLabel} ·{" "}
-              {r.locationName}
-              {r.lotNumber ? ` · Batch ${r.lotNumber}` : ""}
-            </div>
-            <div className="text-xs text-gray-500">
-              {approvalHint(r, formatPeso)}
-            </div>
-            {r.note ? <div className="text-sm">{r.note}</div> : null}
-            {r.supplierRef ? (
-              <div className="text-sm">Return slip {r.supplierRef}</div>
-            ) : null}
-            {r.decisionNote ? (
-              <div className="text-sm text-gray-600">
-                Decision: {r.decisionNote}
-              </div>
-            ) : null}
+    <div className="grid gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div className="font-medium">
+            {r.name} <span className="text-gray-500">· {r.decisionLabel}</span>
           </div>
-          <div className="text-right">
-            <div>
-              <QtyCasesPieces base={r.quantity.base} />
-            </div>
-            <div className="text-sm">
-              <Peso centavos={r.valueCentavos} />
-            </div>
+          <div className="text-xs text-gray-500">
+            <DocNumber value={r.number} /> · {r.fromStatusLabel} ·{" "}
+            {r.locationName}
+            {r.lotNumber ? ` · Batch ${r.lotNumber}` : ""}
           </div>
-          <StatusPill
-            state={
-              r.status === "requested"
-                ? "requested"
-                : r.status === "posted"
-                  ? "posted"
-                  : r.status === "rejected"
-                    ? "rejected"
-                    : "approved"
-            }
-          />
-        </div>
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          {r.photoUrls.map((u) => (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              key={u}
-              src={u}
-              alt="Photo of the stock"
-              className="h-16 w-16 rounded-lg border border-gray-200 object-cover"
-            />
-          ))}
-          {r.needsPhoto ? (
-            <span className="text-sm text-red-700">
-              Needs a photo before it can be approved.
-            </span>
+          <div className="text-xs text-gray-500">
+            {approvalHint(r, formatPeso)}
+          </div>
+          {r.note ? <div className="text-sm">{r.note}</div> : null}
+          {r.supplierRef ? (
+            <div className="text-sm">Return slip {r.supplierRef}</div>
+          ) : null}
+          {r.decisionNote ? (
+            <div className="text-sm text-gray-600">
+              Decision: {r.decisionNote}
+            </div>
           ) : null}
         </div>
-        {r.canDecide ? (
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <input
-              className="min-h-12 min-w-[14rem] flex-1 rounded-xl border border-gray-300 px-3"
-              placeholder="Note (needed to decline)"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-            />
-            <button
-              type="button"
-              disabled={pending || r.needsPhoto}
-              className="min-h-12 rounded-xl bg-orange-600 px-5 font-medium text-white disabled:opacity-50"
-              onClick={() => onDecide("approve", note)}
-            >
-              Approve
-            </button>
-            <button
-              type="button"
-              disabled={pending || !note.trim()}
-              className="min-h-12 rounded-xl border border-gray-300 px-5 disabled:opacity-50"
-              onClick={() => onDecide("reject", note)}
-            >
-              Decline
-            </button>
+        <div className="text-right">
+          <div>
+            <QtyCasesPieces base={r.quantity.base} />
           </div>
+          <div className="text-sm">
+            <Peso centavos={r.valueCentavos} />
+          </div>
+        </div>
+        <StatusPill
+          state={
+            r.status === "requested"
+              ? "requested"
+              : r.status === "posted"
+                ? "posted"
+                : r.status === "rejected"
+                  ? "rejected"
+                  : "approved"
+          }
+        />
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        {r.photoUrls.map((u) => (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            key={u}
+            src={u}
+            alt="Photo of the stock"
+            className="h-16 w-16 rounded-lg border border-gray-200 object-cover"
+          />
+        ))}
+        {r.needsPhoto ? (
+          <span className="text-sm text-red-700">
+            Needs a photo before it can be approved.
+          </span>
         ) : null}
-      </ItemDetails>
-    </li>
+      </div>
+      {r.canDecide ? (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <input
+            className="min-h-12 min-w-[14rem] flex-1 rounded-xl border border-gray-300 px-3"
+            placeholder="Note (needed to decline)"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+          />
+          <button
+            type="button"
+            disabled={pending || r.needsPhoto}
+            className="min-h-12 rounded-xl bg-orange-600 px-5 font-medium text-white disabled:opacity-50"
+            onClick={() => onDecide("approve", note)}
+          >
+            Approve
+          </button>
+          <button
+            type="button"
+            disabled={pending || !note.trim()}
+            className="min-h-12 rounded-xl border border-gray-300 px-5 disabled:opacity-50"
+            onClick={() => onDecide("reject", note)}
+          >
+            Decline
+          </button>
+        </div>
+      ) : null}
+    </div>
   );
 }
 

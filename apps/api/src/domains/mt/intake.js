@@ -164,13 +164,7 @@ export function installIntake(router) {
     const id = c.url.searchParams.get("id");
     if (id) return view(c, (await intake(c, id, "report.read")).row);
     const rows =
-      await c.db`select * from inbound_purchase_orders order by created_at desc limit 501`;
-    if (rows.length > 500)
-      throw new ApiError(
-        "capacity",
-        422,
-        "Narrow the intake archive before continuing",
-      );
+      await c.db`select * from inbound_purchase_orders order by created_at desc,id desc`;
     const visible = [];
     for (const r of rows)
       try {

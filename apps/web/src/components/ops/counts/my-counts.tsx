@@ -1,82 +1,65 @@
 "use client";
-import { formatDay } from "../../../lib/format";
-import { ItemDetails, VisualSummary } from "../visual-summary";
-
-import { apiFetch, useApi, useLive } from "@/lib/api";
-import { DocNumber } from "../doc-number";
-import { StatusPill } from "../status-pill";
-import { Chip, MicroLabel, Panel, PrimaryButton, ProgressBar } from "./ui";
+import { formatDate } from "../../../lib/format";
+import { VisualSummary } from "../visual-summary";
+import { apiFetch, useApi, useLive } from "../../../lib/api";
+import { RecordTable, fact } from "../../list-page/record-table";
 import {
   COUNTS_KEY,
   COUNTS_PATH,
   type CountCard,
-  type MyCounts,
+  type MyCounts as MyCountsData,
 } from "./model";
 
-/** "Planned for 6 Nov" / "Waiting since …" in plain words. */
-function when(card: CountCard): string | null {
-  if (card.scheduledFor) {
-    return `For ${formatDay(card.scheduledFor)}`;
-  }
-  return null;
-}
+export const countColumns = [
+  {
+    ...fact<CountCard>(
+      "name",
+      "Count",
+      (r) => r.title ?? r.location ?? "Stock count",
+    ),
+    primary: true,
+  },
+  fact<CountCard>("number", "Number", (r) => r.number),
+  fact<CountCard>("location", "Location", (r) => r.location ?? "Not set"),
+  fact<CountCard>("status", "Status", (r) => r.status.replaceAll("_", " ")),
+  fact<CountCard>("scope", "Scope", (r) => r.scope),
+  fact<CountCard>("type", "Type", (r) =>
+    r.blindCount ? "Blind count" : "Open count",
+  ),
+  fact<CountCard>(
+    "date",
+    "Planned for",
+    (r) => (r.scheduledFor ? formatDate(r.scheduledFor) : "Not set"),
+    (r) => r.scheduledFor,
+  ),
+  fact<CountCard>(
+    "counted",
+    "Counted lines",
+    (r) => String(r.progress.counted),
+    (r) => r.progress.counted,
+  ),
+  fact<CountCard>(
+    "total",
+    "Total lines",
+    (r) => String(r.progress.total),
+    (r) => r.progress.total,
+  ),
+  fact<CountCard>(
+    "recount",
+    "To recount",
+    (r) => String(r.progress.recount),
+    (r) => r.progress.recount,
+  ),
+  fact<CountCard>("next", "Next step", (r) =>
+    r.status === "submitted"
+      ? "Review count"
+      : r.progress.counted === 0
+        ? "Count"
+        : "Continue counting",
+  ),
+];
 
-function CountRow({
-  card,
-  action,
-  actionLabel,
-  extra,
-}: {
-  card: CountCard;
-  action: () => void;
-  actionLabel: string;
-  extra?: string;
-}) {
-  const { progress } = card;
-  return (
-    <ItemDetails
-      name={card.title ?? card.location ?? "Stock count"}
-      meta={`${card.location ?? "—"} · ${when(card) ?? (card.blindCount ? "Blind count" : "Open count")}`}
-      amount={`${progress.counted} / ${progress.total}`}
-      age={card.status}
-    >
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="grid gap-1">
-          <span className="text-lg font-semibold">
-            {card.title ?? card.location ?? "Stock count"}
-          </span>
-          <span className="text-sm text-muted">
-            {card.location ?? "—"} · {card.scope}
-          </span>
-          <DocNumber value={card.number} className="text-sm text-muted" />
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {card.blindCount ? <Chip tone="info">Blind count</Chip> : null}
-          {progress.recount > 0 ? (
-            <Chip tone="warn">{progress.recount} to recount</Chip>
-          ) : null}
-          <StatusPill state={card.status} />
-        </div>
-      </div>
-      <ProgressBar
-        done={progress.counted}
-        total={progress.total}
-        label={`${progress.counted} of ${progress.total} counted`}
-      />
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-sm text-muted">
-          {[when(card), extra].filter(Boolean).join(" · ")}
-        </span>
-        <PrimaryButton onClick={action}>{actionLabel}</PrimaryButton>
-      </div>
-    </ItemDetails>
-  );
-}
-
-/**
- * My counts: the counts handed to me, and (for supervisors) the counts waiting for a decision.
- * Queue first: the next thing to do is the biggest button on the card.
- */
+/** Counts remain blind: these columns expose progress, never expected or variance. */
 export function MyCounts({
   onOpen,
   onReview,
@@ -84,27 +67,18 @@ export function MyCounts({
 }: {
   onOpen: (sessionId: string) => void;
   onReview?: (sessionId: string) => void;
-  /** Shows "Add count" for people who may plan. */
   onPlan?: () => void;
 }) {
-  const result = useApi<MyCounts>([...COUNTS_KEY, "mine"], ({ signal }) =>
-    apiFetch<MyCounts>(`${COUNTS_PATH}/mine`, { signal }),
+  const read = (signal?: AbortSignal) =>
+    apiFetch<MyCountsData>(`${COUNTS_PATH}/mine`, { signal });
+  const result = useApi<MyCountsData>([...COUNTS_KEY, "mine"], ({ signal }) =>
+    read(signal),
   );
   useLive("inventory", [COUNTS_KEY]);
-  const data = result.data;
+  const data = result.error ? undefined : result.data;
   return (
-    <div className="grid gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl font-semibold">Counts</h1>
-        {onPlan ? (
-          <PrimaryButton onClick={onPlan}>Add count</PrimaryButton>
-        ) : null}
-      </div>
-      {result.error ? (
-        <p role="alert" className="text-sm font-medium text-danger">
-          Could not load your counts. Check your connection and try again.
-        </p>
-      ) : null}
+    <div className="grid min-w-0 gap-4">
+      <h1 className="text-2xl font-semibold">Counts</h1>
       {data ? (
         <VisualSummary
           tiles={[
@@ -113,13 +87,13 @@ export function MyCounts({
             {
               label: "Counted lines",
               value: String(
-                data.mine.reduce((n, c) => n + c.progress.counted, 0),
+                data.mine.reduce((n, r) => n + r.progress.counted, 0),
               ),
             },
             {
               label: "To recount",
               value: String(
-                data.mine.reduce((n, c) => n + c.progress.recount, 0),
+                data.mine.reduce((n, r) => n + r.progress.recount, 0),
               ),
             },
           ]}
@@ -127,12 +101,12 @@ export function MyCounts({
           data={[
             {
               label: "Counted",
-              value: data.mine.reduce((n, c) => n + c.progress.counted, 0),
+              value: data.mine.reduce((n, r) => n + r.progress.counted, 0),
             },
             {
               label: "Not counted",
               value: data.mine.reduce(
-                (n, c) => n + c.progress.total - c.progress.counted,
+                (n, r) => n + r.progress.total - r.progress.counted,
                 0,
               ),
             },
@@ -140,51 +114,67 @@ export function MyCounts({
           note="Progress for your assigned counts"
         />
       ) : null}
-      {result.isLoading || !data ? (
-        <p className="text-muted">Loading your counts…</p>
-      ) : (
-        <>
-          <section className="grid gap-3" aria-label="Counts to do">
-            <MicroLabel>To count · {data.mine.length}</MicroLabel>
-            {data.mine.length ? (
-              data.mine.map((c) => (
-                <CountRow
-                  key={c.id}
-                  card={c}
-                  action={() => onOpen(c.id)}
-                  actionLabel={
-                    c.progress.counted === 0 ? "Count" : "Continue counting"
-                  }
-                />
-              ))
-            ) : (
-              <Panel>
-                <p className="text-base">No counts waiting for you</p>
-              </Panel>
+      {(["mine", "toReview"] as const).map((kind) => (
+        <section
+          key={kind}
+          aria-label={kind === "mine" ? "Counts to do" : "Counts to review"}
+          className="grid gap-3"
+        >
+          <h2>{kind === "mine" ? "To count" : "Waiting for your review"}</h2>
+          <RecordTable<CountCard>
+            id={`counts-${kind}`}
+            noun={{ one: "count", many: "counts" }}
+            rows={data?.[kind] ?? null}
+            rowKey={(r) => r.id}
+            columns={
+              kind === "toReview"
+                ? [
+                    ...countColumns,
+                    fact<CountCard>(
+                      "review",
+                      "Needs a decision",
+                      (r) => String(r.progress.needsReview),
+                      (r) => r.progress.needsReview,
+                    ),
+                  ]
+                : countColumns
+            }
+            onRow={(r) => (kind === "mine" ? onOpen(r.id) : onReview?.(r.id))}
+            load={async (signal) => (await read(signal))[kind]}
+            onAdd={kind === "mine" ? onPlan : undefined}
+            filters={[
+              { key: "status", label: "Status", value: (r) => r.status },
+              {
+                key: "location",
+                label: "Location",
+                value: (r) => r.location ?? "Not set",
+              },
+              {
+                key: "type",
+                label: "Type",
+                value: (r) => (r.blindCount ? "Blind count" : "Open count"),
+              },
+            ]}
+            error={result.error?.userMessage}
+            onRetry={() => void result.refetch()}
+            actions={(r) => (
+              <button
+                type="button"
+                className="min-h-11 rounded-lg border border-border px-4"
+                onClick={() =>
+                  kind === "mine" ? onOpen(r.id) : onReview?.(r.id)
+                }
+              >
+                {kind === "mine"
+                  ? r.progress.counted === 0
+                    ? "Count"
+                    : "Continue counting"
+                  : "Review count"}
+              </button>
             )}
-          </section>
-          {data.toReview.length ? (
-            <section className="grid gap-3" aria-label="Counts to review">
-              <MicroLabel>
-                Waiting for your review · {data.toReview.length}
-              </MicroLabel>
-              {data.toReview.map((c) => (
-                <CountRow
-                  key={c.id}
-                  card={c}
-                  action={() => onReview?.(c.id)}
-                  actionLabel="Review count"
-                  extra={
-                    c.progress.needsReview
-                      ? `${c.progress.needsReview} ${c.progress.needsReview === 1 ? "line needs" : "lines need"} a decision`
-                      : "Nothing to decide, ready to approve"
-                  }
-                />
-              ))}
-            </section>
-          ) : null}
-        </>
-      )}
+          />
+        </section>
+      ))}
     </div>
   );
 }

@@ -1,11 +1,12 @@
 "use client";
 import { useState } from "react";
-import { useApi } from "../../lib/api";
+import { apiFetch, useApi } from "../../lib/api";
+import { RecordTable, fact, dateFilters } from "../list-page/record-table";
+import { Drawer } from "../cockpit/kit/drawer";
 import { filePayload, downloadDocument } from "./documents";
 import type { Intake, Options } from "./model";
 import { OcrReview } from "./ocr-review";
 import {
-  ExportActions,
   Field,
   Form,
   Notice,
@@ -33,7 +34,7 @@ export function IntakeConsole({
     cmd = useCommand();
   const current = query.data?.rows.find((r) => r.id === selected);
   return (
-    <div className="grid gap-5 lg:grid-cols-[minmax(260px,1fr)_minmax(0,2fr)]">
+    <div className="grid min-w-0 gap-5">
       <aside className="grid content-start gap-4">
         {canEdit ? (
           <section className={panel}>
@@ -105,50 +106,96 @@ export function IntakeConsole({
         {query.error ? <Notice>{query.error.userMessage}</Notice> : null}
         <section className={panel}>
           <h2 className="font-semibold">Files to review</h2>
-          {query.data ? (
-            <ExportActions
-              name="purchase-orders"
-              rows={[
-                ["PO number", "Account branch", "Status", "Received on"],
-                ...query.data.rows.map((r) => [
-                  r.po_number,
-                  r.branchLabel,
-                  r.status,
-                  dateText(r.created_at),
-                ]),
-              ]}
-            />
-          ) : null}
           <p className="mb-3 text-sm text-muted">
             Review exceptions before confirming. Existing orders stay in the
             Orders workspace.
           </p>
-          {query.data?.rows.map((r) => (
-            <button
-              className="grid w-full gap-1 border-b border-border py-3 text-left text-sm"
-              key={r.id}
-              onClick={() => setSelected(r.id)}
-            >
-              <span className="font-medium">
-                {r.po_number || "PO number needs review"}
-              </span>
-              <span>
-                {r.branchLabel} ·{" "}
-                {r.status === "confirmed" ? "Confirmed" : "Needs review"}
-              </span>
-              <span className="text-xs text-muted">
-                {dateText(r.created_at)}
-              </span>
-            </button>
-          ))}
-          {query.data?.rows.length === 0 ? (
-            <p className="text-sm text-muted">
-              No purchase orders received yet.
-            </p>
-          ) : null}
+          <RecordTable<Intake>
+            id="trade-orders"
+            noun={{ one: "purchase order", many: "purchase orders" }}
+            rows={query.error ? null : (query.data?.rows ?? null)}
+            rowKey={(r) => r.id}
+            error={query.error?.userMessage}
+            onRetry={() => void query.refetch()}
+            load={async (signal) =>
+              (
+                await apiFetch<{ rows: Intake[] }>("/api/v1/mt/intake", {
+                  signal,
+                })
+              ).rows
+            }
+            columns={[
+              {
+                ...fact<Intake>(
+                  "number",
+                  "PO number",
+                  (r) => r.po_number || "PO number needs review",
+                ),
+                primary: true,
+              },
+              fact("branch", "Branch", (r) => r.branchLabel),
+              fact("status", "Status", (r) =>
+                r.status === "confirmed" ? "Confirmed" : "Needs review",
+              ),
+              fact(
+                "date",
+                "Received on",
+                (r) => dateText(r.created_at),
+                (r) => r.created_at,
+              ),
+              fact(
+                "delivery",
+                "Delivery date",
+                (r) => dateText(r.service_date),
+                (r) => r.service_date,
+              ),
+              fact(
+                "items",
+                "Items",
+                (r) => String(r.lines.length),
+                (r) => r.lines.length,
+              ),
+              fact("next", "Next step", (r) =>
+                r.exceptions.length
+                  ? r.exceptions.join("; ")
+                  : r.status === "confirmed"
+                    ? "View order"
+                    : "Review purchase order",
+              ),
+            ]}
+            filters={[
+              {
+                key: "status",
+                label: "Status",
+                value: (r) =>
+                  r.status === "confirmed" ? "Confirmed" : "Needs review",
+              },
+              { key: "branch", label: "Branch", value: (r) => r.branchLabel },
+              ...dateFilters<Intake>((r) => r.created_at),
+            ]}
+            onRow={(r) => setSelected(r.id)}
+            actions={
+              canEdit
+                ? (r) => (
+                    <button
+                      type="button"
+                      className={action}
+                      onClick={() => setSelected(r.id)}
+                    >
+                      Edit
+                    </button>
+                  )
+                : undefined
+            }
+          />
         </section>
       </aside>
-      <section className={panel}>
+      <Drawer
+        open={!!current}
+        title={current?.po_number || "Purchase order"}
+        onClose={() => setSelected(null)}
+        wide
+      >
         {current ? (
           <IntakeEditor
             key={`${current.id}:${current.revision}`}
@@ -164,7 +211,7 @@ export function IntakeConsole({
             </p>
           </div>
         )}
-      </section>
+      </Drawer>
     </div>
   );
 }

@@ -54,13 +54,7 @@ export function installDeductions(router) {
   router.get("/api/v1/mt/deductions", async (/** @type {any} */ c) => {
     await officeRead(c);
     const all =
-      await c.db`select * from mt_deductions order by (status<>'resolved') desc,due_on,id limit 1001`;
-    if (all.length > 1000)
-      throw new ApiError(
-        "capacity",
-        422,
-        "Narrow the deduction archive before continuing",
-      );
+      await c.db`select * from mt_deductions order by (status<>'resolved') desc,due_on,id`;
     const rows = [];
     for (const r of all)
       try {

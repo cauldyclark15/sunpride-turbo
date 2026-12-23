@@ -1,7 +1,9 @@
 "use client";
 
 import { formatDate } from "../../lib/format";
-import { DocNumber, Peso } from "../ops";
+import { DocNumber } from "../ops";
+import { RecordTable, fact, dateFilters } from "../list-page/record-table";
+import { money as peso } from "../orders/model";
 import { money, type PrintModel, type ZSummary } from "./store-day-model";
 
 /**
@@ -67,58 +69,76 @@ export function ReadingSheet({
 export function ZHistoryList({
   readings,
   onOpen,
+  load = async () => readings,
 }: {
   readings: ZSummary[];
   onOpen?: (z: ZSummary) => void;
+  load?: (signal: AbortSignal) => Promise<ZSummary[]>;
 }) {
-  if (!readings.length)
-    return (
-      <p className="text-sm text-muted">
-        No Z readings in this period. A Z reading closes a business day.
-      </p>
-    );
   return (
-    <table className="w-full text-sm">
-      <caption className="sr-only">Z reading history</caption>
-      <thead className="text-left text-xs uppercase text-muted">
-        <tr>
-          <th className="py-2 pr-3">Day</th>
-          <th className="py-2 pr-3">Z no.</th>
-          <th className="py-2 pr-3 text-right">Net sales</th>
-          <th className="py-2 pr-3 text-right">Grand total (net) after</th>
-          <th className="py-2" />
-        </tr>
-      </thead>
-      <tbody>
-        {readings.map((z) => (
-          <tr key={z.id} className="border-t border-separator">
-            <td className="py-2 pr-3">{formatDate(z.businessDate)}</td>
-            <td className="py-2 pr-3">
-              {z.zCounter}
-              {z.legacy && (
-                <span className="ml-2 text-xs text-muted">Older record</span>
-              )}
-            </td>
-            <td className="py-2 pr-3 text-right">
-              <Peso centavos={money(z.netSalesCentavos)} />
-            </td>
-            <td className="py-2 pr-3 text-right">
-              {z.legacy ? "—" : <Peso centavos={money(z.endingNetCentavos)} />}
-            </td>
-            <td className="py-2 text-right">
-              {!z.legacy && onOpen && (
-                <button
-                  type="button"
-                  className="min-h-12 rounded-lg border border-border px-3"
-                  onClick={() => onOpen(z)}
-                >
-                  View and print
-                </button>
-              )}
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <RecordTable<ZSummary>
+      id="z-readings"
+      noun={{ one: "reading", many: "readings" }}
+      rows={readings}
+      rowKey={(r) => r.id}
+      load={load}
+      columns={[
+        {
+          ...fact<ZSummary>(
+            "number",
+            "Number",
+            (r) => r.docNumber ?? `Z no. ${r.zCounter}`,
+          ),
+          primary: true,
+        },
+        fact(
+          "date",
+          "Day",
+          (r) => formatDate(r.businessDate),
+          (r) => r.businessDate,
+        ),
+        fact(
+          "counter",
+          "Z no.",
+          (r) => String(r.zCounter),
+          (r) => r.zCounter,
+        ),
+        fact("status", "Status", (r) => (r.legacy ? "Older record" : "Closed")),
+        fact(
+          "sales",
+          "Net sales",
+          (r) => peso(money(r.netSalesCentavos)),
+          (r) => money(r.netSalesCentavos),
+        ),
+        fact(
+          "total",
+          "Grand total (net) after",
+          (r) => (r.legacy ? "Not recorded" : peso(money(r.endingNetCentavos))),
+          (r) => (r.legacy ? null : money(r.endingNetCentavos)),
+        ),
+        fact("next", "Next step", (r) =>
+          r.legacy ? "Review older record" : "View and print",
+        ),
+      ]}
+      filters={[
+        {
+          key: "status",
+          label: "Status",
+          value: (r) => (r.legacy ? "Older record" : "Closed"),
+        },
+        ...dateFilters<ZSummary>((r) => r.businessDate),
+      ]}
+      actions={(r) =>
+        !r.legacy && onOpen ? (
+          <button
+            type="button"
+            className="min-h-12 rounded-lg border border-border px-3"
+            onClick={() => onOpen(r)}
+          >
+            View and print
+          </button>
+        ) : null
+      }
+    />
   );
 }

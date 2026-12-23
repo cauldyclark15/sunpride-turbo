@@ -163,7 +163,9 @@ export function useOrgQuery<P extends keyof ReadMap>(
       const { allPages, ...query } = args === "skip" ? {} : args;
       if (
         allPages &&
-        (path === "people/list" || path === "people/invitations/list")
+        (path === "people/list" ||
+          path === "people/invitations/list" ||
+          path === "catalog/products/list")
       ) {
         const rows = await collectTablePages<{ _id: string }>(
           async (cursor) => {

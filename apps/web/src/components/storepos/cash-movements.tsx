@@ -1,8 +1,9 @@
 "use client";
-import { formatTime } from "../../lib/format";
+import { formatDateTime } from "../../lib/format";
 
 import { useState, type FormEvent } from "react";
-import { DocNumber, Peso } from "../ops";
+import { RecordTable, fact, dateFilters } from "../list-page/record-table";
+import { money as peso } from "../orders/model";
 import { money, type Movement } from "./store-day-model";
 
 export const CASH_KIND_CHOICES = [
@@ -62,58 +63,57 @@ export const CASH_KIND_CHOICES = [
 ] as const;
 
 /** Cash that went in or out of the drawer during the day, in the order it happened. */
-export function MovementsList({ movements }: { movements: Movement[] }) {
-  if (!movements.length)
-    return (
-      <p className="text-sm text-muted">
-        No cash drops, pickups or paid-outs today.
-      </p>
-    );
+export function MovementsList({
+  movements,
+  load = async () => movements,
+  scope = "",
+}: {
+  movements: Movement[];
+  load?: (signal: AbortSignal) => Promise<Movement[]>;
+  scope?: string;
+}) {
   return (
-    <table className="w-full text-sm">
-      <caption className="sr-only">Cash movements</caption>
-      <thead className="text-left text-xs uppercase text-muted">
-        <tr>
-          <th className="py-2 pr-3">What</th>
-          <th className="py-2 pr-3">Why</th>
-          <th className="py-2 pr-3">Approved by</th>
-          <th className="py-2 pr-3">Slip</th>
-          <th className="py-2 text-right">Drawer</th>
-        </tr>
-      </thead>
-      <tbody>
-        {movements.map((m) => (
-          <tr key={m.id} className="border-t border-separator">
-            <td className="py-2 pr-3">
-              {m.label}
-              <span className="block text-xs text-muted">
-                {formatTime(m.capturedAt)} · {m.recordedBy}
-              </span>
-            </td>
-            <td className="py-2 pr-3">
-              {m.reasonLabel}
-              {m.note && (
-                <span className="block text-xs text-muted">{m.note}</span>
-              )}
-            </td>
-            <td className="py-2 pr-3">{m.supervisorName ?? "—"}</td>
-            <td className="py-2 pr-3">
-              <DocNumber value={m.slipNumber} />
-            </td>
-            <td className="py-2 text-right">
-              {m.kind === "no_sale" ? (
-                "Opened, no cash moved"
-              ) : (
-                <Peso
-                  centavos={money(m.effectCentavos)}
-                  negativeClassName="text-danger"
-                />
-              )}
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <RecordTable<Movement>
+      id="cash-movements"
+      scope={scope}
+      noun={{ one: "movement", many: "movements" }}
+      rows={movements}
+      rowKey={(r) => r.id}
+      load={load}
+      columns={[
+        { ...fact<Movement>("name", "What", (r) => r.label), primary: true },
+        fact("slip", "Slip", (r) => r.slipNumber ?? "Not set"),
+        fact("reason", "Why", (r) => r.reasonLabel),
+        fact("note", "Note", (r) => r.note ?? "None"),
+        fact("person", "Recorded by", (r) => r.recordedBy),
+        fact("approver", "Approved by", (r) => r.supervisorName ?? "Not set"),
+        fact(
+          "date",
+          "When",
+          (r) => formatDateTime(r.capturedAt),
+          (r) => r.capturedAt,
+        ),
+        fact(
+          "amount",
+          "Drawer",
+          (r) =>
+            r.kind === "no_sale"
+              ? "Opened, no cash moved"
+              : peso(money(r.effectCentavos)),
+          (r) => money(r.effectCentavos),
+        ),
+      ]}
+      filters={[
+        { key: "kind", label: "Type", value: (r) => r.label },
+        { key: "person", label: "Recorded by", value: (r) => r.recordedBy },
+        {
+          key: "approver",
+          label: "Approved by",
+          value: (r) => r.supervisorName ?? "Not set",
+        },
+        ...dateFilters<Movement>((r) => r.capturedAt),
+      ]}
+    />
   );
 }
 

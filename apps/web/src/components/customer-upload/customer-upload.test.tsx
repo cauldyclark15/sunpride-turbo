@@ -308,29 +308,30 @@ describe("customer upload — preview and reports", () => {
     const html = renderToStaticMarkup(
       <PreviewTable rows={rows} errors={errors} errorsOnly={false} />,
     );
-    expect(html).toContain('data-row="3" data-invalid="true"');
+    expect(html).toContain('data-row-key="3"');
     expect(html).toMatch(
       /data-column="customerGroupCode" data-error="invalid_option" title="Customer Group &quot;Nope&quot; is not in the list\."/,
     );
     expect(html).toContain(
-      "Customer Group: </span>Customer Group &quot;Nope&quot; is not in the list.",
+      "Customer Group: Customer Group &quot;Nope&quot; is not in the list.",
     );
     expect(html).toContain(">Terms of payment<");
-    expect(html).not.toContain('data-row="2" data-invalid');
+    expect(html).toContain('data-row-key="2"');
   });
   it("filters to rows with problems", () => {
     const html = renderToStaticMarkup(
       <PreviewTable rows={rows} errors={errors} errorsOnly />,
     );
-    expect(html).not.toContain('data-row="2"');
-    expect(html).toContain('data-row="3"');
+    expect(html).not.toContain('data-row-key="2"');
+    expect(html).toContain('data-row-key="3"');
     // Only the code, the name and the columns with problems.
     expect(html).toContain('data-column="customerGroupCode"');
     expect(html).not.toContain('data-column="paymentTermsCode"');
   });
   it("lists problems as row · client label (value): message", () => {
     const html = renderToStaticMarkup(<ErrorList errors={errors} />);
-    expect(html).toContain("Row 3");
+    expect(html).toContain(">3<");
+    expect(html).toContain("What to fix");
     expect(html).toContain("Customer Group");
     expect(html).toContain("Nope");
   });
@@ -466,7 +467,8 @@ describe("customer upload — steps, result and history", () => {
     );
     expect(html).toContain("Retry failed rows (1)");
     expect(html).toContain("Sales Partner");
-    expect(html).toContain("Download report");
+    expect(html).toContain('data-export-name="customer-upload-result"');
+    expect(html).toContain(">Download<");
   });
   it("history shows who, file, new/updated/failed counts and status", () => {
     const html = renderToStaticMarkup(

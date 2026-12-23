@@ -66,9 +66,9 @@ describe("F-R08 retail owner reporting", () => {
     expect(view).toContain("Prior equal period");
     expect(view).toContain("Approver only");
     expect(view).toContain("Review the sales gap and replenish low stock");
-    expect(view).toContain("Excel XML export");
-    expect(view).not.toContain("private-store");
-    expect(view).not.toContain("private-register");
+    expect(view).toContain("Download");
+    expect(view.replace(/<[^>]+>/g, "")).not.toContain("private-store");
+    expect(view.replace(/<[^>]+>/g, "")).not.toContain("private-register");
   });
   it("does not turn a refused read into an empty successful report", () => {
     state.error = true;
@@ -143,7 +143,9 @@ describe("F-R08 retail owner reporting", () => {
     expect(view).toContain("X read 12 · Oct 21, 2026");
     expect(view).not.toContain("2026-10-21");
     expect(view).toContain("Waiting for a decision");
-    expect(view).toContain("A store manager, sales manager or approver decides this.");
+    expect(view).toContain(
+      "A store manager, sales manager or approver decides this.",
+    );
     expect(view).not.toContain("A second person must decide");
     expect(view).not.toContain("Approve refund");
     expect(view).not.toContain("Expected");
@@ -296,7 +298,12 @@ describe("F-R08 retail owner reporting", () => {
 describe("WEB-044 store configuration opens on the saved values", () => {
   it("shows the saved daily target and cash tolerance, not the ₱50 sample", () => {
     state.data = {
-      register: { id: "r", name: "Register one", store: "Colon", outletId: null },
+      register: {
+        id: "r",
+        name: "Register one",
+        store: "Colon",
+        outletId: null,
+      },
       reversals: [],
       deposits: [],
       replenishments: [],
@@ -327,7 +334,11 @@ describe("WEB-044 store configuration opens on the saved values", () => {
     expect(view).toMatch(/aria-label="Daily target \(₱\)"[^>]*value="5500"/);
     expect(view).toMatch(/aria-label="Cash tolerance \(₱\)"[^>]*value="55"/);
     expect(view).toMatch(/aria-label="Employee discount \(%\)"[^>]*value="15"/);
-    expect(view).toMatch(/aria-label="Spend per point earned \(₱\)"[^>]*value="200"/);
-    expect(view).toMatch(/aria-label="Redemption value per point \(₱\)"[^>]*value="1.50"/);
+    expect(view).toMatch(
+      /aria-label="Spend per point earned \(₱\)"[^>]*value="200"/,
+    );
+    expect(view).toMatch(
+      /aria-label="Redemption value per point \(₱\)"[^>]*value="1.50"/,
+    );
   });
 });

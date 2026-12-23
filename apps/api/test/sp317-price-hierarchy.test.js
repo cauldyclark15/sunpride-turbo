@@ -239,6 +239,9 @@ async function uploadCounts() {
   return {
     prices: (await h.db`select count(*)::int as n from price_conditions`)[0].n,
     audits: (await h.db`select count(*)::int as n from audit_logs`)[0].n,
+    creates: (
+      await h.db`select count(*)::int as n from audit_logs where action='price_condition.created'`
+    )[0].n,
     changes: (await h.db`select count(*)::int as n from change_log`)[0].n,
     commands: (await h.db`select count(*)::int as n from orders_commands`)[0].n,
   };
@@ -263,7 +266,10 @@ test("SP-0351 checks every CSV row without writes, uploads all four levels and V
   expect(result.body).toMatchObject({ ok: true, total: 8, imported: 8 });
   const saved = await uploadCounts();
   expect(saved.prices).toBe(8);
-  expect(saved.audits - before.audits).toBe(8);
+  // The shared index now also records the underlying source-row changes.
+  // Count the business event separately, retaining full-log no-write/replay checks.
+  expect(saved.creates - before.creates).toBe(8);
+  expect(saved.audits - before.audits).toBe(24);
   expect((await api("pricing/conditions/upload", { csv })).body).toEqual(
     result.body,
   );

@@ -9,7 +9,6 @@ import { usePermissions, useSession } from "../lib/auth";
 import { parseImportFile, type ParsedCsv } from "../lib/csv";
 import {
   downloadCsv,
-  errorCsv,
   OPERATIONAL_HEADERS,
   type ImportError,
 } from "../lib/import-csv-export";
@@ -33,6 +32,8 @@ import { MigrationReview } from "./spec-masters/migration-review";
 import { CustomerUpload } from "./customer-upload/customer-upload";
 import { CUSTOMER_HEADERS } from "../lib/customer-upload";
 import { manilaToday } from "../lib/outside-calls";
+import { RecordTable, fact, dateFilters } from "./list-page/record-table";
+import { readTableResult } from "./list-page/read-table";
 
 type Kind =
   | "products"
@@ -146,47 +147,71 @@ const headersFor = (kind: Kind, format: McpFormat): string[] =>
                 ? [...CUSTOMER_HEADERS]
                 : OPERATIONAL_HEADERS[kind].split(",");
 
-function Errors({ errors, kind }: { errors: ImportError[]; kind: Kind }) {
+export function readImportHistory(kind: Kind, signal?: AbortSignal) {
+  return readTableResult<{ rows: Run[]; next: string | null }, Run>(
+    "/api/v1/imports/runs",
+    { kind },
+    (p) => p,
+    (r) => r.id,
+    signal,
+  );
+}
+function Errors({
+  errors,
+  kind,
+  load,
+}: {
+  errors: ImportError[];
+  kind: Kind;
+  load?: (signal: AbortSignal) => Promise<ImportError[]>;
+}) {
   if (!errors.length) return null;
   return (
     <section className="grid gap-3" aria-label="Rows to fix">
-      <div className="flex items-center justify-between">
-        <h3 className="text-sm font-medium">Rejected rows</h3>
-        <Button
-          variant="outline"
-          onPress={() => downloadCsv(`${kind}-errors.csv`, errorCsv(errors))}
-        >
-          Download errors
-        </Button>
-      </div>
-      <div className="overflow-x-auto">
-        <table className="w-full text-left text-sm">
-          <thead>
-            <tr>
-              <th className="p-3">Row</th>
-              <th>Field</th>
-              <th>What to fix</th>
-            </tr>
-          </thead>
-          <tbody>
-            {errors.slice(0, 100).map((e, i) => (
-              <tr
-                className="border-t border-separator"
-                key={`${e.rowNumber}-${i}`}
-              >
-                <td className="p-3">{e.rowNumber}</td>
-                <td>{e.column?.replaceAll("_", " ") ?? "File"}</td>
-                <td>{e.message}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {errors.length > 100 && (
-        <p className="text-sm text-muted">
-          Showing 100 of {errors.length} errors. Download the complete list.
-        </p>
-      )}
+      <h3 className="text-sm font-medium">Rejected rows</h3>
+      <RecordTable<ImportError & { index: number }>
+        id={`upload-errors-${kind}`}
+        noun={{ one: "error", many: "errors" }}
+        rows={errors.map((e, index) => ({ ...e, index }))}
+        rowKey={(r) => String(r.index)}
+        downloadColumns={[
+          { label: "Row", text: (r) => r.rowNumber },
+          { label: "Field", text: (r) => r.column ?? "" },
+          { label: "Code", text: (r) => r.code },
+          { label: "What to fix", text: (r) => r.message },
+        ]}
+        columns={[
+          {
+            ...fact<ImportError & { index: number }>(
+              "row",
+              "Row",
+              (r) => String(r.rowNumber),
+              (r) => r.rowNumber,
+            ),
+            primary: true,
+          },
+          fact(
+            "field",
+            "Field",
+            (r) => r.column?.replaceAll("_", " ") ?? "File",
+          ),
+          fact("status", "Status", () => "Please fix"),
+          fact("next", "What to fix", (r) => r.message),
+        ]}
+        filters={[
+          {
+            key: "field",
+            label: "Field",
+            value: (r) => r.column?.replaceAll("_", " ") ?? "File",
+          },
+        ]}
+        load={async (signal) =>
+          (load ? await load(signal) : errors).map((e, index) => ({
+            ...e,
+            index,
+          }))
+        }
+      />
     </section>
   );
 }
@@ -221,7 +246,6 @@ function Loader({ kind, unavailable }: { kind: Kind; unavailable: boolean }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [outcome, setOutcome] = useState("");
-  const [cursor, setCursor] = useState<string | null>(null);
   const epoch = useRef(0);
   const plans = useApi<{
     rows: { id: string; assignee: string; month: string; version: number }[];
@@ -230,13 +254,10 @@ function Loader({ kind, unavailable }: { kind: Kind; unavailable: boolean }) {
   const business = kind === "prices" || kind === "targets";
   const needsSource = kind === "opening_stock" || isMigration(kind);
   const missingSource = needsSource && !sourceReference.trim();
+  const readHistory = (signal?: AbortSignal) => readImportHistory(kind, signal);
   const history = useApi<{ rows: Run[]; next: string | null }>(
-    business ? null : ["imports", "runs", kind, cursor],
-    ({ signal }) =>
-      apiFetch("/api/v1/imports/runs", {
-        query: { kind, cursor: cursor ?? undefined },
-        signal,
-      }),
+    business ? null : ["imports", "runs", kind, "table"],
+    ({ signal }) => readHistory(signal),
   );
   useLive(["imports"], [["imports"]]);
   const headers = headersFor(kind, format);
@@ -705,42 +726,74 @@ function Loader({ kind, unavailable }: { kind: Kind; unavailable: boolean }) {
       {!business && (
         <Card label="Run history">
           <div className="grid gap-3">
-            {history.error ? (
-              <p role="alert">{history.error.userMessage}</p>
-            ) : !history.data ? (
-              <p>Loading history…</p>
-            ) : (
-              <>
-                {!history.data.rows.length && <p>No imports on this page.</p>}
-                {history.data.rows.map((run) => (
-                  <div key={run.id} className="border-b border-separator py-3">
-                    <p>
-                      {formatDateTime(run.createdAt)} ·{" "}
-                      {formatStatus(run.status)}
-                    </p>
-                    <p>
-                      {run.accepted} loaded · {run.failed} not loaded
-                    </p>
-                    <Errors errors={run.errors} kind={kind} />
-                  </div>
-                ))}
-                <div className="flex gap-2">
-                  {cursor && (
-                    <Button variant="outline" onPress={() => setCursor(null)}>
-                      Latest runs
-                    </Button>
-                  )}
-                  {history.data.next && (
-                    <Button
-                      variant="outline"
-                      onPress={() => setCursor(history.data!.next)}
-                    >
-                      More history
-                    </Button>
-                  )}
-                </div>
-              </>
-            )}
+            <RecordTable<Run>
+              id="upload-history"
+              scope={kind}
+              noun={{ one: "upload", many: "uploads" }}
+              rows={history.error ? null : (history.data?.rows ?? null)}
+              rowKey={(r) => r.id}
+              load={async (signal) => (await readHistory(signal)).rows}
+              error={history.error?.userMessage}
+              onRetry={() => void history.refetch()}
+              columns={[
+                {
+                  ...fact<Run>(
+                    "date",
+                    "Uploaded on",
+                    (r) => formatDateTime(r.createdAt),
+                    (r) => r.createdAt,
+                  ),
+                  primary: true,
+                },
+                fact("type", "Type", (r) => r.kind.replaceAll("_", " ")),
+                fact("status", "Status", (r) => formatStatus(r.status)),
+                fact(
+                  "rows",
+                  "Rows",
+                  (r) => String(r.rowCount),
+                  (r) => r.rowCount,
+                ),
+                fact(
+                  "accepted",
+                  "Accepted",
+                  (r) => String(r.accepted),
+                  (r) => r.accepted,
+                ),
+                fact(
+                  "failed",
+                  "Failed",
+                  (r) => String(r.failed),
+                  (r) => r.failed,
+                ),
+                fact("next", "Next step", (r) =>
+                  r.failed ? "Fix rejected rows" : "Review uploaded records",
+                ),
+              ]}
+              filters={[
+                {
+                  key: "status",
+                  label: "Status",
+                  value: (r) => formatStatus(r.status),
+                },
+                ...dateFilters<Run>((r) => r.createdAt),
+              ]}
+              detail={(run) => (
+                <Errors
+                  errors={run.errors}
+                  kind={kind}
+                  load={async (signal) => {
+                    const current = (await readHistory(signal)).rows.find(
+                      (r) => r.id === run.id,
+                    );
+                    if (!current)
+                      throw new Error(
+                        "This upload is no longer available. Refresh the list.",
+                      );
+                    return current.errors;
+                  }}
+                />
+              )}
+            />
           </div>
         </Card>
       )}

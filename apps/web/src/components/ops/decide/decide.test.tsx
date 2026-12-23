@@ -23,6 +23,22 @@ vi.mock("next/link", () => ({
     createElement("a", { href, ...rest }, children as never),
 }));
 
+const fixture = vi.hoisted(() => ({ selected: null as unknown }));
+vi.mock("react", async (original) => {
+  const actual = await original<typeof import("react")>();
+  return {
+    ...actual,
+    useState: (initial: unknown) =>
+      actual.useState(
+        initial === null && fixture.selected ? fixture.selected : initial,
+      ),
+  };
+});
+vi.mock("../../cockpit/kit/drawer", () => ({
+  Drawer: ({ open, children }: { open: boolean; children: React.ReactNode }) =>
+    open ? createElement("aside", null, children) : null,
+}));
+
 const NOW = Date.UTC(2026, 10, 6, 6, 0, 0);
 const item = (o: Partial<DecideItem> = {}): DecideItem => ({
   id: "transfer_variance:t1",
@@ -73,28 +89,34 @@ const form: DecideForm = { verdict: "approve", reason: "", chargeTo: "" };
 const view = (
   d: DecideInboxData,
   extra: Partial<Parameters<typeof DecideInboxView>[0]> = {},
-) =>
-  renderToStaticMarkup(
-    createElement(DecideInboxView, {
-      data: d,
-      kind: null,
-      onKind: () => {},
-      openId: null,
-      form,
-      onOpen: () => {},
-      onForm: () => {},
-      onCancel: () => {},
-      onSend: () => {},
-      ...extra,
-    }),
-  );
+) => {
+  fixture.selected = d.items.find((r) => r.id === extra.openId) ?? null;
+  try {
+    return renderToStaticMarkup(
+      createElement(DecideInboxView, {
+        data: d,
+        kind: null,
+        onKind: () => {},
+        openId: null,
+        form,
+        onOpen: () => {},
+        onForm: () => {},
+        onCancel: () => {},
+        onSend: () => {},
+        ...extra,
+      }),
+    );
+  } finally {
+    fixture.selected = null;
+  }
+};
 const wrap = (node: ReactElement) =>
   renderToStaticMarkup(
     createElement(ApiProvider, { store: new ApiStore() }, node),
   );
 
 describe("Decide inbox rows", () => {
-  it("shows numbers, a category chart and one Open action without closed-row paragraphs", () => {
+  it("shows the summary, chart and separate facts without a duplicate Open action", () => {
     const html = view(data([item()]));
     expect(html).toContain("Waiting overview");
     expect(html).toContain("Money involved");
@@ -102,11 +124,12 @@ describe("Decide inbox rows", () => {
     expect(html).toContain("Waiting by type");
     expect(html).toContain("₱1,920.00");
     expect(html).toContain("3 h");
-    expect(html).toContain('aria-expanded="false"');
-    expect(html.match(/data-compact-queue-row/g)).toHaveLength(1);
+    expect(html).toContain('data-testid="list-table"');
+    expect(html).toContain('data-row-key="transfer_variance:t1"');
+    expect(html).not.toMatch(/>Open<\/button>/);
     expect(html).not.toContain("Why it is here:");
     expect(html).not.toContain("cannot decide it");
-    expect(html).not.toContain("TRF-CEB-261106-0012");
+    expect(html).toContain("TRF-CEB-261106-0012");
     expect(html).not.toContain("Write it off");
   });
 
@@ -121,9 +144,10 @@ describe("Decide inbox rows", () => {
     ]);
     const html = view(d, { kind: "count_review" });
     expect(decideBadgeText(d)).toBe("2");
-    expect(html).toContain("Everything 2");
-    expect(html).toContain("Count review waiting · 1");
-    expect(html.match(/data-compact-queue-row/g)).toHaveLength(1);
+    expect(html).toContain('aria-label="Remove Type: Count review"');
+    expect(html).toContain("1 approval");
+    expect(html).toContain('data-row-key="count_review:s1"');
+    expect(html).not.toContain('data-row-key="transfer_variance:t1"');
   });
 
   it("does not label a missing amount as zero or an undated item as new", () => {
@@ -240,7 +264,7 @@ describe("Decide inbox rows", () => {
     expect(html).toContain("Count the pallet again");
   });
 
-  it("has chips with counts per kind and an all-clear message", () => {
+  it("retains kind counts, shared filters and a clear empty message", () => {
     const two = data([
       item(),
       item({
@@ -251,10 +275,11 @@ describe("Decide inbox rows", () => {
       }),
     ]);
     const html = view(two);
-    expect(html).toContain("Everything 2");
-    expect(html).toContain("Transfer difference 1");
-    expect(html).toContain("Count review 1");
-    expect(view(data([]))).toContain("Nothing is waiting for you.");
+    expect(html).toContain("2 approvals");
+    expect(html).toContain("Transfer difference");
+    expect(html).toContain("Count review");
+    expect(two.counts).toMatchObject({ transfer_variance: 1, count_review: 1 });
+    expect(view(data([]))).toContain("No approvals yet");
     expect(view(data([]))).toContain("Nothing waiting");
     expect(filterItems(two.items, "count_review")).toHaveLength(1);
   });

@@ -13,7 +13,10 @@ import {
 } from "@sunpride/ui";
 import Link from "next/link";
 import { useRef, useState } from "react";
-import { apiFetch, useApi, useApiPages, useLive, useMutate } from "../lib/api";
+import { apiFetch, useApi, useLive, useMutate } from "../lib/api";
+import { RecordTable, fact, dateFilters } from "./list-page/record-table";
+import { collectTablePages } from "./list-page/table-model";
+import { useTableLocation, setTableLocation } from "./list-page/table-location";
 import { usePermissions } from "../lib/auth";
 import { NegativeStockPanel } from "./negative-stock-panel";
 
@@ -107,6 +110,8 @@ type Doc = {
   locations: string[];
   canApprove: boolean;
   requestedBy: string | null;
+  requestedByName?: string | null;
+  createdAt?: number;
 };
 type Count = {
   session: { id: string; status: string; createdBy: string };
@@ -170,8 +175,6 @@ type Tab = (typeof tabs)[number][0];
 const TAB_IDS: readonly Tab[] = tabs.map((t) => t[0]);
 const fieldClass =
   "h-10 w-full rounded-[10px] border border-field-border bg-field-background px-3 text-sm";
-const tableClass =
-  "w-full min-w-[720px] text-left text-sm [&_th]:border-b [&_th]:border-separator [&_th]:px-3 [&_th]:py-3 [&_th]:text-xs [&_th]:font-medium [&_th]:text-muted [&_td]:border-b [&_td]:border-separator [&_td]:px-3 [&_td]:py-3";
 export const stockMoney = (v: number | null | undefined) =>
   v == null
     ? "Unknown"
@@ -243,14 +246,21 @@ function Amount({ q }: { q: StockQuantity }) {
 
 export function InventoryWorkspace({ setupMessage }: { setupMessage: string }) {
   void setupMessage;
+  const tableLocation = useTableLocation();
+  const location =
+    typeof window === "undefined"
+      ? tableLocation
+      : new URLSearchParams(window.location.search);
+  const locationId = location.get("inventoryLocation") ?? "",
+    productId = location.get("product") ?? "";
+  const setLocationId = (value: string) =>
+    setTableLocation({
+      inventoryLocation: value || null,
+      "inventory-stock_page": null,
+    });
+  const setProductId = (value: string) =>
+    setTableLocation({ product: value || null, "inventory-stock_page": null });
   const [tab, setTab] = useUrlTab(TAB_IDS, "stock"),
-    [locationId, setLocationId] = useState(""),
-    // r6web5 sweep: Today's count-variance link (/inventory?product=…) opens that product's movements.
-    [productId, setProductId] = useState(() =>
-      typeof window === "undefined"
-        ? ""
-        : (new URLSearchParams(window.location.search).get("product") ?? ""),
-    ),
     [traceId, setTraceId] = useState(""),
     [countId, setCountId] = useState("");
   const [cases, setCases] = useState(""),
@@ -297,13 +307,21 @@ export function InventoryWorkspace({ setupMessage }: { setupMessage: string }) {
           : tab === "controls"
             ? "adjustments"
             : null;
-  const queue = useApiPages<Doc>(
-    queueKind ? ["inventory", queueKind] : null,
-    (cursor, { signal }) =>
-      apiFetch(`/api/v1/inventory/${queueKind}`, {
-        signal,
-        query: { cursor: cursor ?? undefined },
-      }),
+  const readDocs = (signal?: AbortSignal) =>
+    collectTablePages(
+      async (cursor) => {
+        const p = await apiFetch<{ items: Doc[]; nextCursor: string | null }>(
+          `/api/v1/inventory/${queueKind}`,
+          { signal, query: { cursor, limit: 100 } },
+        );
+        return { rows: p.items, next: p.nextCursor };
+      },
+      (r) => r.id,
+      signal,
+    );
+  const queue = useApi<{ rows: Doc[] }>(
+    queueKind ? ["inventory", queueKind, "table"] : null,
+    async ({ signal }) => ({ rows: await readDocs(signal) }),
   );
   const detail = useApi<Count>(
     countId ? ["inventory", "count", countId] : null,
@@ -313,18 +331,26 @@ export function InventoryWorkspace({ setupMessage }: { setupMessage: string }) {
         query: { sessionId: countId },
       }),
   );
-  const moves = useApiPages<Movement>(
+  const readMoves = (signal?: AbortSignal) =>
+    collectTablePages(
+      async (cursor) => {
+        const p = await apiFetch<{
+          items: Movement[];
+          nextCursor: string | null;
+        }>("/api/v1/inventory/movements", {
+          query: { cursor, limit: 100, productId: productId || undefined },
+          signal,
+        });
+        return { rows: p.items, next: p.nextCursor };
+      },
+      (r) => r.id,
+      signal,
+    );
+  const moves = useApi<{ rows: Movement[] }>(
     tab === "ledger" || productId
-      ? ["inventory", "movements", productId]
+      ? ["inventory", "movements", productId, "table"]
       : null,
-    (cursor, { signal }) =>
-      apiFetch("/api/v1/inventory/movements", {
-        signal,
-        query: {
-          cursor: cursor ?? undefined,
-          productId: productId || undefined,
-        },
-      }),
+    async ({ signal }) => ({ rows: await readMoves(signal) }),
   );
   const trace = useApi<Trace>(
     traceId ? ["inventory", "trace", traceId] : null,
@@ -432,40 +458,6 @@ export function InventoryWorkspace({ setupMessage }: { setupMessage: string }) {
       </div>
     );
   }
-  function exportRows() {
-    const escape = (v: string) =>
-      `"${(/^[=+@\-\t\r]/.test(v) ? "'" : "") + v.replaceAll('"', '""')}"`;
-    const csv =
-      "\uFEFF" +
-      [
-        [
-          "Product",
-          "Location",
-          "On hand",
-          "Available",
-          "Value PHP",
-          "Cover days",
-        ],
-        ...stocks.map((r) => [
-          r.name,
-          r.locationName,
-          r.onHand.display,
-          r.available.display,
-          r.valueCentavos == null ? "Unknown" : String(r.valueCentavos / 100),
-          r.daysCover == null ? "Unknown" : r.daysCover.toFixed(1),
-        ]),
-      ]
-        .map((row) => row.map(escape).join(","))
-        .join("\r\n");
-    const url = URL.createObjectURL(
-      new Blob([csv], { type: "text/csv;charset=utf-8" }),
-    );
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "stock-by-location.csv";
-    a.click();
-    URL.revokeObjectURL(url);
-  }
   const quantityFields = (
     <div className="grid grid-cols-2 gap-3">
       <FormField label="Cases">
@@ -516,20 +508,22 @@ export function InventoryWorkspace({ setupMessage }: { setupMessage: string }) {
         onChange={setTab}
         label="Inventory sections"
       />
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Picker
-          label="Location"
-          value={locationId}
-          onChange={setLocationId}
-          options={locationOptions}
-        />
-        <Picker
-          label="Product"
-          value={productId}
-          onChange={setProductId}
-          options={products.data ?? []}
-        />
-      </div>
+      {tab !== "stock" && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Picker
+            label="Location"
+            value={locationId}
+            onChange={setLocationId}
+            options={locationOptions}
+          />
+          <Picker
+            label="Product"
+            value={productId}
+            onChange={setProductId}
+            options={products.data ?? []}
+          />
+        </div>
+      )}
       {tab === "stock" && data ? (
         <>
           <section
@@ -672,80 +666,140 @@ export function InventoryWorkspace({ setupMessage }: { setupMessage: string }) {
               Today's prices · Missing prices stay unknown
             </p>
           </Card>
-          <Card
-            label="Stock by location"
-            actions={
-              <div className="flex gap-2">
-                <Button variant="outline" onPress={exportRows}>
-                  Export CSV
-                </Button>
-                <Button variant="outline" onPress={() => window.print()}>
-                  Print
-                </Button>
-              </div>
-            }
-          >
-            <div className="overflow-x-auto">
-              <table className={tableClass}>
-                <thead>
-                  <tr>
-                    <th>Product / location</th>
-                    <th>On hand</th>
-                    <th>Available / reserved</th>
-                    <th>Value</th>
-                    <th>Cover / target</th>
-                    <th>Next action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {stocks.map((r) => (
-                    <tr key={`${r.productId}:${r.locationId}`}>
-                      <td>
-                        <button
-                          className="text-left font-medium underline"
-                          onClick={() => {
-                            setProductId(r.productId);
-                            setTab("ledger");
-                          }}
-                        >
-                          {r.name}
-                        </button>
-                        <small className="block text-muted">
-                          {r.code} · {r.locationName} · {label(r.locationType)}
-                        </small>
-                      </td>
-                      <td>
-                        <Amount q={r.onHand} />
-                      </td>
-                      <td>
-                        <Amount q={r.available} />
-                        <small>Reserved {r.reserved.display}</small>
-                      </td>
-                      <td className="text-right tabular-nums">
-                        {stockMoney(r.valueCentavos)}
-                      </td>
-                      <td>
-                        {r.daysCover == null
-                          ? "Unknown demand"
-                          : `${r.daysCover.toFixed(1)} days`}
-                        <small className="block text-muted">
-                          {r.target
-                            ? `Target ${r.target.display}`
-                            : "Target needs setup"}
-                        </small>
-                        <small className="block text-muted">
-                          28 days ago {r.prior.display}
-                        </small>
-                      </td>
-                      <td>{rowActions(r)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {stocks.length === 0 ? (
-                <p className="p-4 text-sm text-muted">No stock yet</p>
-              ) : null}
-            </div>
+          <Card label="Stock by location">
+            <RecordTable<Row>
+              id="inventory-stock"
+              scope={`${locationId}:${productId}`}
+              noun={{ one: "stock row", many: "stock rows" }}
+              rows={stocks}
+              rowKey={(r) => `${r.productId}:${r.locationId}`}
+              load={async (signal, scope) => {
+                const fresh = await apiFetch<Overview>(
+                  "/api/v1/inventory/overview",
+                  {
+                    signal,
+                    query: {
+                      locationId:
+                        scope === "all" ? undefined : locationId || undefined,
+                    },
+                  },
+                );
+                return scope === "all"
+                  ? fresh.rows
+                  : fresh.rows.filter(
+                      (r) => !productId || r.productId === productId,
+                    );
+              }}
+              onRow={(r) => {
+                setProductId(r.productId);
+                setTab("ledger");
+              }}
+              actions={rowActions}
+              columns={[
+                {
+                  ...fact<Row>("name", "Product", (r) => r.name),
+                  primary: true,
+                },
+                fact("code", "Code", (r) => r.code),
+                fact("location", "Location", (r) => r.locationName),
+                fact("unit", "Unit", (r) => r.units.baseCode),
+                fact("status", "Status", (r) => label(r.status)),
+                ...(
+                  [
+                    ["onHand", "On hand"],
+                    ["available", "Available"],
+                    ["reserved", "Reserved"],
+                    ["hold", "On hold"],
+                    ["prior", "28 days ago"],
+                  ] as const
+                ).map(([key, label]) =>
+                  fact<Row>(
+                    key,
+                    label,
+                    (r) => r[key].display,
+                    (r) => r[key].base,
+                  ),
+                ),
+                fact(
+                  "value",
+                  "Value",
+                  (r) => stockMoney(r.valueCentavos),
+                  (r) => r.valueCentavos,
+                ),
+                fact(
+                  "cover",
+                  "Days cover",
+                  (r) =>
+                    r.daysCover == null
+                      ? "Unknown demand"
+                      : String(r.daysCover),
+                  (r) => r.daysCover,
+                ),
+                fact(
+                  "target",
+                  "Target",
+                  (r) => r.target?.display ?? "Target needs setup",
+                  (r) => r.target?.base,
+                ),
+                fact("next", "Next step", (r) =>
+                  r.available.base <= 0
+                    ? "Replenish stock"
+                    : r.status === "low"
+                      ? "Review target"
+                      : "View movements",
+                ),
+              ]}
+              filters={[
+                {
+                  key: "status",
+                  label: "Status",
+                  value: (r) => label(r.status),
+                },
+              ]}
+              externalFilters={[
+                ...(locationId
+                  ? [
+                      {
+                        key: "location",
+                        label: `Location: ${locationOptions.find((r) => r.id === locationId)?.name ?? "Selected location"}`,
+                        clear: () => setLocationId(""),
+                      },
+                    ]
+                  : []),
+                ...(productId
+                  ? [
+                      {
+                        key: "product",
+                        label: `Product: ${selected?.name ?? "Selected product"}`,
+                        clear: () => setProductId(""),
+                      },
+                    ]
+                  : []),
+              ]}
+              onClearExternal={() => {
+                setLocationId("");
+                setProductId("");
+              }}
+              filterPanel={{
+                active: Number(!!locationId) + Number(!!productId),
+                node: (
+                  <>
+                    <Picker
+                      label="Location"
+                      value={locationId}
+                      onChange={setLocationId}
+                      options={locationOptions}
+                    />
+                    <Picker
+                      label="Product"
+                      value={productId}
+                      onChange={setProductId}
+                      options={products.data ?? []}
+                    />
+                  </>
+                ),
+              }}
+            />
             <p className="mt-3 text-xs text-muted">
               Cover uses the last 28 days of issues and POS sales, not
               transfers. Updated {formatDateTime(data.asOf)}.
@@ -1196,35 +1250,71 @@ export function InventoryWorkspace({ setupMessage }: { setupMessage: string }) {
       ) : null}
       {queueKind ? (
         <Card label={`Recent ${queueKind}`}>
-          {queue.error ? (
-            <Notice title={queue.error.userMessage} tone="danger" />
-          ) : null}
-          {queue.items?.length === 0 && queue.isComplete ? (
-            <p className="text-sm text-muted">No {queueKind} yet</p>
-          ) : null}
-          {queue.items?.map((d) => (
-            <div
-              key={d.id}
-              className="flex flex-wrap items-center justify-between gap-3 border-b border-separator py-3"
-            >
-              <div>
-                <p>{d.locations.join(" → ")}</p>
-                <small className="text-muted">
-                  {d.number} · {label(d.status)}
-                </small>
-              </div>
+          <RecordTable<Doc>
+            key={queueKind}
+            id={`inventory-${queueKind}`}
+            noun={{ one: "document", many: "documents" }}
+            rows={queue.error ? null : (queue.data?.rows ?? null)}
+            rowKey={(r) => r.id}
+            error={queue.error?.userMessage}
+            onRetry={() => void queue.refetch()}
+            load={readDocs}
+            onRow={
+              queueKind === "counts"
+                ? (r) => {
+                    setCountId(r.id);
+                    setCounts({});
+                  }
+                : undefined
+            }
+            columns={[
+              {
+                ...fact<Doc>("number", "Number", (r) => r.number),
+                primary: true,
+              },
+              fact("status", "Status", (r) => label(r.status)),
+              fact("from", "Location", (r) => r.locations[0] ?? "Not set"),
+              fact(
+                "to",
+                "Destination",
+                (r) => r.locations[1] ?? "Not applicable",
+              ),
+              fact(
+                "person",
+                "Requested by",
+                (r) => r.requestedByName ?? "Not recorded",
+              ),
+              fact(
+                "date",
+                "Created on",
+                (r) =>
+                  r.createdAt == null
+                    ? "Not recorded"
+                    : formatDateTime(r.createdAt),
+                (r) => r.createdAt,
+              ),
+              fact("next", "Next step", (r) =>
+                r.canApprove && ["requested", "submitted"].includes(r.status)
+                  ? "Review approval"
+                  : "Review document",
+              ),
+            ]}
+            filters={[
+              { key: "status", label: "Status", value: (r) => label(r.status) },
+              {
+                key: "location",
+                label: "Location",
+                value: (r) => r.locations[0] ?? "Not set",
+              },
+              {
+                key: "person",
+                label: "Requested by",
+                value: (r) => r.requestedByName ?? "Not recorded",
+              },
+              ...dateFilters<Doc>((r) => r.createdAt),
+            ]}
+            actions={(d) => (
               <div className="flex gap-2">
-                {queueKind === "counts" ? (
-                  <Button
-                    variant="outline"
-                    onPress={() => {
-                      setCountId(d.id);
-                      setCounts({});
-                    }}
-                  >
-                    Open count
-                  </Button>
-                ) : null}
                 {queueKind === "transfers" &&
                 d.status === "requested" &&
                 d.canApprove ? (
@@ -1288,38 +1378,103 @@ export function InventoryWorkspace({ setupMessage }: { setupMessage: string }) {
                   </>
                 ) : null}
               </div>
-            </div>
-          ))}
-          {queue.status === "canLoadMore" ? (
-            <Button variant="outline" onPress={() => void queue.loadMore()}>
-              Show older
-            </Button>
-          ) : null}
+            )}
+            detail={(d) => (
+              <ul>
+                {d.locations.map((name, i) => (
+                  <li key={i}>{name}</li>
+                ))}
+              </ul>
+            )}
+          />
         </Card>
       ) : null}
       {tab === "ledger" ? (
         <Card label="Movement trace">
-          {moves.error ? (
-            <Notice title={moves.error.userMessage} tone="danger" />
-          ) : null}
-          {moves.items?.map((m) => (
-            <div key={m.id} className="border-b border-separator py-3">
-              <button className="underline" onClick={() => setTraceId(m.id)}>
-                {label(m.kind)} · {m.number}
-              </button>
-              {m.lines.map((l) => (
-                <p key={l.id} className="text-sm">
-                  {l.name} · {l.from ?? "Received"} → {l.to ?? "Issued"} ·{" "}
-                  <Amount q={l.quantity} />
-                </p>
-              ))}
-            </div>
-          ))}
-          {moves.status === "canLoadMore" ? (
-            <Button variant="outline" onPress={() => void moves.loadMore()}>
-              Show older
-            </Button>
-          ) : null}
+          <RecordTable<
+            Movement["lines"][number] & {
+              movementId: string;
+              number: string;
+              kind: string;
+              at: number;
+            }
+          >
+            id="inventory-movements"
+            scope={productId}
+            noun={{ one: "movement line", many: "movement lines" }}
+            rows={
+              moves.error
+                ? null
+                : (moves.data?.rows.flatMap((m) =>
+                    m.lines.map((l) => ({
+                      ...l,
+                      movementId: m.id,
+                      number: m.number,
+                      kind: m.kind,
+                      at: m.at,
+                    })),
+                  ) ?? null)
+            }
+            rowKey={(r) => `${r.movementId}:${r.id}`}
+            onRow={(r) => setTraceId(r.movementId)}
+            load={async (signal) =>
+              (await readMoves(signal)).flatMap((m) =>
+                m.lines.map((l) => ({
+                  ...l,
+                  movementId: m.id,
+                  number: m.number,
+                  kind: m.kind,
+                  at: m.at,
+                })),
+              )
+            }
+            error={moves.error?.userMessage}
+            onRetry={() => void moves.refetch()}
+            columns={[
+              {
+                ...fact<
+                  Movement["lines"][number] & {
+                    movementId: string;
+                    number: string;
+                    kind: string;
+                    at: number;
+                  }
+                >("number", "Number", (r) => r.number),
+                primary: true,
+              },
+              fact("name", "Product", (r) => r.name),
+              fact("type", "Type", (r) => label(r.kind)),
+              fact("from", "From", (r) => r.from ?? "Received"),
+              fact("to", "To", (r) => r.to ?? "Issued"),
+              fact(
+                "quantity",
+                "Quantity",
+                (r) => r.quantity.display,
+                (r) => r.quantity.base,
+              ),
+              fact(
+                "value",
+                "Value",
+                (r) => stockMoney(r.quantity.valueCentavos),
+                (r) => r.quantity.valueCentavos,
+              ),
+              fact(
+                "date",
+                "Date",
+                (r) => formatDateTime(r.at),
+                (r) => r.at,
+              ),
+            ]}
+            filters={[
+              { key: "type", label: "Type", value: (r) => label(r.kind) },
+              {
+                key: "from",
+                label: "From",
+                value: (r) => r.from ?? "Received",
+              },
+              { key: "to", label: "To", value: (r) => r.to ?? "Issued" },
+            ]}
+          />
           {trace.error ? (
             <Notice title={trace.error.userMessage} tone="danger" />
           ) : null}

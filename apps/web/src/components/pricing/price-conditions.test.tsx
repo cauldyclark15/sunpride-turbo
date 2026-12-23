@@ -126,7 +126,7 @@ it.each([false, true])(
       "out_of_scope",
     ])
       expect(html).not.toContain(hidden);
-    expect(activeQueries()).toEqual([["pricing", "conditions", {}]]);
+    expect(activeQueries()).toEqual([["pricing", "conditions", "table"]]);
   },
 );
 it("waits for access before loading pickers, VAT exemptions or the checker (SP-0413)", () => {
@@ -135,7 +135,7 @@ it("waits for access before loading pickers, VAT exemptions or the checker (SP-0
   expect(html).toContain("Loading price conditions…");
   expect(html).not.toContain("Check a price");
   expect(html).not.toContain("national office");
-  expect(activeQueries()).toEqual([["pricing", "conditions", {}]]);
+  expect(activeQueries()).toEqual([["pricing", "conditions", "table"]]);
 });
 it("keeps connection failures distinct from national-office access and offers a retry (SP-0413)", () => {
   state.loading = true;
@@ -149,11 +149,13 @@ it("keeps connection failures distinct from national-office access and offers a 
   expect(html).toContain("Try again");
   expect(html).not.toContain("national office");
   expect(html).not.toContain("Check a price");
-  expect(activeQueries()).toEqual([["pricing", "conditions", {}]]);
+  expect(activeQueries()).toEqual([["pricing", "conditions", "table"]]);
 });
 it("states Sunpride's confirmed rules without any provisional notice, with sample source, filters and price checker", () => {
   const html = renderToStaticMarkup(createElement(PriceConditions));
-  expect(html).not.toMatch(/awaiting|default|provisional|unconfirmed/i);
+  expect(
+    html.replace(/<[^>]+>/g, "").replace(/Default order/g, ""),
+  ).not.toMatch(/awaiting|default|provisional|unconfirmed/i);
   expect(html).toContain("The first available price wins");
   expect(html.indexOf("/Customer/Material")).toBeLessThan(
     html.indexOf("/Pricelist/Material"),
@@ -167,11 +169,11 @@ it("states Sunpride's confirmed rules without any provisional notice, with sampl
     "price list assigned to the customer",
     "delivering plant",
     "add 12% VAT unless the material is VAT exempt",
-    "before VAT",
+    "Before VAT",
     "Sample data",
-    "Active on date",
+    "Filters",
     "Sales organization",
-    "Distribution channel code",
+    "Channel",
     "Upload price conditions",
     "Download price conditions template",
     "Download example rows",
@@ -179,7 +181,7 @@ it("states Sunpride's confirmed rules without any provisional notice, with sampl
     "Check file",
     "Price in pesos",
     "Add price condition",
-    "Replace / end-date",
+    "Edit",
     "Check a price",
     "VAT-exempt materials",
     "SAMPLE SP-0317 exempt material",
@@ -214,7 +216,8 @@ it("shows every checked row and correction without claiming a preview is saved (
     }),
   );
   expect(html).toContain("Nothing was uploaded");
-  expect(html).toContain("Please fix: Choose an active material");
+  expect(html).toContain("Please fix");
+  expect(html).toContain("Choose an active material");
   for (const row of rows) expect(html).toContain(row.materialCode);
   const ready = renderToStaticMarkup(
     createElement(ConditionUploadRows, {

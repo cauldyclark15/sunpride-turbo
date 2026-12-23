@@ -77,11 +77,13 @@ describe("ReceiptList", () => {
         onQuery: noop,
       }),
     );
-    expect(out).toContain("Find a receipt");
+    expect(out).toContain("Search receipts");
     expect(out).toContain("SAMPLE-SI-000000042");
     expect(out).toContain("₱27.86");
-    expect(out).toContain("Senior citizen discount");
-    expect(out).toContain("Reprinted 2×");
+    expect(out).toContain("Discount");
+    expect(out).toContain("Senior citizen");
+    expect(out).toContain("Reprints");
+    expect(out).toContain(">2<");
     expect(out).toContain("Voided");
     expect(out).toContain("No buyer name");
     expect(out).toContain('aria-current="true"');
@@ -96,7 +98,7 @@ describe("ReceiptList", () => {
         onQuery: noop,
       }),
     );
-    expect(out).toContain("No receipts yet for this search.");
+    expect(out).toContain("No receipt named “zzz”");
   });
 });
 

@@ -8,8 +8,10 @@ import { apiFetch, mutate, useApi, useLive } from "../../lib/api";
 import { manilaToday } from "../../lib/outside-calls";
 import { Drawer } from "../cockpit/kit/drawer";
 import { money } from "../orders/model";
-import { shortDate } from "./page-tabs";
 import { ConditionFileUpload } from "./condition-file-upload";
+import { ConditionTable, readConditions } from "./condition-table";
+import { RecordTable, fact } from "../list-page/record-table";
+import { readTableResult } from "../list-page/read-table";
 
 type Combination = "customer" | "price_list" | "general" | "plant";
 type Condition = {
@@ -238,11 +240,8 @@ const vatRate = (p: Price) =>
   p.taxBasisPoints ? `${p.taxBasisPoints / 100}%` : "";
 
 export function PriceConditions() {
-  const [filters, setFilters] = useState<Record<string, string>>({});
-  const [cursors, setCursors] = useState<string[]>([]);
-  const query = { ...filters, cursor: cursors.at(-1) };
-  const page = useApi<Page>(["pricing", "conditions", query], ({ signal }) =>
-    apiFetch("/api/v1/pricing/conditions", { query, signal }),
+  const page = useApi<Page>(["pricing", "conditions", "table"], ({ signal }) =>
+    readConditions<Page>(signal),
   );
   // Confirm access before loading the pickers or mounting the price tools.
   const canRead = !!page.data && !page.error;
@@ -267,15 +266,6 @@ export function PriceConditions() {
   const [busy, setBusy] = useState(false);
   const [importing, setImporting] = useState(false);
   useLive(["orders"], [["pricing"]]);
-  const filter = (key: string, value: string) => {
-    setFilters((f) => {
-      const next = { ...f };
-      if (value) next[key] = value;
-      else delete next[key];
-      return next;
-    });
-    setCursors([]);
-  };
   const options = (key: string, parent?: string) =>
     refs.data?.lists[key]?.filter(
       (r) => parent === undefined || r.salesOrgCode === parent,
@@ -464,162 +454,24 @@ export function PriceConditions() {
       {error ? <p role="alert">{error}</p> : null}
       {notice ? <p role="status">{notice}</p> : null}
       <section className="grid gap-3" aria-label="Price condition list">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="font-medium">Maintained prices</h3>
-          {page.data?.canEdit ? (
-            <Button
-              onPress={() => {
-                setEditing("new");
-                setCombination("general");
-                setOrg("");
-                setCustomer("");
-                setProduct("");
-                setImporting(false);
-                setError("");
-              }}
-            >
-              Add price condition
-            </Button>
-          ) : (
-            <p className="text-sm text-muted">Read only</p>
-          )}
-        </div>
-        <div className="grid items-start gap-3 sm:grid-cols-3">
-          <FormField label="VAT basis">
-            <select
-              value={filters.vatBasis ?? ""}
-              onChange={(e) => filter("vatBasis", e.target.value)}
-            >
-              <option value="">Both VAT bases</option>
-              <option value="inclusive">VAT inclusive</option>
-              <option value="exclusive">Before VAT</option>
-            </select>
-          </FormField>
-          <FormField label="Combination">
-            <select
-              value={filters.combination ?? ""}
-              onChange={(e) => filter("combination", e.target.value)}
-            >
-              <option value="">All combinations</option>
-              {combinations.map((c) => (
-                <option key={c} value={c}>
-                  {labels[c]}
-                </option>
-              ))}
-            </select>
-          </FormField>
-          <FormField label="Active on date">
-            <input
-              type="date"
-              onChange={(e) =>
-                filter("at", e.target.value ? String(day(e.target.value)) : "")
-              }
-            />
-          </FormField>
-          <FormField label="Sales organization">
-            <select
-              value={filters.salesOrgCode ?? ""}
-              onChange={(e) => filter("salesOrgCode", e.target.value)}
-            >
-              <option value="">All sales organizations</option>
-              {options("sales_organization").map((r) => (
-                <option key={r.code} value={r.code}>
-                  {r.name} ({r.code})
-                </option>
-              ))}
-            </select>
-          </FormField>
-          <FormField label="Distribution channel code">
-            <input
-              value={filters.distributionChannelCode ?? ""}
-              onChange={(e) =>
-                filter("distributionChannelCode", e.target.value)
-              }
-            />
-          </FormField>
-          <PricingChoice
-            kind="product"
-            name="filterProduct"
-            value={filters.productId ?? ""}
-            onChange={(v) => filter("productId", v)}
-          />
-          {filters.productId ? (
-            <Button variant="outline" onPress={() => filter("productId", "")}>
-              Clear material filter
-            </Button>
-          ) : null}
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm text-left">
-            <thead>
-              <tr>
-                <th className="p-3">Material / unit</th>
-                <th className="p-3">Price key</th>
-                <th className="p-3">Amount</th>
-                <th className="p-3">Dates</th>
-                <th className="p-3">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {page.data?.rows.map((r) => (
-                <tr key={r.id} className="border-t border-border">
-                  <td className="p-3">
-                    {r.productName} ({r.productCode}) · {r.uom}
-                    {r.source === "sample" ? <p>Sample data</p> : null}
-                  </td>
-                  <td className="p-3">
-                    {labels[r.combination]} · {r.salesOrgCode}/
-                    {r.distributionChannelCode}
-                    <p>{r.customerName ?? r.priceListCode ?? r.plantCode}</p>
-                  </td>
-                  <td className="p-3 whitespace-nowrap">
-                    {money(r.unitPriceCentavos)}
-                    <p>
-                      {r.vatBasis === "exclusive"
-                        ? "before VAT"
-                        : "VAT inclusive"}
-                    </p>
-                  </td>
-                  <td className="p-3 whitespace-nowrap">
-                    {shortDate(r.effectiveFrom)} →{" "}
-                    {r.effectiveTo ? shortDate(r.effectiveTo) : "No end date"}
-                  </td>
-                  <td className="p-3">
-                    {page.data?.canEdit ? (
-                      <Button
-                        variant="outline"
-                        onPress={() => {
-                          setEditing(r);
-                          setImporting(false);
-                          setError("");
-                        }}
-                      >
-                        Replace / end-date
-                      </Button>
-                    ) : (
-                      "Read only"
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        {page.data && !page.data.rows.length ? (
-          <p>
-            No price conditions match these filters. Existing price lists remain
-            unchanged.
-          </p>
-        ) : null}
-        <Pager
-          label="Price condition pages"
-          page={cursors.length + 1}
-          canPrevious={!!cursors.length}
-          canNext={!!page.data?.next}
-          onPrevious={() => setCursors((c) => c.slice(0, -1))}
-          onNext={() =>
-            page.data?.next && setCursors((c) => [...c, page.data!.next!])
-          }
+        <h3 className="font-medium">Maintained prices</h3>
+        <ConditionTable
+          rows={page.data.rows}
+          canEdit={page.data.canEdit}
+          onEdit={(r) => {
+            setEditing(r);
+            setImporting(false);
+            setError("");
+          }}
+          onAdd={() => {
+            setEditing("new");
+            setCombination("general");
+            setOrg("");
+            setCustomer("");
+            setProduct("");
+            setImporting(false);
+            setError("");
+          }}
         />
       </section>
       <section
@@ -869,15 +721,23 @@ export function PriceConditions() {
   );
 }
 /** SP-0317: office-maintained VAT-exempt materials. Not exempt unless marked here. */
+type VatPage = {
+  rows: { id: string; code: string; name: string }[];
+  next: string | null;
+  canEdit: boolean;
+};
+const readVat = (signal?: AbortSignal) =>
+  readTableResult<VatPage, VatPage["rows"][number]>(
+    "/api/v1/pricing/conditions/vat-exempt",
+    {},
+    (p) => p,
+    (r) => r.id,
+    signal,
+  );
 export function VatExemptMaterials() {
-  const [cursors, setCursors] = useState<string[]>([]);
-  const query = { cursor: cursors.at(-1) };
-  const list = useApi<{
-    rows: { id: string; code: string; name: string }[];
-    next: string | null;
-    canEdit: boolean;
-  }>(["pricing", "vat-exempt", query], ({ signal }) =>
-    apiFetch("/api/v1/pricing/conditions/vat-exempt", { query, signal }),
+  const list = useApi<VatPage>(
+    ["pricing", "vat-exempt", "table"],
+    ({ signal }) => readVat(signal),
   );
   const [product, setProduct] = useState("");
   const [busy, setBusy] = useState(false);
@@ -924,32 +784,34 @@ export function VatExemptMaterials() {
       {list.data && !list.data.rows.length ? (
         <p>No material is marked VAT exempt.</p>
       ) : null}
-      <ul className="grid gap-2">
-        {list.data?.rows.map((r) => (
-          <li key={r.id} className="flex flex-wrap items-center gap-3">
-            <span>
-              {r.name} ({r.code})
-            </span>
-            {list.data?.canEdit ? (
-              <Button
-                variant="outline"
-                isDisabled={busy}
-                onPress={() => void mark(r.id, false)}
-              >
-                Remove VAT exempt
-              </Button>
-            ) : null}
-          </li>
-        ))}
-      </ul>
-      <Pager
-        label="VAT-exempt material pages"
-        page={cursors.length + 1}
-        canPrevious={!!cursors.length}
-        canNext={!!list.data?.next}
-        onPrevious={() => setCursors((c) => c.slice(0, -1))}
-        onNext={() =>
-          list.data?.next && setCursors((c) => [...c, list.data!.next!])
+      <RecordTable<VatPage["rows"][number]>
+        id="vat-exempt"
+        noun={{ one: "material", many: "materials" }}
+        rows={list.error ? null : (list.data?.rows ?? null)}
+        rowKey={(r) => r.id}
+        columns={[
+          {
+            ...fact<VatPage["rows"][number]>("name", "Product", (r) => r.name),
+            primary: true,
+          },
+          fact("code", "Code", (r) => r.code),
+          fact("status", "Status", () => "VAT exempt"),
+        ]}
+        load={async (signal) => (await readVat(signal)).rows}
+        error={list.error?.userMessage}
+        onRetry={() => void list.refetch()}
+        actions={
+          list.data?.canEdit
+            ? (r) => (
+                <Button
+                  variant="outline"
+                  isDisabled={busy}
+                  onPress={() => void mark(r.id, false)}
+                >
+                  Remove VAT exempt
+                </Button>
+              )
+            : undefined
         }
       />
       {list.data?.canEdit ? (

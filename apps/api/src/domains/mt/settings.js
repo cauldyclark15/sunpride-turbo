@@ -11,7 +11,7 @@ export function installSettings(router) {
     await requireCapability(c, "masterdata.manage");
     // Parser mappings are account-wide; scope-check before returning each mapping.
     const rows =
-        await c.db`select * from mt_intake_profiles order by effective_from desc limit 501`,
+        await c.db`select * from mt_intake_profiles order by effective_from desc,id desc`,
       profiles = [];
     for (const r of rows)
       try {
@@ -21,9 +21,7 @@ export function installSettings(router) {
         if (!(e instanceof ApiError) || e.status !== 403) throw e;
       }
     const storeRows =
-      await c.db`select o.id as outlet_id,o.name as outlet_name,o.code as outlet_code,l.customer_id,c.name as customer_name from outlets o join outlet_customer_links l on l.outlet_id=o.id join customers c on c.id=l.customer_id where o.deleted_at is null and o.status='active' and l.deleted_at is null and l.effective_from<=statement_timestamp() and (l.effective_to is null or l.effective_to>statement_timestamp()) and c.active and c.deleted_at is null order by o.name limit 2001`;
-    if (storeRows.length > 2000)
-      throw new ApiError("capacity", 422, "Narrow the branch mapping choices");
+      await c.db`select o.id as outlet_id,o.name as outlet_name,o.code as outlet_code,l.customer_id,c.name as customer_name from outlets o join outlet_customer_links l on l.outlet_id=o.id join customers c on c.id=l.customer_id where o.deleted_at is null and o.status='active' and l.deleted_at is null and l.effective_from<=statement_timestamp() and (l.effective_to is null or l.effective_to>statement_timestamp()) and c.active and c.deleted_at is null order by o.name,o.id`;
     const stores = [];
     for (const row of storeRows)
       try {
@@ -46,9 +44,7 @@ export function installSettings(router) {
           where u.disabled_at is null
             and not exists(select 1 from profiles p where p.user_id=u.id or lower(p.email)=lower(u.email))
             and not exists(select 1 from access_invitations a where lower(a.email)=lower(u.email) and a.status='pending')
-          order by coalesce(m.name,u.email::text) limit 501`;
-      if (members.length > 500)
-        throw new ApiError("capacity", 422, "Narrow the portal access roster");
+          order by coalesce(m.name,u.email::text),u.id`;
       for (const m of members)
         try {
           if (m.scope_kind)
@@ -63,7 +59,9 @@ export function installSettings(router) {
                   key: m.scope_key,
                   current: Boolean(m.in_force),
                   from: new Date(m.effective_from).getTime(),
-                  to: m.effective_to ? new Date(m.effective_to).getTime() : null,
+                  to: m.effective_to
+                    ? new Date(m.effective_to).getTime()
+                    : null,
                 }
               : null,
           });
@@ -76,7 +74,7 @@ export function installSettings(router) {
       externalUsers,
       profiles,
       types:
-        await c.db`select * from mt_deduction_types order by code,effective_from desc limit 501`,
+        await c.db`select * from mt_deduction_types order by code,effective_from desc,id desc`,
     };
   });
   for (const kind of ["parser", "deduction-type"])

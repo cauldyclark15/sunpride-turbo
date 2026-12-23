@@ -11,7 +11,9 @@ import { canAccessWebModule } from "../../lib/module-access";
 import { manilaToday } from "../../lib/outside-calls";
 import { Drawer } from "../cockpit/kit/drawer";
 import { useUrlState } from "../cockpit/use-url-state";
-import { ListPage, PAGE_SIZE, readPage } from "../list-page/list-page";
+import { RecordTable, fact, dateFilters } from "../list-page/record-table";
+import { readTableResult } from "../list-page/read-table";
+import { formatDate } from "../../lib/format";
 import { money } from "../orders/model";
 import { PageTabs, rowButton, shortDate } from "./page-tabs";
 import { PriceConditions } from "./price-conditions";
@@ -151,14 +153,11 @@ export function PricingWorkspace() {
   const { can, role } = usePermissions();
   const { params, set, hrefWith } = useUrlState();
   const tab = readPricingTab(params);
-  const q = params.get("q") ?? "";
-  const status = params.get("status");
-  const page = readPage(params);
   const openList = params.get("list") ?? "";
   const editing = params.get("edit") === "1";
   const openPromo = params.get("promotion") ?? "";
   const [adding, setAdding] = useState<null | "list" | "promotion">(null);
-  const [channel, setChannel] = useState("");
+  const channel = "";
   const [search, setSearch] = useState("");
   const [cursors, setCursors] = useState<string[]>([]);
   const [kind, setKind] = useState("percent_off");
@@ -174,14 +173,28 @@ export function PricingWorkspace() {
     can("report.read") ? ["pricing", "promotions"] : null,
     "/api/v1/pricing/promotions",
   );
-  const query = {
-    channel: channel || undefined,
-    q: search || undefined,
-    cursor: cursors.at(-1),
-  };
+  const query =
+    tab === "products"
+      ? {}
+      : {
+          channel: channel || undefined,
+          q: search || undefined,
+          cursor: cursors.at(-1),
+        };
+  const readMatrix = (signal?: AbortSignal) =>
+    readTableResult<Matrix, Matrix["rows"][number]>(
+      "/api/v1/pricing/matrix",
+      {},
+      (p) => p,
+      (r) => `${r.productId}:${r.uom}`,
+      signal,
+    );
   const matrix = useApi<Matrix>(
     can("report.read") ? ["pricing", "matrix", query] : null,
-    ({ signal }) => apiFetch("/api/v1/pricing/matrix", { query, signal }),
+    ({ signal }) =>
+      tab === "products"
+        ? readMatrix(signal)
+        : apiFetch("/api/v1/pricing/matrix", { query, signal }),
   );
   const detail = useApi<Detail>(
     openList ? ["pricing", "detail", openList] : null,
@@ -427,30 +440,6 @@ export function PricingWorkspace() {
       </FormField>
     </>
   );
-  const listParams = {
-    page,
-    onPage: (n: number) => set({ page: n > 1 ? String(n) : null }),
-    q,
-    onSearch: (next: string) =>
-      set({ q: next || null, page: null }, { replace: true }),
-    filters: STATUS_FILTERS,
-    filter: status,
-    onFilter: (id: string | null) => set({ status: id, page: null }),
-  };
-  const pageOf = <T,>(rows: T[]) =>
-    rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-
-  const listRows = lists.data
-    ? matchRows(
-        lists.data.rows,
-        q,
-        status,
-        (r) => `${r.channelKey ?? ""} ${channelLabel(r.channelKey, "")}`,
-      )
-    : null;
-  const promoRows = promotions.data
-    ? matchRows(promotions.data.rows, q, status)
-    : null;
   const listName = (id: string | null) =>
     id
       ? (lists.data?.rows.find((l) => l.id === id)?.name ?? "One list")
@@ -554,26 +543,57 @@ export function PricingWorkspace() {
             ) : null}
           </div>
           <Card label="Prices" icon={<WorkspaceIcon name="commercial" />}>
-            <ul className="grid gap-2 p-4">
-              {detail.data?.lines.map((l) => (
-                <li
-                  key={l.id}
-                  className="flex flex-wrap justify-between gap-2 border-b border-border pb-2 text-sm"
-                >
-                  <span>
-                    {l.productName} · {l.uom}
-                    <small className="block text-muted">
-                      {shortDate(l.effectiveFrom)} →{" "}
-                      {l.effectiveTo ? shortDate(l.effectiveTo) : "now"}
-                    </small>
-                  </span>
-                  <span>{money(l.unitPriceCentavos)}</span>
-                </li>
-              ))}
-              {detail.data && !detail.data.lines.length ? (
-                <li className="text-sm text-muted">No prices yet.</li>
-              ) : null}
-            </ul>
+            <RecordTable<Detail["lines"][number]>
+              id="list-prices"
+              scope={openList}
+              noun={{ one: "price", many: "prices" }}
+              rows={detail.error ? null : (detail.data?.lines ?? null)}
+              rowKey={(r) => r.id}
+              columns={[
+                {
+                  ...fact<Detail["lines"][number]>(
+                    "name",
+                    "Product",
+                    (r) => r.productName,
+                  ),
+                  primary: true,
+                },
+                fact("code", "Code", (r) => r.productCode),
+                fact("unit", "Unit", (r) => r.uom),
+                fact(
+                  "price",
+                  "Price",
+                  (r) => money(r.unitPriceCentavos),
+                  (r) => r.unitPriceCentavos,
+                ),
+                fact(
+                  "from",
+                  "Start date",
+                  (r) => formatDate(r.effectiveFrom),
+                  (r) => r.effectiveFrom,
+                ),
+                fact(
+                  "to",
+                  "End date",
+                  (r) =>
+                    r.effectiveTo == null
+                      ? "No end date"
+                      : formatDate(r.effectiveTo),
+                  (r) => r.effectiveTo,
+                ),
+              ]}
+              filters={[{ key: "unit", label: "Unit", value: (r) => r.uom }]}
+              load={async (signal) =>
+                (
+                  await apiFetch<Detail>("/api/v1/pricing/price-lists/detail", {
+                    query: { id: openList },
+                    signal,
+                  })
+                ).lines
+              }
+              error={detail.error?.userMessage}
+              onRetry={() => void detail.refetch()}
+            />
           </Card>
           {canEditSelectedList && selectedList ? (
             <Card label="Add prices" icon={<WorkspaceIcon name="commercial" />}>
@@ -693,16 +713,67 @@ export function PricingWorkspace() {
       ) : null}
 
       {tab === "lists" && !openList ? (
-        <ListPage<PriceList>
+        <RecordTable<PriceList>
+          id="price-lists"
           noun={{ one: "price list", many: "price lists" }}
-          rows={listRows ? pageOf(listRows) : lists.error ? [] : null}
-          total={listRows?.length ?? null}
+          rows={lists.error ? null : (lists.data?.rows ?? null)}
           loading={!lists.data && !lists.error}
-          searchPlaceholder="Search by name, code or channel"
           onAdd={canEditPrices ? () => setAdding("list") : undefined}
-          {...listParams}
+          initialParams={params}
+          queryKeys={{ q: "q", status: "status", page: "page" }}
+          filters={[
+            {
+              key: "status",
+              label: "Status",
+              value: (r) => r.status,
+              options: STATUS_FILTERS.map((f) => ({
+                value: f.id,
+                label: f.label,
+              })),
+            },
+            {
+              key: "channel",
+              label: "Channel",
+              value: (r) => channelLabel(r.channelKey),
+            },
+            {
+              key: "source",
+              label: "Source",
+              value: (r) =>
+                r.source === "sample"
+                  ? "Sample"
+                  : r.source === "sap"
+                    ? "From SAP"
+                    : "Office",
+            },
+            ...dateFilters<PriceList>((r) => r.effectiveFrom),
+          ]}
+          error={lists.error?.userMessage}
+          onRetry={() => void lists.refetch()}
+          rowHref={(r) => hrefWith({ list: r.id })}
+          load={async (signal) =>
+            (
+              await apiFetch<{ rows: PriceList[] }>(
+                "/api/v1/pricing/price-lists",
+                { signal },
+              )
+            ).rows
+          }
           rowKey={(r) => r.id}
           columns={[
+            fact<PriceList>("code", "Code", (r) => r.code),
+            fact<PriceList>(
+              "to",
+              "End date",
+              (r) =>
+                r.effectiveTo == null
+                  ? "No end date"
+                  : formatDate(r.effectiveTo),
+              (r) => r.effectiveTo,
+            ),
+            fact<PriceList>("next", "Next step", (r) =>
+              r.lineCount ? "Review prices" : "Add prices",
+            ),
             {
               key: "name",
               label: "Price list",
@@ -738,8 +809,9 @@ export function PricingWorkspace() {
             {
               key: "from",
               label: "From",
-              text: (r) => shortDate(r.effectiveFrom),
-              render: (r) => shortDate(r.effectiveFrom),
+              text: (r) => formatDate(r.effectiveFrom),
+              render: (r) => formatDate(r.effectiveFrom),
+              sortValue: (r) => r.effectiveFrom,
             },
             {
               key: "prices",
@@ -776,98 +848,66 @@ export function PricingWorkspace() {
       ) : null}
 
       {tab === "products" ? (
-        <Card
-          label="Prices by product"
-          icon={<WorkspaceIcon name="commercial" />}
+        <RecordTable<
+          Matrix["rows"][number] & Matrix["rows"][number]["prices"][number]
         >
-          <div className="grid gap-3 p-4 sm:grid-cols-2">
-            <FormField label="Channel">
-              <select
-                value={channel}
-                onChange={(e) => {
-                  setChannel(e.target.value);
-                  setCursors([]);
-                }}
-              >
-                <option value="">All channels</option>
-                {[
-                  ...new Set(
-                    lists.data?.rows
-                      .map((p) => p.channelKey)
-                      .filter((p): p is string => p !== null),
-                  ),
-                ].map((ch) => (
-                  <option key={ch} value={ch}>
-                    {channelLabel(ch)}
-                  </option>
-                ))}
-              </select>
-            </FormField>
-            <FormField label="Search">
-              <input
-                value={search}
-                onChange={(e) => {
-                  setSearch(e.target.value);
-                  setCursors([]);
-                }}
-                placeholder="Code or product name"
-              />
-            </FormField>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr>
-                  <th className="p-3">Product</th>
-                  {matrix.data?.channels.map((ch) => (
-                    <th key={ch} className="p-3">
-                      {channelLabel(ch)}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {matrix.data?.rows.map((p) => (
-                  <tr key={p.productId} className="border-t border-border">
-                    <td className="p-3">
-                      {p.productName}
-                      <p className="text-xs text-muted">
-                        {p.productCode} · per {p.uom}
-                      </p>
-                    </td>
-                    {p.prices.map((v) => (
-                      <td className="p-3" key={v.channel}>
-                        {v.unitPriceCentavos === null ? (
-                          <span className="font-medium">No price yet</span>
-                        ) : (
-                          money(v.unitPriceCentavos)
-                        )}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {matrix.data && !matrix.data.channels.length ? (
-              <p className="p-4 text-sm text-muted">
-                No price lists yet. Add one on Price lists.
-              </p>
-            ) : null}
-          </div>
-          <div className="p-4">
-            <Pager
-              label="Product pages"
-              page={cursors.length + 1}
-              canPrevious={cursors.length > 0}
-              canNext={!!matrix.data?.next}
-              onPrevious={() => setCursors((x) => x.slice(0, -1))}
-              onNext={() =>
-                matrix.data?.next &&
-                setCursors((x) => [...x, matrix.data!.next!])
-              }
-            />
-          </div>
-        </Card>
+          id="product-prices"
+          noun={{ one: "price", many: "prices" }}
+          rows={
+            matrix.error
+              ? null
+              : (matrix.data?.rows.flatMap((p) =>
+                  p.prices.map((price) => ({ ...p, ...price })),
+                ) ?? null)
+          }
+          rowKey={(r) => `${r.productId}:${r.uom}:${r.channel}`}
+          columns={[
+            {
+              ...fact<
+                Matrix["rows"][number] &
+                  Matrix["rows"][number]["prices"][number]
+              >("name", "Product", (r) => r.productName),
+              primary: true,
+            },
+            fact("code", "Code", (r) => r.productCode),
+            fact("unit", "Unit", (r) => r.uom),
+            fact("channel", "Channel", (r) => channelLabel(r.channel)),
+            fact(
+              "price",
+              "Price",
+              (r) =>
+                r.unitPriceCentavos == null
+                  ? "No price yet"
+                  : money(r.unitPriceCentavos),
+              (r) => r.unitPriceCentavos,
+            ),
+            fact("source", "Source", (r) => r.source ?? "Not set"),
+            fact("next", "Next step", (r) =>
+              r.unitPriceCentavos == null ? "Add price" : "Review price",
+            ),
+          ]}
+          filters={[
+            {
+              key: "channel",
+              label: "Channel",
+              value: (r) => channelLabel(r.channel),
+            },
+            { key: "unit", label: "Unit", value: (r) => r.uom },
+            {
+              key: "status",
+              label: "Price status",
+              value: (r) =>
+                r.unitPriceCentavos == null ? "No price yet" : "Priced",
+            },
+          ]}
+          load={async (signal) =>
+            (await readMatrix(signal)).rows.flatMap((p) =>
+              p.prices.map((price) => ({ ...p, ...price })),
+            )
+          }
+          error={matrix.error?.userMessage}
+          onRetry={() => void matrix.refetch()}
+        />
       ) : null}
 
       {tab === "promotions" ? (
@@ -875,16 +915,66 @@ export function PricingWorkspace() {
           <p className="text-sm text-muted">
             One promotion applies per order; they never stack.
           </p>
-          <ListPage<Promotion>
+          <RecordTable<Promotion>
+            id="promotions"
             noun={{ one: "promotion", many: "promotions" }}
-            rows={promoRows ? pageOf(promoRows) : promotions.error ? [] : null}
-            total={promoRows?.length ?? null}
+            rows={promotions.error ? null : (promotions.data?.rows ?? null)}
             loading={!promotions.data && !promotions.error}
-            searchPlaceholder="Search by name or code"
             onAdd={canEdit ? () => setAdding("promotion") : undefined}
-            {...listParams}
+            initialParams={params}
+            queryKeys={{ q: "q", status: "status", page: "page" }}
+            filters={[
+              {
+                key: "status",
+                label: "Status",
+                value: (r) => r.status,
+                options: STATUS_FILTERS.map((f) => ({
+                  value: f.id,
+                  label: f.label,
+                })),
+              },
+              {
+                key: "kind",
+                label: "Type",
+                value: (r) => ruleWord(r.rule.kind),
+              },
+              {
+                key: "list",
+                label: "Price list",
+                value: (r) => listName(r.priceListId),
+              },
+              ...dateFilters<Promotion>((r) => r.effectiveFrom),
+            ]}
+            error={promotions.error?.userMessage}
+            onRetry={() => void promotions.refetch()}
+            rowHref={(r) => hrefWith({ promotion: r.id })}
+            load={async (signal) =>
+              (
+                await apiFetch<{ rows: Promotion[] }>(
+                  "/api/v1/pricing/promotions",
+                  { signal },
+                )
+              ).rows
+            }
             rowKey={(r) => r.id}
             columns={[
+              fact<Promotion>("code", "Code", (r) => r.code),
+              fact<Promotion>(
+                "from",
+                "Start date",
+                (r) => formatDate(r.effectiveFrom),
+                (r) => r.effectiveFrom,
+              ),
+              fact<Promotion>(
+                "to",
+                "End date",
+                (r) =>
+                  r.effectiveTo == null
+                    ? "No end date"
+                    : formatDate(r.effectiveTo),
+                (r) => r.effectiveTo,
+              ),
+              fact<Promotion>("next", "Next step", () => "Review promotion"),
               {
                 key: "name",
                 label: "Promotion",

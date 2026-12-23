@@ -7,6 +7,7 @@ import {
   setTableLocation,
 } from "../list-page/table-location";
 import { orderColumns, readOrderTable } from "./table";
+import { OrderLineTable, orderLineSource } from "./order-line-table";
 import { Button } from "@heroui/react";
 import Link from "next/link";
 import { FormField } from "@sunpride/ui";
@@ -706,43 +707,7 @@ export function OrderDrawer({
             </section>
             <section>
               <h3 className="font-medium">Order lines</h3>
-              <table className="mt-2 w-full text-sm">
-                <thead>
-                  <tr>
-                    <th className="text-left">Product</th>
-                    <th>Quantity</th>
-                    <th>Price</th>
-                    <th>Total</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {d.lines.map((l, i) => (
-                    <tr
-                      key={`${l.productCode}:${i}`}
-                      className="border-b border-border"
-                    >
-                      <td className="py-3">
-                        {l.description}
-                        <p className="text-xs text-muted">{l.productCode}</p>
-                      </td>
-                      <td className="text-center">
-                        {l.quantity} {l.uom}
-                      </td>
-                      <td className="text-right">
-                        {money(l.unitPriceCentavos)}
-                        {d.pricing?.lines[i]?.sourceLabel ? (
-                          <p className="text-xs text-muted">
-                            {d.pricing.lines[i]?.sourceLabel}
-                          </p>
-                        ) : null}
-                      </td>
-                      <td className="text-right">
-                        {money(l.lineTotalCentavos)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <OrderLineTable key={d.id} order={d} />
             </section>
             <section>
               <h3 className="font-medium">Pricing source</h3>
@@ -754,15 +719,7 @@ export function OrderDrawer({
                   <ul className="text-sm">
                     {d.pricing.lines.map((l, i) => (
                       <li key={i}>
-                        {l.productCode} ·{" "}
-                        {l.sourceLabel ??
-                          (l.source === "sample"
-                            ? "Sample approved price"
-                            : l.source === "office"
-                              ? "Office channel price"
-                              : l.source === "promotion"
-                                ? "Promotion free goods"
-                                : "Missing or ambiguous price")}
+                        {l.productCode} · {orderLineSource(d, i)}
                         {l.priceListName
                           ? ` · ${l.priceListName} (${l.priceListCode})`
                           : ""}

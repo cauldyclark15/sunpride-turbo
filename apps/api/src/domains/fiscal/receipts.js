@@ -75,7 +75,8 @@ export const birCommands = {
   "privilege/cap": async (db, actor, p) => {
     actor = await currentActor(db, actor);
     await requireCapability({ db, actor }, "admin.manage");
-    if (typeof p.enabled !== "boolean") refuse("Choose whether the weekly limit is on");
+    if (typeof p.enabled !== "boolean")
+      refuse("Choose whether the weekly limit is on");
     const pesos = typeof p.capPesos === "number" ? p.capPesos : NaN;
     const centavos =
       p.capCentavos !== undefined
@@ -88,8 +89,13 @@ export const birCommands = {
       centavos <= 0 ||
       centavos > 100000000
     )
-      refuse("Enter the weekly limit in pesos, for example 2500 (more than 0, up to 1,000,000).");
-    if (p.accountantConfirmed !== undefined && typeof p.accountantConfirmed !== "boolean")
+      refuse(
+        "Enter the weekly limit in pesos, for example 2500 (more than 0, up to 1,000,000).",
+      );
+    if (
+      p.accountantConfirmed !== undefined &&
+      typeof p.accountantConfirmed !== "boolean"
+    )
       refuse("Say whether the accountant confirmed this amount");
     const [row] =
       await db`insert into privilege_cap_settings(enabled,cap_centavos,accountant_confirmed,note,set_by) values(${p.enabled},${String(centavos)},${p.accountantConfirmed === true},${text(p.note, 300)},${actor.profileId}) returning id`;
@@ -103,19 +109,18 @@ export const birCommands = {
   "refunds/policy": async (db, actor, p) => {
     actor = await currentActor(db, actor);
     await requireCapability({ db, actor }, "admin.manage");
-    const pesos = typeof p.supervisorOverPesos === "number" ? p.supervisorOverPesos : NaN;
+    const pesos =
+      typeof p.supervisorOverPesos === "number" ? p.supervisorOverPesos : NaN;
     const centavos =
       p.supervisorOverCentavos !== undefined
         ? p.supervisorOverCentavos
         : Number.isFinite(pesos)
           ? Math.round(pesos * 100)
           : undefined;
-    if (
-      !Number.isSafeInteger(centavos) ||
-      centavos < 0 ||
-      centavos > 100000000
-    )
-      refuse("Enter the refund amount in pesos, for example 500 (0 means every refund needs a supervisor; up to 1,000,000).");
+    if (!Number.isSafeInteger(centavos) || centavos < 0 || centavos > 100000000)
+      refuse(
+        "Enter the refund amount in pesos, for example 500 (0 means every refund needs a supervisor; up to 1,000,000).",
+      );
     await db`insert into refund_policies(organization_id,supervisor_over_centavos,updated_by) values('sunpride',${String(centavos)},${actor.profileId})
       on conflict(organization_id) do update set supervisor_over_centavos=excluded.supervisor_over_centavos,updated_by=excluded.updated_by,updated_at=now()`;
     return { supervisorOverCentavos: centavos };
@@ -215,8 +220,18 @@ export function installBirRoutes(router, ctx) {
         200,
       );
       const sellerOnly = actor.role === "sales";
+      const cursor = q.get("cursor");
+      const parts = cursor?.split("|");
+      const cursorAt = parts ? new Date(parts[0]) : null;
+      const cursorId = parts ? uuid(parts[1]) : NONE;
+      if (
+        parts &&
+        (parts.length !== 2 || !Number.isFinite(cursorAt?.getTime()))
+      )
+        refuse("Refresh the receipt list and try again");
       const rows =
         await db`select d.id,d.source_id,d.source_type,d.document_number,r.document_type,d.issued_at,
+          u.name as area_name,p.name as seller_name,
           d.snapshot->>'totalMinor' as total_due,
           coalesce(d.snapshot->'buyer'->>'name',d.snapshot->'customer'->>'name') as buyer_name,
           d.snapshot->'discountClaim'->>'type' as privilege_type,
@@ -224,12 +239,14 @@ export function installBirRoutes(router, ctx) {
           (select count(*)::int from fiscal_document_events e where e.document_id=d.id and e.kind='reprint') as reprints
         from fiscal_documents d join fiscal_series s on s.id=d.series_id join fiscal_registrations r on r.id=s.registration_id
           join fiscal_allocations a on a.id=d.allocation_id
+          left join org_units u on u.id=r.org_unit_id left join profiles p on p.id=a.profile_id
         where d.source_type in ('store_sale','van_sale','van_collection')
           and (${all} or r.org_unit_id in ${db(ids)})
           and (${!sellerOnly} or a.profile_id=${actor.profileId})
           and (${dayFilter}::date is null or (d.issued_at at time zone 'Asia/Manila')::date=${dayFilter})
           and (${needle === ""} or d.document_number ilike ${like} or coalesce(d.snapshot->'buyer'->>'name',d.snapshot->'customer'->>'name','') ilike ${like})
-        order by d.issued_at desc limit ${limit + 1}`;
+          and (${cursorAt}::timestamptz is null or (d.issued_at,d.id)<(${cursorAt}::timestamptz,${cursorId}::uuid))
+        order by d.issued_at desc,d.id desc limit ${limit + 1}`;
       return {
         receipts: rows.slice(0, limit).map((/** @type {any} */ r) => ({
           id: r.id,
@@ -237,6 +254,8 @@ export function installBirRoutes(router, ctx) {
           sourceType: r.source_type,
           documentNumber: r.document_number,
           documentType: r.document_type,
+          areaName: r.area_name,
+          sellerName: r.seller_name,
           issuedAt: r.issued_at,
           totalDueMinor: r.total_due,
           buyerName: r.buyer_name,
@@ -245,6 +264,10 @@ export function installBirRoutes(router, ctx) {
           reprints: r.reprints,
         })),
         hasMore: rows.length > limit,
+        nextCursor:
+          rows.length > limit
+            ? `${new Date(rows[limit - 1].issued_at).toISOString()}|${rows[limit - 1].id}`
+            : null,
       };
     }),
   );
@@ -518,7 +541,8 @@ export function installBirRoutes(router, ctx) {
       const q = c.url.searchParams;
       const now = Date.now();
       const setting = await capSetting(db, now);
-      const history = await db`select s.enabled,s.cap_centavos::text,s.accountant_confirmed,s.note,s.effective_from,p.name as set_by_name
+      const history =
+        await db`select s.enabled,s.cap_centavos::text,s.accountant_confirmed,s.note,s.effective_from,p.name as set_by_name
         from privilege_cap_settings s join profiles p on p.id=s.set_by order by s.effective_from desc,s.created_at desc limit 20`;
       /** @type {any} */ let card = null;
       const type = q.get("type"),
@@ -530,7 +554,9 @@ export function installBirRoutes(router, ctx) {
             roleHas(actor.role, cap),
           )
         )
-          throw forbidden("Looking up a card needs a seller, approver or admin role");
+          throw forbidden(
+            "Looking up a card needs a seller, approver or admin role",
+          );
         const claim = normalizeClaim({
           type,
           idNumber,

@@ -90,7 +90,13 @@ export async function recordCashMovement(c, o) {
   const amount = kind === "no_sale" ? 0n : integer(p.amountCentavos, true);
   const note = text(p.note, 300);
   const reasonCode = String(p.reasonCode ?? "");
-  await requireCashReason(db, register.organization_id ?? "sunpride", kind, reasonCode, note);
+  await requireCashReason(
+    db,
+    register.organization_id ?? "sunpride",
+    kind,
+    reasonCode,
+    note,
+  );
   const [day] =
     await db`select * from store_till_days where id=${shift.till_day_id}`;
   if (!day || day.status === "z_done")
@@ -148,14 +154,14 @@ export const slipCode = (register, loc) =>
 /** Movements of a session or a day, newest last (the printed slip order). @param {any} db @param {{shiftId?:string, dayId?:string}} q */
 export async function listMovements(db, q) {
   const rows = q.shiftId
-    ? await db`select m.*,rec.name as recorded_by_name,sup.name as supervisor_name from store_cash_movements m join profiles rec on rec.id=m.recorded_by left join profiles sup on sup.id=m.supervisor_profile_id where m.shift_id=${uuid(q.shiftId)} order by m.captured_at,m.id limit 501`
-    : await db`select m.*,rec.name as recorded_by_name,sup.name as supervisor_name from store_cash_movements m join profiles rec on rec.id=m.recorded_by left join profiles sup on sup.id=m.supervisor_profile_id where m.till_day_id=${uuid(q.dayId)} order by m.captured_at,m.id limit 501`;
+    ? await db`select m.*,rec.name as recorded_by_name,sup.name as supervisor_name from store_cash_movements m join profiles rec on rec.id=m.recorded_by left join profiles sup on sup.id=m.supervisor_profile_id where m.shift_id=${uuid(q.shiftId)} order by m.captured_at,m.id`
+    : await db`select m.*,rec.name as recorded_by_name,sup.name as supervisor_name from store_cash_movements m join profiles rec on rec.id=m.recorded_by left join profiles sup on sup.id=m.supervisor_profile_id where m.till_day_id=${uuid(q.dayId)} order by m.captured_at,m.id`;
   const labels = new Map(
-    (await db`select code,label from inventory_reason_codes where category='cash'`).map(
-      (/** @type {any} */ r) => [r.code, r.label],
-    ),
+    (
+      await db`select code,label from inventory_reason_codes where category='cash'`
+    ).map((/** @type {any} */ r) => [r.code, r.label]),
   );
-  return rows.slice(0, 500).map((/** @type {any} */ m) => ({
+  return rows.map((/** @type {any} */ m) => ({
     id: m.id,
     shiftId: m.shift_id,
     kind: m.kind,

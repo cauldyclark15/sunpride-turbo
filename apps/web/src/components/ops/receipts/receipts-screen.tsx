@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import { mutate, useApi } from "@/lib/api";
-import { Peso } from "../peso";
+import { RecordTable, dateFilters } from "../../list-page/record-table";
+import { Drawer } from "../../cockpit/kit/drawer";
+import { readReceipts, receiptColumns, privilegeWords } from "./receipt-table";
 import { ReceiptPreview } from "./receipt-preview";
 import type { JournalEntry, ReceiptModel, ReceiptRow } from "./receipt-types";
 
@@ -14,13 +16,6 @@ export const REPRINT_REASONS = [
   "Other",
 ] as const;
 
-const PRIVILEGE_WORDS: Record<string, string> = {
-  senior: "Senior citizen",
-  pwd: "PWD",
-  solo_parent: "Solo parent",
-  athlete: "Athlete",
-  uniformed: "Uniformed",
-};
 const when = (iso: string) =>
   new Intl.DateTimeFormat("en-PH", {
     dateStyle: "medium",
@@ -48,69 +43,66 @@ export function ReceiptList({
   selectedId,
   onSelect,
   query,
-  onQuery,
+  load = readReceipts,
+  loading = false,
+  error,
+  onRetry,
 }: {
   rows: ReceiptRow[];
   selectedId: string | null;
   onSelect: (row: ReceiptRow) => void;
   query: string;
   onQuery: (q: string) => void;
+  load?: (signal: AbortSignal) => Promise<ReceiptRow[]>;
+  loading?: boolean;
+  error?: string;
+  onRetry?: () => void;
 }) {
   return (
     <section aria-label="Receipts" className="grid content-start gap-3">
-      <label className="grid gap-1">
-        <span className="text-xs font-medium uppercase text-muted">
-          Find a receipt
-        </span>
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => onQuery(e.target.value)}
-          placeholder="Invoice number or buyer"
-          className="min-h-12 rounded-[10px] border border-field-border bg-field-background px-3 text-base"
-        />
-      </label>
-      {rows.length === 0 ? (
-        <p className="rounded-2xl bg-white p-4 text-muted">
-          No receipts yet for this search.
-        </p>
-      ) : (
-        <ul className="grid gap-2">
-          {rows.map((r) => (
-            <li key={r.id}>
-              <button
-                type="button"
-                onClick={() => onSelect(r)}
-                aria-current={r.id === selectedId}
-                className={`grid min-h-16 w-full gap-1 rounded-2xl border bg-white p-3 text-left ${
-                  r.id === selectedId ? "border-accent" : "border-field-border"
-                }`}
-              >
-                <span className="flex justify-between gap-3 font-medium">
-                  <span>{r.documentNumber}</span>
-                  <Peso centavos={Number(r.totalDueMinor ?? 0)} />
-                </span>
-                <span className="flex flex-wrap gap-2 text-sm text-muted">
-                  <span>{r.buyerName ?? "No buyer name"}</span>
-                  <span>{when(r.issuedAt)}</span>
-                  {r.privilegeType ? (
-                    <span className="rounded-full bg-blue-100 px-2">
-                      {PRIVILEGE_WORDS[r.privilegeType] ?? r.privilegeType}{" "}
-                      discount
-                    </span>
-                  ) : null}
-                  {r.voided ? (
-                    <span className="rounded-full bg-danger-soft px-2">
-                      Voided
-                    </span>
-                  ) : null}
-                  {r.reprints > 0 ? <span>Reprinted {r.reprints}×</span> : null}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <RecordTable<ReceiptRow>
+        id="receipts"
+        noun={{ one: "receipt", many: "receipts" }}
+        rows={loading || error ? null : rows}
+        columns={receiptColumns.map((c) =>
+          c.key === "number"
+            ? {
+                ...c,
+                render: (r) => (
+                  <span aria-current={r.id === selectedId}>
+                    {r.documentNumber}
+                  </span>
+                ),
+              }
+            : c,
+        )}
+        rowKey={(r) => r.id}
+        onRow={onSelect}
+        load={load}
+        loading={loading}
+        error={error}
+        onRetry={onRetry}
+        initialParams={new URLSearchParams({ receipts_q: query })}
+        filters={[
+          {
+            key: "status",
+            label: "Status",
+            value: (r) => (r.voided ? "Voided" : "Valid"),
+          },
+          {
+            key: "discount",
+            label: "Discount",
+            value: (r) => privilegeWords(r.privilegeType),
+          },
+          {
+            key: "person",
+            label: "Seller",
+            value: (r) => r.sellerName ?? "Not set",
+          },
+          { key: "area", label: "Area", value: (r) => r.areaName ?? "Not set" },
+          ...dateFilters<ReceiptRow>((r) => r.issuedAt),
+        ]}
+      />
     </section>
   );
 }
@@ -232,8 +224,11 @@ export function ReceiptsScreen({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const list = useApi<{ receipts: ReceiptRow[]; hasMore: boolean }>(
-    ["fiscal", "receipts", { q: query }],
-    `/api/v1/fiscal/receipts${query ? `?q=${encodeURIComponent(query)}` : ""}`,
+    ["fiscal", "receipts", "table"],
+    async ({ signal }) => ({
+      receipts: await readReceipts(signal),
+      hasMore: false,
+    }),
   );
   const reasonChoices = useApi<{ rows: { code: string; name: string }[] }>(
     ["masters", "reprint-choices"],
@@ -270,20 +265,24 @@ export function ReceiptsScreen({
       setBusy(false);
     }
   }
-  if (list.error)
-    return (
-      <p role="alert">Receipts could not load. {list.error.userMessage}</p>
-    );
   return (
-    <div className="grid gap-4 bg-[#F5F6F8] p-4 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
+    <div className="grid min-w-0 gap-4 p-4">
       <ReceiptList
         rows={list.data?.receipts ?? []}
         selectedId={selected?.id ?? null}
         onSelect={setSelected}
         query={query}
         onQuery={setQuery}
+        loading={!list.data && !list.error}
+        error={list.error?.userMessage}
+        onRetry={() => void list.refetch()}
       />
-      <div className="grid content-start gap-4">
+      <Drawer
+        open={!!selected && !list.error}
+        title={selected?.documentNumber ?? "Receipt"}
+        onClose={() => setSelected(null)}
+        wide
+      >
         {!selected ? (
           <p className="rounded-2xl bg-white p-6 text-muted">
             Pick a receipt on the left to see it as printed.
@@ -307,7 +306,7 @@ export function ReceiptsScreen({
             />
           </>
         )}
-      </div>
+      </Drawer>
     </div>
   );
 }

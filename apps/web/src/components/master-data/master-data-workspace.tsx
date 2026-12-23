@@ -11,6 +11,11 @@ import type { Customer, Outlet, Product } from "./model";
 import { collectExport, csvText, downloadCsv } from "./export";
 import { useSetupParam } from "./location";
 import { ListPage, type ListColumn } from "../list-page/list-page";
+import { RecordTable, fact, dateFilters } from "../list-page/record-table";
+import { formatDateTime } from "../../lib/format";
+import { collectTablePages } from "../list-page/table-model";
+import { apiFetch } from "../../lib/api";
+import { orgQueryParams } from "./api";
 import { Drawer } from "../cockpit/kit/drawer";
 import { ShortRow } from "../page-visuals";
 
@@ -51,6 +56,13 @@ const NOUN: Record<Kind, { one: string; many: string }> = {
 };
 const editClass =
   "inline-flex h-9 items-center rounded-lg border border-border px-3 text-[13px] font-medium text-foreground hover:bg-default-soft";
+// This reader checks price-list lines, not every customer/channel price condition.
+const productPriceListStatus = (r: Product) =>
+  r.priceStatus === "Price list available"
+    ? "Available"
+    : r.priceStatus === "Governed price required"
+      ? "Not set"
+      : r.priceStatus || "Unknown";
 
 /** Write URL params in place (tabs, search and filter survive reload and links). */
 function setParams(values: Record<string, string | null>) {
@@ -80,9 +92,11 @@ export function MasterDataWorkspace({
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const permissions = useOrgQuery("org/permissions", {});
-  const canEdit =
+  const canReviewPrices =
     (permissions?.capabilities.includes("masterdata.manage") ?? false) &&
-    permissions?.national !== false &&
+    permissions?.national !== false;
+  const canEdit =
+    canReviewPrices &&
     // SAP owns products and customers when connected; the API refuses those saves.
     !permissions?.sapOwnsMasters;
   const filter = "";
@@ -96,7 +110,7 @@ export function MasterDataWorkspace({
   };
   const products = useOrgQuery(
     "catalog/products/list",
-    kind === "products" ? pageInput : "skip",
+    kind === "products" ? { allPages: true } : "skip",
   );
   const customers = useOrgQuery(
     "catalog/customers/list",
@@ -454,93 +468,196 @@ export function MasterDataWorkspace({
             : "Products come from SAP."}
         </p>
       ) : null}
-      <ListPage
-        noun={NOUN[kind]}
-        rows={rows}
-        total={
-          page && page.isDone && cursors.length === 1 ? page.page.length : null
-        }
-        page={1}
-        onPage={() => {}}
-        q={q}
-        onSearch={onSearch}
-        searchPlaceholder={`Search ${NOUN[kind].many} by name or code`}
-        onAdd={
-          canEdit && kind !== "outlets"
-            ? () => {
-                setEditing({ row: null, kind: kind as Editing["kind"] });
-                setError("");
-              }
-            : undefined
-        }
-        filters={
-          kind === "products"
-            ? [{ id: "missingPrice", label: "No price yet" }]
-            : undefined
-        }
-        filter={missingPrice && kind === "products" ? "missingPrice" : null}
-        onFilter={(id) => {
-          setParams({ missingPrice: id ? "true" : null });
-          setCursors([null]);
-        }}
-        columns={columns}
-        rowKey={(r) => r.id}
-        rowEnd={rowEnd}
-        compactRow={(row) => (
-          <ShortRow
-            name={row.name}
-            meta={kind === "products" ? row.unit : row.territory}
-            amount=""
-            status={row.status}
-          >
-            <dl className="grid gap-3 sm:grid-cols-2">
-              {columns
-                .filter((column) => !column.primary)
-                .map((column) => (
-                  <div key={column.key}>
-                    <dt className="text-muted">{column.label}</dt>
-                    <dd>{column.render(row)}</dd>
-                  </div>
-                ))}
-            </dl>
-            {kind === "products" ? (
+      {kind === "products" ? (
+        <RecordTable<Product>
+          id="products"
+          noun={NOUN.products}
+          rows={products?.page ?? null}
+          rowKey={(r) => r._id}
+          columns={[
+            {
+              ...fact<Product>("name", "Product", (r) => r.name),
+              primary: true,
+            },
+            fact("code", "Code", (r) => r.code),
+            fact("unit", "Unit", (r) => r.uom),
+            fact("pack", "Pack conversion", (r) => r.uomDisplay ?? r.uom),
+            fact("category", "Category", (r) => r.category),
+            fact(
+              "added",
+              "Date added",
+              (r) =>
+                r._creationTime == null
+                  ? "Not available"
+                  : formatDateTime(r._creationTime),
+              (r) => r._creationTime,
+            ),
+            fact("status", "Status", (r) => (r.active ? "Active" : "Inactive")),
+            fact("price", "Price list", productPriceListStatus),
+            fact("next", "Next step", (r) =>
+              ["No price yet", "Governed price required"].includes(
+                r.priceStatus,
+              )
+                ? canReviewPrices
+                  ? "Review prices"
+                  : "Ask the office about prices"
+                : "Review product",
+            ),
+          ]}
+          filters={[
+            {
+              key: "status",
+              label: "Status",
+              value: (r) => (r.active ? "Active" : "Inactive"),
+            },
+            { key: "category", label: "Category", value: (r) => r.category },
+            { key: "unit", label: "Unit", value: (r) => r.uom },
+            ...dateFilters<Product>((r) => r._creationTime),
+            {
+              key: "price",
+              label: "Price list",
+              value: productPriceListStatus,
+            },
+          ]}
+          load={(signal) =>
+            collectTablePages(
+              async (cursor) => {
+                const result = await apiFetch<{
+                  page: Product[];
+                  isDone: boolean;
+                  continueCursor: string;
+                }>("/api/v1/catalog/products/list", {
+                  query: orgQueryParams({
+                    paginationOpts: { numItems: 100, cursor },
+                  }),
+                  signal,
+                });
+                return {
+                  rows: result.page,
+                  next: result.isDone ? null : result.continueCursor,
+                };
+              },
+              (r) => r._id,
+              signal,
+            )
+          }
+          onAdd={
+            canEdit
+              ? () => {
+                  setEditing({ row: null, kind: "products" });
+                  setError("");
+                }
+              : undefined
+          }
+          actions={
+            canEdit
+              ? (r) =>
+                  r.sapKey ? (
+                    <span>From SAP</span>
+                  ) : (
+                    <button
+                      type="button"
+                      className={editClass}
+                      aria-label={`Edit ${r.name}`}
+                      onClick={() => {
+                        setEditing({
+                          row: rows?.find((row) => row.id === r._id) ?? null,
+                          kind: "products",
+                        });
+                        setError("");
+                      }}
+                    >
+                      Edit
+                    </button>
+                  )
+              : undefined
+          }
+          detail={() =>
+            canReviewPrices ? (
               <Link href="/pricing" className={editClass}>
-                Set prices
+                Review prices
               </Link>
-            ) : null}
-          </ShortRow>
-        )}
-        exportName={NOUN[kind].many}
-        loading={page === undefined}
-        range={
-          rows && page
-            ? {
-                from: (cursors.length - 1) * MASTER_PAGE_SIZE + 1,
-                to: (cursors.length - 1) * MASTER_PAGE_SIZE + rows.length,
-                more: !page.isDone,
-              }
-            : null
-        }
-      />
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Pager
-          label="Master data pages"
-          page={cursors.length}
-          canPrevious={cursors.length > 1}
-          canNext={!!page && !page.isDone}
-          onPrevious={() => setCursors((old) => old.slice(0, -1))}
-          onNext={() =>
-            page && setCursors((old) => [...old, page.continueCursor])
+            ) : null
           }
         />
-        <Button
-          variant="outline"
-          isPending={busy}
-          onPress={() => void exportRows()}
-        >
-          Export CSV
-        </Button>
-      </div>
+      ) : (
+        <ListPage
+          noun={NOUN[kind]}
+          rows={rows}
+          total={
+            page && page.isDone && cursors.length === 1
+              ? page.page.length
+              : null
+          }
+          page={1}
+          onPage={() => {}}
+          q={q}
+          onSearch={onSearch}
+          searchPlaceholder={`Search ${NOUN[kind].many} by name or code`}
+          onAdd={
+            canEdit && kind !== "outlets"
+              ? () => {
+                  setEditing({ row: null, kind: kind as Editing["kind"] });
+                  setError("");
+                }
+              : undefined
+          }
+          columns={columns}
+          rowKey={(r) => r.id}
+          rowEnd={rowEnd}
+          compactRow={(row) => (
+            <ShortRow
+              name={row.name}
+              meta={row.territory}
+              amount=""
+              status={row.status}
+            >
+              <dl className="grid gap-3 sm:grid-cols-2">
+                {columns
+                  .filter((column) => !column.primary)
+                  .map((column) => (
+                    <div key={column.key}>
+                      <dt className="text-muted">{column.label}</dt>
+                      <dd>{column.render(row)}</dd>
+                    </div>
+                  ))}
+              </dl>
+            </ShortRow>
+          )}
+          exportName={NOUN[kind].many}
+          loading={page === undefined}
+          range={
+            rows && page
+              ? {
+                  from: (cursors.length - 1) * MASTER_PAGE_SIZE + 1,
+                  to: (cursors.length - 1) * MASTER_PAGE_SIZE + rows.length,
+                  more: !page.isDone,
+                }
+              : null
+          }
+        />
+      )}
+      {kind !== "products" && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Pager
+            label="Master data pages"
+            page={cursors.length}
+            canPrevious={cursors.length > 1}
+            canNext={!!page && !page.isDone}
+            onPrevious={() => setCursors((old) => old.slice(0, -1))}
+            onNext={() =>
+              page && setCursors((old) => [...old, page.continueCursor])
+            }
+          />
+          <Button
+            variant="outline"
+            isPending={busy}
+            onPress={() => void exportRows()}
+          >
+            Export CSV
+          </Button>
+        </div>
+      )}
       <Drawer
         open={!!editing && canEdit}
         title={

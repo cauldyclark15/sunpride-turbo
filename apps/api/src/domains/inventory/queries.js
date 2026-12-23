@@ -558,8 +558,24 @@ export async function documents(ctx, kind) {
       ),
       canApprove: actor && roleHas(actor.role, approvalCap),
       requestedBy: row.requested_by ?? row.created_by ?? null,
+      createdAt: new Date(row.created_at).getTime(),
+      requestedByName: /** @type {string|null} */ (null),
     });
   }
+  const people = [
+    ...new Set(
+      result
+        .map((r) => r.requestedBy)
+        .filter((v) => typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v)),
+    ),
+  ];
+  const names = people.length
+    ? await ctx.db`select id,name from profiles where id in ${ctx.db(people)}`
+    : [];
+  for (const row of result)
+    row.requestedByName =
+      names.find((/** @type {any} */ p) => p.id === row.requestedBy)?.name ??
+      null;
   return page(result, ctx);
 }
 /** @param {any} ctx */

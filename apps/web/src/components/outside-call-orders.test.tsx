@@ -1,7 +1,8 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { OutsideCallOrders } from "./outside-call-orders";
+import { OutsideCallOrders, readOutsideCallTable } from "./outside-call-orders";
+import { apiFetch } from "../lib/api";
 import { ApiError } from "../lib/api/errors";
 
 const state = vi.hoisted(() => ({
@@ -10,6 +11,8 @@ const state = vi.hoisted(() => ({
   profile: { id: "", role: "" },
   queries: [] as unknown[],
   target: null as unknown,
+  selectedRow: null as unknown,
+  nullIndex: 0,
   error: null as ApiError | null,
 }));
 vi.mock("../lib/api", () => ({
@@ -28,13 +31,21 @@ vi.mock("../lib/auth", () => ({
   useSession: () => ({ profile: state.profile }),
   usePermissions: () => ({ can: (c: string) => state.permissions.includes(c) }),
 }));
+vi.mock("./cockpit/kit/drawer", () => ({
+  Drawer: ({ open, children }: { open: boolean; children: React.ReactNode }) =>
+    open ? createElement("aside", null, children) : null,
+}));
 vi.mock("react", async (original) => {
   const actual = await original<typeof import("react")>();
   return {
     ...actual,
     useState: (initial: unknown) => [
-      initial === null && state.target
-        ? state.target
+      initial === null
+        ? ++state.nullIndex === 1
+          ? state.target
+          : state.nullIndex === 2
+            ? state.selectedRow
+            : null
         : typeof initial === "function"
           ? (initial as () => unknown)()
           : initial,
@@ -69,10 +80,14 @@ const page = (rows: unknown[]) => ({
   continueCursor: "",
   total: rows.length,
 });
-const render = () => renderToStaticMarkup(createElement(OutsideCallOrders));
+const render = () => {
+  state.nullIndex = 0;
+  return renderToStaticMarkup(createElement(OutsideCallOrders));
+};
 beforeEach(() => {
   state.queries = [];
   state.target = null;
+  state.selectedRow = null;
   state.error = null;
   state.permissions = ["order.encode", "visit.read"];
   state.profile = { id: "admin-profile", role: "operations" };
@@ -108,6 +123,7 @@ beforeEach(() => {
 });
 describe("Outside-call POs (CALL-09)", () => {
   it("gives the sales admin the encode form and the scoped list with cancel", () => {
+    state.selectedRow = row;
     const view = render();
     expect(view).toContain("Encode a store PO");
     expect(view).toContain("Puregold Cubao (SP000123)");
@@ -141,6 +157,7 @@ describe("Outside-call POs (CALL-09)", () => {
     state.permissions = ["visit.read", "visit.record"];
     state.profile = { id: "ana-profile", role: "sales" };
     state.target = { id: "po-1", action: "record" };
+    state.selectedRow = row;
     const view = render();
     expect(view).toContain("How you reached the store");
     expect(view).toContain("Collection");
@@ -168,9 +185,10 @@ describe("Outside-call POs (CALL-09)", () => {
     ]);
     const view = render();
     expect(view).toContain("Activity recorded");
-    expect(view).toContain(
-      "Phone call · Purchase order, Collection · Delivery Wednesday",
-    );
+    expect(view).toContain("Activity contact");
+    expect(view).toContain("Phone call");
+    expect(view).toContain("Purchase order, Collection");
+    expect(view).toContain("Delivery Wednesday");
     expect(view).not.toContain("Add activity");
     expect(view).not.toContain("Cancel PO");
   });
@@ -187,13 +205,21 @@ describe("Outside-call POs (CALL-09)", () => {
     expect(render()).toContain("Not allowed. Ask the office for access.");
     expect(render()).not.toContain("PO PO-1001");
   });
-  it("keeps a next page visible even when the current filtered page is empty", () => {
-    state.values["outside-calls"] = {
-      ...page([]),
-      isDone: false,
-      continueCursor: "20",
-    };
-    expect(render()).toContain("Outside-call PO pages");
-    expect(render()).toContain("No POs here.");
+  it("walks past an empty cursor page before publishing the complete scoped table", async () => {
+    vi.mocked(apiFetch)
+      .mockResolvedValueOnce({
+        ...page([]),
+        total: 1,
+        isDone: false,
+        continueCursor: "20",
+      })
+      .mockResolvedValueOnce(page([row]));
+    const complete = await readOutsideCallTable();
+    expect(complete.page).toEqual([row]);
+    expect(complete.isDone).toBe(true);
+    expect(complete.total).toBe(1);
+    state.values["outside-calls"] = complete;
+    expect(render()).toContain("PO-1001");
+    expect(render()).not.toContain("No purchase orders yet");
   });
 });

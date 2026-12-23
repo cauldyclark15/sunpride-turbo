@@ -1,8 +1,14 @@
 "use client";
 import { formatDate } from "../../lib/format";
 
-import { useState } from "react";
-import { useApi } from "@/lib/api";
+import type { ReactNode } from "react";
+import { apiFetch, useApi } from "@/lib/api";
+import { RecordTable, fact } from "../list-page/record-table";
+import {
+  useTableLocation,
+  setTableLocation,
+} from "../list-page/table-location";
+import { money } from "../orders/model";
 import { Peso } from "../ops/peso";
 
 export type TaxTotals = {
@@ -67,7 +73,17 @@ function Line({
  * Tax summary for a period. Senior/PWD/solo-parent/athlete/uniformed discounts and the VAT removed on those
  * sales are separate lines per type, never folded into "discounts". Voided invoices are already left out.
  */
-export function TaxPeriodSummary({ data }: { data: TaxSummaryData }) {
+export function TaxPeriodSummary({
+  data,
+  load = async () => data.days,
+  periodFilters,
+  scope = "",
+}: {
+  data: TaxSummaryData;
+  load?: (signal: AbortSignal) => Promise<TaxDay[]>;
+  periodFilters?: ReactNode;
+  scope?: string;
+}) {
   const t = data.totals;
   return (
     <div className="grid gap-4 lg:grid-cols-2">
@@ -114,34 +130,55 @@ export function TaxPeriodSummary({ data }: { data: TaxSummaryData }) {
         className="rounded-2xl bg-white p-4 lg:col-span-2"
       >
         <h2 className="mb-2 text-lg font-bold">By day</h2>
-        <table className="w-full text-right tabular-nums">
-          <thead className="text-xs uppercase text-muted">
-            <tr>
-              <th className="text-left">Day</th>
-              <th>Invoices</th>
-              <th>Collected</th>
-              <th>Senior/PWD discount</th>
-              <th>VAT removed</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.days.map((d) => (
-              <tr key={d.date} className="border-t border-field-border">
-                <td className="py-1 text-left">{formatDate(d.date)}</td>
-                <td>{d.documents}</td>
-                <td>
-                  <Peso centavos={c(d.total_due)} />
-                </td>
-                <td>
-                  <Peso centavos={c(d.privilege_discount)} />
-                </td>
-                <td>
-                  <Peso centavos={c(d.vat_removed)} />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <RecordTable<TaxDay>
+          id="tax-days"
+          scope={scope}
+          noun={{ one: "day", many: "days" }}
+          rows={data.days}
+          rowKey={(r) => r.date}
+          load={load}
+          downloadNote="All records includes every permitted day in the chosen period."
+          filterPanel={
+            periodFilters ? { node: periodFilters, active: 0 } : undefined
+          }
+          columns={[
+            {
+              ...fact<TaxDay>(
+                "date",
+                "Day",
+                (r) => formatDate(r.date),
+                (r) => r.date,
+              ),
+              primary: true,
+            },
+            fact(
+              "documents",
+              "Invoices",
+              (r) => String(r.documents),
+              (r) => r.documents,
+            ),
+            ...(
+              [
+                ["gross", "Gross sales"],
+                ["vatable", "VATable sales"],
+                ["vat", "VAT"],
+                ["vat_exempt", "VAT-exempt sales"],
+                ["zero_rated", "Zero-rated sales"],
+                ["promo_discount", "Promo discounts"],
+                ["privilege_discount", "Senior/PWD discount"],
+                ["vat_removed", "VAT removed"],
+                ["total_due", "Collected"],
+              ] as const
+            ).map(([key, label]) =>
+              fact<TaxDay>(
+                key,
+                label,
+                (r) => money(c(r[key])),
+                (r) => c(r[key]),
+              ),
+            ),
+          ]}
+        />
       </section>
     </div>
   );
@@ -149,8 +186,13 @@ export function TaxPeriodSummary({ data }: { data: TaxSummaryData }) {
 
 /** Office screen: pick dates, see the summary. Exported, not mounted. */
 export function TaxPeriodSummaryScreen({ unitId }: { unitId?: string }) {
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
+  const location = useTableLocation();
+  const from = location.get("tax_from") ?? "",
+    to = location.get("tax_to") ?? "";
+  const setFrom = (value: string) =>
+    setTableLocation({ tax_from: value || null, "tax-days_page": null });
+  const setTo = (value: string) =>
+    setTableLocation({ tax_to: value || null, "tax-days_page": null });
   const params = new URLSearchParams();
   if (from) params.set("from", from);
   if (to) params.set("to", to);
@@ -160,28 +202,30 @@ export function TaxPeriodSummaryScreen({ unitId }: { unitId?: string }) {
     ["fiscal", "tax-summary", { from, to, unitId }],
     `/api/v1/fiscal/tax-summary${q ? `?${q}` : ""}`,
   );
+  const periodFilters = (
+    <div className="flex flex-wrap gap-3">
+      <label className="grid gap-1">
+        <span className="text-xs font-medium uppercase text-muted">From</span>
+        <input
+          type="date"
+          value={from}
+          onChange={(e) => setFrom(e.target.value)}
+          className="min-h-12 rounded-[10px] border border-field-border bg-field-background px-3"
+        />
+      </label>
+      <label className="grid gap-1">
+        <span className="text-xs font-medium uppercase text-muted">To</span>
+        <input
+          type="date"
+          value={to}
+          onChange={(e) => setTo(e.target.value)}
+          className="min-h-12 rounded-[10px] border border-field-border bg-field-background px-3"
+        />
+      </label>
+    </div>
+  );
   return (
-    <div className="grid gap-4 bg-[#F5F6F8] p-4">
-      <div className="flex flex-wrap gap-3">
-        <label className="grid gap-1">
-          <span className="text-xs font-medium uppercase text-muted">From</span>
-          <input
-            type="date"
-            value={from}
-            onChange={(e) => setFrom(e.target.value)}
-            className="min-h-12 rounded-[10px] border border-field-border bg-field-background px-3"
-          />
-        </label>
-        <label className="grid gap-1">
-          <span className="text-xs font-medium uppercase text-muted">To</span>
-          <input
-            type="date"
-            value={to}
-            onChange={(e) => setTo(e.target.value)}
-            className="min-h-12 rounded-[10px] border border-field-border bg-field-background px-3"
-          />
-        </label>
-      </div>
+    <div className="grid min-w-0 gap-4 p-4">
       {result.error ? (
         <p role="alert">
           Tax summary could not load. {result.error.userMessage}
@@ -189,7 +233,19 @@ export function TaxPeriodSummaryScreen({ unitId }: { unitId?: string }) {
       ) : !result.data ? (
         <p>Loading tax summary…</p>
       ) : (
-        <TaxPeriodSummary data={result.data} />
+        <TaxPeriodSummary
+          data={result.data}
+          scope={q}
+          periodFilters={periodFilters}
+          load={async (signal) =>
+            (
+              await apiFetch<TaxSummaryData>(
+                `/api/v1/fiscal/tax-summary${q ? `?${q}` : ""}`,
+                { signal },
+              )
+            ).days
+          }
+        />
       )}
     </div>
   );

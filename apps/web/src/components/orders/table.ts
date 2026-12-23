@@ -9,6 +9,7 @@ import {
 } from "./model";
 import { formatDate } from "../../lib/format";
 import type { ListColumn } from "../list-page/list-page";
+import { fact } from "../list-page/record-table";
 
 export const orderNextStep = (row: OrderRow) =>
   row.totalCentavos === null
@@ -95,6 +96,24 @@ export const orderColumns: ListColumn<OrderRow>[] = [
     render: orderNextStep,
     text: orderNextStep,
   },
+  fact<OrderRow>("branch", "Branch", (r) => r.branchName ?? "Not set"),
+  fact<OrderRow>(
+    "items",
+    "Items",
+    (r) => (r.itemCount == null ? "Unknown" : String(r.itemCount)),
+    (r) => r.itemCount,
+  ),
+  fact<OrderRow>(
+    "reason",
+    "Reason",
+    (r) =>
+      r.reason ||
+      (r.totalCentavos == null
+        ? "Prices missing"
+        : r.status === "pending_approval"
+          ? "Waiting for approval"
+          : "None"),
+  ),
 ];
 
 /** Same scoped reader for screen and files. No CSV endpoint's single-page shortcut. */

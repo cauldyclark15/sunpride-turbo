@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { formatDateTime } from "../../lib/format";
 
 vi.mock("../../lib/api", () => ({
   useApi: () => ({ data: undefined }),
@@ -29,7 +30,10 @@ import {
 
 const html = (node: React.ReactNode) => renderToStaticMarkup(node as never);
 
-const cap = (over: Partial<CapData> = {}, setting: Partial<CapData["setting"]> = {}): CapData => ({
+const cap = (
+  over: Partial<CapData> = {},
+  setting: Partial<CapData["setting"]> = {},
+): CapData => ({
   setting: {
     enabled: true,
     capCentavos: 250000,
@@ -39,7 +43,11 @@ const cap = (over: Partial<CapData> = {}, setting: Partial<CapData["setting"]> =
     effectiveFrom: null,
     ...setting,
   },
-  week: { start: "2026-11-02", endsAt: Date.parse("2026-11-08T16:00:00Z"), note: "Monday to Sunday, Manila time" },
+  week: {
+    start: "2026-11-02",
+    endsAt: Date.parse("2026-11-08T16:00:00Z"),
+    note: "Monday to Sunday, Manila time",
+  },
   appliesTo: ["senior", "pwd"],
   history: [],
   card: null,
@@ -66,7 +74,8 @@ const device = (over: Partial<LegacyZDevice> = {}): LegacyZDevice => ({
 const zdata = (over: Partial<LegacyZData> = {}): LegacyZData => ({
   gate: {
     mode: "older_builds_only",
-    modeWords: "Older builds only: refused from beta.30 and later, still allowed on older or unreported builds",
+    modeWords:
+      "Older builds only: refused from beta.30 and later, still allowed on older or unreported builds",
     minVersionCode: 30,
     note: null,
     isDefault: true,
@@ -95,16 +104,44 @@ describe("weekly limit setting", () => {
     expect(out).toContain("Save the limit");
   });
   it("stops calling it a default once the office records the accountant's confirmation", () => {
-    const s = cap({}, { isDefault: false, accountantConfirmed: true, capCentavos: 130000, note: null }).setting;
+    const s = cap(
+      {},
+      {
+        isDefault: false,
+        accountantConfirmed: true,
+        capCentavos: 130000,
+        note: null,
+      },
+    ).setting;
     expect(limitStatusWords(s)).toBe("Confirmed with the accountant");
-    const out = html(<WeeklyLimitCard data={cap({}, { isDefault: false, accountantConfirmed: true, capCentavos: 130000, note: null })} />);
+    const out = html(
+      <WeeklyLimitCard
+        data={cap(
+          {},
+          {
+            isDefault: false,
+            accountantConfirmed: true,
+            capCentavos: 130000,
+            note: null,
+          },
+        )}
+      />,
+    );
     expect(out).toContain("₱1,300.00 a week");
     expect(out).not.toContain("confirm with Sunpride accountant");
   });
   it("a changed but unconfirmed amount still says so; a switched-off limit says that", () => {
-    expect(limitStatusWords(cap({}, { isDefault: false, accountantConfirmed: false }).setting)).toBe(DEFAULT_WORDS);
-    expect(limitStatusWords(cap({}, { enabled: false }).setting)).toBe("Weekly limit is switched off");
-    expect(html(<WeeklyLimitCard data={cap({}, { enabled: false })} />)).toContain("No weekly limit");
+    expect(
+      limitStatusWords(
+        cap({}, { isDefault: false, accountantConfirmed: false }).setting,
+      ),
+    ).toBe(DEFAULT_WORDS);
+    expect(limitStatusWords(cap({}, { enabled: false }).setting)).toBe(
+      "Weekly limit is switched off",
+    );
+    expect(
+      html(<WeeklyLimitCard data={cap({}, { enabled: false })} />),
+    ).toContain("No weekly limit");
   });
   it("a person who cannot manage sees no form", () => {
     const out = html(<WeeklyLimitCard data={cap({ canManage: false })} />);
@@ -114,7 +151,18 @@ describe("weekly limit setting", () => {
   it("lists who changed it and when", () => {
     const out = html(
       <WeeklyLimitCard
-        data={cap({ history: [{ enabled: true, capCentavos: 130000, accountantConfirmed: true, note: "Per accountant", effectiveFrom: Date.parse("2026-11-06T02:00:00Z"), setBy: "Office Admin" }] })}
+        data={cap({
+          history: [
+            {
+              enabled: true,
+              capCentavos: 130000,
+              accountantConfirmed: true,
+              note: "Per accountant",
+              effectiveFrom: Date.parse("2026-11-06T02:00:00Z"),
+              setBy: "Office Admin",
+            },
+          ],
+        })}
       />,
     );
     expect(out).toContain("by Office Admin");
@@ -134,15 +182,27 @@ describe("weekly limit setting", () => {
 
 describe("card lookup", () => {
   it("shows one ID's use and what is left", () => {
-    const out = html(<CardLookup card={{ type: "senior", usedCentavos: 100000, leftCentavos: 30000, message: "Weekly limit: ₱300.00 left" }} />);
-    expect(out).toContain("Used ₱1,000.00 this week. Weekly limit: ₱300.00 left");
+    const out = html(
+      <CardLookup
+        card={{
+          type: "senior",
+          usedCentavos: 100000,
+          leftCentavos: 30000,
+          message: "Weekly limit: ₱300.00 left",
+        }}
+      />,
+    );
+    expect(out).toContain(
+      "Used ₱1,000.00 this week. Weekly limit: ₱300.00 left",
+    );
   });
 });
 
 describe("no-PIN Z gate and old-build report", () => {
   it("lists each till with its build in words and flags the ones that need an update", () => {
     const out = html(<LegacyZCard data={zdata()} />);
-    expect(out).toContain("Older build (beta.29)");
+    expect(out).toContain("Older build");
+    expect(out).toContain("beta.29");
     expect(out).toContain("Needs an update");
     expect(out).toContain("Colon store");
     expect(out).toContain("1 till still on an older or unreported build");
@@ -150,24 +210,57 @@ describe("no-PIN Z gate and old-build report", () => {
   });
   it("says when it is safe to switch off, and warns before switching off with tills left", () => {
     const safe = zdata({
-      summary: { devices: 1, needingUpdate: 0, quietNeedingUpdate: 0, legacyZLast30Days: 0, safeToSwitchOff: true, advice: "Every active till is on a build that signs the Z with a PIN and none used the old way in 30 days. It is safe to switch the old way off." },
-      devices: [device({ state: "current", stateWords: "On beta.31 or later", needsUpdate: false, legacyZ30d: 0, lastLegacyZ: null })],
+      summary: {
+        devices: 1,
+        needingUpdate: 0,
+        quietNeedingUpdate: 0,
+        legacyZLast30Days: 0,
+        safeToSwitchOff: true,
+        advice:
+          "Every active till is on a build that signs the Z with a PIN and none used the old way in 30 days. It is safe to switch the old way off.",
+      },
+      devices: [
+        device({
+          state: "current",
+          stateWords: "On beta.31 or later",
+          needsUpdate: false,
+          legacyZ30d: 0,
+          lastLegacyZ: null,
+        }),
+      ],
     });
-    expect(html(<LegacyZCard data={safe} />)).toContain("safe to switch the old way off");
-    expect(html(<LegacyZCard data={zdata()} />)).not.toContain("Not everything is ready");
+    expect(html(<LegacyZCard data={safe} />)).toContain(
+      "safe to switch the old way off",
+    );
+    expect(html(<LegacyZCard data={zdata()} />)).not.toContain(
+      "Not everything is ready",
+    );
   });
   it("marks quiet phones and unreported builds; a person who cannot manage sees no form", () => {
     const out = html(
       <LegacyZCard
         data={zdata({
           canManage: false,
-          devices: [device({ state: "unknown", stateWords: "Build not reported yet", buildCode: null, quiet: true, lastSeenAt: null })],
+          devices: [
+            device({
+              state: "unknown",
+              stateWords: "Build not reported yet",
+              buildCode: null,
+              quiet: true,
+              lastSeenAt: null,
+            }),
+          ],
         })}
       />,
     );
     expect(out).toContain("Build not reported yet");
-    expect(out).toContain("Quiet for 45+ days");
-    expect(out).toContain("never");
+    expect(out).toContain("Not reported");
+    expect(
+      html(
+        <LegacyZCard data={zdata({ devices: [device({ quiet: true })] })} />,
+      ),
+    ).toContain("Quiet for 45+ days");
+    expect(out).toContain(formatDateTime(Date.parse("2026-11-05T10:00:00Z")));
     expect(out).not.toContain("Switch it off for every till");
     expect(out).toContain("Only the office can change this.");
   });
@@ -179,7 +272,9 @@ describe("no-PIN Z gate and old-build report", () => {
   });
 });
 
-const refundData = (over: Partial<RefundPolicyData> = {}): RefundPolicyData => ({
+const refundData = (
+  over: Partial<RefundPolicyData> = {},
+): RefundPolicyData => ({
   supervisorOverCentavos: 50000,
   isDefault: true,
   updatedAt: null,
@@ -197,12 +292,23 @@ describe("refund approval amount", () => {
     expect(out).toContain("Save the refund amount");
   });
   it("says who set it once the office changed it; 0 means every refund", () => {
-    const out = html(<RefundPolicyCard data={refundData({ isDefault: false, updatedBy: "Office Admin", updatedAt: Date.parse("2026-11-06T02:00:00Z"), supervisorOverCentavos: 0 })} />);
+    const out = html(
+      <RefundPolicyCard
+        data={refundData({
+          isDefault: false,
+          updatedBy: "Office Admin",
+          updatedAt: Date.parse("2026-11-06T02:00:00Z"),
+          supervisorOverCentavos: 0,
+        })}
+      />,
+    );
     expect(out).toContain("Every refund needs a supervisor");
     expect(out).toContain("Set by Office Admin");
   });
   it("a person who cannot manage sees no form", () => {
-    const out = html(<RefundPolicyCard data={refundData({ canManage: false })} />);
+    const out = html(
+      <RefundPolicyCard data={refundData({ canManage: false })} />,
+    );
     expect(out).not.toContain("Save the refund amount");
     expect(out).toContain("Only the office can change the refund amount.");
   });
@@ -218,14 +324,18 @@ describe("refund approval amount", () => {
 
 describe("SC/PWD on/off per unit (van and store)", () => {
   const units = [{ id: "u1", name: "Cebu depot" }];
-  const data = (over: Partial<PrivilegeSettingsData> = {}): PrivilegeSettingsData => ({
+  const data = (
+    over: Partial<PrivilegeSettingsData> = {},
+  ): PrivilegeSettingsData => ({
     settings: [],
     defaults: { store: true, van: false },
     canManage: true,
     ...over,
   });
   it("shows the spec defaults (stores on, vans off) with a switch for the office", () => {
-    const out = html(<PrivilegeSwitchCard data={data()} units={units} onSave={() => {}} />);
+    const out = html(
+      <PrivilegeSwitchCard data={data()} units={units} onSave={() => {}} />,
+    );
     expect(out).toContain("Senior citizen / PWD discount on or off");
     expect(out).toContain("required by law");
     expect(out).toMatch(/privilege-store"[^>]*>On \(default\)/);
@@ -237,16 +347,49 @@ describe("SC/PWD on/off per unit (van and store)", () => {
     const now = Date.parse("2026-11-13T00:00:00Z");
     const d = data({
       settings: [
-        { id: "a", org_unit_id: "u1", surface: "van", route_id: null, enabled: true, effective_from: "2026-11-10T00:00:00Z" },
-        { id: "b", org_unit_id: "u1", surface: "van", route_id: "r1", enabled: false, effective_from: "2026-11-12T00:00:00Z" },
-        { id: "c", org_unit_id: "u1", surface: "van", route_id: null, enabled: false, effective_from: "2026-12-01T00:00:00Z" },
+        {
+          id: "a",
+          org_unit_id: "u1",
+          surface: "van",
+          route_id: null,
+          enabled: true,
+          effective_from: "2026-11-10T00:00:00Z",
+        },
+        {
+          id: "b",
+          org_unit_id: "u1",
+          surface: "van",
+          route_id: "r1",
+          enabled: false,
+          effective_from: "2026-11-12T00:00:00Z",
+        },
+        {
+          id: "c",
+          org_unit_id: "u1",
+          surface: "van",
+          route_id: null,
+          enabled: false,
+          effective_from: "2026-12-01T00:00:00Z",
+        },
       ],
     });
-    expect(privilegeState(d, "u1", "van", now)).toEqual({ enabled: true, isDefault: false });
-    expect(privilegeState(d, "u1", "store", now)).toEqual({ enabled: true, isDefault: true });
+    expect(privilegeState(d, "u1", "van", now)).toEqual({
+      enabled: true,
+      isDefault: false,
+    });
+    expect(privilegeState(d, "u1", "store", now)).toEqual({
+      enabled: true,
+      isDefault: true,
+    });
   });
   it("non-admins see the state but no switch", () => {
-    const out = html(<PrivilegeSwitchCard data={data({ canManage: false })} units={units} onSave={() => {}} />);
+    const out = html(
+      <PrivilegeSwitchCard
+        data={data({ canManage: false })}
+        units={units}
+        onSave={() => {}}
+      />,
+    );
     expect(out).not.toContain("Switch on for vans");
     expect(out).toContain("Only the office can change this.");
   });

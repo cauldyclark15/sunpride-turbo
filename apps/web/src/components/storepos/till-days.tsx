@@ -1,9 +1,12 @@
 "use client";
 import { formatDate } from "../../lib/format";
+import { formatDateTime } from "../../lib/format";
+import { RecordTable, fact, dateFilters } from "../list-page/record-table";
+import { money as peso } from "../orders/model";
 
 import { useState, type FormEvent } from "react";
 import { apiFetch, mutate, useApi, useLive } from "../../lib/api";
-import { DocNumber, Peso, StatusPill } from "../ops";
+import { DocNumber } from "../ops";
 import { MovementsList, CashMovementForm } from "./cash-movements";
 import { OverridesList } from "./overrides-review";
 import { ReadingSheet, ZHistoryList } from "./reading-sheet";
@@ -23,13 +26,6 @@ const primary =
   "min-h-12 rounded-xl bg-[#EF5706] px-5 text-base font-semibold text-white disabled:opacity-50";
 const secondary = "min-h-12 rounded-xl border border-border px-4 text-base";
 
-const dayPill = (status: string) =>
-  status === "z_done" || status === "closed_no_z"
-    ? "closed"
-    : status === "closing"
-      ? "needs_review"
-      : "open";
-
 /** Registers at a glance: one card per register with its latest day and the one next step. */
 export function RegistersBoard({
   days,
@@ -44,42 +40,28 @@ export function RegistersBoard({
     if (!have || d.businessDate > have.businessDate)
       latest.set(d.registerId, d);
   }
-  if (!latest.size)
-    return (
-      <p className="text-sm text-muted">No register has opened a day yet.</p>
-    );
   return (
-    <ul className="grid gap-3 md:grid-cols-2" aria-label="Registers">
-      {[...latest.values()].map((d) => (
-        <li
-          key={d.registerId}
-          className="grid gap-2 rounded-2xl border border-border bg-surface p-4"
-        >
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <p className="text-base font-semibold">{d.registerName}</p>
-              <p className="text-sm text-muted">
-                {d.storeName} · {d.terminal}
-              </p>
-            </div>
-            <StatusPill state={dayPill(d.status)}>
-              {dayStatusWords(d.status)}
-            </StatusPill>
-          </div>
-          <p className="text-sm">
-            {formatDate(d.businessDate)} · {d.sessions} cashier session
-            {d.sessions === 1 ? "" : "s"}
-            {d.openSessions > 0 ? `, ${d.openSessions} open` : ""}
-          </p>
-          <p className="text-2xl font-semibold tabular-nums">
-            <Peso centavos={money(d.netSalesCentavos)} />
-          </p>
-          <button type="button" className={secondary} onClick={() => onOpen(d)}>
-            {d.canZ ? "Ready for Z reading" : "Open this day"}
-          </button>
-        </li>
-      ))}
-    </ul>
+    <TillDaysList
+      days={[...latest.values()]}
+      onOpen={onOpen}
+      id="registers"
+      load={async (signal) => {
+        const fresh = (
+          await apiFetch<{ days: TillDaySummary[] }>(
+            "/api/v1/storepos/days?all=1",
+            { signal },
+          )
+        ).days;
+        const byRegister = new Map<string, TillDaySummary>();
+        for (const day of fresh)
+          if (
+            !byRegister.has(day.registerId) ||
+            byRegister.get(day.registerId)!.businessDate < day.businessDate
+          )
+            byRegister.set(day.registerId, day);
+        return [...byRegister.values()];
+      }}
+    />
   );
 }
 
@@ -87,9 +69,19 @@ export function RegistersBoard({
 export function TillDaysList({
   days,
   onOpen,
+  id = "till-days",
+  load = async (signal) =>
+    (
+      await apiFetch<{ days: TillDaySummary[] }>(
+        "/api/v1/storepos/days?all=1",
+        { signal },
+      )
+    ).days,
 }: {
   days: TillDaySummary[];
   onOpen: (day: TillDaySummary) => void;
+  id?: string;
+  load?: (signal: AbortSignal) => Promise<TillDaySummary[]>;
 }) {
   const rank = (d: TillDaySummary) =>
     d.canZ ? 0 : d.status === "open" ? 1 : d.status === "closing" ? 2 : 3;
@@ -99,63 +91,83 @@ export function TillDaysList({
       b.businessDate.localeCompare(a.businessDate) ||
       a.registerName.localeCompare(b.registerName),
   );
-  if (!sorted.length)
-    return <p className="text-sm text-muted">No till days in this period.</p>;
   return (
-    <table className="w-full text-sm">
-      <caption className="sr-only">Till days</caption>
-      <thead className="text-left text-xs uppercase text-muted">
-        <tr>
-          <th className="py-2 pr-3">Day</th>
-          <th className="py-2 pr-3">Register</th>
-          <th className="py-2 pr-3">Status</th>
-          <th className="py-2 pr-3">Sessions</th>
-          <th className="py-2 pr-3 text-right">Sales</th>
-          <th className="py-2 pr-3">Z reading</th>
-          <th className="py-2" />
-        </tr>
-      </thead>
-      <tbody>
-        {sorted.map((d) => (
-          <tr key={d.id} className="border-t border-separator">
-            <td className="py-2 pr-3">
-              {formatDate(d.businessDate)}
-              <span className="block text-xs">
-                <DocNumber value={d.number} />
-              </span>
-            </td>
-            <td className="py-2 pr-3">
-              {d.registerName}
-              <span className="block text-xs text-muted">{d.storeName}</span>
-            </td>
-            <td className="py-2 pr-3">
-              <StatusPill state={dayPill(d.status)}>
-                {dayStatusWords(d.status)}
-              </StatusPill>
-            </td>
-            <td className="py-2 pr-3">
-              {d.sessions}
-              {d.openSessions ? ` (${d.openSessions} open)` : ""}
-            </td>
-            <td className="py-2 pr-3 text-right">
-              <Peso centavos={money(d.netSalesCentavos)} />
-            </td>
-            <td className="py-2 pr-3">
-              {d.zCounter != null ? `Z no. ${d.zCounter}` : "—"}
-            </td>
-            <td className="py-2 text-right">
-              <button
-                type="button"
-                className={d.canZ ? primary : secondary}
-                onClick={() => onOpen(d)}
-              >
-                {d.canZ ? "Run Z reading" : "Open"}
-              </button>
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <RecordTable<TillDaySummary>
+      id={id}
+      noun={{ one: "till day", many: "till days" }}
+      rows={sorted}
+      rowKey={(r) => r.id}
+      onRow={onOpen}
+      load={load}
+      columns={[
+        {
+          ...fact<TillDaySummary>(
+            "register",
+            "Register",
+            (r) => r.registerName,
+          ),
+          primary: true,
+        },
+        fact("number", "Number", (r) => r.number ?? "Not set"),
+        fact("store", "Store", (r) => r.storeName),
+        fact("terminal", "Terminal", (r) => r.terminal),
+        fact("status", "Status", (r) => dayStatusWords(r.status)),
+        fact(
+          "date",
+          "Day",
+          (r) => formatDate(r.businessDate),
+          (r) => r.businessDate,
+        ),
+        fact(
+          "sessions",
+          "Sessions",
+          (r) => String(r.sessions),
+          (r) => r.sessions,
+        ),
+        fact(
+          "open",
+          "Open sessions",
+          (r) => String(r.openSessions),
+          (r) => r.openSessions,
+        ),
+        fact(
+          "sales",
+          "Sales",
+          (r) => peso(money(r.netSalesCentavos)),
+          (r) => money(r.netSalesCentavos),
+        ),
+        fact(
+          "z",
+          "Z reading",
+          (r) => (r.zCounter == null ? "Not yet" : `Z no. ${r.zCounter}`),
+          (r) => r.zCounter,
+        ),
+        fact("next", "Next step", (r) =>
+          r.canZ
+            ? "Run Z reading"
+            : r.openSessions
+              ? "Close cashier sessions"
+              : "View day",
+        ),
+      ]}
+      filters={[
+        {
+          key: "status",
+          label: "Status",
+          value: (r) => dayStatusWords(r.status),
+        },
+        { key: "store", label: "Store", value: (r) => r.storeName },
+        { key: "register", label: "Register", value: (r) => r.registerName },
+        ...dateFilters<TillDaySummary>((r) => r.businessDate),
+      ]}
+      actions={(r) =>
+        r.canZ ? (
+          <button type="button" className={secondary} onClick={() => onOpen(r)}>
+            Run Z reading
+          </button>
+        ) : null
+      }
+    />
   );
 }
 
@@ -199,110 +211,135 @@ export function ForceCloseForm({
 export function SessionsTable({
   sessions,
   onForceClose,
+  load = async () => sessions,
+  scope = "",
 }: {
   sessions: SessionRow[];
   onForceClose?: (sessionId: string, reason: string) => void;
+  load?: (signal: AbortSignal) => Promise<SessionRow[]>;
+  scope?: string;
 }) {
-  if (!sessions.length)
-    return (
-      <p className="text-sm text-muted">
-        No cashier has opened a session on this day.
-      </p>
-    );
   return (
-    <div className="grid gap-3">
-      <table className="w-full text-sm">
-        <caption className="sr-only">Cashier sessions</caption>
-        <thead className="text-left text-xs uppercase text-muted">
-          <tr>
-            <th className="py-2 pr-3">Cashier</th>
-            <th className="py-2 pr-3">Status</th>
-            <th className="py-2 pr-3 text-right">Opening float</th>
-            <th className="py-2 pr-3 text-right">Cash sales</th>
-            <th className="py-2 pr-3 text-right">Drops and pickups</th>
-            <th className="py-2 pr-3 text-right">Should be in drawer</th>
-            <th className="py-2 pr-3 text-right">Counted</th>
-            <th className="py-2 text-right">Over / short</th>
-          </tr>
-        </thead>
-        <tbody>
-          {sessions.map((s) => (
-            <tr key={s.id} className="border-t border-separator align-top">
-              <td className="py-2 pr-3">
-                {s.cashier}
-                <span className="block text-xs">
-                  <DocNumber value={s.number} />
-                </span>
-              </td>
-              <td className="py-2 pr-3">
-                <StatusPill
-                  state={
-                    s.status === "open"
-                      ? "open"
-                      : s.status === "force_closed" ||
-                          s.status === "needs_review" ||
-                          s.status === "suspended"
-                        ? "needs_review"
-                        : "closed"
-                  }
-                >
-                  {sessionStatusWords(s.status)}
-                </StatusPill>
-              </td>
-              <td className="py-2 pr-3 text-right">
-                <Peso centavos={money(s.openingFloat)} />
-              </td>
-              <td className="py-2 pr-3 text-right">
-                <Peso centavos={money(s.cashSales)} />
-              </td>
-              <td className="py-2 pr-3 text-right">
-                <Peso
-                  centavos={
-                    -(Number(s.drops) + Number(s.pickups) + Number(s.paidOut)) +
-                    Number(s.floatIn) +
-                    Number(s.paidIn)
-                  }
-                />
-              </td>
-              <td className="py-2 pr-3 text-right">
-                {s.expected == null ? (
-                  <span className="text-muted">
-                    Hidden until you are counted
-                  </span>
-                ) : (
-                  <Peso centavos={money(s.expected)} />
-                )}
-              </td>
-              <td className="py-2 pr-3 text-right">
-                {s.declared == null ? (
-                  "—"
-                ) : (
-                  <Peso centavos={money(s.declared)} />
-                )}
-              </td>
-              <td className="py-2 text-right">
-                {s.variance == null ? (
-                  "—"
-                ) : Number(s.variance) === 0 ? (
-                  "Exact"
-                ) : (
-                  <Peso
-                    centavos={money(s.variance)}
-                    negativeClassName="text-danger font-semibold"
-                  />
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {onForceClose &&
-        sessions
-          .filter((s) => s.status === "open" || s.status === "suspended")
-          .map((s) => (
-            <ForceCloseForm key={s.id} session={s} onSubmit={onForceClose} />
-          ))}
-    </div>
+    <RecordTable<SessionRow>
+      id="cashier-sessions"
+      scope={scope}
+      noun={{ one: "session", many: "sessions" }}
+      rows={sessions}
+      rowKey={(r) => r.id}
+      load={load}
+      columns={[
+        {
+          ...fact<SessionRow>("name", "Cashier", (r) => r.cashier),
+          primary: true,
+        },
+        fact("number", "Number", (r) => r.number ?? "Not set"),
+        fact("status", "Status", (r) => sessionStatusWords(r.status)),
+        fact(
+          "opened",
+          "Opened on",
+          (r) => formatDateTime(r.openedAt),
+          (r) => r.openedAt,
+        ),
+        fact(
+          "closed",
+          "Closed on",
+          (r) =>
+            r.closedAt == null ? "Not closed" : formatDateTime(r.closedAt),
+          (r) => r.closedAt,
+        ),
+        ...(
+          [
+            ["openingFloat", "Opening float"],
+            ["cashSales", "Cash sales"],
+            ["drops", "Cash drops"],
+            ["pickups", "Cash pickups"],
+            ["paidOut", "Paid out"],
+            ["paidIn", "Paid in"],
+            ["floatIn", "Added float"],
+          ] as const
+        ).map(([key, label]) =>
+          fact<SessionRow>(
+            key,
+            label,
+            (r) => peso(money(r[key])),
+            (r) => money(r[key]),
+          ),
+        ),
+        fact(
+          "expected",
+          "Should be in drawer",
+          (r) =>
+            r.expected == null
+              ? "Hidden until you are counted"
+              : peso(money(r.expected)),
+          (r) => money(r.expected),
+        ),
+        fact(
+          "counted",
+          "Counted",
+          (r) => peso(money(r.declared)),
+          (r) => money(r.declared),
+        ),
+        {
+          ...fact<SessionRow>(
+            "variance",
+            "Over / short",
+            (r) =>
+              r.variance == null
+                ? "Unknown"
+                : Number(r.variance) === 0
+                  ? "Exact"
+                  : peso(money(r.variance)),
+            (r) => money(r.variance),
+          ),
+          render: (r) => (
+            <span
+              className={
+                r.variance == null || Number(r.variance) === 0
+                  ? ""
+                  : Number(r.variance) < 0
+                    ? "text-danger"
+                    : "text-warning"
+              }
+            >
+              {r.variance == null
+                ? "Unknown"
+                : Number(r.variance) === 0
+                  ? "Exact"
+                  : peso(money(r.variance))}
+            </span>
+          ),
+        },
+        fact("next", "Next step", (r) =>
+          r.status === "open"
+            ? "Count and close session"
+            : r.status === "needs_review"
+              ? "Review cash difference"
+              : "View session history",
+        ),
+      ]}
+      filters={[
+        {
+          key: "status",
+          label: "Status",
+          value: (r) => sessionStatusWords(r.status),
+        },
+        { key: "person", label: "Cashier", value: (r) => r.cashier },
+        ...dateFilters<SessionRow>((r) => r.openedAt),
+      ]}
+      actions={(r, open) =>
+        onForceClose && ["open", "suspended"].includes(r.status) ? (
+          <button type="button" className={secondary} onClick={open}>
+            Close from the office
+          </button>
+        ) : null
+      }
+      detail={(r) =>
+        onForceClose && ["open", "suspended"].includes(r.status) ? (
+          <ForceCloseForm session={r} onSubmit={onForceClose} />
+        ) : null
+      }
+    />
   );
 }
 
@@ -316,6 +353,7 @@ export function TillDayDetailView({
   onCashMovement,
   onPrint,
   busy = false,
+  loadDetail = async () => detail,
 }: {
   detail: DayDetail;
   onZ?: () => void;
@@ -331,6 +369,7 @@ export function TillDayDetailView({
   }) => void;
   onPrint?: (model: PrintModel) => void;
   busy?: boolean;
+  loadDetail?: (signal: AbortSignal) => Promise<DayDetail>;
 }) {
   const next = dayNextStep(detail);
   const open = detail.reading.sessions.filter((s) => s.status === "open");
@@ -396,6 +435,8 @@ export function TillDayDetailView({
         <h3 className="text-base font-semibold">Cashier sessions</h3>
         <SessionsTable
           sessions={detail.reading.sessions}
+          scope={detail.day.id}
+          load={async (signal) => (await loadDetail(signal)).reading.sessions}
           onForceClose={
             detail.day.status === "z_done" ||
             detail.day.status === "closed_no_z"
@@ -408,7 +449,11 @@ export function TillDayDetailView({
         <h3 className="text-base font-semibold">
           Cash drops, pickups and paid-outs
         </h3>
-        <MovementsList movements={detail.movements} />
+        <MovementsList
+          movements={detail.movements}
+          scope={detail.day.id}
+          load={async (signal) => (await loadDetail(signal)).movements}
+        />
         {onCashMovement &&
           detail.day.status !== "z_done" &&
           detail.day.status !== "closed_no_z" && (
@@ -446,7 +491,11 @@ export function TillDayDetailView({
         <h3 className="text-base font-semibold">
           Supervisor approvals on this day
         </h3>
-        <OverridesList rows={detail.overrides} />
+        <OverridesList
+          rows={detail.overrides}
+          scope={detail.day.id}
+          load={async (signal) => (await loadDetail(signal)).overrides}
+        />
       </section>
     </article>
   );
@@ -458,7 +507,7 @@ const daysKey = ["storepos", "days"] as const;
 export function TillDaysScreen() {
   const list = useApi<{ days: TillDaySummary[] }>(
     daysKey,
-    "/api/v1/storepos/days",
+    "/api/v1/storepos/days?all=1",
   );
   useLive(["storepos"], [daysKey]);
   const [selected, setSelected] = useState<string | null>(null);
@@ -520,6 +569,9 @@ export function TillDaysScreen() {
         )}
         <TillDayDetailView
           detail={detail.data}
+          loadDetail={(signal) =>
+            apiFetch<DayDetail>(`/api/v1/storepos/days/${selected}`, { signal })
+          }
           busy={busy}
           onZ={() => void act(`days/${selected}/z`, {})}
           onStartClosing={() => void act(`days/${selected}/start-closing`, {})}
@@ -556,7 +608,7 @@ export function ZHistoryScreen() {
   const key = ["storepos", "z-readings"] as const;
   const list = useApi<{ readings: ZSummary[]; legacy: ZSummary[] }>(
     key,
-    "/api/v1/storepos/z-readings",
+    "/api/v1/storepos/z-readings?all=1",
   );
   useLive(["storepos"], [key]);
   const [sheet, setSheet] = useState<PrintModel | null>(null);
@@ -576,6 +628,16 @@ export function ZHistoryScreen() {
       <h1 className="text-xl font-semibold">Z readings</h1>
       <ZHistoryList
         readings={all}
+        load={async (signal) => {
+          const fresh = await apiFetch<{
+            readings: ZSummary[];
+            legacy: ZSummary[];
+          }>("/api/v1/storepos/z-readings?all=1", { signal });
+          return [
+            ...fresh.readings,
+            ...fresh.legacy.map((z) => ({ ...z, legacy: true })),
+          ];
+        }}
         onOpen={async (z) => {
           const res = await apiFetch<{ printModel: PrintModel }>(
             `/api/v1/storepos/z-readings/${z.id}`,
