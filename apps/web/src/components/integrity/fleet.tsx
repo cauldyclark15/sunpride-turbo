@@ -233,121 +233,96 @@ export function IntegrityFleet() {
                 ],
                 ["Check source", (d) => d.assessment?.source],
                 ["Held items", (d) => d.control?.queued_count],
+                [
+                  "Recovery",
+                  (d) =>
+                    !d.control
+                      ? "Not needed"
+                      : d.control.queued_count == null
+                        ? "Waiting for phone contact"
+                        : `${d.control.queued_count} queued ${d.control.queued_count === 1 ? "item" : "items"} held in recovery`,
+                ],
                 ["Last contact", (d) => d.last_seen_at, "date"],
                 [
                   "Next step",
                   (d) => (d.control ? words(d.control.status) : "Review phone"),
                 ],
               ]}
-              actionLabel="Manage phone"
-            >
-              {(d) => (
-                <article
-                  key={d.id}
-                  className="flex flex-wrap items-start justify-between gap-3 border-t border-border pt-3"
-                >
-                  <div>
-                    <p className="font-medium">
-                      {d.person} · {phoneLabel(d.label)}
-                    </p>
-                    <p className="text-sm capitalize">
-                      {words(d.status)} ·{" "}
-                      {d.app === "van-android"
-                        ? "Van POS"
-                        : d.sells
-                          ? "Field app · sells from truck"
-                          : "Field app"}
-                    </p>
-                    <p className="text-xs text-muted">
-                      {d.assessment
-                        ? `${d.assessment.source === "android-self-report" ? "Android self-check (not verified)" : d.assessment.source}: ${d.assessment.rooted || d.assessment.tampered ? "integrity review needed" : "no reported concerns"}`
-                        : "Integrity not assessed"}
-                    </p>
-                    {d.control ? (
-                      <p className="text-sm">
-                        {d.control.kind === "wipe" ? "Erasure" : "Handover"}:{" "}
-                        {words(d.control.status)}
-                        {d.control.queued_count !== null
-                          ? ` · ${d.control.queued_count} queued ${d.control.queued_count === 1 ? "item" : "items"} held in recovery`
-                          : " · waiting for phone contact"}
-                      </p>
-                    ) : null}
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      className={button}
-                      disabled={busy}
-                      onClick={() => setSelected(d)}
-                    >
-                      Manage phone
-                    </button>
-                    {d.status !== "revoked" ? (
-                      <>
-                        <button
-                          className={button}
-                          disabled={busy}
-                          onClick={() => {
-                            if (
-                              window.confirm(
-                                `Erase ${d.person}'s Sunpride data on this phone after securely holding its queued work? This does not erase other accounts.`,
-                              )
-                            )
-                              void send("devices/wipe", {
-                                deviceId: d.id,
-                                reasonCode: "admin_remote_wipe",
-                              });
-                          }}
-                        >
-                          Request remote erase
-                        </button>
-                      </>
-                    ) : null}
-                    {d.control?.queued_count != null ? (
-                      <button
-                        className={button}
-                        disabled={busy}
-                        onClick={() => void exportRecovery(d.control!.id)}
-                      >
-                        Download held evidence
-                      </button>
-                    ) : null}
-                    {d.handover_id && d.control?.status !== "acknowledged" ? (
+              actions={(d) => (
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    className={button}
+                    disabled={busy}
+                    onClick={() => setSelected(d)}
+                  >
+                    Manage phone
+                  </button>
+                  {d.status !== "revoked" ? (
+                    <>
                       <button
                         className={button}
                         disabled={busy}
                         onClick={() => {
                           if (
                             window.confirm(
-                              "Have you reconciled existing server records and confirmed the old phone’s unuploaded work is unrecoverable? This activates the replacement and records that decision; retained evidence is not deleted.",
+                              `Erase ${d.person}'s Sunpride data on this phone after securely holding its queued work? This does not erase other accounts.`,
                             )
                           )
-                            void send("devices/complete-handover", {
-                              handoverId: d.handover_id,
-                              reconciliation: "lost_phone_work_unrecoverable",
+                            void send("devices/wipe", {
+                              deviceId: d.id,
+                              reasonCode: "admin_remote_wipe",
                             });
                         }}
                       >
-                        Complete lost-phone handover
+                        Request remote erase
                       </button>
-                    ) : null}
-                    {d.handover_id ? (
-                      <button
-                        className={button}
-                        disabled={busy || d.control?.status !== "acknowledged"}
-                        onClick={() =>
+                    </>
+                  ) : null}
+                  {d.control?.queued_count != null ? (
+                    <button
+                      className={button}
+                      disabled={busy}
+                      onClick={() => void exportRecovery(d.control!.id)}
+                    >
+                      Download held evidence
+                    </button>
+                  ) : null}
+                  {d.handover_id && d.control?.status !== "acknowledged" ? (
+                    <button
+                      className={button}
+                      disabled={busy}
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            "Have you reconciled existing server records and confirmed the old phone’s unuploaded work is unrecoverable? This activates the replacement and records that decision; retained evidence is not deleted.",
+                          )
+                        )
                           void send("devices/complete-handover", {
                             handoverId: d.handover_id,
-                            reconciliation: "work_recovered_and_phone_erased",
-                          })
-                        }
-                      >
-                        Complete recovered handover
-                      </button>
-                    ) : null}
-                  </div>
-                </article>
+                            reconciliation: "lost_phone_work_unrecoverable",
+                          });
+                      }}
+                    >
+                      Complete lost-phone handover
+                    </button>
+                  ) : null}
+                  {d.handover_id ? (
+                    <button
+                      className={button}
+                      disabled={busy || d.control?.status !== "acknowledged"}
+                      onClick={() =>
+                        void send("devices/complete-handover", {
+                          handoverId: d.handover_id,
+                          reconciliation: "work_recovered_and_phone_erased",
+                        })
+                      }
+                    >
+                      Complete recovered handover
+                    </button>
+                  ) : null}
+                </div>
               )}
-            </SetupRecords>
+            />
             {selected ? (
               <form
                 data-telemetry-id="integrity_fleet_1"
@@ -691,7 +666,52 @@ export function WaitingPhones() {
           ["Last contact", (w) => w.lastSeenAt, "date"],
           ["Next step", () => "Register or reject"],
         ]}
-        actionLabel="Register"
+        renderFact={{ "Phone code": (w) => <PhoneCode value={w.phoneCode} /> }}
+        actions={(w) => (
+          <div className="flex flex-wrap gap-2">
+            <Link className={button} href={phoneControlsHref(w.personId)}>
+              Phone controls
+            </Link>
+            <button
+              type="button"
+              className={button}
+              disabled={busy}
+              onClick={() => {
+                if (
+                  window.confirm(
+                    "Register this phone and turn off any older phone for this app?",
+                  )
+                )
+                  void send(
+                    "/api/v1/integrity/devices/waiting/register",
+                    { requestId: w.id },
+                    `${w.person}'s phone is registered.`,
+                  );
+              }}
+            >
+              Register
+            </button>
+            <button
+              type="button"
+              className={button}
+              disabled={busy}
+              onClick={() => {
+                if (
+                  window.confirm(
+                    `Reject this phone for ${w.person}? They can sign in again to ask again.`,
+                  )
+                )
+                  void send(
+                    "/api/v1/integrity/devices/waiting/reject",
+                    { requestId: w.id },
+                    "Phone rejected.",
+                  );
+              }}
+            >
+              Reject
+            </button>
+          </div>
+        )}
       >
         {(w) => (
           <article

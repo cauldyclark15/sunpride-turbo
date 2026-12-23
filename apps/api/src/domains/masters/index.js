@@ -319,9 +319,9 @@ export function install(router, platform) {
     if (!definition) throw new ApiError("not_found", 404, "Master not found.");
     await gate(ctx, definition);
     const rows =
-      await ctx.db`select v.*,p.name actor_name from master_versions v left join profiles p on p.id=v.actor_profile_id where master_id=${definition.id} order by version desc limit 101`;
+      await ctx.db`select v.*,p.name actor_name from master_versions v left join profiles p on p.id=v.actor_profile_id where master_id=${definition.id} order by version desc`;
     return {
-      rows: rows.slice(0, 100).map((/** @type {any} */ v) => ({
+      rows: rows.map((/** @type {any} */ v) => ({
         ...masterDto({
           ...definition,
           ...v,
@@ -331,7 +331,7 @@ export function install(router, platform) {
         reason: v.reason,
         actorName: v.actor_name ?? "Sample setup",
       })),
-      truncated: rows.length > 100,
+      truncated: false,
     };
   });
   router.post(
@@ -360,10 +360,10 @@ export function install(router, platform) {
       const survivorId = await canonicalOutletId(ctx.db, ctx.params.id);
       await access(ctx, "outlets", survivorId, "outlet.read");
       const decisions =
-        await ctx.db`select c.*,p.name actor_name from outlet_class_decisions c join profiles p on p.id=c.actor_profile_id where c.outlet_id=${ctx.params.id} order by c.effective_from desc limit 101`;
+        await ctx.db`select c.*,p.name actor_name from outlet_class_decisions c join profiles p on p.id=c.actor_profile_id where c.outlet_id=${ctx.params.id} order by c.effective_from desc`;
       return {
         survivorId,
-        decisions: decisions.slice(0, 100).map((/** @type {any} */ d) => ({
+        decisions: decisions.map((/** @type {any} */ d) => ({
           id: d.id,
           derivedClass: d.derived_class,
           assignedClass: d.assigned_class,
@@ -373,7 +373,7 @@ export function install(router, platform) {
           actorName: d.actor_name,
           effectiveFrom: new Date(d.effective_from).getTime(),
         })),
-        truncated: decisions.length > 100,
+        truncated: false,
       };
     },
   );

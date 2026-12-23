@@ -1,6 +1,24 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createElement, type ReactNode } from "react";
+// Exercise the actual record editors as open in this static harness. Shared
+// table interaction tests cover navigation and the real closed/open behavior.
+vi.mock("../list-page/setup-records", async (original) => {
+  const actual = await original<typeof import("../list-page/setup-records")>();
+  type Props = Parameters<typeof actual.SetupRecords>[0];
+  return {
+    ...actual,
+    SetupRecords: (props: Props) =>
+      createElement(
+        "div",
+        null,
+        createElement(actual.SetupRecords, props),
+        props.rows?.map((row, i) =>
+          createElement("div", { key: i }, props.children?.(row)),
+        ),
+      ),
+  };
+});
 const state = vi.hoisted(() => ({
   data: undefined as unknown,
   error: undefined as unknown,
@@ -100,9 +118,12 @@ beforeEach(() => {
 it("F-018 F-019 labels sample not filed and reconciles issued versus reserved numbers", () => {
   const html = renderToStaticMarkup(createElement(FiscalWorkspace));
   expect(html).toContain("Sample, not filed");
-  expect(html).toContain("2 accounted");
-  expect(html).toContain("8");
-  expect(html).toContain("still reserved on handheld");
+  const allocation = html.split('data-table-id="fiscal-allocations"')[1]!;
+  expect(allocation).toContain("Accounted");
+  expect(allocation).toContain(">2<");
+  expect(allocation).toContain("Still reserved");
+  expect(allocation).toContain(">8<");
+  expect(allocation).toContain("Reserved on handheld");
   expect(html).toContain("Add registration");
 });
 it("F-111 Money shows Maya and card separately and pending confirmation without claiming paid", () => {
@@ -178,9 +199,17 @@ it("F-511 wildcard authority is named All channels and credit is not mislabeled 
   };
   const html = renderToStaticMarkup(createElement(FiscalWorkspace));
   const text = html.replace(/<[^>]*>/g, "").replace(/\s+/g, " ");
-  expect(text).toContain(
-    "Sample Cebu · sales · All channels · Credit: ₱0.01–₱92,233,720,368,547,758.07, own limit ₱5.01",
-  );
+  for (const value of [
+    "Sample Cebu",
+    "All channels",
+    "Credit",
+    "₱0.01",
+    "₱92,233,720,368,547,758.07",
+    "₱5.01",
+  ])
+    expect(text).toContain(value);
+  expect(text).toMatch(/sales/i);
+  expect(html).toContain('data-table-id="fiscal-authority"');
 });
 it("F-111 full tender totals are not replaced by a capped payment-list subtotal", () => {
   state.data = {

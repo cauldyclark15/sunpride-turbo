@@ -1,5 +1,21 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+// Render the record editor callback as open, alongside its actual shared table.
+vi.mock("./list-page/setup-records", async (original) => {
+  const actual = await original<typeof import("./list-page/setup-records")>();
+  type Props = Parameters<typeof actual.SetupRecords>[0];
+  return {
+    ...actual,
+    SetupRecords: (props: Props) => (
+      <div>
+        <actual.SetupRecords {...props} />
+        {props.rows?.map((row, i) => (
+          <div key={i}>{props.children?.(row)}</div>
+        ))}
+      </div>
+    ),
+  };
+});
 
 vi.mock("./customers/customer-editor", () => ({
   useCustomerReference: () => ({

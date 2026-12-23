@@ -4,6 +4,7 @@ import { formatDate } from "../lib/format";
 import { useState, type FormEvent } from "react";
 import { apiFetch, mutate, useApi, useLive } from "../lib/api";
 import { useSession } from "../lib/auth/session";
+import { SetupRecords } from "./list-page/setup-records";
 import { SetupTable, setupColumn } from "./list-page/setup-table";
 
 type Step = {
@@ -260,104 +261,134 @@ export function CallFlowAdmin() {
           <p className="text-sm text-muted">
             Start with Check in, finish with Check out.
           </p>
-          {steps.map((step, index) => (
-            <div
-              key={`${index}-${step.key}`}
-              className="grid gap-2 rounded-lg border border-border p-3 sm:grid-cols-2"
-            >
-              <label>
-                Step name
-                <input
-                  className={input}
-                  value={step.label}
-                  onChange={(e) =>
-                    setSteps(
-                      steps.map((s, i) =>
-                        i === index ? { ...s, label: e.target.value } : s,
-                      ),
-                    )
-                  }
-                  required
-                />
-              </label>
-              <label>
-                Action
-                <select
-                  className={input}
-                  value={step.adapter}
-                  onChange={(e) =>
-                    setSteps(
-                      steps.map((s, i) =>
-                        i === index ? { ...s, adapter: e.target.value } : s,
-                      ),
-                    )
-                  }
+          <SetupRecords
+            id="call-flow-steps"
+            noun="Call flow steps"
+            rows={steps.map((s, index) => ({ ...s, index }))}
+            rowKey={(s) => s.key}
+            scope={selected?.id ?? "new"}
+            load={async (signal) => {
+              await apiFetch<AdminData>("/api/v1/callflow/admin", { signal });
+              return steps.map((s, index) => ({ ...s, index }));
+            }}
+            facts={[
+              ["Step", (s) => s.label],
+              ["Order", (s) => s.index + 1],
+              ["Action", (s) => s.adapter.replaceAll("_", " "), true],
+              ["Required", (s) => (s.required ? "Yes" : "No"), true],
+              ["When", (s) => s.condition.replaceAll("_", " "), true],
+              ["Next step", () => "Edit step"],
+            ]}
+            actionLabel="Edit"
+          >
+            {(step) => {
+              const index = step.index;
+              return (
+                <div
+                  key={`${index}-${step.key}`}
+                  className="grid gap-2 rounded-lg border border-border p-3 sm:grid-cols-2"
                 >
-                  {adapters.map((a) => (
-                    <option key={a} value={a}>
-                      {a.replaceAll("_", " ")}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={step.required}
-                  onChange={(e) =>
-                    setSteps(
-                      steps.map((s, i) =>
-                        i === index ? { ...s, required: e.target.checked } : s,
-                      ),
-                    )
-                  }
-                />{" "}
-                Required
-              </label>
-              <label>
-                When
-                <select
-                  className={input}
-                  value={step.condition}
-                  onChange={(e) =>
-                    setSteps(
-                      steps.map((s, i) =>
-                        i === index ? { ...s, condition: e.target.value } : s,
-                      ),
-                    )
-                  }
-                >
-                  <option value="always">Every call</option>
-                  <option value="has_order">With an order</option>
-                  <option value="no_order">Without an order</option>
-                </select>
-              </label>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  className={button}
-                  disabled={index === 0}
-                  onClick={() => {
-                    const next = [...steps];
-                    [next[index - 1], next[index]] = [
-                      next[index]!,
-                      next[index - 1]!,
-                    ];
-                    setSteps(next);
-                  }}
-                >
-                  Move up
-                </button>
-                <button
-                  type="button"
-                  className={button}
-                  onClick={() => setSteps(steps.filter((_, i) => i !== index))}
-                >
-                  Remove
-                </button>
-              </div>
-            </div>
-          ))}
+                  <label>
+                    Step name
+                    <input
+                      className={input}
+                      value={step.label}
+                      onChange={(e) =>
+                        setSteps(
+                          steps.map((s, i) =>
+                            i === index ? { ...s, label: e.target.value } : s,
+                          ),
+                        )
+                      }
+                      required
+                    />
+                  </label>
+                  <label>
+                    Action
+                    <select
+                      className={input}
+                      value={step.adapter}
+                      onChange={(e) =>
+                        setSteps(
+                          steps.map((s, i) =>
+                            i === index ? { ...s, adapter: e.target.value } : s,
+                          ),
+                        )
+                      }
+                    >
+                      {adapters.map((a) => (
+                        <option key={a} value={a}>
+                          {a.replaceAll("_", " ")}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={step.required}
+                      onChange={(e) =>
+                        setSteps(
+                          steps.map((s, i) =>
+                            i === index
+                              ? { ...s, required: e.target.checked }
+                              : s,
+                          ),
+                        )
+                      }
+                    />{" "}
+                    Required
+                  </label>
+                  <label>
+                    When
+                    <select
+                      className={input}
+                      value={step.condition}
+                      onChange={(e) =>
+                        setSteps(
+                          steps.map((s, i) =>
+                            i === index
+                              ? { ...s, condition: e.target.value }
+                              : s,
+                          ),
+                        )
+                      }
+                    >
+                      <option value="always">Every call</option>
+                      <option value="has_order">With an order</option>
+                      <option value="no_order">Without an order</option>
+                    </select>
+                  </label>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      className={button}
+                      disabled={index === 0}
+                      onClick={() => {
+                        const next = [...steps];
+                        [next[index - 1], next[index]] = [
+                          next[index]!,
+                          next[index - 1]!,
+                        ];
+                        setSteps(next);
+                      }}
+                    >
+                      Move up
+                    </button>
+                    <button
+                      type="button"
+                      className={button}
+                      onClick={() =>
+                        setSteps(steps.filter((_, i) => i !== index))
+                      }
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </div>
+              );
+            }}
+          </SetupRecords>
           <button
             type="button"
             className={button}

@@ -151,12 +151,13 @@ describe("store gathering review views", () => {
       createElement(CandidateList, { candidates: [outlet, pending], onSame }),
     );
     expect(m).toContain("Very close by · Same name nearby");
+    expect(m).toContain("Distance");
     expect(m).toContain("18 m away");
-    expect(m).toContain("also waiting for review");
+    expect(m).toContain("Waiting for review");
     expect(m.match(/Same customer/g)?.length).toBe(1);
     noIds(m);
     expect(html(createElement(CandidateList, { candidates: [] }))).toContain(
-      "No similar stores",
+      "No Possible matches yet",
     );
   });
   it("detail shows address parts, landmark, owner and the three decisions", () => {

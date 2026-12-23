@@ -70,10 +70,13 @@ vi.mock("../../lib/api", () => ({
 it("SP-0174 Setup > Phones lists phones waiting to be registered with Register and Reject", () => {
   const html = renderToStaticMarkup(createElement(WaitingPhones));
   expect(html).toContain("Phones waiting to be registered");
-  expect(html).toContain("SAMPLE seller · Field app");
+  expect(html).toContain("SAMPLE seller");
+  expect(html).toContain("Field app");
   expect(html).toContain("AB12 CD34 EF56 7890");
-  expect(html).toContain("Asked Nov 14");
-  expect(html).toContain("Replaces Old sales phone");
+  expect(html).toContain("Requested");
+  expect(html).toContain("Nov 14");
+  expect(html).toContain("Replaces");
+  expect(html).toContain("Old sales phone");
   expect(html).toContain("Phones guide");
   expect(html).toContain("Ask the person to sign in on the new phone");
   expect(html).toContain(">Check again</button>");
@@ -92,7 +95,7 @@ it("keeps waiting phone codes on one line with the full value on hover and Copy"
   expect(html).toContain('title="AB12 CD34 EF56 7890"');
   expect(html).toContain('aria-label="Copy phone code AB12 CD34 EF56 7890"');
   expect(html).toContain("min-w-0 flex-1 truncate font-mono text-sm");
-  expect(html).toContain("min-w-0 flex-1 basis-64");
+  expect(html).toContain('data-table-id="waiting-phones"');
 });
 
 it.each(["", "   "])(

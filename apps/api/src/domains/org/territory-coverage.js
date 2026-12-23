@@ -25,10 +25,11 @@ export async function coverageRows(c, id) {
   return rows.map(dto);
 }
 
-/** Bound search, never a first-page-only national place picker. @param {Ctx} c @param {Row} p */
+/** Existing search remains paged; shared tables may read the complete authorized reference. @param {Ctx} c @param {Row} p */
 export async function coveragePlaces(c, p) {
   await requireCapability(c, "territory.read");
-  const q = required(p.q, "Search", 100);
+  const complete = p.complete === true || p.complete === "true";
+  const q = complete && !p.q ? "" : required(p.q, "Search", 100);
   const kind = p.kind ?? "municipality";
   if (!["municipality", "barangay"].includes(kind))
     rule("Choose a place type.");
@@ -38,9 +39,12 @@ export async function coveragePlaces(c, p) {
   const like = `%${q.replace(/[\\%_]/g, "\\$&")}%`;
   const rows =
     kind === "municipality"
-      ? await c.db`select m.code,m.name,p.name province_name from ph_municipalities m join ph_provinces p on p.code=m.province_code where m.name ilike ${like} order by m.name,m.code limit 51 offset ${offset}`
-      : await c.db`select b.code,b.name,m.name municipality_name,p.name province_name from ph_barangays b join ph_municipalities m on m.code=b.municipality_code join ph_provinces p on p.code=m.province_code where (b.name ilike ${like} or m.name ilike ${like}) order by b.name,b.code limit 51 offset ${offset}`;
-  return { options: rows.slice(0, 50).map(dto), hasMore: rows.length > 50 };
+      ? await c.db`select m.code,m.name,p.name province_name from ph_municipalities m join ph_provinces p on p.code=m.province_code where m.name ilike ${like} order by m.name,m.code limit ${complete ? null : 51} offset ${complete ? 0 : offset}`
+      : await c.db`select b.code,b.name,m.name municipality_name,p.name province_name from ph_barangays b join ph_municipalities m on m.code=b.municipality_code join ph_provinces p on p.code=m.province_code where (b.name ilike ${like} or m.name ilike ${like}) order by b.name,b.code limit ${complete ? null : 51} offset ${complete ? 0 : offset}`;
+  return {
+    options: (complete ? rows : rows.slice(0, 50)).map(dto),
+    hasMore: !complete && rows.length > 50,
+  };
 }
 
 /** @param {any} value @param {string} label */

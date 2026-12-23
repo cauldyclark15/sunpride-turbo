@@ -1,5 +1,5 @@
 "use client";
-import { formatDateTime, formatStatus } from "../../lib/format";
+import { formatStatus } from "../../lib/format";
 import { useState, type FormEvent, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { Button } from "@heroui/react";
@@ -10,6 +10,7 @@ import { ReferenceMasters } from "./reference-masters";
 import { Card, Notice } from "@sunpride/ui";
 import { apiFetch, mutate, useApi, useLive } from "../../lib/api";
 import { SetupTable, setupColumn } from "../list-page/setup-table";
+import { SetupRecords } from "../list-page/setup-records";
 import { setTableLocation } from "../list-page/table-location";
 import { useSetupParam } from "../master-data/location";
 import { usePermissions } from "../../lib/auth";
@@ -261,6 +262,7 @@ function MasterEditor({
     `/api/v1/masters/history/${current?.id ?? ""}`,
   );
   const data = current?.data ?? {};
+  const [productIds, setProductIds] = useState<string[]>(data.productIds ?? []);
   function input(
     name: string,
     label: string,
@@ -452,17 +454,44 @@ function MasterEditor({
               <legend className="px-1 text-xs">
                 Required products (up to 200)
               </legend>
-              {options.products.map((p) => (
-                <label key={p.id} className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    name="productIds"
-                    value={p.id}
-                    defaultChecked={data.productIds?.includes(p.id) ?? false}
-                  />
-                  {p.name}
-                </label>
+              {productIds.map((id) => (
+                <input key={id} type="hidden" name="productIds" value={id} />
               ))}
+              <SetupRecords
+                id="must-stock-products"
+                noun="Required products"
+                rows={options.products}
+                rowKey={(p) => p.id}
+                load={async (signal) =>
+                  (
+                    await apiFetch<Options>("/api/v1/masters/options", {
+                      signal,
+                    })
+                  ).products
+                }
+                facts={[
+                  ["Product", (p) => p.name],
+                  ["Code", (p) => p.code],
+                  ["Next step", () => "Include or remove product"],
+                ]}
+                actions={(p) => (
+                  <label key={p.id} className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      value={p.id}
+                      checked={productIds.includes(p.id)}
+                      onChange={(e) =>
+                        setProductIds((old) =>
+                          e.target.checked
+                            ? [...old, p.id]
+                            : old.filter((id) => id !== p.id),
+                        )
+                      }
+                    />
+                    {p.name}
+                  </label>
+                )}
+              />
             </fieldset>
             <p className="text-xs text-muted">
               Store types and stock-check rules.
@@ -632,22 +661,36 @@ function MasterEditor({
         ) : history.data ? (
           <section className="grid gap-2 border-t border-border pt-3">
             <h3 className="text-sm font-semibold">Decision history</h3>
-            {history.data.rows.map((r) => (
-              <div key={r.versionId} className="text-sm">
-                <p>
-                  Copy {r.version} · {r.label} ·{" "}
-                  {formatDateTime(r.effectiveFrom)}
-                </p>
-                <p className="text-xs text-muted">
-                  {r.actorName} · {r.reason}
-                </p>
-              </div>
-            ))}
-            {history.data.truncated ? (
-              <p className="text-xs text-muted">
-                Showing the latest 100 changes.
-              </p>
-            ) : null}
+            <SetupRecords
+              id="master-version-history"
+              noun="Master versions"
+              rows={history.data.rows}
+              rowKey={(r) => r.versionId}
+              scope={current?.id ?? "new"}
+              load={async (signal) =>
+                (
+                  await apiFetch<NonNullable<typeof history.data>>(
+                    `/api/v1/masters/history/${current?.id}`,
+                    { signal },
+                  )
+                ).rows
+              }
+              onRetry={() => void history.refetch()}
+              facts={[
+                ["Name", (r) => r.label],
+                ["Code", (r) => r.code],
+                ["Version", (r) => r.version],
+                [
+                  "Status",
+                  (r) => (r.status === "active" ? "Active" : "Inactive"),
+                  true,
+                ],
+                ["Effective", (r) => r.effectiveFrom, "date"],
+                ["Changed by", (r) => r.actorName, true],
+                ["Reason", (r) => r.reason],
+                ["Next step", () => "Review saved version"],
+              ]}
+            />
           </section>
         ) : null}
       </form>
@@ -714,25 +757,34 @@ function OutletReview({ options }: { options: Options }) {
       {duplicates.error ? (
         <Notice title={duplicates.error.userMessage} tone="danger" />
       ) : null}
-      {duplicates.data?.candidates.map((c) => (
-        <div
-          key={c.id}
-          className="flex flex-wrap items-center justify-between gap-2 border-b border-border py-3"
-        >
-          <div>
-            <p className="text-sm">{c.name}</p>
-            <p className="text-xs text-muted">
-              {c.sameContact ? "Matching contact · " : "Similar name · "}
-              {c.distanceMeters === null
-                ? "Distance unavailable"
-                : `${c.distanceMeters} m apart`}
-            </p>
-          </div>
+      <SetupRecords
+        id="customer-duplicate-candidates"
+        noun="Possible duplicate customers"
+        rows={duplicates.data?.candidates ?? (outletId ? null : [])}
+        rowKey={(r) => r.id}
+        scope={outletId}
+        load={async (signal) =>
+          (
+            await apiFetch<NonNullable<typeof duplicates.data>>(
+              `/api/v1/masters/outlets/${outletId}/duplicates`,
+              { signal },
+            )
+          ).candidates
+        }
+        error={duplicates.error?.userMessage}
+        onRetry={() => void duplicates.refetch()}
+        facts={[
+          ["Customer", (r) => r.name],
+          ["Matching contact", (r) => (r.sameContact ? "Yes" : "No"), true],
+          ["Distance (m)", (r) => r.distanceMeters],
+          ["Next step", () => "Review duplicate"],
+        ]}
+        actions={(c) => (
           <Button variant="outline" onPress={() => void merge(c.id)}>
             Keep this store; merge source
           </Button>
-        </div>
-      ))}
+        )}
+      />
       {duplicates.data && !duplicates.data.candidates.length ? (
         <p className="py-3 text-sm text-muted">
           No candidates under these rules. This is not a certification that the

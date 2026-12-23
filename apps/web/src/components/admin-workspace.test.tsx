@@ -1612,7 +1612,7 @@ describe("Phones admin", () => {
     const view = html(createElement(DevicesAdmin));
     expect(state.queryCalls).toContainEqual({
       name: "mobile/devices:lostDeviceReport",
-      args: { deviceId },
+      args: { deviceId, complete: true },
     });
     expect(view).toContain("Android · Galaxy A55");
     expect(view).toContain("app 1.0");
@@ -1624,7 +1624,7 @@ describe("Phones admin", () => {
     expect(view).toContain("Maria Santos");
     expect(view).toContain("Who used this phone");
     expect(view).toContain("Former employee");
-    expect(view).toContain("Now");
+    expect(view).toContain("Current");
     expect(view).toContain("Give to another person");
     expect(view).toContain("Mark as lost");
     expect(view).toContain("suspected compromise");

@@ -72,6 +72,7 @@ export function SetupTable<T>({
   scope = "",
   initialSort,
   detail,
+  actionLabel,
 }: {
   id: string;
   noun: { one: string; many: string };
@@ -90,6 +91,7 @@ export function SetupTable<T>({
   scope?: string;
   initialSort?: { key: string; direction: "asc" | "desc" };
   detail?: (row: T) => ReactNode;
+  actionLabel?: string;
 }) {
   const location = useTableLocation();
   const key = (name: string) => `${id}.${name}`;
@@ -178,7 +180,20 @@ export function SetupTable<T>({
         rowKey={rowKey}
         rowHref={rowHref}
         onRow={onRow ?? (rowHref ? undefined : setOpened)}
-        rowEnd={rowEnd}
+        rowEnd={
+          rowEnd ??
+          (actionLabel && detail
+            ? (r) => (
+                <button
+                  type="button"
+                  className="min-h-11 rounded-lg border border-border px-3 py-2 text-sm"
+                  onClick={() => setOpened(r)}
+                >
+                  {actionLabel}
+                </button>
+              )
+            : undefined)
+        }
         onAdd={onAdd}
         addLabel="Add"
         tableFilters={filters}

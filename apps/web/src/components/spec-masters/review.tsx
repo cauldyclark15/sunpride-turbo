@@ -5,6 +5,8 @@ import { Card, Notice } from "@sunpride/ui";
 import { apiFetch, mutate, useApi } from "../../lib/api";
 import { usePermissions } from "../../lib/auth";
 import type { Choice } from "./model";
+import { SetupRecords } from "../list-page/setup-records";
+import { formatPhp } from "../cockpit/format";
 const field =
   "w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm";
 /** F-011 census queue, rebuilt as the SP-0162 store gathering review. */
@@ -35,6 +37,7 @@ export function OutletClassification({ outlets }: { outlets: Choice[] }) {
       reason: string;
       actorName: string;
       potentialCentavos: number;
+      effectiveFrom?: number;
     }[];
   }>(
     outlet ? ["masters", "class-history", outlet] : null,
@@ -190,15 +193,37 @@ export function OutletClassification({ outlets }: { outlets: Choice[] }) {
       {history.error ? (
         <Notice title={history.error.userMessage} tone="danger" />
       ) : null}
-      {history.data?.decisions.map((d) => (
-        <p key={d.id} className="mt-2 text-sm">
-          Class {d.assignedClass}
-          {d.assignedClass !== d.derivedClass
-            ? ` (derived ${d.derivedClass})`
-            : ""}{" "}
-          · {d.actorName} · {d.reason}
-        </p>
-      ))}
+      <SetupRecords
+        id="customer-classification-history"
+        noun="Customer classifications"
+        rows={history.data?.decisions ?? (outlet ? null : [])}
+        rowKey={(r) => r.id}
+        scope={outlet}
+        load={async (signal) =>
+          (
+            await apiFetch<NonNullable<typeof history.data>>(
+              `/api/v1/masters/outlets/${outlet}/history`,
+              { signal },
+            )
+          ).decisions
+        }
+        error={history.error?.userMessage}
+        onRetry={() => void history.refetch()}
+        facts={[
+          ["Assigned class", (r) => r.assignedClass, true],
+          ["Calculated class", (r) => r.derivedClass, true],
+          [
+            "Potential",
+            (r) => formatPhp(r.potentialCentavos, { cents: true }),
+            false,
+            (r) => r.potentialCentavos,
+          ],
+          ["Effective", (r) => r.effectiveFrom, "date"],
+          ["Changed by", (r) => r.actorName, true],
+          ["Reason", (r) => r.reason],
+          ["Next step", () => "Review classification"],
+        ]}
+      />
       {message ? (
         <p role="status" className="mt-3 text-sm">
           {message}

@@ -257,34 +257,24 @@ export function CompanyIdentity() {
             ["Source", (l) => l.source_ref],
             ["Next step", () => "Review identity"],
           ]}
-          actionLabel="Manage link"
-        >
-          {(l) => (
-            <article className="border-t border-border py-3 text-sm" key={l.id}>
-              <p>
-                {l.person} · {l.subject} · {l.issuer}
-              </p>
-              <p>
-                {l.source_ref} · {l.effective_to ? "Retired" : "Linked"}
-              </p>
-              {!l.effective_to ? (
-                <button
-                  className={button}
-                  disabled={busy}
-                  onClick={() => {
-                    const reason = window.prompt(
-                      "Why is this identity being retired? Existing sessions are not revoked by retiring a sign-in link.",
-                    );
-                    if (reason?.trim())
-                      void send("unlink", { id: l.id, reason });
-                  }}
-                >
-                  Retire identity link
-                </button>
-              ) : null}
-            </article>
-          )}
-        </SetupRecords>
+          actions={(l) =>
+            !l.effective_to ? (
+              <button
+                type="button"
+                className={button}
+                disabled={busy}
+                onClick={() => {
+                  const reason = window.prompt(
+                    "Why is this identity being retired? Existing sessions are not revoked by retiring a sign-in link.",
+                  );
+                  if (reason?.trim()) void send("unlink", { id: l.id, reason });
+                }}
+              >
+                Retire identity link
+              </button>
+            ) : null
+          }
+        />
       </details>
     </section>
   );

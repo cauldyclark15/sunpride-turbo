@@ -2,7 +2,8 @@
 import { useState, type FormEvent } from "react";
 import { Button } from "@heroui/react";
 import { Card, Notice } from "@sunpride/ui";
-import { mutate, useApi } from "../../lib/api";
+import { apiFetch, mutate, useApi } from "../../lib/api";
+import { SetupRecords } from "../list-page/setup-records";
 type Choice = { id: string; label: string; channelId?: string };
 type Unknown = {
   id: string;
@@ -30,8 +31,7 @@ export function TaxonomyMigration() {
     "/api/v1/masters/taxonomy-migration",
   );
   const [busy, setBusy] = useState(false),
-    [message, setMessage] = useState(""),
-    [page, setPage] = useState(0);
+    [message, setMessage] = useState("");
   if (data.error)
     return <Notice title={data.error.userMessage} tone="warning" />;
   if (!data.data)
@@ -44,9 +44,7 @@ export function TaxonomyMigration() {
         tone="warning"
       />
     );
-  const unknown = p.unknown ?? [],
-    pages = Math.max(1, Math.ceil(unknown.length / 10)),
-    current = Math.min(page, pages - 1);
+  const unknown = p.unknown ?? [];
   async function apply(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const reason = String(new FormData(e.currentTarget).get("reason") ?? "");
@@ -114,35 +112,42 @@ export function TaxonomyMigration() {
             {message}
           </p>
         )}
-        {unknown.slice(current * 10, (current + 1) * 10).map((row) => (
-          <Resolve
-            key={`${row.kind}:${row.id}`}
-            row={row}
-            channels={p.channels ?? []}
-            subs={p.subchannels ?? []}
-          />
-        ))}
-        {pages > 1 && (
-          <div className="flex items-center justify-between">
-            <Button
-              variant="outline"
-              isDisabled={current === 0}
-              onPress={() => setPage(current - 1)}
-            >
-              Previous
-            </Button>
-            <span className="text-sm">
-              Page {current + 1} of {pages} · {unknown.length} records
-            </span>
-            <Button
-              variant="outline"
-              isDisabled={current + 1 >= pages}
-              onPress={() => setPage(current + 1)}
-            >
-              Next
-            </Button>
-          </div>
-        )}
+        <SetupRecords
+          id="legacy-channel-mappings"
+          noun="Channel mappings to review"
+          rows={unknown}
+          rowKey={(r) => `${r.kind}:${r.id}`}
+          load={async (signal) => {
+            const fresh = await apiFetch<Preview>(
+              "/api/v1/masters/taxonomy-migration",
+              { signal },
+            );
+            if (!fresh.allowed)
+              throw new Error("This list is no longer available.");
+            return fresh.unknown ?? [];
+          }}
+          facts={[
+            ["Name", (r) => r.name],
+            ["Code", (r) => r.code],
+            [
+              "Record type",
+              (r) => (r.kind === "outlet" ? "Store" : "Accounting customer"),
+              true,
+            ],
+            ["Old channel", (r) => r.legacyKey, true],
+            ["Next step", () => "Choose current channel"],
+          ]}
+          actionLabel="Edit"
+        >
+          {(row) => (
+            <Resolve
+              key={`${row.kind}:${row.id}`}
+              row={row}
+              channels={p.channels ?? []}
+              subs={p.subchannels ?? []}
+            />
+          )}
+        </SetupRecords>
       </div>
     </Card>
   );

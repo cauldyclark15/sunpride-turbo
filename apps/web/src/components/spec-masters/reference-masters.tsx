@@ -2,11 +2,12 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
-import { Card, FormField, Notice, Pager } from "@sunpride/ui";
+import { Card, FormField, Notice } from "@sunpride/ui";
 import { Drawer } from "../cockpit/kit/drawer";
 import { collectTablePages } from "../list-page/table-model";
 import { apiFetch, mutate, useApi, useLive } from "../../lib/api";
 import { SetupTable, setupColumn } from "../list-page/setup-table";
+import { SetupRecords } from "../list-page/setup-records";
 import { readOffsetRows } from "../list-page/setup-reader";
 import { setTableLocation } from "../list-page/table-location";
 import { useSetupParam } from "../master-data/location";
@@ -487,8 +488,6 @@ export function ReferenceForm({
   salesOrgs?: { code: string; name: string }[];
   onSaved: () => void;
 }) {
-  const [search, setSearch] = useState("");
-  const [offset, setOffset] = useState(0);
   const [parent, setParent] = useState(current?.parentCode ?? "");
   const [parentLabel, setParentLabel] = useState(current?.parentName ?? "");
   const [error, setError] = useState("");
@@ -496,10 +495,17 @@ export function ReferenceForm({
   const [requestKey, setRequestKey] = useState<string>();
   const parentType = mode === "channel" ? null : parentKind[mode];
   const choices = useApi<PlacePage>(
-    parentType
-      ? ["masters", "parent-places", parentType, search, offset]
-      : null,
-    `/api/v1/masters/places?kind=${parentType}&q=${encodeURIComponent(search)}&offset=${offset}`,
+    parentType ? ["masters", "parent-places", parentType, "all"] : null,
+    async ({ signal }) => ({
+      rows: await readOffsetRows<ReferenceRow>(
+        "/api/v1/masters/places",
+        { kind: parentType! },
+        25,
+        (r) => r.code,
+        signal,
+      ),
+      hasMore: false,
+    }),
   );
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -605,48 +611,44 @@ export function ReferenceForm({
               : "Choose an existing parent place."}
           </p>
           <input type="hidden" name="parentCode" value={parent} />
-          <FormField label="Search parent places">
-            <input
-              className={control}
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setOffset(0);
-              }}
-            />
-          </FormField>
-          {choices.error ? (
-            <Notice title={choices.error.userMessage} tone="danger" />
-          ) : !choices.data ? (
-            <p>Loading parent places…</p>
-          ) : (
-            <>
-              {choices.data.rows.map((r) => (
-                <label key={r.code} className="flex gap-2">
-                  <input
-                    type="radio"
-                    name="parentChoice"
-                    checked={parent === r.code}
-                    onChange={() => {
-                      setParent(r.code);
-                      setParentLabel(r.name);
-                    }}
-                  />
-                  {r.name} · {r.code}
-                  {r.parentName ? ` · ${r.parentName}` : ""}
-                </label>
-              ))}
-              {!choices.data.rows.length && <p>No parent places match.</p>}
-              <Pager
-                label="Parent places pages"
-                page={offset / 25 + 1}
-                canPrevious={offset > 0}
-                canNext={choices.data.hasMore}
-                onPrevious={() => setOffset(offset - 25)}
-                onNext={() => setOffset(offset + 25)}
-              />
-            </>
-          )}
+          <SetupRecords
+            id={`parent-place-${parentType}`}
+            noun="Parent places"
+            rows={choices.data?.rows ?? null}
+            rowKey={(r) => r.code}
+            error={choices.error?.userMessage}
+            onRetry={() => void choices.refetch()}
+            load={(signal) =>
+              readOffsetRows<ReferenceRow>(
+                "/api/v1/masters/places",
+                { kind: parentType },
+                25,
+                (r) => r.code,
+                signal,
+              )
+            }
+            facts={[
+              ["Place", (r) => r.name],
+              ["Code", (r) => r.code],
+              ["Parent", (r) => r.parentName, true],
+              ["Next step", () => "Choose parent place"],
+            ]}
+            actions={(r) => (
+              <label key={r.code} className="flex gap-2">
+                <input
+                  type="radio"
+                  name="parentChoice"
+                  checked={parent === r.code}
+                  onChange={() => {
+                    setParent(r.code);
+                    setParentLabel(r.name);
+                  }}
+                />
+                {r.name} · {r.code}
+                {r.parentName ? ` · ${r.parentName}` : ""}
+              </label>
+            )}
+          />
         </fieldset>
       )}
       <FormField label="Reason for this change">

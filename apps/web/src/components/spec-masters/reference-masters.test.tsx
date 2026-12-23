@@ -153,6 +153,7 @@ describe("SP-0230 field reference maintenance", () => {
     ])
       expect(html).toContain(label);
     state.reference = "channels";
+    state.values = []; // A different section mounts a fresh component tree.
     const channels = render(<ReferenceMasters other={null} />);
     expect(channels).toContain("SAMPLE channel");
     expect(channels).toContain(

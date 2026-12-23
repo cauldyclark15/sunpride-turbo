@@ -181,7 +181,7 @@ export async function get(db, table, id) {
     throw new ApiError("not_found", 404, "Record not found");
   return row;
 }
-/** Bounded history, explicit failure rather than silently truncated rules. @param {Db} db @param {string} table @param {string} field @param {string} id @returns {Promise<Row[]>} */
+/** Complete effective history; callers keep their existing authorization and interval checks. @param {Db} db @param {string} table @param {string} field @param {string} id @returns {Promise<Row[]>} */
 export async function history(db, table, field, id) {
   if (
     !TABLES.has(table) ||
@@ -190,10 +190,9 @@ export async function history(db, table, field, id) {
     throw new Error("Unknown history");
   uuid(id);
   const rows = await db.unsafe(
-    `select * from ${table} where ${field} = $1 order by effective_from, id limit 501`,
+    `select * from ${table} where ${field} = $1 order by effective_from, id`,
     [id],
   );
-  if (rows.length > 500) rule("History exceeds supported size", "overflow");
   return rows;
 }
 /** @param {Db} db @param {string} table @param {Row} values */
