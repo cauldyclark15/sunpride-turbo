@@ -279,9 +279,12 @@ test("SP-0410 a received review order ends the call and leaves the next store us
   const { drainFieldOrders } =
     await import("../src/domains/orders/field-queue.js");
   const { digest } = await import("../src/domains/coverage/workflow.js");
-  for (const cause of ["unknown_store", "store_not_set_up", "mcp_required"]) {
+  for (const reviewCode of [
+    "unknown_store",
+    "store_not_set_up",
+    "mcp_required",
+  ]) {
     const f = await fixture();
-    const reviewCode = cause === "mcp_required" ? "needs_review" : cause;
     // The callflow fixture has an intentionally opaque approval. Commercial capture needs signed content.
     const [plan] = await h.db`select * from coverage_plans where id=${f.plan}`;
     const signed = {
@@ -304,9 +307,9 @@ test("SP-0410 a received review order ends the call and leaves the next store us
       await h.db`insert into call_sheet_accounts(organization_id,outlet_id,revision,header_account_name,updated_by,updated_at)
       values('sunpride',${f.outlet},1,'Sample store',${f.d.userId},${new Date(f.now - 86400000)}) returning id`;
     await h.db`insert into call_sheet_account_lines(call_sheet_account_id,ordinal,product_id) values(${account.id},0,${f.sku})`;
-    if (cause === "unknown_store")
+    if (reviewCode === "unknown_store")
       await h.db`update outlet_customer_links set deleted_at=now() where outlet_id=${f.outlet}`;
-    if (cause === "mcp_required") {
+    if (reviewCode === "mcp_required") {
       await h.db`update coverage_plans set status='draft' where id=${f.plan}`;
       const { requireApprovedMcp } =
         await import("../src/domains/coverage/plotting.js");
@@ -316,7 +319,7 @@ test("SP-0410 a received review order ends the call and leaves the next store us
     }
     const s = await start(
       f,
-      cause === "mcp_required" ? { plannedVisitId: null } : {},
+      reviewCode === "mcp_required" ? { plannedVisitId: null } : {},
     );
     expect(s.result.status).toBe("applied");
     const id = s.result.ack.entityId;

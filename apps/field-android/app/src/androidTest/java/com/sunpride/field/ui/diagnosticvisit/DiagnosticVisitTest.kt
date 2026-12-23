@@ -829,7 +829,7 @@ class DiagnosticVisitTest {
         }
         initial.close()
         val location = object : VisitLocation { override val requiresPermission = false; override suspend fun fix(): JSONObject? = null }
-        rule.setContent { FieldApp(AppEnvironment("http://127.0.0.1:5020"),
+        rule.setContent { FieldApp(AppEnvironment("http://127.0.0.1:5030"),
             dark = false, debug = true, backend = backend, visitLocation = location) }
         rule.waitUntil(20_000) { rule.onAllNodesWithTag("diagnostic-open").fetchSemanticsNodes().size == 2 }
         rule.onNode(hasTestTag("diagnostic-open") and androidx.compose.ui.test.hasText(first.outlet)).performScrollTo().performClick()
