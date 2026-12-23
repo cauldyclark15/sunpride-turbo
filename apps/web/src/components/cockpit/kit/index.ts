@@ -1,6 +1,5 @@
 export {
   Breadcrumbs,
-  DrillTable,
   SharedDrillTable,
   ExportTools,
 } from "./drill-table";

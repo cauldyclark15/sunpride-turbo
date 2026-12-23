@@ -112,8 +112,10 @@ describe("work-with screens", () => {
     expect(html).toContain("3/16");
     expect(html).toContain("0/3 · behind");
     expect(html).toContain("12/12");
-    expect(html).toContain("Sales and validation · Truck TRK-7");
-    expect(html).toContain("Open Work-With with Ana on Sep 30, 2026");
+    expect(html).toContain("Sales and validation");
+    expect(html).toContain("Truck TRK-7");
+    // No separate Open button: the row opens the session.
+    expect(html).toContain("data-row-key=");
     expect(html).toContain("Done");
   });
 

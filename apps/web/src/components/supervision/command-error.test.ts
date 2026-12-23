@@ -16,7 +16,9 @@ describe("WEB-120 supervision commands show the API's refusal", () => {
   });
   it("keeps a retry sentence for a network failure", () => {
     expect(
-      commandErrorText(new ApiError({ code: "network", status: 0, message: "fetch failed" })),
+      commandErrorText(
+        new ApiError({ code: "network", status: 0, message: "fetch failed" }),
+      ),
     ).toBe("Not saved. Check your connection and try again.");
   });
 });

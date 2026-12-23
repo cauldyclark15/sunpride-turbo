@@ -8,14 +8,13 @@ import { Button } from "@heroui/react";
 import type { Id } from "./report-dto";
 import {
   Card,
-  DataTable,
   FormField,
   MetricCard,
   Notice,
   StatusPill,
   WorkspaceIcon,
-  type DataColumn,
 } from "@sunpride/ui";
+import { DataTable, type DataColumn } from "../list-page/data-table";
 import { useReportCommand, useReport } from "./report-api";
 import { commandErrorText } from "./command-error";
 import { useState } from "react";
@@ -44,14 +43,12 @@ type Observation = NonNullable<UpdateArgs["observations"]>[number];
 
 const errorText = commandErrorText;
 
-function sessionColumns(
-  onOpen?: (id: Id<"workWithSessions">) => void,
-  showTrainer = true,
-): DataColumn<SessionRow>[] {
+function sessionColumns(showTrainer = true): DataColumn<SessionRow>[] {
   return [
     {
       key: "date",
       label: "Date",
+      sortValue: (row) => row.serviceDate,
       render: (row) => (
         <span className="font-mono text-[13px]">
           {shortDate(row.serviceDate)}
@@ -63,44 +60,42 @@ function sessionColumns(
           {
             key: "trainer",
             label: "Trainer",
+            filter: true,
             render: (row: SessionRow) => row.trainerName,
           },
         ]
       : []),
-    { key: "trainee", label: "With", render: (row) => row.traineeName },
+    {
+      key: "trainee",
+      label: "With",
+      primary: true,
+      filter: true,
+      render: (row) => row.traineeName,
+    },
     {
       key: "objective",
       label: "Objective",
+      filter: true,
+      render: (row) => OBJECTIVE_LABELS[row.objective],
+    },
+    {
+      key: "mode",
+      label: "Mode",
+      filter: true,
       render: (row) =>
-        [
-          OBJECTIVE_LABELS[row.objective],
-          row.mode === "truck"
-            ? `Truck ${row.truckReference ?? ""}`.trim()
-            : MODE_LABELS[row.mode],
-        ].join(" · "),
+        row.mode === "truck"
+          ? `Truck ${row.truckReference ?? ""}`.trim()
+          : MODE_LABELS[row.mode],
     },
     {
       key: "status",
       label: "Status",
+      filter: true,
       render: (row) => (
-        <span className="flex items-center justify-end gap-2">
-          <StatusPill tone={statusTone(row.status)}>
-            {STATUS_LABELS[row.status] ?? row.status}
-          </StatusPill>
-          {onOpen && (
-            <Button
-              size="sm"
-              variant="outline"
-              className="h-8"
-              aria-label={`Open Work-With with ${row.traineeName} on ${formatDate(row.serviceDate)}`}
-              onPress={() => onOpen(row.sessionId)}
-            >
-              Open
-            </Button>
-          )}
-        </span>
+        <StatusPill tone={statusTone(row.status)}>
+          {STATUS_LABELS[row.status] ?? row.status}
+        </StatusPill>
       ),
-      align: "right",
     },
   ];
 }
@@ -129,16 +124,19 @@ export function WorkWithCadenceView({
     {
       key: "trainer",
       label: "Trainer",
-      render: (row) => (
-        <span className="flex flex-col">
-          <span className="text-sm font-medium text-foreground">
-            {row.name}
-          </span>
-          <span className="font-mono text-xs text-muted">
-            {[row.employeeCode, row.positionLabel].filter(Boolean).join(" · ")}
-          </span>
-        </span>
-      ),
+      primary: true,
+      render: (row) => row.name,
+    },
+    {
+      key: "code",
+      label: "Employee code",
+      render: (row) => row.employeeCode ?? "Not set",
+    },
+    {
+      key: "position",
+      label: "Position",
+      filter: true,
+      render: (row) => row.positionLabel ?? "Not set",
     },
     {
       key: "week",
@@ -198,7 +196,12 @@ export function WorkWithCadenceView({
         flush
       >
         {trainers.length ? (
-          <DataTable rows={trainers} columns={columns} bare empty={null} />
+          <DataTable
+            id="work-with-cadence"
+            noun="trainer"
+            rows={trainers}
+            columns={columns}
+          />
         ) : (
           <p className="p-4 text-[13px] text-muted">
             No trainers with a Work-With minimum here
@@ -213,10 +216,11 @@ export function WorkWithCadenceView({
       >
         {sessions.length ? (
           <DataTable
+            id="work-with-sessions"
+            noun="session"
             rows={sessions}
-            columns={sessionColumns(onOpen)}
-            bare
-            empty={null}
+            columns={sessionColumns()}
+            onRow={onOpen ? (row) => onOpen(row.sessionId) : undefined}
           />
         ) : (
           <p className="p-4 text-[13px] text-muted">No sessions yet</p>
@@ -827,9 +831,11 @@ function MyWorkWith({
         />
         {rows.length > 0 && (
           <DataTable
+            id="my-work-with"
+            noun="session"
             rows={rows}
-            columns={sessionColumns(onOpen, false)}
-            empty={null}
+            columns={sessionColumns(false)}
+            onRow={(row) => onOpen(row.sessionId)}
           />
         )}
       </div>

@@ -7,13 +7,12 @@ import { Button } from "@heroui/react";
 import type { Id } from "../supervision/report-dto";
 import {
   Card,
-  DataTable,
   FormField,
   Notice,
   StatusPill,
   WorkspaceIcon,
-  type DataColumn,
 } from "@sunpride/ui";
+import { DataTable, type DataColumn } from "../list-page/data-table";
 import { useReportCommand, useReport } from "../supervision/report-api";
 import { commandErrorText } from "../supervision/command-error";
 import { useState } from "react";
@@ -97,13 +96,13 @@ function TextInput({
 }
 
 export function formColumns(
-  onOpen: (id: FormId) => void,
   person: "trainer" | "trainee",
 ): DataColumn<FormRow>[] {
   return [
     {
       key: "date",
       label: "Date",
+      sortValue: (row) => row.serviceDate,
       render: (row) => (
         <span className="font-mono text-[13px]">
           {shortDate(row.serviceDate)}
@@ -113,34 +112,26 @@ export function formColumns(
     {
       key: "form",
       label: "Form",
+      primary: true,
+      filter: true,
       render: (row) =>
         `${FORM_KIND_LABELS[row.kind]} · ${FORM_KIND_ANNEX[row.kind]}`,
     },
     {
       key: "person",
       label: person === "trainer" ? "Trainer" : "Trainee",
+      filter: true,
       render: (row) =>
         person === "trainer" ? row.trainerName : row.traineeName,
     },
     {
       key: "status",
       label: "Status",
-      align: "right",
+      filter: true,
       render: (row) => (
-        <span className="flex items-center justify-end gap-2">
-          <StatusPill tone={formStatusTone(row.status)}>
-            {FORM_STATUS_LABELS[row.status] ?? row.status}
-          </StatusPill>
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-8"
-            aria-label={`Open ${FORM_KIND_LABELS[row.kind]} of ${formatDate(row.serviceDate)}`}
-            onPress={() => onOpen(row.formId)}
-          >
-            Open
-          </Button>
-        </span>
+        <StatusPill tone={formStatusTone(row.status)}>
+          {FORM_STATUS_LABELS[row.status] ?? row.status}
+        </StatusPill>
       ),
     },
   ];
@@ -666,9 +657,11 @@ export function SessionFormsView({
       <div className="grid gap-3">
         {rows.length > 0 && (
           <DataTable
+            id="session-forms"
+            noun="form"
             rows={rows}
-            columns={formColumns(onOpen, "trainee")}
-            empty={null}
+            columns={formColumns("trainee")}
+            onRow={(row) => onOpen(row.formId)}
           />
         )}
         {!rows.length && (
@@ -753,10 +746,11 @@ export function TrainingFormsView({
       >
         {mine.toAcknowledge.length ? (
           <DataTable
+            id="forms-to-acknowledge"
+            noun="form"
             rows={rows(mine.toAcknowledge)}
-            columns={formColumns(onOpen, "trainer")}
-            bare
-            empty={null}
+            columns={formColumns("trainer")}
+            onRow={(row) => onOpen(row.formId)}
           />
         ) : (
           <p className="p-4 text-[13px] text-muted">Nothing to acknowledge</p>
@@ -775,10 +769,11 @@ export function TrainingFormsView({
       >
         {mine.received.length ? (
           <DataTable
+            id="forms-received"
+            noun="form"
             rows={rows(mine.received)}
-            columns={formColumns(onOpen, "trainer")}
-            bare
-            empty={null}
+            columns={formColumns("trainer")}
+            onRow={(row) => onOpen(row.formId)}
           />
         ) : (
           <p className="p-4 text-[13px] text-muted">No forms yet</p>
@@ -792,10 +787,11 @@ export function TrainingFormsView({
           flush
         >
           <DataTable
+            id="forms-written"
+            noun="form"
             rows={rows(mine.written)}
-            columns={formColumns(onOpen, "trainee")}
-            bare
-            empty={null}
+            columns={formColumns("trainee")}
+            onRow={(row) => onOpen(row.formId)}
           />
         </Card>
       )}

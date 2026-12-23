@@ -163,7 +163,8 @@ describe("per-diem screen", () => {
     expect(html).toContain("Per diem claims");
     expect(html).toContain("Validated");
     expect(html).toContain("Not decided");
-    expect(html).toContain("Check per diem for Ben");
+    // The row itself opens the person.
+    expect(html).toContain("data-row-key=");
     expect(html).toContain("Rates set separately");
   });
 
@@ -183,7 +184,7 @@ describe("per-diem screen", () => {
       "purpose are missing: merchandising, inventory check",
     );
     // The valid call is not an exception.
-    expect(html.match(/Outlet 1/g)).toHaveLength(1);
+    expect(html.match(/aria-label="Select Outlet 1"/g)).toHaveLength(1);
     expect(html).toContain("Decide the 1 held call first");
     expect(html).toContain("Validate 2 calls · 1 day");
     expect(html).toContain("Calls changed since");

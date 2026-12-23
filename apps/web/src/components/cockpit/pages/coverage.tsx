@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { NumberTile } from "@sunpride/ui";
-import { PlanDoneChart, ShortRow, rowActionClass } from "../../page-visuals";
+import { PlanDoneChart } from "../../page-visuals";
 import { useEffect } from "react";
 import { AvailabilityPanel, PolicyPanel } from "./tower";
 import dynamic from "next/dynamic";
@@ -21,7 +21,7 @@ import {
 } from "../format";
 import {
   CockpitPage,
-  DrillTable,
+  SharedDrillTable as DrillTable,
   EmptyState,
   KpiGrid,
   PageData,
@@ -323,54 +323,7 @@ export function CoverageView({
           />
         }
       >
-        <ul className="divide-y divide-separator">
-          {[...data.rows]
-            .sort((a, b) => (a.compliancePct ?? -1) - (b.compliancePct ?? -1))
-            .map((r) => (
-              <li key={r.key}>
-                <ShortRow
-                  name={r.label}
-                  meta={`${formatCount(r.missed)} missed · ${formatCount(r.offPlan)} off plan`}
-                  amount={`${formatCount(r.visited)} / ${formatCount(r.planned)} visits`}
-                  status={
-                    r.status === "ok"
-                      ? "On track"
-                      : r.status === "unknown"
-                        ? "Unknown"
-                        : r.status === "behind"
-                          ? "Behind"
-                          : "Watch"
-                  }
-                >
-                  <dl className="grid gap-3 sm:grid-cols-3">
-                    {coverageColumns(data, groupBy).map((c, i) => (
-                      <div key={`${c.key}-${i}`}>
-                        <dt className="text-muted">{c.label}</dt>
-                        <dd>{c.render(r)}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                  {groupBy === "agent" && (
-                    <Link
-                      className={`${rowActionClass} w-fit`}
-                      href={link(
-                        `/coverage-people/agent?profileId=${encodeURIComponent(r.key)}&date=${day}`,
-                      )}
-                    >
-                      Open day
-                    </Link>
-                  )}
-                </ShortRow>
-              </li>
-            ))}
-        </ul>
-        {!data.rows.length && (
-          <p className="p-4 text-sm text-muted">No visits planned yet</p>
-        )}
-        <details className="p-4">
-          <summary className="cursor-pointer text-[13px] font-medium">
-            All figures
-          </summary>
+        <div>
           <DrillTable
             label="Plan completion"
             columns={coverageColumns(data, groupBy)}
@@ -411,7 +364,7 @@ export function CoverageView({
             <span className="inline-block size-2.5 rounded-[2px] border border-dashed border-[#a1a1aa]" />{" "}
             no plan
           </p>
-        </details>
+        </div>
       </Panel>
     </div>
   );

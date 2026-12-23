@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fetchMe } from "@/lib/auth/client";
 import { rememberSession } from "@/lib/auth/offline-session";
 import { filterSummary } from "./kit/period-scope-bar";
-import { PHONE_CARD_FIGURES, phoneExtra } from "./kit/drill-table";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -24,17 +23,6 @@ describe("phone Filters button", () => {
       { unitLabel: "Mandaue" },
     );
     expect(range.area).toBe("Mandaue · General trade");
-  });
-});
-
-describe("phone table cards", () => {
-  it("keep the name, 4 figures and the last column; fold the rest", () => {
-    const count = 9;
-    const shown = Array.from({ length: count }, (_, i) => i).filter(
-      (i) => !phoneExtra(i, count),
-    );
-    expect(shown).toEqual([0, 1, 2, 3, 4, 8]);
-    expect(PHONE_CARD_FIGURES).toBe(4);
   });
 });
 

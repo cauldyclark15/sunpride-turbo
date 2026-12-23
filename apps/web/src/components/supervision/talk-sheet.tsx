@@ -7,14 +7,13 @@ import { Button } from "@heroui/react";
 import type { Id } from "./report-dto";
 import {
   Card,
-  DataTable,
   FormField,
   MetricCard,
   Notice,
   StatusPill,
   WorkspaceIcon,
-  type DataColumn,
 } from "@sunpride/ui";
+import { DataTable, type DataColumn } from "../list-page/data-table";
 import { useReportCommand, useReport } from "./report-api";
 import { commandErrorText } from "./command-error";
 import { useState } from "react";
@@ -86,16 +85,20 @@ export function TalkSheetRegisterView({
     {
       key: "partner",
       label: "Partner",
-      render: (row) => (
-        <span className="flex flex-col">
-          <span className="text-sm font-medium text-foreground">
-            {row.partnerName}
-          </span>
-          <span className="text-xs text-muted">
-            {[row.ownerName, row.unitName].filter(Boolean).join(" · ")}
-          </span>
-        </span>
-      ),
+      primary: true,
+      render: (row) => row.partnerName,
+    },
+    {
+      key: "owner",
+      label: "Owner",
+      filter: true,
+      render: (row) => row.ownerName ?? "Not set",
+    },
+    {
+      key: "branch",
+      label: "Branch",
+      filter: true,
+      render: (row) => row.unitName ?? "Not set",
     },
     {
       key: "last",
@@ -133,36 +136,25 @@ export function TalkSheetRegisterView({
           "—"
         ),
     },
-    {
-      key: "action",
-      label: "",
-      align: "right",
-      render: (row) =>
-        onOpen ? (
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-8"
-            aria-label={`Open Talk Sheet with ${row.partnerName}`}
-            onPress={() => onOpen(row.latestSheetId)}
-          >
-            Open
-          </Button>
-        ) : null,
-    },
   ];
   const itemColumns: DataColumn<OpenItem>[] = [
     {
       key: "issue",
       label: "Gap or issue",
-      render: (row) => (
-        <span className="flex flex-col">
-          <span className="text-sm text-foreground">{row.gap}</span>
-          <span className="text-xs text-muted">
-            {[row.partnerName, TOPIC_LABELS[row.topic]].join(" · ")}
-          </span>
-        </span>
-      ),
+      primary: true,
+      render: (row) => row.gap,
+    },
+    {
+      key: "partner",
+      label: "Partner",
+      filter: true,
+      render: (row) => row.partnerName,
+    },
+    {
+      key: "topic",
+      label: "Topic",
+      filter: true,
+      render: (row) => TOPIC_LABELS[row.topic],
     },
     {
       key: "responsible",
@@ -227,7 +219,13 @@ export function TalkSheetRegisterView({
         flush
       >
         {chains.length ? (
-          <DataTable rows={chains} columns={chainColumns} bare empty={null} />
+          <DataTable
+            id="talk-partners"
+            noun="partner"
+            rows={chains}
+            columns={chainColumns}
+            onRow={onOpen ? (row) => onOpen(row.latestSheetId) : undefined}
+          />
         ) : (
           <p className="p-4 text-[13px] text-muted">No Talk Sheets here yet</p>
         )}
@@ -239,7 +237,12 @@ export function TalkSheetRegisterView({
         flush
       >
         {items.length ? (
-          <DataTable rows={items} columns={itemColumns} bare empty={null} />
+          <DataTable
+            id="talk-items"
+            noun="item"
+            rows={items}
+            columns={itemColumns}
+          />
         ) : (
           <p className="p-4 text-[13px] text-muted">Nothing open</p>
         )}
@@ -693,7 +696,12 @@ export function MyTalkSheetsView({
       label: "Meeting",
       render: (row) => dateCell(row.meetingDate),
     },
-    { key: "partner", label: "Partner", render: (row) => row.partnerName },
+    {
+      key: "partner",
+      label: "Partner",
+      primary: true,
+      render: (row) => row.partnerName,
+    },
     {
       key: "carried",
       label: "Carried from",
@@ -703,21 +711,11 @@ export function MyTalkSheetsView({
       key: "status",
       label: "Status",
       align: "right",
+      filter: true,
       render: (row) => (
-        <span className="flex items-center justify-end gap-2">
-          <StatusPill tone={sheetTone(row.status)}>
-            {SHEET_STATUS_LABELS[row.status] ?? row.status}
-          </StatusPill>
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-8"
-            aria-label={`Open Talk Sheet with ${row.partnerName} on ${formatDate(row.meetingDate)}`}
-            onPress={() => onOpen(row.sheetId)}
-          >
-            Open
-          </Button>
-        </span>
+        <StatusPill tone={sheetTone(row.status)}>
+          {SHEET_STATUS_LABELS[row.status] ?? row.status}
+        </StatusPill>
       ),
     },
   ];
@@ -773,7 +771,13 @@ export function MyTalkSheetsView({
           )}
         </div>
         {rows.length > 0 && (
-          <DataTable rows={rows} columns={columns} empty={null} />
+          <DataTable
+            id="my-talk-sheets"
+            noun="talk sheet"
+            rows={rows}
+            columns={columns}
+            onRow={(row) => onOpen(row.sheetId)}
+          />
         )}
       </div>
     </Card>

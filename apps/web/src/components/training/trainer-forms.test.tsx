@@ -262,7 +262,8 @@ describe("trainer form screens", () => {
     );
     expect(html).toContain("Waiting for your acknowledgement");
     expect(html).toContain("Training sheet · Annex F");
-    expect(html).toContain("Open Training sheet of Sep 30, 2026");
+    // No separate Open button: the row opens the form.
+    expect(html).toContain('data-row-key="f1"');
     expect(html).toContain("My training program");
     expect(html).toContain("Rushes the close");
     expect(html).not.toContain("Forms I wrote");
@@ -283,6 +284,8 @@ describe("WEB-124 signing with empty fields shows the server's sentence", () => 
       status: 422,
       message: "Write the result; Write the learnings; Write the next steps",
     } as never);
-    expect(errorText(refused)).toBe("Write the result; Write the learnings; Write the next steps");
+    expect(errorText(refused)).toBe(
+      "Write the result; Write the learnings; Write the next steps",
+    );
   });
 });

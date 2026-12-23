@@ -3,7 +3,12 @@ import { formatDate } from "../../lib/format";
 
 import Link from "next/link";
 import { useState } from "react";
-import { DrillTable, EmptyState, Panel, TrendChart } from "../cockpit/kit";
+import {
+  SharedDrillTable as DrillTable,
+  EmptyState,
+  Panel,
+  TrendChart,
+} from "../cockpit/kit";
 import { formatCount, formatPct } from "../cockpit/format";
 import type { RetailAvailability } from "./types";
 

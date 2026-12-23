@@ -6,13 +6,12 @@ import type { EndpointResult } from "./report-api";
 import type { Id } from "./report-dto";
 import {
   Card,
-  DataTable,
   FormField,
   MetricCard,
   StatusPill,
   WorkspaceIcon,
-  type DataColumn,
 } from "@sunpride/ui";
+import { DataTable, type DataColumn } from "../list-page/data-table";
 import { useReport } from "./report-api";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -82,19 +81,25 @@ const columns: DataColumn<Row>[] = [
   {
     key: "person",
     label: "Person",
-    render: (row) => (
-      <span className="flex flex-col">
-        <span className="flex items-center gap-2 text-sm font-medium text-foreground">
-          {row.person.name}
-          {row.person.direct && <StatusPill tone="neutral">Direct</StatusPill>}
-        </span>
-        {muted(
-          [row.person.employeeCode, row.person.positionLabel]
-            .filter(Boolean)
-            .join(" · ") || "—",
-        )}
-      </span>
-    ),
+    primary: true,
+    render: (row) => row.person.name,
+  },
+  {
+    key: "code",
+    label: "Employee code",
+    render: (row) => row.person.employeeCode ?? "Not set",
+  },
+  {
+    key: "position",
+    label: "Position",
+    filter: true,
+    render: (row) => row.person.positionLabel ?? "Not set",
+  },
+  {
+    key: "direct",
+    label: "Reports to you",
+    filter: true,
+    render: (row) => (row.person.direct ? "Direct" : "No"),
   },
   {
     key: "calls",
@@ -349,10 +354,11 @@ export function ProductivityView({
           flush
         >
           <DataTable
+            id="productivity"
+            noun="person"
+            many="people"
             rows={sortRows(rows, sort)}
             columns={columns}
-            bare
-            empty={null}
           />
         </Card>
       )}

@@ -336,7 +336,9 @@ describe("activity report screens", () => {
     expect(html).toContain('aria-label="Ana 2026-09-29 Missing"');
     expect(html).toContain('aria-label="Ana 2026-09-28 Late"');
     expect(html).toContain('aria-label="Dina 2026-09-30 Due 10 PM"');
-    expect(html).toContain("ROAR · Route Distribution Salesman (RDS)");
+    // Separate columns: who, what kind of report, which position.
+    expect(html).toContain("ROAR");
+    expect(html).toContain("Route Distribution Salesman (RDS)");
     // Filed today 1 of 2; two missing across the week.
     expect(html).toContain("1/2");
     expect(html).toMatch(/Missing this week[\s\S]*?>2</);

@@ -2,14 +2,8 @@
 
 import type { EndpointResult } from "./report-api";
 
-import {
-  Card,
-  DataTable,
-  MetricCard,
-  StatusPill,
-  WorkspaceIcon,
-  type DataColumn,
-} from "@sunpride/ui";
+import { Card, MetricCard, StatusPill, WorkspaceIcon } from "@sunpride/ui";
+import { DataTable, type DataColumn } from "../list-page/data-table";
 import { useReport } from "./report-api";
 import {
   formatTime,
@@ -88,18 +82,25 @@ export function TeamExecutionView({
     {
       key: "person",
       label: "Person",
-      render: (person) => (
-        <span className="flex flex-col">
-          <span className="text-sm font-medium text-foreground">
-            {person.name}
-          </span>
-          <span className="font-mono text-xs text-muted">
-            {[person.employeeCode, person.positionLabel]
-              .filter(Boolean)
-              .join(" · ") || "—"}
-          </span>
-        </span>
-      ),
+      primary: true,
+      render: (person) => person.name,
+    },
+    {
+      key: "code",
+      label: "Employee code",
+      render: (person) => person.employeeCode ?? "Not set",
+    },
+    {
+      key: "position",
+      label: "Position",
+      filter: true,
+      render: (person) => person.positionLabel ?? "Not set",
+    },
+    {
+      key: "channel",
+      label: "Channel",
+      filter: true,
+      render: (person) => person.channel,
     },
     {
       key: "calls",
@@ -166,6 +167,8 @@ export function TeamExecutionView({
     {
       key: "status",
       label: "Status",
+      filter: true,
+      text: (person) => statuses.get(person.id)!.label,
       render: (person) => {
         const status = statuses.get(person.id)!;
         return <StatusPill tone={status.tone}>{status.label}</StatusPill>;
@@ -206,28 +209,33 @@ export function TeamExecutionView({
           <p className="text-[13px] text-muted">No field people here</p>
         </Card>
       ) : (
-        groupBy(people, (person) => person.channel).map(([channel, rows]) => {
-          const done = rows.reduce((n, row) => n + row.done, 0);
-          const planned = rows.reduce((n, row) => n + row.planned, 0);
-          const productive = rows.reduce((n, row) => n + row.productive, 0);
-          return (
-            <Card
-              key={channel}
-              label={channel}
-              count={rows.length}
-              icon={<WorkspaceIcon name="user" />}
-              actions={
-                <span className="text-[13px] tabular-nums text-muted">
-                  {done}/{planned} calls · {percent(productive, done)}{" "}
-                  productive
-                </span>
-              }
-              flush
-            >
-              <DataTable rows={rows} columns={columns} bare empty={null} />
-            </Card>
-          );
-        })
+        <DataTable
+          id="team-day"
+          noun="person"
+          many="people"
+          rows={people}
+          columns={columns}
+          totals={
+            <ul className="text-[13px] tabular-nums text-muted">
+              {groupBy(people, (person) => person.channel).map(
+                ([channel, rows]) => {
+                  const done = rows.reduce((n, row) => n + row.done, 0);
+                  const planned = rows.reduce((n, row) => n + row.planned, 0);
+                  const productive = rows.reduce(
+                    (n, row) => n + row.productive,
+                    0,
+                  );
+                  return (
+                    <li key={channel}>
+                      {channel}: {done}/{planned} calls ·{" "}
+                      {percent(productive, done)} productive
+                    </li>
+                  );
+                },
+              )}
+            </ul>
+          }
+        />
       )}
     </div>
   );

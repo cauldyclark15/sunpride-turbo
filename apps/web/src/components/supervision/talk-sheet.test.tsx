@@ -151,14 +151,16 @@ describe("talk sheet screens", () => {
     );
     expect(html).toContain("carry to the next Talk Sheet");
     expect(html).toContain("Ace Trading");
-    expect(html).toContain("Rex · Region A");
+    expect(html).toContain("Rex");
+    expect(html).toContain("Region A");
     expect(html).toContain("8 Sep · missed");
     expect(html).toContain("36 days · root cause");
     expect(html).toContain("10 days");
     expect(html).toContain("Buying Accounts");
     expect(html).toContain("Overdue");
     expect(html).toContain("On-going");
-    expect(html).toContain("Open Talk Sheet with Ace Trading");
+    // The partner row opens the latest sheet; there is no Open button.
+    expect(html).toContain('aria-label="Select Ace Trading"');
   });
 
   it("locks a carried line's issue, offers no removal and asks for its root cause", () => {
@@ -225,7 +227,11 @@ describe("talk sheet screens", () => {
             ],
             partners: ["Ace Trading"],
             people: [
-              { profileId: "p9", name: "Sample Dario Cruz", employeeCode: "E9" },
+              {
+                profileId: "p9",
+                name: "Sample Dario Cruz",
+                employeeCode: "E9",
+              },
             ],
           } as never
         }
@@ -238,9 +244,14 @@ describe("talk sheet screens", () => {
     // WEB-120: Partner is picked (a select of people), never free text.
     expect(html).toContain('<select aria-label="Partner"');
     expect(html).not.toContain("<datalist");
-    expect(html).toContain('<option value="Sample Dario Cruz">Sample Dario Cruz · E9</option>');
-    expect(html).toContain('<option value="Ace Trading">Ace Trading · earlier partner</option>');
+    expect(html).toContain(
+      '<option value="Sample Dario Cruz">Sample Dario Cruz · E9</option>',
+    );
+    expect(html).toContain(
+      '<option value="Ace Trading">Ace Trading · earlier partner</option>',
+    );
     expect(html).toContain("25 Aug");
-    expect(html).toContain("Open Talk Sheet with Ace Trading on Sep 30, 2026");
+    // No separate Open button: the row opens the sheet.
+    expect(html).toContain('data-row-key="s2"');
   });
 });

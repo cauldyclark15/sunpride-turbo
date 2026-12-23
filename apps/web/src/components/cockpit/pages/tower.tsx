@@ -8,7 +8,7 @@ import {
   KpiGrid,
   Panel,
   PageData,
-  DrillTable,
+  SharedDrillTable as DrillTable,
   EmptyState,
   TrendChart,
 } from "../kit";

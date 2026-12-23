@@ -48,7 +48,7 @@ import {
 } from "../format";
 import {
   CockpitPage,
-  DrillTable,
+  SharedDrillTable as DrillTable,
   EmptyState,
   KpiGrid,
   PageData,

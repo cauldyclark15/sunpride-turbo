@@ -1,9 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { SignIns, SignInsView } from "./sign-ins";
+import { SignInsView, SignIns } from "./sign-ins";
 import { SupervisionWorkspace } from "./supervision-workspace";
-import { signInsCsv, type SignInsReport } from "./sign-ins-model";
-import { splitCsv } from "../../lib/csv";
+import type { SignInsReport } from "./sign-ins-model";
 
 const mock = vi.hoisted(() => ({
   role: "manager",
@@ -12,7 +11,6 @@ const mock = vi.hoisted(() => ({
   error: undefined as { message: string } | undefined,
   useApi: vi.fn(),
   apiFetch: vi.fn(),
-  download: vi.fn(),
   report: vi.fn(),
 }));
 vi.mock("../../lib/auth/session", () => ({
@@ -33,9 +31,6 @@ vi.mock("../../lib/api", () => ({
     };
   },
   apiFetch: (...args: unknown[]) => mock.apiFetch(...args),
-}));
-vi.mock("../../lib/import-csv-export", () => ({
-  downloadCsv: (...args: unknown[]) => mock.download(...args),
 }));
 vi.mock("./report-api", () => ({
   useReportSearch: () => mock.search,
@@ -109,9 +104,12 @@ describe("Sign-ins report", () => {
       "Field app (Android)",
       "First sign-in",
       "Last activity",
-      "Export CSV",
+      "Download",
     ])
       expect(html).toContain(label);
+    // One shared Download per section; the old all-in-one button is gone.
+    expect(html.match(/data-export-name=/g)).toHaveLength(2);
+    expect(html).not.toContain("Export CSV");
     expect(html).not.toContain("sps_");
     expect(html).not.toContain("2026-11-17T");
     expect(html).toContain("not an attendance or online-status report");
@@ -191,52 +189,15 @@ describe("Sign-ins report", () => {
       "Loading sign-ins",
     );
   });
-  it("exports exactly the displayed sections and filters with safe RFC-4180 cells", () => {
-    const report = { ...data, app: "web", role: "sales", orgUnitId: "a" };
-    const csv = signInsCsv(report);
-    expect(csv.startsWith("\uFEFF")).toBe(true);
-    const rows = splitCsv(csv.slice(1));
-    expect(rows).toHaveLength(3);
-    expect(rows[1]).toEqual([
-      "2026-11-17",
-      "Website",
-      "Sales",
-      "Area A",
-      "Signed in",
-      'Ana, "A"',
-      "Sales",
-      "Area A",
-      "Website; Field app (Android)",
-      "8:00 AM",
-      "5:00 PM",
-      "2",
-    ]);
-    expect(rows[2]![4]).toBe("Did not sign in");
-    expect(rows[2]![5]).toBe("Ben");
-    const malicious = {
-      ...data,
-      signedIn: [
-        {
-          ...data.signedIn[0]!,
-          name: ' \t=HYPERLINK("bad")',
-          branch: "@command\nbranch",
-          activityNotRetained: true,
-        },
-      ],
-    };
-    const escaped = splitCsv(signInsCsv(malicious).slice(1));
-    expect(escaped[1]![5]).toBe('\' \t=HYPERLINK("bad")');
-    expect(escaped[1]![7]).toBe("'@command\nbranch");
-    expect(escaped[1]![10]).toBe("Not retained for this day");
-  });
-  it("the Export CSV button invokes the download with the complete current report", () => {
-    const view = SignInsView({ data });
-    const header = view.props.children[0];
-    const button = header.props.children[1];
-    button.props.onClick();
-    expect(mock.download).toHaveBeenCalledWith(
-      "sign-ins-2026-11-17.csv",
-      signInsCsv(data),
+  it("says when a day's activity was not retained", () => {
+    const html = renderToStaticMarkup(
+      <SignInsView
+        data={{
+          ...data,
+          signedIn: [{ ...data.signedIn[0]!, activityNotRetained: true }],
+        }}
+      />,
     );
+    expect(html).toContain("Not retained for this day");
   });
 });

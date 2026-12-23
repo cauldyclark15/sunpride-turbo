@@ -7,14 +7,13 @@ import { Button } from "@heroui/react";
 import type { Id } from "./report-dto";
 import {
   Card,
-  DataTable,
   FormField,
   MetricCard,
   Notice,
   StatusPill,
   WorkspaceIcon,
-  type DataColumn,
 } from "@sunpride/ui";
+import { DataTable, type DataColumn } from "../list-page/data-table";
 import { useReportCommand, useReport, useReportSearch } from "./report-api";
 import { useState } from "react";
 import {
@@ -177,6 +176,8 @@ function SelectedView({
       key: "day",
       label: "Day",
       align: "right",
+      filter: true,
+      text: (row) => STATUS_LABELS[row.dayStatus] ?? row.dayStatus,
       render: (row) => <Pill status={row.dayStatus} />,
     },
   ];
@@ -194,15 +195,15 @@ function SelectedView({
     {
       key: "outlet",
       label: "Account",
-      render: (row) => (
-        <span className="flex flex-col">
-          <span className="text-sm text-foreground">{row.outletName}</span>
-          <span className="font-mono text-xs text-muted">
-            {row.outletCode}
-            {row.sequence !== null ? ` · stop ${row.sequence}` : ""}
-          </span>
-        </span>
-      ),
+      primary: true,
+      render: (row) => row.outletName,
+    },
+    { key: "code", label: "Code", render: (row) => row.outletCode },
+    {
+      key: "stop",
+      label: "Stop",
+      sortValue: (row) => row.sequence,
+      render: (row) => (row.sequence !== null ? `${row.sequence}` : "Not set"),
     },
     {
       key: "why",
@@ -222,6 +223,8 @@ function SelectedView({
       key: "status",
       label: "Status",
       align: "right",
+      filter: true,
+      text: (row) => STATUS_LABELS[row.status] ?? row.status,
       render: (row) => <Pill status={row.status} />,
     },
   ];
@@ -262,15 +265,16 @@ function SelectedView({
         flush
       >
         <DataTable
+          id="per-diem-days"
+          noun="day"
           rows={days}
           columns={dayColumns}
-          bare
-          empty={
-            <p className="p-4 text-[13px] text-muted">
-              No approved plan or calls in this period
-            </p>
-          }
         />
+        {!days.length && (
+          <p className="p-4 text-[13px] text-muted">
+            No approved plan or calls in this period
+          </p>
+        )}
       </Card>
       <Card
         label="Exceptions"
@@ -279,11 +283,14 @@ function SelectedView({
         flush
       >
         <DataTable
+          id="per-diem-exceptions"
+          noun="call"
           rows={exceptions}
           columns={itemColumns}
-          bare
-          empty={<p className="p-4 text-[13px] text-muted">No exceptions</p>}
         />
+        {!exceptions.length && (
+          <p className="p-4 text-[13px] text-muted">No exceptions</p>
+        )}
       </Card>
       <Card
         label="Supervisor decision"
@@ -342,39 +349,34 @@ export function PerDiemView({
     {
       key: "name",
       label: "Person",
-      render: (row) => (
-        <span className="flex flex-col">
-          <span className="text-sm font-medium text-foreground">
-            {row.name}
-          </span>
-          <span className="font-mono text-xs text-muted">
-            {[row.employeeCode, row.positionLabel].filter(Boolean).join(" · ")}
-          </span>
-        </span>
-      ),
+      primary: true,
+      render: (row) => row.name,
+    },
+    {
+      key: "code",
+      label: "Employee code",
+      render: (row) => row.employeeCode ?? "Not set",
+    },
+    {
+      key: "position",
+      label: "Position",
+      filter: true,
+      render: (row) => row.positionLabel ?? "Not set",
     },
     {
       key: "decision",
       label: "Decision",
-      align: "right",
-      render: (row) => (
-        <span className="flex items-center justify-end gap-2">
-          {row.latest ? (
-            <Pill status={row.latest.decision} />
-          ) : (
-            <StatusPill>Not decided</StatusPill>
-          )}
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-8"
-            aria-label={`Check per diem for ${row.name}`}
-            onPress={() => onPick(row.profileId)}
-          >
-            Check
-          </Button>
-        </span>
-      ),
+      filter: true,
+      text: (row) =>
+        row.latest
+          ? (STATUS_LABELS[row.latest.decision] ?? row.latest.decision)
+          : "Not decided",
+      render: (row) =>
+        row.latest ? (
+          <Pill status={row.latest.decision} />
+        ) : (
+          <StatusPill>Not decided</StatusPill>
+        ),
     },
   ];
   return (
@@ -410,15 +412,16 @@ export function PerDiemView({
             flush
           >
             <DataTable
+              id="per-diem-people"
+              noun="person"
+              many="people"
               rows={people}
               columns={columns}
-              bare
-              empty={
-                <p className="p-4 text-[13px] text-muted">
-                  No field people here
-                </p>
-              }
+              onRow={(row) => onPick(row.profileId)}
             />
+            {!people.length && (
+              <p className="p-4 text-[13px] text-muted">No field people here</p>
+            )}
           </Card>
         </>
       )}

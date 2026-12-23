@@ -1,17 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import { DataTable, FormField, type DataColumn } from "@sunpride/ui";
+import { FormField } from "@sunpride/ui";
+import { DataTable, type DataColumn } from "../list-page/data-table";
 import { apiFetch, useApi } from "../../lib/api";
 import { useSession } from "../../lib/auth/session";
 import { formatDate, formatStatus, formatTime } from "../../lib/format";
-import { downloadCsv } from "../../lib/import-csv-export";
 import {
   activityLabel,
   REPORT_ROLES,
   SIGN_IN_APPS,
   SIGN_IN_ROLES,
-  signInsCsv,
   type SignInPerson,
   type SignInsReport,
 } from "./sign-ins-model";
@@ -20,12 +19,23 @@ type TablePerson = SignInPerson & { id: string };
 
 export function SignInsView({ data }: { data: SignInsReport }) {
   const columns: DataColumn<TablePerson>[] = [
-    { key: "name", label: "Name", render: (p) => p.name },
-    { key: "role", label: "Role", render: (p) => formatStatus(p.role) },
-    { key: "branch", label: "Branch", render: (p) => p.branch },
+    { key: "name", label: "Name", render: (p) => p.name, primary: true },
+    {
+      key: "role",
+      label: "Role",
+      filter: true,
+      render: (p) => formatStatus(p.role),
+    },
+    {
+      key: "branch",
+      label: "Branch",
+      filter: true,
+      render: (p) => p.branch,
+    },
     {
       key: "apps",
       label: "Apps used",
+      filter: true,
       render: (p) =>
         p.apps.map((app) => SIGN_IN_APPS[app] ?? app).join(", ") || "—",
     },
@@ -49,29 +59,23 @@ export function SignInsView({ data }: { data: SignInsReport }) {
           {data.signedIn.length} people signed in · {data.didNotSignIn.length}{" "}
           active sales people did not sign in
         </p>
-        <button
-          type="button"
-          className="h-10 rounded-lg border border-border px-4 text-sm disabled:opacity-50"
-          onClick={() =>
-            downloadCsv(`sign-ins-${data.date}.csv`, signInsCsv(data))
-          }
-        >
-          Export CSV
-        </button>
       </div>
       <section className="grid gap-3" aria-label="Signed in">
         <h2 className="text-base font-medium">
           Signed in · {formatDate(data.date)}
         </h2>
         <DataTable
+          id="signed-in"
+          noun="person"
+          many="people"
           columns={columns}
           rows={data.signedIn.map((p) => ({ ...p, id: p.profileId }))}
-          empty={
-            <p className="text-sm text-muted">
-              No sign-ins on this date. Try a different date or clear a filter.
-            </p>
-          }
         />
+        {!data.signedIn.length && (
+          <p className="text-sm text-muted">
+            No sign-ins on this date. Try a different date or clear a filter.
+          </p>
+        )}
       </section>
       <section className="grid gap-3" aria-label="Did not sign in">
         <h2 className="text-base font-medium">Did not sign in</h2>
@@ -82,16 +86,19 @@ export function SignInsView({ data }: { data: SignInsReport }) {
           or online-status report.
         </p>
         <DataTable
+          id="not-signed-in"
+          noun="person"
+          many="people"
           columns={columns.filter((c) =>
             ["name", "role", "branch", "last"].includes(c.key),
           )}
           rows={data.didNotSignIn.map((p) => ({ ...p, id: p.profileId }))}
-          empty={
-            <p className="text-sm text-muted">
-              No active sales people without a sign-in match these filters.
-            </p>
-          }
         />
+        {!data.didNotSignIn.length && (
+          <p className="text-sm text-muted">
+            No active sales people without a sign-in match these filters.
+          </p>
+        )}
       </section>
       <p className="text-xs text-muted">
         All times are Manila time. Names, roles and branches reflect current

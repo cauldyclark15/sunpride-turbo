@@ -6,15 +6,14 @@ import { Button } from "@heroui/react";
 import type { Id } from "../supervision/report-dto";
 import {
   Card,
-  DataTable,
   FormField,
   MetricCard,
   Notice,
   StatusPill,
   UnderlineTabs,
   WorkspaceIcon,
-  type DataColumn,
 } from "@sunpride/ui";
+import { DataTable, type DataColumn } from "../list-page/data-table";
 import {
   useReportCommand,
   useReport,
@@ -71,18 +70,21 @@ export function ReportView({ report }: { report: DayReport }) {
     {
       key: "outlet",
       label: "Outlet",
-      render: (stop) => (
-        <span className="flex flex-col">
-          <span className="text-sm text-foreground">{stop.outletName}</span>
-          <span className="font-mono text-xs text-muted">
-            {[stop.outletCode, stop.routeCode].filter(Boolean).join(" · ")}
-          </span>
-        </span>
-      ),
+      primary: true,
+      render: (stop) => stop.outletName,
+    },
+    { key: "code", label: "Code", render: (stop) => stop.outletCode },
+    {
+      key: "route",
+      label: "Route",
+      filter: true,
+      render: (stop) => stop.routeCode ?? "Not set",
     },
     {
       key: "status",
       label: "Call",
+      filter: true,
+      text: (stop) => callStatusMeta(stop.callStatus).label,
       render: (stop) => {
         const meta = callStatusMeta(stop.callStatus);
         return <StatusPill tone={meta.tone}>{meta.label}</StatusPill>;
@@ -130,18 +132,9 @@ export function ReportView({ report }: { report: DayReport }) {
       key: "notes",
       label: "Notes",
       render: (stop) =>
-        stop.notes.length || stop.reasonCode ? (
-          <details>
-            <summary className="cursor-pointer text-foreground">Open</summary>
-            <p>
-              {[stop.reasonCode?.replaceAll("_", " "), ...stop.notes]
-                .filter(Boolean)
-                .join(" · ")}
-            </p>
-          </details>
-        ) : (
-          <span className="text-muted">—</span>
-        ),
+        [stop.reasonCode?.replaceAll("_", " "), ...stop.notes]
+          .filter(Boolean)
+          .join(" · ") || "—",
     },
   ];
   const workWith: WorkWithRow[] = report.workWith.map((row) => ({
@@ -313,11 +306,14 @@ export function ReportView({ report }: { report: DayReport }) {
           flush
         >
           <DataTable
+            id="day-work-with"
+            noun="session"
             rows={workWith}
             columns={workWithColumns}
-            bare
-            empty={<p className="p-4 text-[13px] text-muted">None this day</p>}
           />
+          {!workWith.length && (
+            <p className="p-4 text-[13px] text-muted">None this day</p>
+          )}
         </Card>
       )}
       <Card
@@ -327,13 +323,14 @@ export function ReportView({ report }: { report: DayReport }) {
         flush
       >
         <DataTable
+          id="day-stops"
+          noun="call"
           rows={stops}
           columns={stopColumns}
-          bare
-          empty={
-            <p className="p-4 text-[13px] text-muted">No calls this day</p>
-          }
         />
+        {!stops.length && (
+          <p className="p-4 text-[13px] text-muted">No calls this day</p>
+        )}
       </Card>
       <Card label="Submission" icon={<WorkspaceIcon name="document" />}>
         {report.submission ? (
@@ -469,23 +466,26 @@ export function CompletenessView({
     {
       key: "person",
       label: "Person",
-      render: (person) => (
-        <span className="flex flex-col">
-          <span className="text-sm font-medium text-foreground">
-            {person.name}
-          </span>
-          <span className="font-mono text-xs text-muted">
-            {[REPORT_SHORT[person.kind as ReportKind], person.positionLabel]
-              .filter(Boolean)
-              .join(" · ")}
-          </span>
-        </span>
-      ),
+      primary: true,
+      render: (person) => person.name,
+    },
+    {
+      key: "kind",
+      label: "Report",
+      filter: true,
+      render: (person) => REPORT_SHORT[person.kind as ReportKind],
+    },
+    {
+      key: "position",
+      label: "Position",
+      filter: true,
+      render: (person) => person.positionLabel ?? "Not set",
     },
     ...grid.dates.map((serviceDate, index): DataColumn<GridPerson> => ({
       key: serviceDate,
       label: dayHeader(serviceDate),
       align: "right",
+      text: (person) => completenessMeta(person.days[index]!.status).label,
       render: (person) => {
         const day = person.days[index]!;
         const meta = completenessMeta(day.status);
@@ -597,15 +597,17 @@ export function CompletenessView({
         flush
       >
         <DataTable
+          id="report-grid"
+          noun="person"
+          many="people"
           rows={people}
           columns={columns}
-          bare
-          empty={
-            <p className="p-4 text-[13px] text-muted">
-              Nobody here files a DAR or ROAR
-            </p>
-          }
         />
+        {!people.length && (
+          <p className="p-4 text-[13px] text-muted">
+            Nobody here files a DAR or ROAR
+          </p>
+        )}
       </Card>
     </div>
   );
