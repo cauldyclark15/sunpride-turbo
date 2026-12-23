@@ -73,18 +73,11 @@ describe("SP-0222 territory coverage", () => {
   });
   it("shows customer-group choices, paging, selected group, and its master link instead of places", () => {
     const store = setup();
-    store.setData(
-      [
-        "setup",
-        "customer-groups/list",
-        { q: "", paginationOpts: { numItems: 50, cursor: null } },
-      ],
-      {
-        page: [{ _id: "group", code: "GAISANO", name: "SAMPLE Gaisano" }],
-        isDone: false,
-        continueCursor: "next",
-      },
-    );
+    store.setData(["setup", "customer-groups/list", { allPages: true }], {
+      page: [{ _id: "group", code: "GAISANO", name: "SAMPLE Gaisano" }],
+      isDone: true,
+      continueCursor: "",
+    });
     const html = render(
       store,
       <TerritoryCoverageFields
@@ -101,7 +94,7 @@ describe("SP-0222 territory coverage", () => {
     expect(html).toContain("Added");
     expect(html).toContain("Selected groups");
     expect(html).toContain('href="/admin?section=customer-groups"');
-    expect(html).toContain("Coverage choices pages");
+    expect(html).toContain('data-table-id="coverage-choices-customer_group');
     expect(html).not.toContain("Search Philippine places");
   });
   it("sends explicit coverage arrays on create and edit, including empty arrays to clear coverage", async () => {
@@ -150,30 +143,32 @@ describe("SP-0222 territory coverage", () => {
   it("renders actual territory roster rows and customer drill links, not a fake count", () => {
     const store = setup();
     store.setData(
-      ["setup", "outlets/list", storeListArgs("", null, { territoryId: "t" })],
-      {
-        ...page([{ _id: "s", code: "SAMPLE-1", name: "SAMPLE Store" }]),
-        isDone: false,
-        continueCursor: "next",
-      },
+      [
+        "setup",
+        "outlets/list",
+        { territoryId: "t", status: "active", allPages: true },
+      ],
+      page([{ _id: "s", code: "SAMPLE-1", name: "SAMPLE Store" }]),
     );
     const html = render(store, <TerritoryStores territoryId="t" />);
     expect(html).toContain("SAMPLE Store");
     expect(html).toContain('href="/customers?edit=s"');
-    expect(html).toContain("Territory stores pages");
+    expect(html).toContain('data-table-id="territory-stores"');
   });
   it("offers the group master with searchable stores and does not confuse it with SAP classifications", () => {
     const store = setup();
+    store.setData(["setup", "org/permissions", {}], {
+      national: true,
+      capabilities: ["territory.read", "territory.manage", "outlet.read"],
+      scopeUnitIds: [],
+      role: "super_admin",
+    });
     store.setData(
-      [
-        "setup",
-        "customer-groups/list",
-        { q: "", paginationOpts: { numItems: 25, cursor: null } },
-      ],
+      ["setup", "customer-groups/list", { allPages: true }],
       page([{ _id: "g", code: "GAISANO", name: "SAMPLE Gaisano" }]),
     );
     store.setData(
-      ["setup", "outlets/list", storeListArgs("", null)],
+      ["setup", "outlets/list", { allPages: true }],
       page([
         {
           _id: "s",
@@ -189,9 +184,9 @@ describe("SP-0222 territory coverage", () => {
     expect(html).toContain("Manage stores");
     expect(html).toContain("SAMPLE Store");
     expect(html).toContain("Search stores");
-    expect(html).toContain("Only stores without a place or customer group");
+    // Stores without a place or group are found with the "Place or group" filter.
+    expect(html).toContain('aria-label="Place or group"');
     expect(html).toContain("Group stores by chain or key account.");
-    expect(html).toContain("Remove selected stores from groups");
   });
   it("keeps the global group master read-only for a regional admin", () => {
     const html = render(setup(false), <CustomerGroupsAdmin />);
@@ -239,11 +234,15 @@ describe("SP-0222 territory coverage", () => {
   it("territory store list shows a search box and an empty-search message", () => {
     const store = setup();
     store.setData(
-      ["setup", "outlets/list", storeListArgs("", null, { territoryId: "t" })],
+      [
+        "setup",
+        "outlets/list",
+        { territoryId: "t", status: "active", allPages: true },
+      ],
       page([]),
     );
     const html = render(store, <TerritoryStores territoryId="t" />);
-    expect(html).toContain("Search stores");
-    expect(html).toContain("No active stores here yet.");
+    expect(html).toContain("Search territory stores");
+    expect(html).toContain("No territory stores yet");
   });
 });

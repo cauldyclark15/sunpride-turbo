@@ -586,9 +586,9 @@ To register a first or replacement Field or Van phone:
 No asset tag, replacement code or old-phone reconciliation is required. Keep any unsent work on the old phone for the office to check later; do not recapture it blindly. The optional controlled handover remains in Fleet & integrity. Revoked phones do not prevent registration of a new phone.
 
 1. Open Admin › **Phones**.
-2. Filter by **Status**: **All phones**, **Active**, **Suspended**, **Revoked**.
-3. Click **View phone** to see **Last contact**, **Last upload received**,
-   **Offline access until**, **Received from this phone** and **History**.
+2. Open **Filters** and choose a **Status**: **Active**, **Suspended** or **Revoked**.
+3. Click the phone's row to see **Last contact**, **Waiting items**,
+   **Received from this phone** and **History**.
 
 | Action              | When                                   | Reasons you can pick                                                                                                          |
 | ------------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
@@ -601,14 +601,13 @@ Steps: click the action, choose the **Reason**, click the action button again to
 
 Lost phone:
 
-1. Find the phone and click **View phone**.
+1. Find the phone and click its row.
 2. **Suspend phone** with reason **Lost**.
-3. Check **Last upload received** and **Received from this phone**: that work is safe on the
-   server.
+3. Check **Received from this phone**: that work is safe with the office.
 4. Work still on the phone and not sent cannot be recovered from the web. A suspended or
    revoked phone keeps its unsent work; it is not deleted. Missed visits go through the
    supervisor's normal process.
-5. If the suspended phone is found, open **Setup** › **Phones**, filter **Status** to **Suspended**, and click **Reinstate phone** beside it. **Phone access** opens at the top of **Phone details**: choose **Found** or **Other**, then click **Reinstate phone** to confirm. **View phone** also opens these controls above the history. If the person gets a new phone,
+5. If the suspended phone is found, open **Setup** › **Phones**, filter **Status** to **Suspended**, and click **Reinstate phone** beside it. **Phone access** opens at the top of **Phone details**: choose **Found** or **Other**, then click **Reinstate phone** to confirm. Clicking the phone's row also opens these controls above the history. If the person gets a new phone,
    approve it under **Phones waiting to be registered**; this automatically revokes older phones for the same app.
 
 A revoked phone can never be reinstated. A person who moved branch needs the old phone
@@ -756,7 +755,7 @@ review.
   (Client rule). Statuses: **Submitted**, **Late**, **Due 10 PM**, **Missing**,
   **Off day**. Supervisors read these; there is no approve step.
 - Reports (`/analytics`) › **Customer execution**: choose **As of** and **Period**, type in
-  **Find a store**, then click the store. Shows **Visit regularity**, **Days since last
+  **Search stores**, then click the store. Shows **Visit regularity**, **Days since last
   order**, **Order trend (last 4 weeks)**, **Missed planned calls**, **Distribution** and
   **On-shelf availability**, then **Week by week** and **Assortment and distribution**.
 

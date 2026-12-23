@@ -20,7 +20,7 @@ describe("WEB-160 Locations search", () => {
     const html = renderToStaticMarkup(createElement(LocationCoverage));
     // The shared ListPage search box filters 250 ms after typing stops (L2).
     expect(html).toContain('data-testid="list-search"');
-    expect(html).toContain('placeholder="Find a store"');
+    expect(html).toContain('placeholder="Search store locations"');
   });
 });
 

@@ -10,6 +10,19 @@ export type SetupFact<T> = readonly [
   filter?: boolean | "date",
   sort?: (row: T) => string | number | null | undefined,
 ];
+/** "Territory stores" reads as "1 territory store" / "56 territory stores". */
+export function recordNoun(title: string) {
+  const many = title.charAt(0).toLowerCase() + title.slice(1);
+  const one = /(series| and .*)$/.test(many)
+    ? many
+    : many
+        .replace(/salespeople$/, "salesperson")
+        .replace(/matches$/, "match")
+        .replace(/ies$/, "y")
+        .replace(/s$/, "")
+        .replace(/^(\S+)s (to|waiting) /, "$1 $2 ");
+  return { one, many };
+}
 export function SetupRecords<T>({
   id,
   noun,
@@ -46,7 +59,7 @@ export function SetupRecords<T>({
   return (
     <SetupTable<T>
       id={id}
-      noun={{ one: noun, many: noun }}
+      noun={recordNoun(noun)}
       rows={rows}
       rowKey={rowKey}
       columns={facts.map(([label, value, filter, sort], i) => ({

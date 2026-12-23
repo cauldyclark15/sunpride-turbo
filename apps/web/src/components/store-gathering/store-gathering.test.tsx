@@ -157,7 +157,7 @@ describe("store gathering review views", () => {
     expect(m.match(/Same customer/g)?.length).toBe(1);
     noIds(m);
     expect(html(createElement(CandidateList, { candidates: [] }))).toContain(
-      "No Possible matches yet",
+      "No possible matches yet",
     );
   });
   it("detail shows address parts, landmark, owner and the three decisions", () => {

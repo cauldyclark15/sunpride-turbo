@@ -231,7 +231,6 @@ export function TerritoryAdmin() {
     orgUnitId?: string;
     effectiveDate: string;
   }>({ effectiveDate: manilaToday() });
-  const [noSalesperson, setNoSalesperson] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [pending, setPending] = useState(false);

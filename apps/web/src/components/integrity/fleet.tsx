@@ -796,7 +796,7 @@ export function WaitingPhones() {
             are revoked with the reason Replaced by a new phone.
           </li>
           <li>
-            To turn a phone off temporarily, open View phone and choose Suspend
+            To turn a phone off temporarily, click its row and choose Suspend
             phone. Choose Reinstate phone to turn it back on.
           </li>
         </ol>

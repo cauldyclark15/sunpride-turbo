@@ -33,12 +33,30 @@ vi.mock("react", async (original) => ({
     ];
   },
 }));
+// Render each phone's "Manage phone" panel as open, beside its actual shared table.
+vi.mock("./list-page/setup-records", async (original) => {
+  const actual = await original<typeof import("./list-page/setup-records")>();
+  type Props = Parameters<typeof actual.SetupRecords>[0];
+  return {
+    ...actual,
+    SetupRecords: (props: Props) => (
+      <div>
+        <actual.SetupRecords {...props} />
+        {props.rows?.map((row, i) => (
+          <div key={i}>{props.children?.(row)}</div>
+        ))}
+      </div>
+    ),
+  };
+});
 function record(type: unknown, props: Record<string, unknown>) {
   const label = Array.isArray(props.children)
     ? props.children.join("")
     : props.children;
+  // A past request's own row can carry the same words; keep the action button,
+  // which is rendered first.
   if (type === "button" && typeof label === "string")
-    state.buttons[label] = props.onClick as () => Promise<void>;
+    state.buttons[label] ??= props.onClick as () => Promise<void>;
 }
 vi.mock("react/jsx-runtime", async (original) => {
   const actual = await original<typeof import("react/jsx-runtime")>();
@@ -129,7 +147,8 @@ it("shows actual phone facts, unknown counts, waiting and completed history with
   state.data!.phones[0]!.history[0]!.doneAt = "2026-11-24T01:02:00Z";
   state.data!.phones[0]!.unsentCount = null;
   html = render();
-  expect(html).toContain("Done at");
+  expect(html).toContain("Done");
+  expect(html).not.toContain("Waiting for the phone");
   expect(html).toContain("Not reported yet");
 });
 it("confirms every phone action, posts the exact target, and does nothing after cancel", async () => {
@@ -216,12 +235,10 @@ it("names registration and auto-accept changes in the phone history", () => {
   ])
     expect(html).toContain(label);
 });
-it("keeps removed phones read-only and discloses bounded phone/history lists", () => {
+it("keeps removed phones read-only and discloses a shortened phone list", () => {
   state.data!.phones[0]!.status = "removed";
-  state.data!.phones[0]!.historyMore = true;
   state.data!.more = true;
   const html = render();
   expect(html).toContain("latest 100 phones");
-  expect(html).toContain("latest 50 requests");
   expect(state.buttons["Remove phone"]).toBeUndefined();
 });

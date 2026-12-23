@@ -15,7 +15,6 @@ const state = vi.hoisted(() => ({
   action: "" as string,
   error: "" as string,
   nullIndex: 0,
-  emptyIndex: 0,
   effectiveDate: "",
   mode: "territory" as "territory" | "route",
   noSalesperson: false,
@@ -97,8 +96,12 @@ vi.mock("react", async (original) => {
         if (state.selection) return [state.selection, vi.fn()];
       }
       if (initial === "") {
-        state.emptyIndex++;
-        if (state.emptyIndex === 4 && state.effectiveDate)
+        // The date in the salesperson form is that component's only "" state;
+        // name the component instead of counting the tables' search boxes.
+        if (
+          state.effectiveDate &&
+          new Error().stack!.includes("at TerritorySalespersonField ")
+        )
           return [state.effectiveDate, vi.fn()];
         if (state.error) return [state.error, vi.fn()];
       }
@@ -165,7 +168,6 @@ const route = {
 };
 const render = (node: React.ReactNode) => {
   state.nullIndex = 0;
-  state.emptyIndex = 0;
   state.buttons = [];
   return renderToStaticMarkup(node);
 };

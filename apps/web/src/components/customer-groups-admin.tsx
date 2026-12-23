@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { Card, FormField } from "@sunpride/ui";
 import { useQuery, useMutation } from "./master-data/api";
@@ -30,6 +30,15 @@ export function CustomerGroupsAdmin() {
     !!permissions?.national &&
     permissions.capabilities.includes("territory.manage");
   const groupId = useSetupParam("group");
+  // Setup health links here to show stores with no place or group.
+  const missingOnly = useSetupParam("missingCoverage") === "true";
+  useEffect(() => {
+    if (missingOnly)
+      setTableLocation({
+        missingCoverage: null,
+        "group-stores.coverage": "Missing",
+      });
+  }, [missingOnly]);
   const [editing, setEditing] = useState<CustomerGroup>();
   const [showForm, setShowForm] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -200,7 +209,7 @@ export function CustomerGroupsAdmin() {
             )}
             <SetupTable<GroupRow>
               id="customer-groups"
-              noun={{ one: "group", many: "groups" }}
+              noun={{ one: "customer group", many: "customer groups" }}
               rows={
                 groups
                   ? groupRows(

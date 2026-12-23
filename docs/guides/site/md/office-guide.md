@@ -15,7 +15,7 @@ For office admins · 23 December 2026 · Website: **sunpride.cauldnclark.com**. 
 6. Click **Register** for the correct phone or **Reject** for a wrong request.
 7. Ask the person to tap **Check again** with signal, or leave the registration screen open for its next check.
 8. Keep the old phone and its unsent work when replacing it. A replacement does not mean its old saved work reached the office.
-9. For a temporary suspension, use **View phone > Suspend phone**. For a suspended phone, open **Phone details > Phone access** and use **Reinstate phone**. A revoked phone cannot be reinstated; register its replacement instead.
+9. For a temporary suspension, click the phone's row, then **Suspend phone**. For a suspended phone, open **Phone details > Phone access** and use **Reinstate phone**. A revoked phone cannot be reinstated; register its replacement instead.
 10. If it still waits, compare the person and phone code again. Ask for a screenshot and the version from **More > App details**. Do not uninstall or clear saved work.
 
 ## C. Choose phone work

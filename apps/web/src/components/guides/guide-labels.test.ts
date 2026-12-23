@@ -186,8 +186,8 @@ describe("published guide wording (SP-0415)", () => {
 
   it("distinguishes activities from routines, including their dynamically rendered buttons", () => {
     const source = read("apps/web/src/components/store-work.tsx");
-    expect(source).toContain('["activity", "routine"]');
-    expect(source).toContain("Add {kind}");
+    expect(source).toContain('one: "activity"');
+    expect(source).toContain('one: "routine"');
     expect(source).toContain("Save {editing.kind}");
     for (const label of [
       "Add activity",

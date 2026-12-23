@@ -195,7 +195,6 @@ export function SetupTable<T>({
             : undefined)
         }
         onAdd={onAdd}
-        addLabel="Add"
         tableFilters={filters}
         onClearAll={() =>
           setTableLocation(

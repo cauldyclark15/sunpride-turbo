@@ -18,6 +18,7 @@ const state = vi.hoisted(() => ({
     undefined | ((event: FormEvent<HTMLFormElement>) => Promise<void>),
   reason: undefined as undefined | ((value: string) => void),
   mutation: vi.fn(),
+  openRow: undefined as undefined | (() => void),
 }));
 vi.mock("react", async (original) => ({
   ...(await original<typeof import("react")>()),
@@ -34,6 +35,13 @@ vi.mock("react", async (original) => ({
   },
 }));
 function record(type: unknown, props: Record<string, unknown>) {
+  // Clicking a row in the shared table is how a phone is opened.
+  if (
+    typeof type === "function" &&
+    type.name === "ListPage" &&
+    props.stateKey === "phones"
+  )
+    state.openRow = () => (props.onRow as (row: Device) => void)(state.device);
   if (type === "form" && props["aria-label"] === "Reinstate phone")
     state.submit = props.onSubmit as typeof state.submit;
 }
@@ -228,11 +236,8 @@ beforeEach(() => {
 
 it("SP-0266 offers Reinstate phone directly on a suspended row before opening details", () => {
   const html = render();
-  expect(html).toContain('<ul aria-label="Registered phones"');
-  expect(html).toContain(
-    'aria-label="Open phone for Sample Person · SAMPLE-PHONE"',
-  );
-  expect(html).not.toContain("<summary>Sample Person</summary>");
+  expect(html).toContain('data-table-id="phones"');
+  expect(html).toContain('data-row-key="sample-phone"');
   expect(html).toContain("Reinstate phone");
   expect(html).not.toContain('aria-label="Phone detail"');
   expect(state.submit).toBeUndefined();
@@ -243,7 +248,7 @@ it.each(["active", "revoked"] as const)(
   (status) => {
     state.device.status = status;
     expect(render()).not.toContain("Reinstate phone");
-    press("View phone");
+    state.openRow!();
     const html = render();
     expect(html).not.toContain("Reinstate phone");
     expect(html).toContain(
@@ -277,9 +282,9 @@ it("SP-0266 opens the reason and explicit confirmation above phone controls and 
   expect(refreshed).toContain("Suspend phone");
   expect(refreshed).not.toContain("Reinstate phone");
 });
-it("SP-0266 View phone also puts the suspended phone's action before its history", () => {
+it("SP-0266 opening the row also puts the suspended phone's action before its history", () => {
   render();
-  press("View phone");
+  state.openRow!();
   const html = render();
   expect(html.indexOf('aria-label="Phone access"')).toBeLessThan(
     html.indexOf("History"),
@@ -339,7 +344,10 @@ it("SP-0266 disables phone switching and repeated confirmation while saving", as
   render();
   const saving = state.submit!(event());
   render();
-  expect(state.buttons["View phone"]!.every((b) => b.disabled)).toBe(true);
+  state.device = { ...state.device, deviceId: "another-phone" };
+  state.openRow!();
+  state.device = { ...state.device, deviceId: "sample-phone" };
+  expect(render()).toContain('aria-label="Reinstate phone"');
   expect(state.buttons["Reinstate phone"]!.every((b) => b.disabled)).toBe(true);
   expect(state.buttons["Cancel"]!.every((b) => b.disabled)).toBe(true);
   await state.submit!(event());

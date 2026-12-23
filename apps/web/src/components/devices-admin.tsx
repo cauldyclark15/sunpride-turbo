@@ -414,7 +414,9 @@ export function DevicesAdmin() {
               readSetupRows(api.mobile.devices.list, {}, signal)
             }
             scope={JSON.stringify(permissions)}
-            onRow={(r) => openPhone(r.deviceId)}
+            onRow={(r) => {
+              if (!pending) openPhone(r.deviceId);
+            }}
             columns={[
               setupColumn(
                 "person",
@@ -480,9 +482,10 @@ export function DevicesAdmin() {
               r.status === "suspended" ? (
                 <Button
                   variant="outline"
+                  isDisabled={pending}
                   onPress={() => openPhone(r.deviceId, "reinstate")}
                 >
-                  Reinstate
+                  Reinstate phone
                 </Button>
               ) : undefined
             }
