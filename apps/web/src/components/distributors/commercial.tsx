@@ -1,5 +1,7 @@
 "use client";
 import { useApi } from "../../lib/api";
+import { SetupRecords } from "../list-page/setup-records";
+import { readPartner } from "./table-columns";
 import {
   PartnerOrdersTable,
   PartnerHealthTable,
@@ -18,7 +20,6 @@ import type {
 import {
   ActionForm,
   buttonClass,
-  Cell,
   Empty,
   Field,
   fieldClass,
@@ -28,7 +29,6 @@ import {
   number,
   Panel,
   State,
-  Table,
   usePartnerQuery,
   value,
   when,
@@ -133,38 +133,37 @@ export function Overview({
                   : `Latest declaration ${when(h.declaration?.date)} · ${h.period.days}-day net offtake window`
               }
             >
-              <div className="flex flex-wrap gap-4">
-                {h.rows.map((r) => (
-                  <div
-                    className="min-w-48 flex-1 rounded-lg border border-border p-4"
-                    key={r.productId}
-                  >
-                    <p className="font-medium">{r.name}</p>
-                    <p className="mt-2 text-2xl">
-                      {r.daysOfInventory === null
-                        ? "Unknown"
-                        : `${r.daysOfInventory.toFixed(1)} days`}
-                    </p>
-                    <p className="mt-1 text-xs text-muted">
-                      Target {r.targetDays.min}–{r.targetDays.max} days ·{" "}
-                      {words(r.status)}
-                    </p>
-                    <p className="mt-2 text-sm">{r.nextAction}</p>
-                  </div>
-                ))}
-              </div>
+              <PartnerHealthTable id={workspace.distributor.id} data={h} />
               <details>
                 <summary className="cursor-pointer text-sm font-medium">
                   Daily secondary-sales trend
                 </summary>
-                <Table headers={["Date", "Net secondary sales"]}>
-                  {h.trend.map((t) => (
-                    <tr key={t.date}>
-                      <Cell>{when(t.date)}</Cell>
-                      <Cell>{money(t.secondaryCentavos)}</Cell>
-                    </tr>
-                  ))}
-                </Table>
+                <SetupRecords
+                  id="partner-secondary-trend"
+                  noun="Daily secondary sales"
+                  rows={h.trend}
+                  rowKey={(t) => t.date}
+                  scope={workspace.distributor.id}
+                  load={async (signal) =>
+                    (
+                      await readPartner<Health>(
+                        workspace.distributor.id,
+                        "stock-health",
+                        signal,
+                      )
+                    ).trend
+                  }
+                  facts={[
+                    ["Date", (t) => t.date, "date"],
+                    [
+                      "Net secondary sales",
+                      (t) => money(t.secondaryCentavos),
+                      false,
+                      (t) => t.secondaryCentavos,
+                    ],
+                    ["Next step", () => "Review daily sales"],
+                  ]}
+                />
               </details>
               <div>
                 <button className={buttonClass} onClick={onStock}>
@@ -241,6 +240,7 @@ export function Ordering({
   const [preview, setPreview] = useState<Quote | null>(null),
     [cart, setCart] = useState<{ productId: string; quantity: number }[]>([]),
     [po, setPo] = useState("");
+  const [quantities, setQuantities] = useState<Record<string, string>>({});
   const [confirmed, setConfirmed] = useState<Quote | null>(null);
   const [credit, setCredit] = useState<{
     binding: string;
@@ -295,38 +295,76 @@ export function Ordering({
           }}
         >
           <Field label="Your purchase order reference">
-            <input name="po" required className={fieldClass} />
+            <input
+              name="po"
+              required
+              className={fieldClass}
+              onChange={() => {
+                retire();
+                setPreview(null);
+                setCredit(null);
+              }}
+            />
           </Field>
-          <Table headers={["Product", "Price", "Available", "Quantity"]}>
-            {workspace.catalog.map((p) => (
-              <tr key={p.productId}>
-                <Cell>
-                  {p.name}
-                  <p className="text-xs text-muted">
-                    {p.code} · {p.unitsPerUom} pieces per {p.uom}
-                  </p>
-                </Cell>
-                <Cell>
-                  {money(p.priceCentavos)} / {p.uom}
-                </Cell>
-                <Cell>
-                  {Math.floor(p.availableBase / p.unitsPerUom)} {p.uom}
-                </Cell>
-                <Cell>
-                  <input
-                    name={p.productId}
-                    type="number"
-                    min="0"
-                    max="1000000"
-                    defaultValue="0"
-                    step="1"
-                    aria-label={`Quantity for ${p.name}`}
-                    className={`${fieldClass} min-w-24`}
-                  />
-                </Cell>
-              </tr>
-            ))}
-          </Table>
+          {workspace.catalog.map((p) => (
+            <input
+              key={p.productId}
+              type="hidden"
+              name={p.productId}
+              value={quantities[`${id}:${p.productId}`] ?? "0"}
+            />
+          ))}
+          <SetupRecords
+            id="partner-order-catalog"
+            noun="Order products"
+            rows={workspace.catalog}
+            rowKey={(p) => p.productId}
+            scope={id}
+            load={async (signal) =>
+              (await readPartner<Workspace>(id, "workspace", signal)).catalog
+            }
+            facts={[
+              ["Product", (p) => p.name],
+              ["Code", (p) => p.code],
+              ["Unit", (p) => p.uom, true],
+              ["Pieces per unit", (p) => p.unitsPerUom],
+              [
+                "Price",
+                (p) => money(p.priceCentavos),
+                false,
+                (p) => p.priceCentavos,
+              ],
+              [
+                "Available units",
+                (p) => Math.floor(p.availableBase / p.unitsPerUom),
+              ],
+              [
+                "Quantity",
+                (p) => Number(quantities[`${id}:${p.productId}`] ?? 0),
+              ],
+              ["Next step", () => "Enter quantity, then check quotation"],
+            ]}
+            actions={(p) => (
+              <input
+                type="number"
+                min="0"
+                max="1000000"
+                step="1"
+                value={quantities[`${id}:${p.productId}`] ?? "0"}
+                aria-label={`Quantity for ${p.name}`}
+                className={`${fieldClass} min-w-24`}
+                onChange={(e) => {
+                  setQuantities((old) => ({
+                    ...old,
+                    [`${id}:${p.productId}`]: e.target.value,
+                  }));
+                  retire();
+                  setPreview(null);
+                  setCredit(null);
+                }}
+              />
+            )}
+          />
         </ActionForm>
       ) : null}
       {canWrite && previewOwner === id && preview ? (
@@ -334,18 +372,34 @@ export function Ordering({
           title="Purchase order preview"
           detail="A quotation is not an order. Confirmation refreshes stock and SAP credit."
         >
-          <Table headers={["Product", "Quantity", "Net line value", "Stock"]}>
-            {preview.lines.map((l) => (
-              <tr key={l.productId}>
-                <Cell>{l.description}</Cell>
-                <Cell>
-                  {l.quantity} {l.uom}
-                </Cell>
-                <Cell>{money(l.lineTotalCentavos)}</Cell>
-                <Cell>{l.inStock ? "Available" : "Not enough stock"}</Cell>
-              </tr>
-            ))}
-          </Table>
+          <SetupRecords
+            id="partner-quote-lines"
+            noun="Quoted lines"
+            rows={preview.lines}
+            rowKey={(l) => l.productId}
+            scope={binding}
+            load={async (signal) => {
+              await readPartner<Workspace>(id, "workspace", signal);
+              return preview.lines;
+            }}
+            facts={[
+              ["Product", (l) => l.description],
+              ["Quantity", (l) => l.quantity],
+              ["Unit", (l) => l.uom, true],
+              [
+                "Net line value",
+                (l) => money(l.lineTotalCentavos),
+                false,
+                (l) => l.lineTotalCentavos,
+              ],
+              [
+                "Stock",
+                (l) => (l.inStock ? "Available" : "Not enough stock"),
+                true,
+              ],
+              ["Next step", () => "Review quotation before confirming"],
+            ]}
+          />
           <p className="text-xl font-semibold">
             Total {money(preview.totalCentavos)}
           </p>
@@ -353,37 +407,83 @@ export function Ordering({
             Credit: {words(preview.credit.status)} ·{" "}
             {preview.credit.authority ?? "SAP adapter"}
           </p>
-          {preview.schemes.length ? (
-            preview.schemes.map((s) => (
-              <p key={s.id} className="text-sm">
-                {s.name} ·{" "}
-                {!s.eligible
-                  ? "Not eligible"
-                  : s.applied
-                    ? "Benefit applied"
-                    : "Eligible; minimums not met or another benefit selected"}{" "}
-                · {s.reason}
-              </p>
-            ))
-          ) : (
-            <p className="text-sm text-muted">
-              No eligible scheme for this cart.
-            </p>
-          )}
-          {preview.benefits.map((b) => (
-            <p key={b.name} className="text-sm">
-              {b.name}: {money(b.discountCentavos)} discount
-              {b.earnedCentavos
-                ? ` · ${money(b.earnedCentavos)} deferred rebate (not an invoice discount)`
-                : null}
-              {b.freeGoods
-                .map(
-                  (g) =>
-                    ` · ${g.quantity} ${g.uom} ${g.productName ?? ""} free`,
-                )
-                .join("")}
-            </p>
-          ))}
+          <SetupRecords
+            id="partner-quote-schemes"
+            noun="Quotation schemes"
+            rows={preview.schemes}
+            rowKey={(s) => s.id}
+            scope={binding}
+            load={async (signal) => {
+              await readPartner<Workspace>(id, "workspace", signal);
+              return preview.schemes;
+            }}
+            facts={[
+              ["Scheme", (s) => s.name],
+              [
+                "Eligibility",
+                (s) => (s.eligible ? "Eligible" : "Not eligible"),
+                true,
+              ],
+              [
+                "Status",
+                (s) => (s.applied ? "Benefit applied" : "Not applied"),
+                true,
+              ],
+              ["Reason", (s) => s.reason],
+              ["Next step", () => "Review quotation benefit"],
+            ]}
+          />
+          <SetupRecords
+            id="partner-quote-benefits"
+            noun="Quotation benefits"
+            rows={preview.benefits.map((b, index) => ({ ...b, index }))}
+            rowKey={(b) => String(b.index)}
+            scope={binding}
+            load={async (signal) => {
+              await readPartner<Workspace>(id, "workspace", signal);
+              return preview.benefits.map((b, index) => ({ ...b, index }));
+            }}
+            facts={[
+              ["Benefit", (b) => b.name],
+              [
+                "Discount",
+                (b) => money(b.discountCentavos),
+                false,
+                (b) => b.discountCentavos,
+              ],
+              [
+                "Deferred rebate",
+                (b) => money(b.earnedCentavos ?? 0),
+                false,
+                (b) => b.earnedCentavos ?? 0,
+              ],
+              ["Free product lines", (b) => b.freeGoods.length],
+              ["Next step", () => "Review quoted benefit"],
+            ]}
+          >
+            {(b) => (
+              <SetupRecords
+                id={`partner-quote-free-goods-${b.index}`}
+                noun="Free product lines"
+                rows={b.freeGoods.map((g, index) => ({ ...g, index }))}
+                rowKey={(g) => String(g.index)}
+                scope={binding}
+                load={async (signal) => {
+                  await readPartner<Workspace>(id, "workspace", signal);
+                  return b.freeGoods.map((g, index) => ({ ...g, index }));
+                }}
+                facts={[
+                  [
+                    "Product",
+                    (g) => g.productName ?? "Product name not recorded",
+                  ],
+                  ["Quantity", (g) => g.quantity],
+                  ["Unit", (g) => g.uom, true],
+                  ["Next step", () => "Review quoted free item"],
+                ]}
+              />
+            )}
+          </SetupRecords>
           {preview.benefits.some(
             (b) => b.discountCentavos > 0 || b.freeGoods.length > 0,
           ) && (

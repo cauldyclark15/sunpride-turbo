@@ -133,7 +133,7 @@ export async function distributorVanContext(c, d) {
   const [stores] =
     await c.db`select count(*)::int as n from distributor_outlets where distributor_id=${d.id} and effective_from<=now() and (effective_to is null or effective_to>now())`;
   const trips =
-    await c.db`select id,trip_number,service_date,status,salesperson_profile_id from van_trips where distributor_id=${d.id} and deleted_at is null order by service_date desc,created_at desc limit 51`;
+    await c.db`select id,trip_number,service_date,status,salesperson_profile_id from van_trips where distributor_id=${d.id} and deleted_at is null order by service_date desc,created_at desc,id desc`;
   const vehicleOptions = roleHas(c.actor.role, "van.manage")
     ? await c.db`select id,vehicle_code as code,name from vehicles where org_unit_id=${d.org_unit_id} and status='active' and deleted_at is null order by vehicle_code limit 501`
     : [];
@@ -147,8 +147,8 @@ export async function distributorVanContext(c, d) {
     arrangements,
     operators,
     vehicleOptions,
-    trips: trips.slice(0, 50),
-    tripsTruncated: trips.length > 50,
+    trips,
+    tripsTruncated: false,
     ready,
     app: "van-sales-android",
     stockOwnership:

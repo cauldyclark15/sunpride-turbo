@@ -238,4 +238,72 @@ describe("SP-0422 authorized directory facts", () => {
     expect(r.body.rows[0].updatedAt).toBeDefined();
     expect((await get("distributors", f.sales)).status).toBe(403);
   });
+  test("secondary complete reads include every import run and correction without widening access", async () => {
+    const [d] =
+      await h.db`insert into distributors(code,name,org_unit_id,status,source) values('SP422-COMPLETE','SAMPLE complete imports',${f.A},'accredited','sample') returning id`;
+    await h.db`insert into distributor_ingest_runs(distributor_id,source_key,payload_hash,adapter,created_by) select ${d.id},'SAMPLE complete file '||n,repeat('a',64),'canonical',${f.boss.id} from generate_series(1,206) n`;
+    await h.db`insert into distributor_staging_lines(run_id,ordinal,raw,status,reason) select id,0,jsonb_build_object('sample',true,'invoiceNo',source_key),'mapping','SAMPLE unmapped line' from distributor_ingest_runs where distributor_id=${d.id}`;
+    const normal = await get(`distributors/secondary?distributorId=${d.id}`);
+    expect(normal.status).toBe(200);
+    expect(normal.body.runs).toHaveLength(200);
+    expect(normal.body.queue).toHaveLength(200);
+    expect(normal.body.runsTruncated).toBe(true);
+    expect(normal.body.queueTruncated).toBe(true);
+    const all = await get(
+      `distributors/secondary?distributorId=${d.id}&complete=true`,
+    );
+    expect(all.status).toBe(200);
+    expect(all.body.runs).toHaveLength(206);
+    expect(all.body.queue).toHaveLength(206);
+    expect(
+      new Set(all.body.runs.map((/** @type {any} */ r) => r.id)).size,
+    ).toBe(206);
+    expect(
+      new Set(all.body.queue.map((/** @type {any} */ r) => r.id)).size,
+    ).toBe(206);
+    expect(all.body.runsTruncated).toBe(false);
+    expect(all.body.queueTruncated).toBe(false);
+    expect(all.body.next).toBeNull();
+    expect(
+      (
+        await get(
+          `distributors/secondary?distributorId=${d.id}&complete=true`,
+          f.sales,
+        )
+      ).status,
+    ).toBe(403);
+  });
+  test("complete store locations keep every approved verified store and its current scope", async () => {
+    const rows =
+      await h.db`insert into outlets(organization_id,code,name,status,custodian_org_unit_id,created_by) select 'sunpride','SP422-LOCATION-'||n,'SAMPLE verified location '||n,'active',${f.A},${f.boss.userId} from generate_series(1,56) n returning id`;
+    for (const o of rows)
+      await h.db`insert into outlet_pins(outlet_id,latitude,longitude,radius_meters,source,status,effective_from,proposed_by,proposed_at,verified_by,verified_at) values(${o.id},10,123,50,'office','verified',now()-interval '1 second',${f.sales.userId},now()-interval '1 second',${f.boss.userId},now())`;
+    const normal = await get("masters/store-locations?limit=25", f.sales);
+    expect(normal.status).toBe(200);
+    expect(normal.body.rows).toHaveLength(25);
+    expect(normal.body.truncated).toBe(true);
+    const all = await get("masters/store-locations?complete=true", f.sales);
+    expect(all.status).toBe(200);
+    expect(all.body.rows).toHaveLength(56);
+    expect(all.body.truncated).toBe(false);
+    expect(
+      all.body.rows.every(
+        (/** @type {any} */ r) =>
+          r.status === "active" &&
+          r.located &&
+          r.latitude === 10 &&
+          r.longitude === 123,
+      ),
+    ).toBe(true);
+    expect(new Set(all.body.rows.map((/** @type {any} */ r) => r.id))).toEqual(
+      new Set(rows.map((/** @type {any} */ r) => r.id)),
+    );
+    const foreign = await get("masters/store-locations?complete=true", f.other);
+    expect(foreign.status).toBe(200);
+    expect(foreign.body.rows).toHaveLength(0);
+    expect(foreign.body.total).toBe(0);
+    expect(
+      (await h.fetch("/api/v1/masters/store-locations?complete=true")).status,
+    ).toBe(401);
+  });
 });

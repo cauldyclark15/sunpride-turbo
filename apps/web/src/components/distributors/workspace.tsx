@@ -535,7 +535,16 @@ function FieldConfig({
       ) : null}
       {showVan ? (
         <State query={van}>
-          {(v) => <VanArrangement data={v} office={office} command={command} />}
+          {(v) => (
+            <VanArrangement
+              data={v}
+              office={office}
+              command={command}
+              reload={(signal) =>
+                readPartner<PartnerVanData>(id, "van-context", signal)
+              }
+            />
+          )}
         </State>
       ) : null}
     </>

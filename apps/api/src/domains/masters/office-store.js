@@ -102,6 +102,7 @@ export async function storeLocations(ctx) {
   const actor = await requireCapability(ctx, "outlet.read");
   const { unitIds } = await scopeFilterForActor(ctx.db, actor);
   const q = ctx.url.searchParams;
+  const complete = q.get("complete") === "true";
   const missing = q.get("missing") === "1";
   const text = (q.get("q") ?? "").trim().slice(0, 100);
   const limit = Math.min(200, Math.max(1, Number(q.get("limit")) || 50));
@@ -116,7 +117,7 @@ export async function storeLocations(ctx) {
     where lifecycle.customer_state in ('active','inactive') and ${pinned}
       and (${nationwide} or s.owner_unit_id::text=any(${units}))`;
   const rows =
-    await ctx.db`select o.id,o.code,o.name,o.address,${pinned} located,
+    await ctx.db`select o.id,o.code,o.name,o.address,lifecycle.customer_state as status,${pinned} located,
       (select latitude from outlet_pins p where p.outlet_id=o.id and p.status='verified' and p.deleted_at is null and p.effective_from<=now() and (p.effective_to is null or p.effective_to>now()) order by p.effective_from desc limit 1) latitude,
       (select longitude from outlet_pins p where p.outlet_id=o.id and p.status='verified' and p.deleted_at is null and p.effective_from<=now() and (p.effective_to is null or p.effective_to>now()) order by p.effective_from desc limit 1) longitude
     from analytics_store_scope s join outlets o on o.id=s.id join customer_lifecycle lifecycle on lifecycle.id=o.id
@@ -124,19 +125,22 @@ export async function storeLocations(ctx) {
       and (${nationwide} or s.owner_unit_id::text=any(${units}))
       and (${!missing} or not ${pinned})
       and (${text === ""} or o.name ilike ${"%" + text.replace(/[%_\\]/g, "\\$&") + "%"} or o.code ilike ${text + "%"})
-    order by o.name limit ${limit + 1}`;
+    order by o.name,o.id limit ${complete ? null : limit + 1}`;
   return {
     total: counts.total,
     located: counts.located,
-    rows: rows.slice(0, limit).map((/** @type {any} */ r) => ({
-      id: r.id,
-      code: r.code,
-      name: r.name,
-      address: r.address ?? "",
-      located: Boolean(r.located),
-      latitude: r.latitude ?? null,
-      longitude: r.longitude ?? null,
-    })),
-    truncated: rows.length > limit,
+    rows: (complete ? rows : rows.slice(0, limit)).map(
+      (/** @type {any} */ r) => ({
+        id: r.id,
+        code: r.code,
+        name: r.name,
+        address: r.address ?? "",
+        located: Boolean(r.located),
+        status: r.status,
+        latitude: r.latitude ?? null,
+        longitude: r.longitude ?? null,
+      }),
+    ),
+    truncated: !complete && rows.length > limit,
   };
 }

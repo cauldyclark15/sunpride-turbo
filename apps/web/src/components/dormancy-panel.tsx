@@ -3,6 +3,7 @@ import { formatDate, formatDay } from "../lib/format";
 import { useRef, useState } from "react";
 import { apiFetch, useApi, useLive, useMutate } from "../lib/api";
 import { SetupTable, setupColumn } from "./list-page/setup-table";
+import { SetupRecords } from "./list-page/setup-records";
 import { currentManilaDate } from "../lib/coverage-calendar";
 
 type Action = {
@@ -71,6 +72,8 @@ const ACTION: Record<string, string> = {
 const button =
   "min-h-10 rounded-[10px] border border-border px-3 py-2 text-sm disabled:opacity-40";
 const card = "rounded-xl border border-border p-4";
+const readDormancyRows = (signal: AbortSignal) =>
+  apiFetch<Dormancy>("/api/v1/coverage/dormancy?complete=true", { signal });
 
 /** F-210: the day the threshold was crossed, independent of when the daily job first saw it. */
 export function crossedOn(c: DormancyCase) {
@@ -117,7 +120,7 @@ export function DormancyPanel({
 }: { part?: "all" | "cases" | "rules" } = {}) {
   const data = useApi<Dormancy>(
     ["coverage", "dormancy"],
-    "/api/v1/coverage/dormancy",
+    "/api/v1/coverage/dormancy?complete=true",
   );
   useLive(["coverage"], [["coverage"]]);
   const { mutate } = useMutate();
@@ -214,13 +217,7 @@ export function DormancyPanel({
             noun={{ one: "week", many: "weeks" }}
             rows={d.trend}
             rowKey={(r) => r.weekStart}
-            load={async (signal) =>
-              (
-                await apiFetch<Dormancy>("/api/v1/coverage/dormancy", {
-                  signal,
-                })
-              ).trend
-            }
+            load={async (signal) => (await readDormancyRows(signal)).trend}
             columns={[
               setupColumn("week", "Week", (r) => r.weekStart, {
                 primary: true,
@@ -239,13 +236,7 @@ export function DormancyPanel({
               ...d.cases.filter((c) => c.status !== "open"),
             ]}
             rowKey={(c) => c.id}
-            load={async (signal) =>
-              (
-                await apiFetch<Dormancy>("/api/v1/coverage/dormancy", {
-                  signal,
-                })
-              ).cases
-            }
+            load={async (signal) => (await readDormancyRows(signal)).cases}
             columns={[
               setupColumn("name", "Customer", (c) => c.name, { primary: true }),
               setupColumn("code", "Code", (c) => c.code),
@@ -313,17 +304,35 @@ export function DormancyPanel({
                 </h3>
                 <p className="text-sm">{caseLine(c)}</p>
                 <p className="text-sm font-medium">Next: {nextStep(c)}</p>
-                {c.actions.length > 0 && (
-                  <ul className="mt-2 text-sm">
-                    {c.actions.map((a, i) => (
-                      <li key={i}>
-                        {ACTION[a.kind]} by {a.actor}
-                        {a.dueOn ? `, due ${formatDate(a.dueOn)}` : ""}:{" "}
-                        {a.note}
-                      </li>
-                    ))}
-                  </ul>
-                )}
+                <SetupRecords
+                  id="winback-actions"
+                  noun="Win-back actions"
+                  rows={c.actions.map((a, index) => ({ ...a, index }))}
+                  rowKey={(a) => String(a.index)}
+                  scope={c.id}
+                  load={async (signal) => {
+                    const fresh = (await readDormancyRows(signal)).cases.find(
+                      (row) => row.id === c.id,
+                    );
+                    if (!fresh)
+                      throw new Error(
+                        "This case is no longer available. Refresh the list.",
+                      );
+                    return fresh.actions.map((a, index) => ({ ...a, index }));
+                  }}
+                  facts={[
+                    [
+                      "Action",
+                      (a) => ACTION[a.kind] ?? "Recorded action",
+                      true,
+                    ],
+                    ["Note", (a) => a.note],
+                    ["Responsible", (a) => a.actor, true],
+                    ["Due", (a) => a.dueOn, "date"],
+                    ["Recorded", (a) => a.at, "date"],
+                    ["Next step", () => "Review win-back action"],
+                  ]}
+                />
                 {d.canAct && c.status === "open" && (
                   <div className="mt-3">
                     {open === c.id ? (
@@ -410,13 +419,25 @@ export function DormancyPanel({
       {part !== "cases" ? (
         <section aria-label="Dormancy rules" className="grid gap-2">
           <h3 className="font-medium">Dormancy rules</h3>
-          {d.policies.map((p) => (
-            <p key={p.id} className="text-sm">
-              {p.unitName}: {p.label} · copy {p.version} · {p.missedCycles}{" "}
-              missed cycles · fallback {p.fallbackCycleDays} days ·{" "}
-              {p.sourceRef} · prepared by {p.author}
-            </p>
-          ))}
+          <SetupRecords
+            id="dormancy-rules"
+            noun="Dormancy rules"
+            rows={d.policies}
+            rowKey={(p) => p.id}
+            load={async (signal) => (await readDormancyRows(signal)).policies}
+            facts={[
+              ["Rule", (p) => p.label],
+              ["Branch", (p) => p.unitName, true],
+              ["Copy", (p) => p.version],
+              ["Missed cycles", (p) => p.missedCycles],
+              ["Fallback days", (p) => p.fallbackCycleDays],
+              ["Source", (p) => p.sourceRef],
+              ["Prepared by", (p) => p.author, true],
+              ["Effective", (p) => p.from, "date"],
+              ["Ends", (p) => p.to, "date"],
+              ["Next step", () => "Review configured rule"],
+            ]}
+          />
           {d.canConfigure && (
             <form
               data-telemetry-id="dormancy_2"

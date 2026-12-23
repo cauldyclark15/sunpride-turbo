@@ -211,6 +211,7 @@ export async function dormancyAction(ctx, body) {
 
 /** Owner read: open cases first, with comparison, trend and the next action. @param {any} ctx */
 export async function readDormancy(ctx) {
+  const complete = ctx.url?.searchParams.get("complete") === "true";
   return tx(ctx.db, async (db) => {
     const c = { ...ctx, db },
       s = await scopeFor(c),
@@ -225,8 +226,8 @@ export async function readDormancy(ctx) {
         (select min(service_date) from planned_visits v where v.outlet_id=k.outlet_id and v.status='planned' and v.deleted_at is null and v.service_date>=${today}::date) as next_visit
       from outlet_dormancy_cases k join analytics_store_scope s on s.id=k.outlet_id
       where s.owner_unit_id in ${db(ids)} and (${s.ownProfileId}::uuid is null or exists(select 1 from territory_salespeople ts where ts.territory_id=s.territory_id and ts.profile_id=${s.ownProfileId} and ts.deleted_at is null and ts.effective_from<=now() and (ts.effective_to is null or ts.effective_to>now()))) and (k.status='open' or k.detected_on>=${priorFrom}::date or k.recovered_on>=${priorFrom}::date)
-      order by (k.status='open') desc,k.missed_cycles desc,k.last_purchase_on,k.id limit 2001`;
-    if (cases.length > 2000)
+      order by (k.status='open') desc,k.missed_cycles desc,k.last_purchase_on,k.id limit ${complete ? null : 2001}`;
+    if (!complete && cases.length > 2000)
       throw conflict(
         "Too many dormancy cases for one screen; choose a smaller area",
       );
@@ -248,7 +249,7 @@ export async function readDormancy(ctx) {
       });
     }
     const policies =
-      await db`select p.*,u.name as unit_name,a.name as author from dormancy_policies p join org_units u on u.id=p.org_unit_id join profiles a on a.id=p.created_by where p.org_unit_id in ${db(ids)} and (p.effective_to is null or p.effective_to>now()) order by u.name,p.version desc limit 500`;
+      await db`select p.*,u.name as unit_name,a.name as author from dormancy_policies p join org_units u on u.id=p.org_unit_id join profiles a on a.id=p.created_by where p.org_unit_id in ${db(ids)} and (p.effective_to is null or p.effective_to>now()) order by u.name,p.version desc,p.id limit ${complete ? null : 500}`;
     return {
       asOf: today,
       canAct: roleHas(ctx.actor.role, "dormancy.act"),

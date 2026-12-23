@@ -318,25 +318,26 @@ export function install(router, platform) {
     "secondary",
     "secondary",
     async (c, d) => {
+      const complete = c.url.searchParams.get("complete") === "true";
       const runs =
-        await c.db`select r.id,r.source_key,r.adapter,r.created_at,count(s.id)::integer as lines,count(s.id) filter(where s.status='mapping')::integer as mapping,count(s.id) filter(where s.status='rejected')::integer as rejected,count(s.id) filter(where s.status in ('posted','duplicate'))::integer as posted from distributor_ingest_runs r left join distributor_staging_lines s on s.run_id=r.id where r.distributor_id=${d.id} group by r.id order by r.created_at desc limit 201`;
+        await c.db`select r.id,r.source_key,r.adapter,r.created_at,count(s.id)::integer as lines,count(s.id) filter(where s.status='mapping')::integer as mapping,count(s.id) filter(where s.status='rejected')::integer as rejected,count(s.id) filter(where s.status in ('posted','duplicate'))::integer as posted from distributor_ingest_runs r left join distributor_staging_lines s on s.run_id=r.id where r.distributor_id=${d.id} group by r.id order by r.created_at desc,r.id desc limit ${complete ? null : 201}`;
       const after = c.url.searchParams.get("after");
       if (after) uuid(after);
       const rows =
-        await c.db`select f.*,o.name as outlet_name,p.name as product_name from distributor_secondary_current f join outlets o on o.id=f.outlet_id join products p on p.id=f.product_id where f.distributor_id=${d.id} and (${after ?? null}::uuid is null or f.id>${after ?? null}::uuid) order by f.id limit 201`;
+        await c.db`select f.*,o.name as outlet_name,p.name as product_name from distributor_secondary_current f join outlets o on o.id=f.outlet_id join products p on p.id=f.product_id where f.distributor_id=${d.id} and (${after ?? null}::uuid is null or f.id>${after ?? null}::uuid) order by f.id limit ${complete ? null : 201}`;
       const queue =
-        await c.db`select s.id,s.run_id,s.ordinal,s.raw,s.status,s.reason from distributor_staging_lines s join distributor_ingest_runs r on r.id=s.run_id where r.distributor_id=${d.id} and s.status not in ('posted','duplicate') order by r.created_at desc,s.ordinal limit 201`;
+        await c.db`select s.id,s.run_id,s.ordinal,s.raw,s.status,s.reason from distributor_staging_lines s join distributor_ingest_runs r on r.id=s.run_id where r.distributor_id=${d.id} and s.status not in ('posted','duplicate') order by r.created_at desc,r.id desc,s.ordinal,s.id limit ${complete ? null : 201}`;
       const maps =
-        await c.db`select * from distributor_code_maps where distributor_id=${d.id} and effective_from<=now() and (effective_to is null or effective_to>now()) order by kind,external_code limit 501`;
+        await c.db`select * from distributor_code_maps where distributor_id=${d.id} and effective_from<=now() and (effective_to is null or effective_to>now()) order by kind,external_code,id limit ${complete ? null : 501}`;
       return {
-        rows: rows.slice(0, 200),
-        next: rows.length > 200 ? rows[199].id : null,
-        runs: runs.slice(0, 200),
-        runsTruncated: runs.length > 200,
-        queue: queue.slice(0, 200),
-        queueTruncated: queue.length > 200,
-        maps: maps.slice(0, 500),
-        mapsTruncated: maps.length > 500,
+        rows: complete ? rows : rows.slice(0, 200),
+        next: !complete && rows.length > 200 ? rows[199].id : null,
+        runs: complete ? runs : runs.slice(0, 200),
+        runsTruncated: !complete && runs.length > 200,
+        queue: complete ? queue : queue.slice(0, 200),
+        queueTruncated: !complete && queue.length > 200,
+        maps: complete ? maps : maps.slice(0, 500),
+        mapsTruncated: !complete && maps.length > 500,
         templateHeaders: SECONDARY_HEADERS,
       };
     },
