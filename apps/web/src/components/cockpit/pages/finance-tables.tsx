@@ -99,7 +99,12 @@ export function VansRecords({
         ["soldCases", "Sold cases"],
         ["voids", "Voids"],
       ] as const
-    ).map(([key, label]) => fact<VanRow>(key, label, (r) => r[key])),
+    ).map(([key, label]) =>
+      fact<VanRow>(key, label, (r) => r[key], {
+        text: (r) => formatCount(r[key]),
+        render: (r) => formatCount(r[key]),
+      }),
+    ),
     fact<VanRow>("returnedCases", "Returned to depot", (r) => r.returnedCases, {
       text: (r) =>
         r.returnedCases == null
