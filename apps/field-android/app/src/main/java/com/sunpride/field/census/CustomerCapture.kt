@@ -588,6 +588,21 @@ object CustomerCapture {
         }.distinctBy { it.field }
     }
 
+    /** Current submit guidance shared by inline marks and the bottom summary. Derived names
+     * belong to the visible name controls; copied ship-to errors already map to their source. */
+    fun submissionMarks(f: Form, s: Setup?, g: Geography?, fix: JSONObject?, hasPhoto: Boolean): Map<String, String> {
+        val available = s ?: Setup("", emptyList(), CustomerMaster.ReferenceIndex(emptyList()))
+        val errors = draftErrors(f, available, g, fix?.optDouble("latitude"), fix?.optDouble("longitude"))
+            .associate { error ->
+                val key = if (error.field == "customerName") {
+                    if (error.code == "required") "firstName" else "lastName"
+                } else error.field
+                key to error.message
+            }
+        // Specific required-name guidance wins over the combined name's generic draft error.
+        return errors + missing(f, s, g, fix != null, hasPhoto).associate { it.key to it.message }
+    }
+
     /** Screen wording only. Keep every original validation code, field and rule. */
     fun errorText(error: CustomerMaster.Error): String = when (error.code) {
         "invalid_tin" -> "Invalid TIN. Use 9 digits; optional branch: 3–5 digits."
