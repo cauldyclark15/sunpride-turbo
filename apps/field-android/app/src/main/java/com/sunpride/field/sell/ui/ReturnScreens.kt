@@ -49,7 +49,9 @@ import kotlinx.coroutines.launch
     val result = remember(draft,c.customers,c.products,c.returnFacts,c.trip,c.session,note) { c.returnResult(note) }
     val quote = result?.quote
     ScreenFrame("Returns",c::back,action = if (c.busy) "Saving…" else "Save return",actionTag = "save-return",
-        enabled = !c.busy && !photoBusy && result?.ok == true && (!needsEvidence || signature!=null && (routeSales || photo!=null) && draft?.lines?.all {!it.lotNumber.isNullOrBlank()}==true),onAction = { c.saveReturn(note,signature,photo) },message = c.message,
+        enabled = !c.busy && !photoBusy && result?.ok == true && (!needsEvidence || signature!=null && (routeSales || photo!=null) && draft?.lines?.all {!it.lotNumber.isNullOrBlank()}==true),onAction = { c.saveReturn(note,signature,photo) },
+        // SP-0433: a refused save is explained beside the button, not at the top of the page.
+        bottomContent = c.message?.let { text -> { Text(text,style = MaterialTheme.typography.bodyLarge,color = MaterialTheme.colorScheme.error,modifier = Modifier.testTag("message")) } },
         footer = when {
             draft == null || draft.lines.isEmpty() -> "Add a product"
             quote?.approvalRequired == true -> "Needs office approval"

@@ -20,8 +20,10 @@ import com.sunpride.field.sell.pos.*
     LaunchedEffect(Unit) { c.refreshHeld() }
     val saved = summary?.saved != null
     val ready = checklist?.ready == true && odometerValid && TripCloseRules.validNote(draft.note) && (!needsReview || draft.reviewed) && held.isEmpty()
+    val left = if (saved) null else checklist?.let { VanRules.closeLeftToDo(it,held.size,odometerValid,TripCloseRules.validNote(draft.note),needsReview && !draft.reviewed) }
     ScreenFrame("End day",c::back,action = if (saved) "Done" else "End day",actionTag = "close-trip",
-        enabled = saved || ready && !c.busy,onAction = { if (saved) c.back() else c.closeTrip() },message = c.message) {
+        enabled = saved || ready && !c.busy,onAction = { if (saved) c.back() else c.closeTrip() },message = c.message,
+        bottomContent = left?.let { text -> { Text(text,style = MaterialTheme.typography.bodyLarge,modifier = Modifier.testTag("close-left")) } }) {
         when {
             summary == null -> Text("Opening…")
             saved -> {

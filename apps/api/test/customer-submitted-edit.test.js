@@ -193,6 +193,28 @@ test("SP-0250 original salesman and CDM save partial profiles without approving 
   expect(n).toBe(1);
 });
 
+test("SP-0433 change history reads in plain words, including older entries", async () => {
+  const changes = [
+    {
+      field: "shipTos[0].sameAsCustomer",
+      label: "shipTos[0].sameAsCustomer",
+      before: null,
+      after: true,
+    },
+    { field: "latitude", label: "latitude", before: null, after: 10.3 },
+  ];
+  await h.db`insert into audit_logs(subject,action,entity_type,entity_id,details,created_at) values(${people.owner.user},'customer.update','outlets',${id},${JSON.stringify({ changes })},now() + interval '1 second')`;
+  const viewed = await call("owner", "GET", `/${id}`);
+  expect(viewed.body.history[0].changes).toMatchObject([
+    {
+      label: "Delivery address same as customer",
+      before: null,
+      after: "Yes",
+    },
+    { label: "Latitude", after: 10.3 },
+  ]);
+});
+
 test("SP-0250 another salesman and read-only accounts cannot amend the submitted profile", async () => {
   for (const who of ["other", "viewer"]) {
     expect((await call(who, "GET", `/${id}`)).body.canEdit).toBe(false);

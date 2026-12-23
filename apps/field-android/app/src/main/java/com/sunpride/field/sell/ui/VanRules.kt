@@ -221,6 +221,23 @@ object VanRules {
         com.sunpride.field.sell.pos.CloseProblem.ODOMETER_INVALID -> "Enter the end odometer in km, not lower than at the start."
         com.sunpride.field.sell.pos.CloseProblem.NOTE_INVALID -> "Use plain text for the note (300 characters at most)."
     }
+    /** SP-0433: why End day is still grey, shown beside the button; null when nothing is left. */
+    fun closeLeftToDo(checklist: com.sunpride.field.sell.pos.TripCloseChecklist, heldCarts: Int, odometerValid: Boolean,
+        noteValid: Boolean, needsTick: Boolean): String? {
+        val left = checklist.blockers.map { when (it.step) {
+            com.sunpride.field.sell.pos.CloseStep.TRIP_STARTED -> "Start day"
+            com.sunpride.field.sell.pos.CloseStep.PHONE_ACTIVE -> "Sign in again"
+            com.sunpride.field.sell.pos.CloseStep.CASH_COUNTED -> "Count cash"
+            com.sunpride.field.sell.pos.CloseStep.STOCK_COUNTED -> "Count stock"
+            com.sunpride.field.sell.pos.CloseStep.UPLOADS_SENT -> "Send saved work (More, Send now)"
+            com.sunpride.field.sell.pos.CloseStep.SALES_MATCH_STOCK -> "Call the office about sales and stock"
+        } } + listOfNotNull(
+            "Finish $heldCarts ${if (heldCarts == 1) "cart" else "carts"}".takeIf { heldCarts > 0 },
+            "Check odometer".takeUnless { odometerValid },
+            "Check the note".takeUnless { noteValid },
+            "Tick I checked".takeIf { needsTick })
+        return left.takeIf { it.isNotEmpty() }?.joinToString(" · ", "Still to do: ")
+    }
     /** VAN-024 checklist line: what is done, or what to do next. */
     fun closeStepLabel(step: com.sunpride.field.sell.pos.CloseStepState): String = when (step.step) {
         com.sunpride.field.sell.pos.CloseStep.TRIP_STARTED -> if (step.done) "Trip started" else "Start the trip first"

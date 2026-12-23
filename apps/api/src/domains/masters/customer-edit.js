@@ -131,6 +131,35 @@ export function customerChanges(before, after) {
     }));
 }
 
+/** One saved change in plain words; saved entries keep raw field names.
+ * @param {any} change @param {Map<string,string>} labels custom field names */
+function plainChange(change, labels) {
+  const field = String(change.field);
+  const value = (/** @type {any} */ v) =>
+    typeof v === "boolean"
+      ? v
+        ? "Yes"
+        : "No"
+      : typeof v === "string" && v.startsWith("data:image/")
+        ? "Photo"
+        : v;
+  const label = field.endsWith(".sameAsCustomer")
+    ? "Delivery address same as customer"
+    : field === "latitude"
+      ? "Latitude"
+      : field === "longitude"
+        ? "Longitude"
+        : field.startsWith("customFields.")
+          ? (labels.get(field) ?? "Other detail")
+          : change.label;
+  return {
+    ...change,
+    label,
+    before: value(change.before),
+    after: value(change.after),
+  };
+}
+
 /** Flattened native edits only accept known sheet keys; never permissions, code or status.
  * @param {any} existing @param {any} edits */
 export function applyCustomerEdits(existing, edits) {
@@ -214,18 +243,7 @@ export async function customerView(c, id) {
         (typeof r.details === "string"
           ? JSON.parse(r.details)
           : r.details
-        )?.changes?.map((/** @type {any} */ v) => ({
-          ...v,
-          label: labels.get(v.field) ?? v.label,
-          before:
-            typeof v.before === "string" && v.before.startsWith("data:image/")
-              ? "Photo"
-              : v.before,
-          after:
-            typeof v.after === "string" && v.after.startsWith("data:image/")
-              ? "Photo"
-              : v.after,
-        })) ?? [],
+        )?.changes?.map((/** @type {any} */ v) => plainChange(v, labels)) ?? [],
     })),
     historyTruncated: rows.length > 50,
   };

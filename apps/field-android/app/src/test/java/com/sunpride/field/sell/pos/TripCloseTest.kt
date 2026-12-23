@@ -17,6 +17,15 @@ class TripCloseTest {
         assertEquals(expected, assertThrows(TripCloseRefused::class.java) { TripCloseRules.authorize(checklist, policy, request, startKm) }.problem)
     }
 
+    @Test fun endDaySaysWhatIsLeft() {
+        fun left(facts: TripCloseFacts, held: Int = 0, odometer: Boolean = true, tick: Boolean = false) =
+            com.sunpride.field.sell.ui.VanRules.closeLeftToDo(TripCloseRules.checklist(facts, strict), held, odometer, true, tick)
+        assertNull(left(ready))
+        assertEquals("Still to do: Count cash · Count stock", left(ready.copy(cashCounted = false, stockCounted = false)))
+        assertEquals("Still to do: Send saved work (More, Send now) · Finish 1 cart · Check odometer · Tick I checked",
+            left(ready.copy(waitingUploads = 2), held = 1, odometer = false, tick = true))
+    }
+
     @Test fun aCleanTripClosesWithNothingToCheck() {
         val checklist = TripCloseRules.checklist(ready, strict)
         assertTrue(checklist.ready); assertTrue(checklist.exceptions.isEmpty()); assertEquals("", checklist.reviewCode)
