@@ -418,164 +418,176 @@ export function RouteAdmin() {
               onClose={() => setAction(null)}
               wide
             >
-              {action && canManage && (
-                <form
-                  {...formTelemetry.bind}
-                  onSubmit={submit}
-                  className="grid gap-3 sm:grid-cols-2"
-                >
-                  <h3 className="sr-only">{routeActionLabel[action]}</h3>
-                  {action === "create" && (
-                    <FormField label="Territory">
-                      <select
-                        name="territoryId"
-                        required
-                        defaultValue={territoryId ?? ""}
-                      >
-                        <option value="">Pick a territory</option>
-                        {territories?.page.map((t) => (
-                          <option key={t._id} value={t._id}>
-                            {t.name} · {t.code}
-                          </option>
-                        ))}
-                      </select>
-                    </FormField>
-                  )}
-                  {(action === "create" || action === "duplicate") && (
-                    <FormField label="Code">
-                      <Input name="code" required />
-                    </FormField>
-                  )}
-                  {(["create", "edit", "duplicate"] as Action[]).includes(
-                    action,
-                  ) && (
-                    <FormField label="Name">
-                      <Input
-                        name="name"
-                        required
-                        defaultValue={
-                          action === "edit" ? detail?.route.name : ""
-                        }
-                      />
-                    </FormField>
-                  )}
-                  {(action === "create" || action === "edit") && (
-                    <>
-                      <fieldset>
-                        <legend>Weekday template (Monday=1)</legend>
-                        {[1, 2, 3, 4, 5, 6, 7].map((day) => (
-                          <label key={day} className="mr-3">
-                            <input
-                              type="checkbox"
-                              name="weekday"
-                              value={day}
-                              defaultChecked={
-                                action === "edit" &&
-                                detail?.route.weekdayTemplate?.includes(day)
-                              }
-                            />{" "}
-                            {day}
-                          </label>
-                        ))}
-                      </fieldset>
-                      <FormField label="Cycle days (optional, 1–366)">
-                        <input
-                          name="cycleDays"
-                          type="number"
-                          min="1"
-                          max="366"
+              {action === "edit" && detail?.route._id !== selected && (
+                <p role="status">Loading saved details…</p>
+              )}
+              {action &&
+                canManage &&
+                (action !== "edit" || detail?.route._id === selected) && (
+                  <form
+                    key={`${action}:${selected ?? "new"}`}
+                    {...formTelemetry.bind}
+                    onSubmit={submit}
+                    className="grid gap-3 sm:grid-cols-2"
+                  >
+                    <h3 className="sr-only">{routeActionLabel[action]}</h3>
+                    {action === "create" && (
+                      <FormField label="Territory">
+                        <select
+                          name="territoryId"
+                          required
+                          defaultValue={territoryId ?? ""}
+                        >
+                          <option value="">Pick a territory</option>
+                          {territories?.page.map((t) => (
+                            <option key={t._id} value={t._id}>
+                              {t.name} · {t.code}
+                            </option>
+                          ))}
+                        </select>
+                      </FormField>
+                    )}
+                    {(action === "create" || action === "duplicate") && (
+                      <FormField label="Code">
+                        <Input name="code" required />
+                      </FormField>
+                    )}
+                    {(["create", "edit", "duplicate"] as Action[]).includes(
+                      action,
+                    ) && (
+                      <FormField label="Name">
+                        <Input
+                          name="name"
+                          required
                           defaultValue={
-                            action === "edit"
-                              ? detail?.route.cycleDays
-                              : undefined
+                            action === "edit" ? detail?.route.name : ""
                           }
                         />
                       </FormField>
-                    </>
-                  )}
-                  {(action === "move" || action === "duplicate") && (
-                    <FormField label="Destination territory">
-                      <select name="territoryId" required>
-                        <option value="">Select territory</option>
-                        {territories?.page.map((t) => (
-                          <option key={t._id} value={t._id}>
-                            {t.name} · {t.code}
-                          </option>
-                        ))}
-                      </select>
-                    </FormField>
-                  )}
-                  {action === "assign" && (
-                    <>
-                      <FormField label="Salesperson">
-                        <select name="profileId" required>
-                          <option value="">Select person</option>
-                          {people?.page
-                            .filter(
-                              (p) =>
-                                p.status === "active" &&
-                                p.orgUnitId &&
-                                permissions?.scopeUnitIds.includes(p.orgUnitId),
-                            )
-                            .map((p) => (
-                              <option key={p._id} value={p._id}>
-                                {p.name}
-                              </option>
-                            ))}
+                    )}
+                    {(action === "create" || action === "edit") && (
+                      <>
+                        <fieldset>
+                          <legend>Weekday template (Monday=1)</legend>
+                          {[1, 2, 3, 4, 5, 6, 7].map((day) => (
+                            <label key={day} className="mr-3">
+                              <input
+                                type="checkbox"
+                                name="weekday"
+                                value={day}
+                                defaultChecked={
+                                  action === "edit" &&
+                                  detail?.route.weekdayTemplate?.includes(day)
+                                }
+                              />{" "}
+                              {day}
+                            </label>
+                          ))}
+                        </fieldset>
+                        <FormField label="Cycle days (optional, 1–366)">
+                          <input
+                            name="cycleDays"
+                            type="number"
+                            min="1"
+                            max="366"
+                            defaultValue={
+                              action === "edit"
+                                ? detail?.route.cycleDays
+                                : undefined
+                            }
+                          />
+                        </FormField>
+                      </>
+                    )}
+                    {(action === "move" || action === "duplicate") && (
+                      <FormField label="Destination territory">
+                        <select name="territoryId" required>
+                          <option value="">Select territory</option>
+                          {territories?.page.map((t) => (
+                            <option key={t._id} value={t._id}>
+                              {t.name} · {t.code}
+                            </option>
+                          ))}
                         </select>
                       </FormField>
-                      <label>
-                        <input type="checkbox" name="primary" defaultChecked />{" "}
-                        Primary owner
-                      </label>
-                    </>
-                  )}
-                  {action === "end" && (
-                    <div className="grid gap-1">
-                      <input
-                        type="hidden"
-                        name="assignmentId"
-                        value={removal.assignmentId}
-                      />
-                      <p>Remove salesperson: {removal.name}</p>
-                    </div>
-                  )}
-                  {action !== "edit" && (
-                    <FormField label="Effective date">
-                      <input type="date" name="effectiveDate" required />
+                    )}
+                    {action === "assign" && (
+                      <>
+                        <FormField label="Salesperson">
+                          <select name="profileId" required>
+                            <option value="">Select person</option>
+                            {people?.page
+                              .filter(
+                                (p) =>
+                                  p.status === "active" &&
+                                  p.orgUnitId &&
+                                  permissions?.scopeUnitIds.includes(
+                                    p.orgUnitId,
+                                  ),
+                              )
+                              .map((p) => (
+                                <option key={p._id} value={p._id}>
+                                  {p.name}
+                                </option>
+                              ))}
+                          </select>
+                        </FormField>
+                        <label>
+                          <input
+                            type="checkbox"
+                            name="primary"
+                            defaultChecked
+                          />{" "}
+                          Primary owner
+                        </label>
+                      </>
+                    )}
+                    {action === "end" && (
+                      <div className="grid gap-1">
+                        <input
+                          type="hidden"
+                          name="assignmentId"
+                          value={removal.assignmentId}
+                        />
+                        <p>Remove salesperson: {removal.name}</p>
+                      </div>
+                    )}
+                    {action !== "edit" && (
+                      <FormField label="Effective date">
+                        <input type="date" name="effectiveDate" required />
+                      </FormField>
+                    )}
+                    {action === "create" && (
+                      <FormField label="End date">
+                        <input type="date" name="endDate" />
+                      </FormField>
+                    )}
+                    <FormField label="Reason (optional)">
+                      <textarea name="reason" />
                     </FormField>
-                  )}
-                  {action === "create" && (
-                    <FormField label="End date">
-                      <input type="date" name="endDate" />
-                    </FormField>
-                  )}
-                  <FormField label="Reason (optional)">
-                    <textarea name="reason" />
-                  </FormField>
-                  {error && (
-                    <p role="alert" className="text-danger">
-                      {error}
-                    </p>
-                  )}
-                  <Button
-                    type="submit"
-                    variant="primary"
-                    isPending={pending}
-                    isDisabled={action === "end" && !removal.assignmentId}
-                  >
-                    Save
-                  </Button>
-                  <Button
-                    variant="outline"
-                    className="h-10"
-                    type="button"
-                    onPress={() => setAction(null)}
-                  >
-                    Cancel
-                  </Button>
-                </form>
-              )}
+                    {error && (
+                      <p role="alert" className="text-danger">
+                        {error}
+                      </p>
+                    )}
+                    <Button
+                      type="submit"
+                      variant="primary"
+                      isPending={pending}
+                      isDisabled={action === "end" && !removal.assignmentId}
+                    >
+                      Save
+                    </Button>
+                    <Button
+                      variant="outline"
+                      className="h-10"
+                      type="button"
+                      onPress={() => setAction(null)}
+                    >
+                      Cancel
+                    </Button>
+                  </form>
+                )}
             </Drawer>
             {notice && <p role="status">{notice}</p>}
             {error && !action && <p role="alert">{error}</p>}

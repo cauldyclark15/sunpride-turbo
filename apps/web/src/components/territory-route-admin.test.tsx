@@ -218,6 +218,52 @@ beforeEach(() => {
   };
 });
 describe("unmounted territory and route administration", () => {
+  it("SP-0422 row Edit waits for that row's saved details before showing a form that can be saved", () => {
+    state.action = "edit";
+    const cases = [
+      {
+        mode: "territory" as const,
+        node: TerritoryAdmin,
+        key: "territories/queries:detail",
+        selection: territory._id as string,
+        other: { territory: { ...territory, _id: "other" }, owner: null },
+        saved: {
+          territory,
+          owner: null,
+          coverage: [{ _id: "c", name: "Cebu City", municipalityCode: "0722" }],
+        },
+        proof: "0722",
+      },
+      {
+        mode: "route" as const,
+        node: RouteAdmin,
+        key: "territories/routes:detail",
+        selection: route._id as string,
+        other: {
+          route: { ...route, _id: "other" },
+          territory: null,
+          salespeople: [],
+        },
+        saved: { route, territory: null, salespeople: [] },
+        proof: 'checked=""',
+      },
+    ];
+    for (const c of cases) {
+      state.mode = c.mode;
+      state.selection = c.selection;
+      for (const waiting of [undefined, c.other]) {
+        state.values[c.key] = waiting;
+        const html = render(createElement(c.node));
+        expect(html).toContain("Loading saved details");
+        expect(html).not.toContain('name="reason"');
+      }
+      state.values[c.key] = c.saved;
+      const html = render(createElement(c.node));
+      expect(html).not.toContain("Loading saved details");
+      expect(html).toContain('name="reason"');
+      expect(html).toContain(c.proof);
+    }
+  });
   it("SP-0271 refuses missing reasons for every territory action before calling a mutation", async () => {
     const actions = {
       create: vi.fn(),
@@ -1006,6 +1052,7 @@ describe("unmounted territory and route administration", () => {
     state.error = "Outside scope";
     expect(render(createElement(TerritoryAdmin))).toContain('role="alert"');
     state.mode = "route";
+    state.selection = route._id;
     expect(render(createElement(RouteAdmin))).toContain('role="alert"');
   });
 });

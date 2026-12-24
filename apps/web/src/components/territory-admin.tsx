@@ -562,8 +562,11 @@ export function TerritoryAdmin() {
               onClose={() => setAction(null)}
               wide
             >
-              {action && canManage ? (
+              {action === "edit" && detail?.territory._id !== selected ? (
+                <p role="status">Loading saved details…</p>
+              ) : action && canManage ? (
                 <form
+                  key={`${action}:${selected ?? "new"}`}
                   {...formTelemetry.bind}
                   onSubmit={submit}
                   className="grid gap-3 sm:grid-cols-2"
