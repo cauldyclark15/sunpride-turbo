@@ -797,7 +797,7 @@ export function DiscountRulesScreen() {
                 "/api/v1/fiscal/privilege/cap",
                 v,
                 setCapNotice,
-                "Saved. Phones get the new limit the next time they sync.",
+                "Saved. Phones get it on next refresh.",
                 cap.refetch,
               )
             }
@@ -825,7 +825,7 @@ export function DiscountRulesScreen() {
               "/api/v1/fiscal/privilege/settings",
               v,
               setPrivilegeNotice,
-              `Saved: SC/PWD discount ${v.enabled ? "on" : "off"} for ${v.surface === "store" ? "stores" : "vans"}. Phones get it the next time they sync.`,
+              `Saved: SC/PWD discount ${v.enabled ? "on" : "off"} for ${v.surface === "store" ? "stores" : "vans"}. Phones get it on next refresh.`,
               privilege.refetch,
             )
           }
@@ -848,7 +848,7 @@ export function DiscountRulesScreen() {
               "/api/v1/fiscal/refunds/policy",
               v,
               setRefundNotice,
-              "Saved. Phones get the new amount the next time they sync.",
+              "Saved. Phones get it on next refresh.",
               refund.refetch,
             )
           }

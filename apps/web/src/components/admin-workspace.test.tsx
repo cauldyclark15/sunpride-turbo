@@ -451,7 +451,7 @@ describe("Admin workspace sections", () => {
       "Assignments",
       "Call flows",
       "Non-visit activities",
-      "Field masters",
+      "Field lists",
       "Phones",
       "Phone saves",
     ])

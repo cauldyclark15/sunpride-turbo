@@ -350,7 +350,7 @@ export function AvailabilityEditor() {
               )}
               <fieldset>
                 <legend className="mb-2 text-sm font-medium">
-                  Products · minimum order proposal in integer base units
+                  Products · smallest order in pieces
                 </legend>
                 <SetupTable
                   id="marketing-products"
@@ -601,7 +601,7 @@ export function AvailabilityEditor() {
             />
           </label>
           <label>
-            Universe effective date
+            Store list date
             <input
               className={field}
               type="date"
@@ -735,9 +735,9 @@ export function AvailabilityEditor() {
         {launch.data && (
           <div className="mt-4">
             <h3>
-              {launch.data.label} · {launch.data.targets} scoped target stores
+              {launch.data.label} · {launch.data.targets} target stores
               {launch.data.scopeNarrowed
-                ? " · company plan is broader than this scope"
+                ? " · company plan covers more areas"
                 : ""}
             </h3>
             <TrendChart

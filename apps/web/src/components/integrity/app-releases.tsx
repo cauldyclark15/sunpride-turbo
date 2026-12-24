@@ -104,7 +104,7 @@ export function AppReleases() {
                 </select>
               </label>
               <label>
-                Effective from
+                Start date
                 <input
                   className={input}
                   type="datetime-local"
@@ -149,15 +149,15 @@ export function AppReleases() {
                 (r) => (r.app === "field-android" ? "Field app" : "Van POS"),
                 true,
               ],
-              ["Version", (r) => r.versionName],
-              ["Version number", (r) => r.versionCode],
+              ["Release", (r) => r.versionName],
+              ["Release number", (r) => r.versionCode],
               [
                 "Status",
                 (r) => (r.withdrawn ? "Withdrawn" : "Published / scheduled"),
                 true,
               ],
               ["Size in bytes", (r) => r.sizeBytes],
-              ["Effective", (r) => r.effectiveFrom, "date"],
+              ["Starts", (r) => r.effectiveFrom, "date"],
               ["What changed", (r) => r.notes],
               [
                 "Next step",
@@ -178,7 +178,7 @@ export function AppReleases() {
                   {r.withdrawn ? "Withdrawn" : "Published / scheduled"}
                 </p>
                 <p>{r.notes}</p>
-                <p>Effective {formatDateTime(r.effectiveFrom)}</p>
+                <p>Starts {formatDateTime(r.effectiveFrom)}</p>
                 {!r.withdrawn && (
                   <button
                     className={button}
@@ -198,12 +198,7 @@ export function AppReleases() {
               </article>
             )}
           </SetupRecords>
-          {query.data.truncated && (
-            <p>
-              Only the latest 100 publications are shown. Earlier immutable
-              publication history remains in the audit register.
-            </p>
-          )}
+          {query.data.truncated && <p>Latest 100 shown.</p>}
         </>
       )}
     </section>

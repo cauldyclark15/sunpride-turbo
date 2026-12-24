@@ -87,9 +87,7 @@ export function OutletClassification({ outlets }: { outlets: Choice[] }) {
         { idempotencyKey: crypto.randomUUID(), invalidate: [["masters"]] },
       );
       setPreview(null);
-      setMessage(
-        "Potential class recorded with its inputs and policy version.",
-      );
+      setMessage("Store class saved.");
     } catch (e) {
       setMessage(
         e instanceof Error
@@ -218,7 +216,7 @@ export function OutletClassification({ outlets }: { outlets: Choice[] }) {
             false,
             (r) => r.potentialCentavos,
           ],
-          ["Effective", (r) => r.effectiveFrom, "date"],
+          ["Starts", (r) => r.effectiveFrom, "date"],
           ["Changed by", (r) => r.actorName, true],
           ["Reason", (r) => r.reason],
           ["Next step", () => "Review classification"],

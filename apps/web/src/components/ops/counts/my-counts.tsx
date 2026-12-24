@@ -22,7 +22,7 @@ export const countColumns = [
   fact<CountCard>("number", "Number", (r) => r.number),
   fact<CountCard>("location", "Location", (r) => r.location ?? "Not set"),
   fact<CountCard>("status", "Status", (r) => formatStatus(r.status)),
-  fact<CountCard>("scope", "Scope", (r) => r.scope),
+  fact<CountCard>("scope", "Covers", (r) => r.scope),
   fact<CountCard>("type", "Type", (r) =>
     r.blindCount ? "Blind count" : "Open count",
   ),

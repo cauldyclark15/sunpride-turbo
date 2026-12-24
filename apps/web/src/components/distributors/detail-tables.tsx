@@ -141,7 +141,7 @@ export type DocumentList = {
 export const documentColumns: RecordColumn<PartnerDocument>[] = [
   fact("title", "Document", (r) => r.title, { primary: true }),
   fact("kind", "Type", (r) => words(r.kind), { filter: "select" }),
-  fact("version", "Version", (r) => r.version),
+  fact("version", "Copy", (r) => r.version),
   fact(
     "status",
     "Status",
@@ -209,7 +209,7 @@ export function PartnerDocumentReceipts({
           primary: true,
           filter: "select",
         }),
-        fact("version", "Version", (r) => r.version),
+        fact("version", "Copy", (r) => r.version),
         fact("person", "Read by", (r) => r.name, { filter: "select" }),
         dateFact("date", "Read", (r) => r.created_at),
       ]}

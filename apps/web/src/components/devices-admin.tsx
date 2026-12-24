@@ -443,7 +443,7 @@ export function DevicesAdmin() {
                   r.allowedApp?.startsWith("field-") ? "Field app" : "Van app",
                 { filter: true },
               ),
-              setupColumn("version", "App version", (r) => r.appVersion, {
+              setupColumn("version", "App release", (r) => r.appVersion, {
                 filter: true,
               }),
               setupColumn("contact", "Last contact", (r) => r.lastSeenAt, {
@@ -558,7 +558,7 @@ export function DevicesAdmin() {
                     <p className="text-[13px] text-muted">
                       {device.lost
                         ? "Only an administrator can register this lost phone again."
-                        : "A revoked phone stays revoked. Enroll a replacement."}
+                        : "A blocked phone stays blocked. Add another."}
                     </p>
                   )}
                   {action &&

@@ -42,7 +42,7 @@ export const IMPORT_TEMPLATES: Record<
   }
 > = {
   products: {
-    label: "Product master",
+    label: "Product list",
     description:
       "Create or update products, their inventory policy, selling units, and barcodes. Fix every rejected row before loading a 100-row chunk.",
     templatePath: "/templates/product-master.csv",
@@ -147,7 +147,7 @@ export function businessPayload(
       !Number.isFinite(utc.getTime()) ||
       utc.toISOString().slice(0, 10) !== fields.effectiveFrom
     )
-      fail(1, "Choose a valid price effective date.");
+      fail(1, "Choose a valid price start date.");
   }
   const seen = new Set<string>();
   const values = rows.map((row) => {

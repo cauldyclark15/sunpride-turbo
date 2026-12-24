@@ -276,7 +276,7 @@ export function stockFromValuation(
         "Stock value (at cost)",
         "php",
         t.costValueCentavos,
-        "Everything on hand valued at the weighted average cost the stock ledger keeps. Same figure as Stock on hand.",
+        "Stock on hand at average cost.",
       ),
       stockKpi(
         "sellingValue",

@@ -142,14 +142,14 @@ const form = (values: Record<string, string>) => {
 };
 
 describe("SP-0230 field reference maintenance", () => {
-  it("offers customer groups, actual distribution channels, places and change log from Field masters", () => {
+  it("offers customer groups, actual distribution channels, places and change log from Field lists", () => {
     const html = render(<ReferenceMasters other={<p>Existing masters</p>} />);
     for (const label of [
       "Customer groups",
       "Channels",
       "Places",
       "Change log",
-      "Other field masters",
+      "Other field lists",
     ])
       expect(html).toContain(label);
     state.reference = "channels";

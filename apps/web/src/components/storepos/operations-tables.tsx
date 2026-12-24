@@ -339,7 +339,7 @@ export function StoreReplenishmentTable({
           (r) => r.quantity,
           (r) => Number(r.quantity),
         ),
-        fact("unit", "Unit", () => "Base units"),
+        fact("unit", "Unit", () => "Pieces"),
         fact("status", "Status", (r) => formatStatus(r.status)),
         fact("store", "Store", () => data.register.store),
         fact("next", "Next step", (r) =>

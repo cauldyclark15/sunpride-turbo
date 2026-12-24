@@ -151,7 +151,7 @@ export function LiveMapView(props: LiveMapViewProps) {
                 onChange={props.onUnit}
                 width="w-[200px]"
               >
-                <option value="">Everyone in scope</option>
+                <option value="">Everyone</option>
                 {data.units.map((unit) => (
                   <option key={unit.id} value={unit.id}>
                     {unit.name}

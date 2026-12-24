@@ -8,6 +8,9 @@ import { OWNER_PAGES } from "../config/navigation";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const forbidden =
   /\b((?:un)?sync\w*|outbox|queue\w*|projection\w*|posting|versions?|device id|envelope|idempotenc\w*|SP-\d+)\b/i;
+// Checked in every sentence, not only in labels: words staff reported seeing.
+const jargon =
+  /\b(canonical|selected scope|scope root|in scope|scoped|base units?|reconcil\w*|cutover|immutable|dedupe|adapter|replicas?|GeoJSON)\b/i;
 const displayProps =
   /^(title|label|question|description|caption|hint|helper|detail|meta|emptyMessage|emptyTitle|emptyDescription|aria-label)$/;
 function files(dir: string): string[] {
@@ -61,7 +64,20 @@ describe("plain website words", () => {
           )
             value = node.text;
         }
-        if (value && forbidden.test(value)) {
+        // Any spaced string or template piece can reach the screen.
+        const prose =
+          (ts.isStringLiteral(node) ||
+            ts.isNoSubstitutionTemplateLiteral(node) ||
+            ts.isTemplateHead(node) ||
+            ts.isTemplateMiddle(node) ||
+            ts.isTemplateTail(node)) &&
+          node.text.includes(" ")
+            ? node.text
+            : ts.isJsxText(node)
+              ? value
+              : undefined;
+        if (prose && jargon.test(prose)) value = prose;
+        if (value && (forbidden.test(value) || jargon.test(value))) {
           const line =
             source.getLineAndCharacterOfPosition(node.getStart(source)).line +
             1;

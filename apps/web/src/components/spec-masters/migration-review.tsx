@@ -33,7 +33,7 @@ export function MigrationReview() {
   }>(["imports", "migration"], "/api/v1/imports/migration/queue");
   useLive(["imports"], [["imports", "migration"]]);
   return (
-    <Card label="Cutover review">
+    <Card label="Move review">
       <div className="grid gap-4">
         <p className="text-sm text-muted">
           Review file rows before adding them.
@@ -145,10 +145,10 @@ function StagedRow({ row }: { row: Row }) {
             value="map"
             disabled={!row.candidates.length || !!row.errors.length}
           >
-            Map to existing master
+            Match existing item
           </option>
           <option value="create" disabled={!!row.errors.length}>
-            Create a distinct master / AR replica
+            Create a new one
           </option>
           <option value="reject">Reject source row</option>
         </select>

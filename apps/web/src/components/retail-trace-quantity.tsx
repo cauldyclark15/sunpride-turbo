@@ -10,7 +10,7 @@ export function TraceQuantity({
   return (
     <>
       <span>
-        {scale && scale > 0 ? Number(quantity) / scale : quantity} base units
+        {scale && scale > 0 ? Number(quantity) / scale : quantity} pieces
       </span>
       <small className="block text-xs text-muted">
         {scale

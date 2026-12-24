@@ -115,7 +115,7 @@ export function Overview({
                 </p>
               ) : (
                 <p className="text-sm text-muted">
-                  Channel Development needs to record a capability audit.
+                  Ask Channel Development for a system check.
                 </p>
               )}
             </Panel>
@@ -405,7 +405,7 @@ export function Ordering({
           </p>
           <p className="text-sm">
             Credit: {words(preview.credit.status)} ·{" "}
-            {preview.credit.authority ?? "SAP adapter"}
+            {preview.credit.authority ?? "SAP"}
           </p>
           <SetupRecords
             id="partner-quote-schemes"
@@ -488,7 +488,7 @@ export function Ordering({
             (b) => b.discountCentavos > 0 || b.freeGoods.length > 0,
           ) && (
             <ActionForm
-              title="Price and discount authority"
+              title="Discount approval"
               submitLabel="Send exact quotation to Finance"
               successMessage="Review recorded in the existing Finance desk. Confirmation rechecks the current role, channel, value band and decision."
               onSubmit={async () => {
@@ -499,9 +499,7 @@ export function Ordering({
               }}
             >
               <p className="text-sm text-muted">
-                Published benefits still require your role's authority. An
-                above-limit request needs another authorized person before this
-                purchase order can be confirmed.
+                Above your limit, another person must approve.
               </p>
             </ActionForm>
           )}
@@ -603,10 +601,7 @@ export function Ordering({
               </p>
             </ActionForm>
           ) : (
-            <Empty>
-              Confirmation is blocked. Resolve accreditation, stock, SAP credit
-              or Finance discount authority before ordering.
-            </Empty>
+            <Empty>Fix accreditation, stock, credit or discount first.</Empty>
           )}
         </Panel>
       ) : null}

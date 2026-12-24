@@ -9,7 +9,7 @@ export const STATUS_STATES = {
   saved_on_phone: { label: "Saved on phone", tone: "neutral" },
   sent: { label: "Sent", tone: "info" },
   accepted: { label: "Accepted", tone: "success" },
-  sap_posted: { label: "SAP posted", tone: "success", tick: true },
+  sap_posted: { label: "In SAP", tone: "success", tick: true },
   needs_review: { label: "Needs review", tone: "warning" },
   // Documents
   draft: { label: "Draft", tone: "neutral" },
@@ -23,7 +23,7 @@ export const STATUS_STATES = {
   counting: { label: "Counting", tone: "info" },
   submitted: { label: "Submitted", tone: "info" },
   review: { label: "In review", tone: "warning" },
-  posted: { label: "Posted", tone: "success" },
+  posted: { label: "Saved", tone: "success" },
   closed: { label: "Closed", tone: "success" },
   open: { label: "Open", tone: "warning" },
   resolved: { label: "Resolved", tone: "success" },

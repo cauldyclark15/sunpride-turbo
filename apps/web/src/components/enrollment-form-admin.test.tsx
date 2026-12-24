@@ -109,7 +109,7 @@ describe("Setup > Enrollment form (SP-0229)", () => {
       />,
     );
     expect(html).toContain('role="status"');
-    expect(html).toContain("Enrollment form saved.");
+    expect(html).toContain("Saved. On the Field app");
   });
   it("reorders fields", () => {
     const b = { ...field, key: "b" };

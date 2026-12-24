@@ -438,7 +438,7 @@ describe("customer upload — steps, result and history", () => {
       />,
     );
     expect(html).toContain("Resume (150 rows)");
-    expect(html).toContain("Rows already saved are kept");
+    expect(html).toContain("Saved rows are kept");
   });
   it("a run with failed rows offers retry and lists the problems", () => {
     const html = renderToStaticMarkup(

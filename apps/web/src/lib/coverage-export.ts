@@ -107,7 +107,7 @@ export function scheduleCsv(
       `${header.assigneeName} · ${header.localMonth} · v${header.version}`,
       "Status",
       header.status,
-      "Version",
+      "Copy",
       header.version,
     ],
     ["Manila month", header.localMonth, "Assignee", header.assigneeName],
@@ -128,7 +128,7 @@ export function scheduleCsv(
       header.approvedByName,
       "Approved at",
       manilaMinute(header.approvedAt),
-      "Signed hash prefix",
+      "Check code",
       header.signedHashPrefix,
     ],
     [

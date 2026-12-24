@@ -44,9 +44,7 @@ export function Secondary({
   return (
     <>
       <p className="text-sm text-muted">
-        Retailer invoices and returns are recorded at line level, using shared
-        stores. Files and API connections use the same mappings and
-        deduplication rules.
+        Retailer invoices and returns, by product.
       </p>
       {canWrite ? (
         <div className="grid items-start gap-4 lg:grid-cols-2">
@@ -213,7 +211,7 @@ export function Secondary({
                 facts={[
                   ["Source", (r) => r.source_key],
                   ["Format", (r) => words(r.adapter), true],
-                  ["Posted", (r) => r.posted],
+                  ["Saved", (r) => r.posted],
                   ["Lines", (r) => r.lines],
                   ["Needs mapping", (r) => r.mapping],
                   ["Rejected", (r) => r.rejected],
@@ -325,8 +323,8 @@ export function Reconcile({
   return (
     <>
       <Panel
-        title="Does primary stock reconcile to retailer offtake?"
-        detail="End-of-day opening stock + net primary shipments, transfers and adjustments − net secondary sales = closing stock. Missing snapshots stay unknown."
+        title="Does stock match retailer sales?"
+        detail="Opening + deliveries and changes − sales = closing."
       >
         <div className="grid max-w-xl gap-4 sm:grid-cols-2">
           <Field label="Period starts">
@@ -350,12 +348,12 @@ export function Reconcile({
       <State query={query}>
         {(r) => (
           <Panel
-            title="Reconciliation exceptions first"
+            title="Mismatches first"
             detail={`Tolerance: ${r.toleranceBase} pieces. Opening ${r.openingPresent ? "received" : "missing"}; closing ${r.closingPresent ? "received" : "missing"}.`}
           >
             <SetupRecords
               id="partner-reconciliation"
-              noun="Stock reconciliation"
+              noun="Stock check"
               rows={[...r.rows].sort(
                 (a, b) =>
                   Number(a.status === "balanced") -

@@ -189,7 +189,7 @@ export function RunReport({
         {run.failed ? `, ${run.failed} rows failed` : ""}
         {run.pending ? `, ${run.pending} rows not processed` : ""}.
         {run.status === "interrupted" &&
-          " The import stopped before finishing (the server restarted or lost its connection). Rows already saved are kept; resume to process only the rest."}
+          " Upload stopped. Saved rows are kept. Tap Resume."}
       </p>
       <RunCounts run={run} />
       <UploadResultTable run={run} rows={rows} />
@@ -325,7 +325,7 @@ export function CustomerUpload({ compact = false }: { compact?: boolean }) {
         return;
       }
       // Asynchronous server checks (geography, existing customers, scope), batched for progress.
-      setPhase("Checking geography and existing customers on the server…");
+      setPhase("Checking places and customers…");
       const parts: PreviewResult[] = [];
       for (let i = 0; i < picked.rows.length; i += PREVIEW_BATCH) {
         parts.push(
@@ -575,7 +575,7 @@ export function CustomerUpload({ compact = false }: { compact?: boolean }) {
               value={file ? percent(checked, file.rows.length) : 0}
               label={
                 file
-                  ? `${checked} of ${file.rows.length} rows checked on the server`
+                  ? `${checked} of ${file.rows.length} rows checked`
                   : "Reading file"
               }
             />
@@ -635,14 +635,11 @@ export function CustomerUpload({ compact = false }: { compact?: boolean }) {
           <div className="grid gap-3 text-sm">
             <RunCounts run={run} />
             <p className="text-muted">
-              The import runs on the server. You can close this window; the
-              result stays in Upload history.
+              You can close this. See Upload history.
             </p>
             {offline && (
               <p role="alert">
-                Can’t reach the server — retrying. Rows already saved are kept;
-                if the server stopped, this upload will show as interrupted and
-                can be resumed.
+                No connection — trying again. Saved rows are kept.
               </p>
             )}
           </div>

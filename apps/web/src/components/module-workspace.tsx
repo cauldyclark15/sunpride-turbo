@@ -82,7 +82,7 @@ const TITLES = {
   "retail-execution": "Store checks",
   "live-map": "Live map",
   admin: "Admin",
-  "master-data": "Master lists",
+  "master-data": "Setup lists",
   pricing: "Prices",
   "trade-promotions": "Trade Marketing",
   "finance-claims": "Claims & Finance",

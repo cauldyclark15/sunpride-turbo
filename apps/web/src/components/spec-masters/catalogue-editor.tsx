@@ -136,7 +136,7 @@ function ContentForm({ product }: { product: Product }) {
     <form {...formTelemetry.bind} onSubmit={save} className="grid gap-3">
       <p className="text-sm">
         {c
-          ? `Revision ${c.revision} · ${c.source === "sample" ? "Invented sample content" : "SAP replica"}`
+          ? `Revision ${c.revision} · ${c.source === "sample" ? "Invented sample content" : "SAP copy"}`
           : "No content yet"}
       </p>
       {c?.image && (
@@ -188,7 +188,7 @@ function ContentForm({ product }: { product: Product }) {
         />
       </label>
       <label className="grid gap-1 text-sm">
-        Effective from (Manila; blank means now)
+        Start date (blank means now)
         <input className={input} name="effectiveFrom" type="datetime-local" />
       </label>
       <label className="grid gap-1 text-sm">

@@ -321,7 +321,7 @@ describe("supervision screens", () => {
     expect(ana).toContain("|Productive rate: 50%|");
     expect(html).toContain("2 to review");
     expect(html).toContain("1 out of order");
-    expect(html).toContain("1 late sync");
+    expect(html).toContain("1 sent late");
     expect(html).toContain("In call");
     expect(html).toContain("Not started");
   });

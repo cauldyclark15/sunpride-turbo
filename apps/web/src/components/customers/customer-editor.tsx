@@ -889,7 +889,7 @@ export function CustomerEditorView({
           </span>
           {customer.status === "active" &&
           customer.enrolmentStatus === "provisional" ? (
-            <span className="text-muted">Provisional code</span>
+            <span className="text-muted">Temporary code</span>
           ) : null}
           <span className="text-muted">
             {hasUnsavedChanges

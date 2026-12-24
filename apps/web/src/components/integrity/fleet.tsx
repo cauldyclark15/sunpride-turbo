@@ -121,9 +121,7 @@ export function IntegrityFleet() {
       link.download = "Sunpride-held-work.json";
       link.click();
       URL.revokeObjectURL(url);
-      setMessage(
-        "Held evidence downloaded for supervised reconciliation. Nothing was replayed.",
-      );
+      setMessage("Held work downloaded. Nothing was resent.");
     } catch (e) {
       setMessage(
         e instanceof Error
@@ -240,7 +238,7 @@ export function IntegrityFleet() {
                       ? "Not needed"
                       : d.control.queued_count == null
                         ? "Waiting for phone contact"
-                        : `${d.control.queued_count} queued ${d.control.queued_count === 1 ? "item" : "items"} held in recovery`,
+                        : `${d.control.queued_count} unsent ${d.control.queued_count === 1 ? "item" : "items"} held`,
                 ],
                 ["Last contact", (d) => d.last_seen_at, "date"],
                 [
@@ -265,7 +263,7 @@ export function IntegrityFleet() {
                         onClick={() => {
                           if (
                             window.confirm(
-                              `Erase ${d.person}'s Sunpride data on this phone after securely holding its queued work? This does not erase other accounts.`,
+                              `Erase ${d.person}'s Sunpride data on this phone? Unsent work is kept first. Other accounts stay.`,
                             )
                           )
                             void send("devices/wipe", {
@@ -294,7 +292,7 @@ export function IntegrityFleet() {
                       onClick={() => {
                         if (
                           window.confirm(
-                            "Have you reconciled existing server records and confirmed the old phone’s unuploaded work is unrecoverable? This activates the replacement and records that decision; retained evidence is not deleted.",
+                            "Checked office records? Is the old phone’s unsent work lost for good? This starts the new phone.",
                           )
                         )
                           void send("devices/complete-handover", {
@@ -342,8 +340,8 @@ export function IntegrityFleet() {
                 <h3>Replace {selected.person}&apos;s phone</h3>
                 <p className="text-sm">
                   {selected.status === "revoked"
-                    ? "The old registration stays retired. Use its held recovery if available; otherwise explicitly reconcile lost-phone work."
-                    : "Keep the old phone online to recover its queued work and acknowledge erasure. The new phone cannot activate first."}
+                    ? "The old phone stays off. Check its unsent work."
+                    : "Keep the old phone online until it is erased."}
                 </p>
                 <label>
                   Replacement asset tag
@@ -363,8 +361,7 @@ export function IntegrityFleet() {
                 <p className="text-sm">
                   Sign in on the replacement phone and choose Get replacement
                   code. Codes expire in ten minutes and must belong to this same
-                  person and app. Existing work must still be reconciled before
-                  activation.
+                  person and app. Check old work first.
                 </p>
                 <div className="flex gap-2">
                   <button className={button} disabled={busy}>
@@ -460,8 +457,7 @@ export function IntegrityFleet() {
       >
         <h2 className="font-semibold">Record asset change</h2>
         <p className="text-sm text-muted">
-          Effective now. Earlier assignment, MDM and connectivity records stay
-          in history.
+          Starts now. Older details stay in history.
         </p>
         <div className="grid gap-3 sm:grid-cols-2">
           <label>
@@ -548,7 +544,7 @@ export function IntegrityFleet() {
         </p>
         <input
           type="file"
-          aria-label="MDM register JSON"
+          aria-label="Phone list file"
           accept="application/json,.json"
           disabled={busy}
           onChange={async (e) => {
@@ -936,9 +932,8 @@ export function DeviceAssessment({ devices }: { devices: Device[] }) {
     <section className={box}>
       <h2 className="font-semibold">Review phone integrity</h2>
       <p className="text-sm text-muted">
-        A different administrator must review the phone. Imported or manually
-        entered checks are not hardware attestation; a clean office check cannot
-        erase an adverse phone report.
+        Another admin must review. This is not hardware proof. A clean office
+        check cannot erase an adverse phone report.
       </p>
       <form
         data-telemetry-id="integrity_fleet_4"

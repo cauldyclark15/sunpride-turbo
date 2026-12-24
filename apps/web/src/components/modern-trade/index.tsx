@@ -32,7 +32,7 @@ type MtTab = (typeof MT_TABS)[number];
 
 /** WEB-143: what the page says after a setup save — the new version and when it starts. */
 export function savedVersionText(what: string, effectiveFrom: string): string {
-  return `Saved. The new ${what} applies from ${formatDate(effectiveFrom)}; the previous version ends then.`;
+  return `Saved. The new ${what} applies from ${formatDate(effectiveFrom)}; the old one ends then.`;
 }
 
 export function ModernTradeWorkspace() {
@@ -188,7 +188,7 @@ function Settings({ options }: { options: Options }) {
                 <option value="email">Structured email</option>
               </select>
             </Field>
-            <Field label="Effective from">
+            <Field label="Start date">
               <input type="date" name="from" required className={inputClass} />
             </Field>
             {[
@@ -253,7 +253,7 @@ function Settings({ options }: { options: Options }) {
                 className={inputClass}
               />
             </Field>
-            <Field label="Effective from">
+            <Field label="Start date">
               <input name="from" type="date" required className={inputClass} />
             </Field>
           </div>
@@ -269,7 +269,7 @@ function Settings({ options }: { options: Options }) {
         />
       </section>
       <section className={panel}>
-        <h2 className="mb-2 font-semibold">Branch adapter mappings</h2>
+        <h2 className="mb-2 font-semibold">Branch links</h2>
         <p className="mb-4 text-sm text-muted">
           Match stores to their existing customer accounts.
         </p>
@@ -314,7 +314,7 @@ function Settings({ options }: { options: Options }) {
                 <input name={k} required className={inputClass} />
               </Field>
             ))}
-            <Field label="Effective from">
+            <Field label="Start date">
               <input name="from" type="date" required className={inputClass} />
             </Field>
           </div>

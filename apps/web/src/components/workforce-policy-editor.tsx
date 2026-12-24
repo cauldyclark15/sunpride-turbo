@@ -43,7 +43,7 @@ export function WorkforcePolicyEditor({
   } catch {
     return (
       <label>
-        Correct the advanced policy JSON
+        Check the advanced rules
         <textarea
           rows={10}
           value={value}
@@ -231,12 +231,7 @@ export function WorkforcePolicyEditor({
             ],
             ["maxFixAgeSeconds", "Maximum photo/location age, seconds", 1, 900],
             ["maxShiftHours", "Flag clock span above, hours", 1, 36],
-            [
-              "dedupeRadiusMeters",
-              "Nearby master candidate radius, metres",
-              1,
-              500,
-            ],
+            ["dedupeRadiusMeters", "Nearby store distance, metres", 1, 500],
           ] as const
         ).map(([key, label, min, max]) => (
           <label className="grid gap-1 text-sm" key={key}>
@@ -253,10 +248,10 @@ export function WorkforcePolicyEditor({
       </div>
       <details>
         <summary className="cursor-pointer text-sm">
-          Advanced policy interchange JSON
+          Advanced rules file
         </summary>
         <textarea
-          aria-label="Advanced field form policy JSON"
+          aria-label="Advanced form rules"
           rows={12}
           value={value}
           onChange={(e) => onChange(e.target.value)}

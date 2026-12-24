@@ -103,7 +103,7 @@ export function WarehouseUnloadReceipt({
             disabled={Boolean(o.decision) || !reviewer}
             onChange={(e) => setCounts({ ...counts, [key(l)]: e.target.value })}
           />
-          {l.product?.uomCode ?? "Base units"}
+          {l.product?.uomCode ?? "Pieces"}
         </label>
       ))}
       {o.facts.empties?.map((e) => (
@@ -123,8 +123,8 @@ export function WarehouseUnloadReceipt({
       {o.decisionFacts && (
         <p className="text-sm">
           {o.decisionFacts.discrepancy
-            ? "Receipt has a discrepancy. Reconcile it before sign-off."
-            : "Physical receipt matched the seller's manifest."}
+            ? "Counts differ. Check before signing."
+            : "Count matched the seller's list."}
         </p>
       )}
       {reviewer && !o.decision && (

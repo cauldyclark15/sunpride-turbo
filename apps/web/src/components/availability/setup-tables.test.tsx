@@ -103,7 +103,7 @@ describe("SP-0422 Trade Marketing shared tables", () => {
     for (const label of [
       "Code",
       "Policy",
-      "Version",
+      "Copy",
       "Channel",
       "Approved by",
       "Starts",

@@ -185,8 +185,8 @@ export function OverrideFacts({
     return (
       <section className="overflow-x-auto">
         <p>
-          {String(f.sourceNumber ?? "Stock correction")} · conservative current
-          stock valuation for authority only
+          {String(f.sourceNumber ?? "Stock correction")} · stock value, for
+          approval only
         </p>
         <OverrideLines value={value} load={load} />
         <p>
@@ -223,11 +223,7 @@ export function ApprovalGrant({ grant }: { grant: string }) {
   return (
     <section className="grid gap-2 rounded-xl border border-border p-4 text-sm">
       <h3>Exact-cart offline approval</h3>
-      <p>
-        Only the requester can use this code. They can also select Check
-        approval on the phone while online. It expires with this request and the
-        server rechecks authority on upload.
-      </p>
+      <p>Only the requester can use this code, until the request expires.</p>
       <label>
         Approval code
         <textarea

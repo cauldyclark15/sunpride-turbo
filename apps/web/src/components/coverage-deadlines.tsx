@@ -61,8 +61,8 @@ export function SupervisorAwayPanel({
     <section aria-label={label} className="grid gap-3">
       <h3 className="font-semibold">{label}</h3>
       <p className="text-[13px] text-muted">
-        While an away period is in effect, the supervisor&apos;s manager
-        approves Master Coverage Plans (MCPs) as backup.
+        While someone is away, the supervisor&apos;s manager approves Master
+        Coverage Plans (MCPs) as backup.
       </p>
       <ul className="overflow-hidden rounded-xl border border-border">
         {periods && !periods.length && (

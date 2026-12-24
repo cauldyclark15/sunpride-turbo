@@ -13,7 +13,7 @@ describe("StatusPill", () => {
     expect(html("sent")).toContain("Sent");
     expect(html("sent")).toContain("bg-blue-100");
     expect(html("accepted")).toContain("bg-success-soft");
-    expect(html("sap_posted")).toContain("✓ SAP posted");
+    expect(html("sap_posted")).toContain("✓ In SAP");
     expect(html("sap_posted")).toContain("bg-success-soft");
     expect(html("needs_review")).toContain("Needs review");
     expect(html("needs_review")).toContain("bg-warning-soft");

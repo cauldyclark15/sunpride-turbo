@@ -862,8 +862,8 @@ export function AgencyWorkspace() {
                     Save store access
                   </button>
                   <p className="text-xs text-muted">
-                    {setup.data?.outlets.length ?? 0} access records. The shared
-                    store master is unchanged.
+                    {setup.data?.outlets.length ?? 0} access records. The store
+                    itself is unchanged.
                   </p>
                   <details className="text-xs text-muted">
                     <summary>Store access dates</summary>
@@ -883,7 +883,7 @@ export function AgencyWorkspace() {
                       }
                       facts={[
                         ["Store", (o) => o.name],
-                        ["Effective", (o) => o.effective_from, "date"],
+                        ["Starts", (o) => o.effective_from, "date"],
                         ["Ends", (o) => o.effective_to, "date"],
                         ["Next step", () => "Review store access"],
                       ]}
@@ -1004,7 +1004,7 @@ export function AgencyWorkspace() {
                     </span>
                   </label>
                   <button className={button} disabled={busy}>
-                    Publish effective contract
+                    Publish contract
                   </button>
                   <details className="text-xs text-muted">
                     <summary>Contract history</summary>
@@ -1033,7 +1033,7 @@ export function AgencyWorkspace() {
                         ["Minimum calls", (k) => k.minimum_calls],
                         ["Minimum minutes", (k) => k.minimum_dwell_ms / 60000],
                         ["Retail minimum %", (k) => k.minimum_retail_score],
-                        ["Effective", (k) => k.effective_from, "date"],
+                        ["Starts", (k) => k.effective_from, "date"],
                         ["Ends", (k) => k.effective_to, "date"],
                         ["Source", (k) => k.source_ref],
                         ["Next step", () => "Review contract"],

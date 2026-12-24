@@ -848,7 +848,7 @@ describe("approval errors land next to the field", () => {
     // SP-0176: a provisional prospect never shows the green Active badge.
     expect(html).toContain(">Waiting for approval<");
     expect(html).not.toContain(">Active<");
-    expect(html).toContain("Provisional code");
+    expect(html).toContain("Temporary code");
     // SP-0184: no intermediate Admin completion step; the CDM verifies the agent's profile.
     expect(html).toContain('data-testid="customer-review-note"');
     expect(html).toContain(

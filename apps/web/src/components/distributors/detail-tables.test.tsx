@@ -86,7 +86,7 @@ describe("SP-0424 distributor detail lists", () => {
     );
     for (const value of [
       "Sample agreement",
-      "Version",
+      "Copy",
       "Sample reader",
       "Read by",
       "Download",

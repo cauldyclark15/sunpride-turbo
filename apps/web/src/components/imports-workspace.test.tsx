@@ -338,7 +338,7 @@ describe("task-based API import workspace", () => {
         }),
       );
       state.buttons["Load rows"]!();
-      await vi.waitFor(() => expect(render()).toContain("1 rows staged only."));
+      await vi.waitFor(() => expect(render()).toContain("1 rows waiting."));
       expect(state.mutation).toHaveBeenCalledExactlyOnceWith(
         `/api/v1/imports/${kind}/commit`,
         expect.objectContaining({
@@ -581,7 +581,7 @@ describe("task-based API import workspace", () => {
     });
     await preview();
     const html = render();
-    expect(html).toContain("Counted 3 base units");
+    expect(html).toContain("Counted 3 pieces");
     expect(html).not.toMatch(/expectedBase|variance|9,000|9000/);
   });
   it.each([
@@ -706,7 +706,7 @@ describe("task-based API import workspace", () => {
     choose("Prices");
     field("Price-list code", "EXAMPLE");
     field("Channel", "GT");
-    field("Effective date (Manila)", "2026-10-20");
+    field("Start date", "2026-10-20");
     await upload(`${PRICE_HEADERS.join(",")}\n001,PC,12345`);
     await preview();
     state.mutation.mockResolvedValue({ ok: true, errors: [] });

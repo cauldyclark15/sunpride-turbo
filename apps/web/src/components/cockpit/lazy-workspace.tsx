@@ -31,7 +31,7 @@ export const WORKSPACE_LOADERS: Partial<Record<WorkspaceName, Loader>> = {
 };
 
 export const WORKSPACE_TITLES: Record<WorkspaceName, string> = {
-  MasterDataWorkspace: "Master data",
+  MasterDataWorkspace: "Setup lists",
   OrdersWorkspace: "Orders",
   PricingWorkspace: "Prices",
   VanTripsWorkspace: "Van trips",

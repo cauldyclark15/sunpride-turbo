@@ -162,11 +162,7 @@ describe("productivity screen", () => {
     expect(html).toContain("Actual / planned calls");
     expect(html).toContain("26/30");
     const anaRow = rowFacts(html, "p1");
-    for (const cell of [
-      "Calls made: 16",
-      "Calls planned: 20",
-      "Missed: 3",
-    ])
+    for (const cell of ["Calls made: 16", "Calls planned: 20", "Missed: 3"])
       expect(anaRow).toContain(`|${cell}|`);
     expect(html).toContain("84%");
     expect(html).toContain("Order conversion");
@@ -177,7 +173,7 @@ describe("productivity screen", () => {
     expect(html).toContain("20%"); // 6 of 30 visits
     expect(html).toContain("3 missed");
     expect(html).toContain("Direct");
-    expect(html).toContain("provisional");
+    expect(html).toContain("Draft rules");
     expect(html.indexOf("Ana")).toBeLessThan(html.indexOf("Ben"));
   });
 

@@ -64,8 +64,8 @@ export function TerritoryCreateSalespersonField({
         </select>
       </FormField>
       <p className="text-[13px] text-muted">
-        Optional. The salesperson will be primary and use the territory’s
-        effective date and end date.
+        Optional. The salesperson will be primary and use the territory’s start
+        and end dates.
       </p>
       {!orgUnitId ? (
         <p>Choose the owning branch to see its salespeople.</p>

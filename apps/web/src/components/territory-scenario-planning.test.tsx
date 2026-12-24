@@ -37,9 +37,7 @@ it("F-224 actual API boundary simulation renders its geometry and truthful SAMPL
 });
 it("F-224 applied versus scheduled or failed shapes never imply an early geometry or employee transfer", () => {
   const p = actual.book.scenarios[0]!.plan;
-  expect(boundaryMessage(p, "pending")).toContain(
-    "applied on the effective day",
-  );
+  expect(boundaryMessage(p, "pending")).toContain("changed on the start date");
   expect(
     boundaryMessage({ ...p, boundaryStatus: "scheduled" }, "pending"),
   ).toContain("People assignments do not move automatically");

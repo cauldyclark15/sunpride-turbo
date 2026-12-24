@@ -219,7 +219,7 @@ it("summary exposes all four progress groups, date range and real burn-up points
   expect(html).toContain("Testing");
   expect(html).toContain("Not started");
   expect(html).toContain("2026-12-21: 0 done of 1");
-  expect(html).toContain("Sprint scope");
+  expect(html).toContain("Sprint work");
   expect(html).toContain(s.description);
   expect(html).not.toContain("NaN");
 });
@@ -375,7 +375,7 @@ it("scope is editable independently of the goal and printed in full", () => {
       onCancel={vi.fn()}
     />,
   );
-  expect(editor).toContain("Sprint scope");
+  expect(editor).toContain("Sprint work");
   expect(editor).toContain(s.description);
   expect(editor).not.toContain("required=");
   const html = renderToStaticMarkup(

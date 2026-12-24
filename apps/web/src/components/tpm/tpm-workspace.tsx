@@ -1273,7 +1273,7 @@ export function FinanceClaimsWorkspace() {
                         ))}
                       </select>
                     </Field>
-                    <Field label="Source selling UOM">
+                    <Field label="Selling unit">
                       <input
                         name="sourceUom"
                         className={input}
@@ -1307,7 +1307,7 @@ export function FinanceClaimsWorkspace() {
         </>
       ) : null}
       {tab === "Liability" ? (
-        <Panel title="Open promotion liability · SAP reconciliation">
+        <Panel title="Promo money owed · SAP check">
           <RecordsTable
             id="liabilities"
             noun={{ one: "liability", many: "liabilities" }}
@@ -1381,9 +1381,7 @@ export function FinanceClaimsWorkspace() {
                         <option value="dispute">Dispute</option>
                         <option value="recover">Request SAP recovery</option>
                         <option value="write_off">Request SAP write-off</option>
-                        <option value="resolve">
-                          Close SAP-reconciled case
-                        </option>
+                        <option value="resolve">Close SAP-matched case</option>
                       </select>
                     </Field>
                     <Field label="Classification · only when changing classification">
@@ -1568,7 +1566,7 @@ export function FinanceClaimsWorkspace() {
                 periodTo: d.get("to"),
               })}
             >
-              <Field label="Effective plan">
+              <Field label="Active plan">
                 <select name="plan" required className={input}>
                   <option value="">Choose plan</option>
                   {incentives.data.plans.map((p) => (
@@ -1616,7 +1614,7 @@ function PolicyEditors({
         Evidence, approval and incentive policy setup
       </summary>
       <div className="mt-5 grid gap-5">
-        <Panel title="New effective claim type">
+        <Panel title="New claim type">
           <CommandForm
             path="/api/v1/tpm/policies/save"
             build={(d) => ({
@@ -1723,7 +1721,7 @@ function PolicyEditors({
             End the old band before replacing it.
           </p>
         </Panel>
-        <Panel title="New effective incentive plan">
+        <Panel title="New incentive plan">
           <CommandForm
             path="/api/v1/tpm/incentives/plan"
             build={(d) => ({
@@ -1762,9 +1760,7 @@ function PolicyEditors({
             </Field>
             <Field label="Policy source">
               <select name="source" className={input} defaultValue="sample">
-                <option value="sample">
-                  Sample policy — our provisional defaults
-                </option>
+                <option value="sample">Sample rules</option>
                 <option value="office">Office-approved policy</option>
               </select>
             </Field>
@@ -1807,7 +1803,7 @@ function PolicyEditors({
                   </select>
                 </Field>
                 <Field
-                  label={`${titleWords(metric)} target · canonical units (optional)`}
+                  label={`${titleWords(metric)} target · pieces (optional)`}
                 >
                   <input
                     type="number"
@@ -1873,10 +1869,10 @@ function PolicyEditors({
 function PolicyDates() {
   return (
     <>
-      <Field label="Effective from · Manila">
+      <Field label="Start date">
         <input type="date" name="from" required className={input} />
       </Field>
-      <Field label="Effective to · exclusive Manila date">
+      <Field label="Stop date">
         <input type="date" name="to" required className={input} />
       </Field>
     </>
@@ -2019,9 +2015,7 @@ export function ClaimReview({
             />
           </Field>
           <p className="text-xs text-muted">
-            Only the effective policy's missing execution proof may be excepted.
-            Value, source ownership, quantities and changed records remain
-            mandatory.
+            Only missing photo or proof can be waived.
           </p>
         </CommandForm>
       ) : null}
@@ -2078,7 +2072,7 @@ export function ClaimReview({
             <CommandForm
               key={`${e.kind}:${e.source_id}`}
               path="/api/v1/tpm/claims/refresh-evidence"
-              label={`Refresh ${words(e.kind)} source version`}
+              label={`Refresh ${words(e.kind)} source copy`}
               build={(d) => ({
                 id: claim.id,
                 kind: e.kind,
@@ -2086,7 +2080,7 @@ export function ClaimReview({
                 reason: d.get("reason"),
               })}
             >
-              <Field label="Why the authoritative source changed">
+              <Field label="Why it changed">
                 <input name="reason" required className={input} />
               </Field>
               <p className="text-xs text-muted">

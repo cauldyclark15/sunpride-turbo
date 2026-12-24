@@ -99,7 +99,7 @@ export function StoreWorkChannelPicker({
       </select>
       {error && <span role="alert">{error.message}</span>}
       {data && !channels.length && (
-        <span>No Distribution Channels are available in the master list.</span>
+        <span>No channels yet. Add them in Setup.</span>
       )}
     </label>
   );
@@ -161,9 +161,9 @@ export function StoreWorkAdmin() {
       <p>Add activities, then group them into routines.</p>
       <p>
         Start with the office&apos;s standard activity list. Collection,
-        Countering and Count stock are examples, not a supplied master list. A
-        tick records what the salesman says he did; it does not replace a
-        collection receipt or a stock count.
+        Countering and Count stock are only examples. A tick records what the
+        salesman says he did; it does not replace a collection receipt or a
+        stock count.
       </p>
       {error && <p role="alert">{error.message}</p>}
       {!data && !error && <p>Loading activities…</p>}
@@ -245,9 +245,7 @@ export function StoreWorkAdmin() {
                 )}
               />
               {!(data.distributionChannels ?? []).length && (
-                <p>
-                  No Distribution Channels are available in the master list.
-                </p>
+                <p>No channels yet. Add them in Setup.</p>
               )}
             </fieldset>
           )}

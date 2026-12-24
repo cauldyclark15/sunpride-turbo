@@ -660,8 +660,7 @@ export function AgentDayView({
             </ol>
           ) : (
             <EmptyState variant="zero" title="Nothing recorded this day">
-              No check-ins reached the server for {formatDate(data.period.from)}
-              .
+              No check-ins received for {formatDate(data.period.from)}.
             </EmptyState>
           )}
         </Panel>

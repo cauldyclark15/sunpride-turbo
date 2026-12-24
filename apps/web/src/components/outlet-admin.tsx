@@ -246,7 +246,7 @@ export function OutletEditor({
         </h3>
         {detail.outlet.enrolmentStatus === "provisional" && (
           <p className="text-[14px]">
-            <StatusPill tone="warning">Provisional</StatusPill> Waiting for
+            <StatusPill tone="warning">Temporary</StatusPill> Waiting for
             approval; the customer code is given on approval.
           </p>
         )}
@@ -471,7 +471,7 @@ export function OutletEditor({
               (r) => r.customerName ?? customerName(r.customerId),
             ],
             ["Source", (r) => r.source, true],
-            ["Effective", (r) => r.effectiveFrom, "date"],
+            ["Starts", (r) => r.effectiveFrom, "date"],
             ["Ends", (r) => r.effectiveTo, "date"],
             ["Reason", (r) => r.reason],
             ["Next step", () => "Review account link"],
@@ -503,7 +503,7 @@ export function OutletEditor({
             ["Evidence", (r) => r.evidenceNote],
             ["Reviewed by", (r) => r.verifierName, true],
             ["Review reason", (r) => r.reviewerReason],
-            ["Effective", (r) => r.effectiveFrom, "date"],
+            ["Starts", (r) => r.effectiveFrom, "date"],
             ["Ends", (r) => r.effectiveTo, "date"],
             [
               "Next step",

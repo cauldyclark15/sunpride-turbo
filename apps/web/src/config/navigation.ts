@@ -267,7 +267,7 @@ const moduleTabs: Record<string, WorkspaceModuleTab[]> = {
   ],
   setup: [
     { id: "admin", label: "Admin", href: "/admin" },
-    { id: "master-data", label: "Master data", href: "/master-data" },
+    { id: "master-data", label: "Setup lists", href: "/master-data" },
     {
       id: "trade-promotions",
       label: "Trade Marketing",
@@ -297,7 +297,12 @@ const tailItems: WorkspaceNavGroup["items"] = [
   { id: "reports", label: "Reports", href: "/reports", icon: "reports" },
   { id: "work", label: "Work", href: "/orders", icon: "board" },
   // SP-0216: price-list work must be reachable directly, not hidden under Setup.
-  { id: "stock-requests", label: "Stock requests", href: "/stock-requests", icon: "inventory" },
+  {
+    id: "stock-requests",
+    label: "Stock requests",
+    href: "/stock-requests",
+    icon: "inventory",
+  },
   { id: "pricing", label: "Prices", href: "/pricing", icon: "commercial" },
   { id: "imports", label: "Imports", href: "/imports", icon: "document" },
   { id: "messages", label: "Messages", href: "/messages", icon: "comment" },

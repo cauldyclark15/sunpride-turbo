@@ -109,7 +109,7 @@ export function StockCard({
           ),
           fact("kind", "Movement", (r) => r.label),
           fact("type", "Document type", (r) => r.documentLabel),
-          fact("status", "Status", (r) => (r.reversed ? "Reversed" : "Posted")),
+          fact("status", "Status", (r) => (r.reversed ? "Reversed" : "Saved")),
           fact(
             "in",
             "In",
@@ -152,7 +152,7 @@ export function StockCard({
           {
             key: "status",
             label: "Status",
-            value: (r) => (r.reversed ? "Reversed" : "Posted"),
+            value: (r) => (r.reversed ? "Reversed" : "Saved"),
           },
         ]}
         detail={(r) => {

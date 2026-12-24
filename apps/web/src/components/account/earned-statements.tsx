@@ -38,7 +38,7 @@ export function EarnedStatementList({ rows }: { rows: EarnedRow[] }) {
                 <li key={l.metric}>
                   {words(l.metric)}:{" "}
                   {l.excluded
-                    ? "Excluded by this effective plan"
+                    ? "Not included in this plan"
                     : `${l.actual ?? "Unknown"} / ${l.target ?? "Unknown"}`}{" "}
                   · {peso(l.amountCentavos)}
                 </li>

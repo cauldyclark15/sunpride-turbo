@@ -135,7 +135,7 @@ describe("Outlet admin (unmounted)", () => {
       pin: null,
     };
     const view = render();
-    expect(view).toContain("Provisional");
+    expect(view).toContain("Temporary");
     expect(view).toContain("Waiting for approval");
   });
   it("shows history, GPS pins, and disables self-review controls", () => {

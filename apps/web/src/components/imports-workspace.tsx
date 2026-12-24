@@ -405,9 +405,7 @@ function Loader({ kind, unavailable }: { kind: Kind; unavailable: boolean }) {
           (kind === "prices" && response.ok !== true)
         ) {
           setPreview({ accepted: 0, errors });
-          setMessage(
-            "The server did not accept this file. Review the rows and try again.",
-          );
+          setMessage("File refused. Check the rows, then retry.");
           return;
         }
         saved = file.rows.length;
@@ -446,7 +444,7 @@ function Loader({ kind, unavailable }: { kind: Kind; unavailable: boolean }) {
           business
             ? `${saved} rows loaded.`
             : isMigration(kind)
-              ? `${saved} rows staged only. Review the cutover queue below before applying a master or AR replica.`
+              ? `${saved} rows waiting. Review them below.`
               : `${saved} ${saved === 1 ? "row" : "rows"} saved. Uploading the same file again will not add a second copy.`,
         );
         setPreview(null);
@@ -607,9 +605,9 @@ function Loader({ kind, unavailable }: { kind: Kind; unavailable: boolean }) {
                 />
               </label>
               <label>
-                Effective date (Manila)
+                Start date
                 <input
-                  aria-label="Effective date (Manila)"
+                  aria-label="Start date"
                   type="date"
                   value={fields.effectiveFrom}
                   disabled={busy}
@@ -659,8 +657,8 @@ function Loader({ kind, unavailable }: { kind: Kind; unavailable: boolean }) {
               {kind === "cycle_count" &&
                 preview.lines?.map((line) => (
                   <p key={line.rowNumber}>
-                    Row {line.rowNumber} · Counted {line.countedBase} base units
-                    · {line.status}
+                    Row {line.rowNumber} · Counted {line.countedBase} pieces ·{" "}
+                    {line.status}
                   </p>
                 ))}
             </>

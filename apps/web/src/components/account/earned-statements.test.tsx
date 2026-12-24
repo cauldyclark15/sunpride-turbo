@@ -37,7 +37,7 @@ it("F-510 self statements label sample policy and excluded metrics; exact negati
   );
   expect(html).toContain("Sample policy");
   expect(html).toContain("5000 / 10000");
-  expect(html).toContain("Excluded by this effective plan");
+  expect(html).toContain("Not included in this plan");
   expect(html).not.toContain("Unknown / Unknown");
   expect(signedCentavos("-10.05")).toBe(-1005);
   expect(() => signedCentavos("-1.001")).toThrow();

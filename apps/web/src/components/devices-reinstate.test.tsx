@@ -252,7 +252,7 @@ it.each(["active", "revoked"] as const)(
     const html = render();
     expect(html).not.toContain("Reinstate phone");
     expect(html).toContain(
-      status === "active" ? "Suspend phone" : "A revoked phone stays revoked",
+      status === "active" ? "Suspend phone" : "A blocked phone stays blocked",
     );
   },
 );

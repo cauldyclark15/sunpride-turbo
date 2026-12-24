@@ -155,7 +155,7 @@ export function ReconciliationCorrections({ trip }: { trip: TripSettlement }) {
             </label>
             {kind === "adjustment_reference" && (
               <label>
-                Posted adjustment movement number
+                Stock change number
                 <input
                   value={movementNumber}
                   onChange={(e) => setMovement(e.target.value)}

@@ -57,7 +57,7 @@ const groups = [
       ["non-visit-activities", "Non-visit activities"],
       ["callflow", "Call flows"],
       ["stock-request-series", "Stock request series"],
-      ["field-masters", "Field masters"],
+      ["field-masters", "Field lists"],
       ["selection-lists", "Selection lists"],
       ["availability", "Trade Marketing"],
     ],

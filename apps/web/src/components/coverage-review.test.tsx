@@ -592,7 +592,7 @@ describe("coverage review", () => {
     };
     const html = render();
     expect(html).toContain("Approved · future");
-    expect(html).toContain("Activation starts on the effective date.");
+    expect(html).toContain("Starts on the start date.");
     expect(html).toMatch(/disabled=""[^>]*>Generate visits/);
     expect(coverageStatus({ status: "superseded", effectiveFrom: 0 })).toBe(
       "Superseded",

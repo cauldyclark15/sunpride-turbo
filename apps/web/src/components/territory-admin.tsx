@@ -147,7 +147,7 @@ function TerritorySalespersonField({
   });
   return (
     <div className="grid gap-2 sm:col-span-2">
-      <FormField label="Effective date">
+      <FormField label="Start date">
         <input
           type="date"
           name="effectiveDate"
@@ -363,7 +363,7 @@ export function TerritoryAdmin() {
                 setupColumn("status", "Status", (r) => formatStatus(r.status), {
                   filter: true,
                 }),
-                setupColumn("effective", "Effective", (r) => r.effectiveFrom, {
+                setupColumn("effective", "Starts", (r) => r.effectiveFrom, {
                   filter: "date",
                 }),
                 setupColumn("next", "Next step", (r) =>
@@ -414,7 +414,7 @@ export function TerritoryAdmin() {
                     ?.name ?? "Pending"}
                 </p>
                 <p>
-                  Effective {formatManilaDate(detail.territory.effectiveFrom)}
+                  Starts {formatManilaDate(detail.territory.effectiveFrom)}
                   {detail.territory.effectiveTo
                     ? ` – ${formatManilaDate(detail.territory.effectiveTo)}`
                     : " onward"}
@@ -479,7 +479,7 @@ export function TerritoryAdmin() {
                       (r) => r.orgUnitName ?? "Branch unavailable",
                       true,
                     ],
-                    ["Effective", (r) => r.effectiveFrom, "date"],
+                    ["Starts", (r) => r.effectiveFrom, "date"],
                     ["Ends", (r) => r.effectiveTo, "date"],
                     ["Reason", (r) => r.reason],
                     ["Next step", () => "Review ownership"],
@@ -513,7 +513,7 @@ export function TerritoryAdmin() {
                       (r) => (r.kind === "secondary" ? "Secondary" : "Primary"),
                       true,
                     ],
-                    ["Effective", (r) => r.effectiveFrom, "date"],
+                    ["Starts", (r) => r.effectiveFrom, "date"],
                     ["Ends", (r) => r.effectiveTo, "date"],
                     ["Next step", () => "Review assignment"],
                   ]}
@@ -683,7 +683,7 @@ export function TerritoryAdmin() {
                   {action !== "edit" &&
                     action !== "assign" &&
                     action !== "end" && (
-                      <FormField label="Effective date">
+                      <FormField label="Start date">
                         <input
                           type="date"
                           name="effectiveDate"

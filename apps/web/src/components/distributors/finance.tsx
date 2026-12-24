@@ -368,7 +368,7 @@ export function Money({
                 value={money(
                   f.items.reduce((n, i) => n + Number(i.balance_centavos), 0),
                 )}
-                note="Replica only. Remittance advice never clears an invoice here."
+                note="SAP copy only. Payment advice does not clear invoices."
               />
             </div>
             <Panel
@@ -462,7 +462,7 @@ export function Money({
                     {canWrite && ["submitted", "matched"].includes(r.status) ? (
                       <ActionForm
                         title="Flag a dispute"
-                        submitLabel="Send for reconciliation"
+                        submitLabel="Send for matching"
                         onSubmit={(data) =>
                           command("remittances/dispute", {
                             remittanceId: r.id,

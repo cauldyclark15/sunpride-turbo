@@ -104,7 +104,7 @@ it("WEB-145 SAP import names accepted and rejected rows; audits list who and whe
   const html = renderToStaticMarkup(
     createElement(Setup, { id: "sample", command: async () => ({}) }),
   );
-  expect(html).toContain("Capability audits");
+  expect(html).toContain("System checks");
   expect(html).toContain("Cold room checked");
   expect(html).toContain("Sample Admin");
   expect(html).toContain("Infrastructure / 100");

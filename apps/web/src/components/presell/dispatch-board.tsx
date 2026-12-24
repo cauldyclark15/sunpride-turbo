@@ -114,8 +114,7 @@ export function deliveryNextAction(r: DeliveryRow) {
       : "Approve the source order first";
   if (r.handoff_status === "failed")
     return "Resolve source order, then retry the handoff";
-  if (r.handoff_status === "pending")
-    return "Waiting for the SAP handoff adapter";
+  if (r.handoff_status === "pending") return "Waiting for SAP link";
   if (!r.run_id) return "Assign a truck";
   return "Await driver confirmation";
 }
@@ -170,7 +169,7 @@ export function DriverManifest({ data }: { data: Manifest }) {
         {data.tripNumber} ·{" "}
         {data.status === "planning"
           ? "Planning copy — not released"
-          : "Released driver manifest"}
+          : "Released driver list"}
       </p>
       {data.rows.map((row) => (
         <article
@@ -553,7 +552,7 @@ export function DispatchBoard({ initialDate }: { initialDate?: string }) {
                   className={button}
                   onClick={() => setManifestRun(run.id)}
                 >
-                  Open driver manifest
+                  Open driver list
                 </button>
               </div>
             </article>
@@ -570,10 +569,10 @@ export function DispatchBoard({ initialDate }: { initialDate?: string }) {
               target="_blank"
               rel="noreferrer"
             >
-              Print driver manifest
+              Print driver list
             </a>
             <button className={button} onClick={() => setManifestRun("")}>
-              Close manifest
+              Close list
             </button>
           </div>
           <DriverManifest data={manifest.data} />
@@ -645,7 +644,7 @@ export function DispatchBoard({ initialDate }: { initialDate?: string }) {
                     <p key={v.id}>
                       Correction request · {v.reason.replaceAll("_", " ")} ·{" "}
                       {v.sap_status === "mock_acknowledged"
-                        ? "Mock SAP acknowledged — not posted"
+                        ? "Test only — not in SAP"
                         : "Pending SAP"}
                     </p>
                   ))}
@@ -801,7 +800,7 @@ export function DispatchBoard({ initialDate }: { initialDate?: string }) {
                   {m.status === "sent"
                     ? "Delivered to dev sink only"
                     : m.status}{" "}
-                  · {m.attempts} adapter attempts
+                  · {m.attempts} tries
                 </p>
               ))}
             </>
@@ -883,7 +882,7 @@ function DeliveryPolicyEditor({
           />
         </label>
         <label>
-          Effective from (Manila)
+          Start date
           <input required name="from" type="datetime-local" className={field} />
         </label>
         <label>

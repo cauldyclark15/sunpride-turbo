@@ -166,7 +166,7 @@ export function StorePosAdmin({ deviceId }: { deviceId: string }) {
         { ...body, requestKey: crypto.randomUUID() },
         { invalidate: [key] },
       );
-      setNotice("Saved. Sync this handheld to receive its configuration.");
+      setNotice("Saved. Tap Refresh on this handheld.");
     } catch (e) {
       setNotice(
         e instanceof Error
@@ -196,10 +196,7 @@ export function StorePosAdmin({ deviceId }: { deviceId: string }) {
         tender, receipts and daily closing.
       </p>
       {data.truncated && (
-        <p role="alert">
-          Setup list is incomplete. Narrow your organizational assignment before
-          changing setup.
-        </p>
+        <p role="alert">List is incomplete. Ask the office for help.</p>
       )}
       <Select
         label="Store register"

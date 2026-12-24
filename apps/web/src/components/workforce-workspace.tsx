@@ -265,7 +265,7 @@ export function WorkforceWorkspace() {
           ? "userMessage" in e
             ? String(e.userMessage)
             : e.message
-          : "Could not load master review",
+          : "Could not load store review",
       );
     } finally {
       setBusy(false);
@@ -366,9 +366,8 @@ export function WorkforceWorkspace() {
           <p className="text-sm">
             Daily reading: {before.clocked} → {read.clocked} clocked staff.{" "}
             {read.missing} have no recorded clock-in here; verify before
-            treating that as absence. The provisional target is one record per
-            roster person except approved leave. Elapsed closed-clock span is
-            not continuous-location proof or payroll.
+            treating that as absence. Target: one per person, except leave. Not
+            for payroll.
           </p>
           <section aria-label="Attendance evidence" className="grid gap-3">
             {[...data.people]
@@ -593,7 +592,7 @@ export function WorkforceWorkspace() {
           {data.canImport && (
             <form
               data-telemetry-id="workforce_2"
-              aria-label="Absence and leave adapter"
+              aria-label="Absence and leave"
               className={card + " grid gap-3"}
               onSubmit={(e) => {
                 e.preventDefault();
@@ -621,7 +620,7 @@ export function WorkforceWorkspace() {
                 }
               }}
             >
-              <h3 className="font-medium">Absence / leave import adapter</h3>
+              <h3 className="font-medium">Import absence / leave</h3>
               <p className="text-sm text-muted">
                 CSV, up to 100 rows. Employee codes resolve only within your
                 current authorized workforce; leading zeroes are kept. Kinds are
@@ -658,15 +657,11 @@ export function WorkforceWorkspace() {
           aria-label="Prospect acquisition review"
           className="grid gap-3"
         >
-          <h3 className="font-medium">
-            Approve a distinct store, or link an existing master
-          </h3>
+          <h3 className="font-medium">Approve a new store, or link one</h3>
           <p className="text-sm text-muted">
             Match stores without changing their history.
           </p>
-          {prospects.data.rows.length === 0 && (
-            <p>No captured prospects in your current scope.</p>
-          )}
+          {prospects.data.rows.length === 0 && <p>No new stores yet.</p>}
           {prospects.data.rows.map((p) => (
             <article className={card} key={p.id}>
               <h4 className="font-medium">
@@ -712,7 +707,7 @@ export function WorkforceWorkspace() {
                       disabled={busy}
                       onClick={() => openReview(p.id)}
                     >
-                      Review master candidates
+                      Check similar stores
                     </button>
                   </div>
                 )}
@@ -723,20 +718,20 @@ export function WorkforceWorkspace() {
             selectedProspect.status === "pending" && (
               <section
                 className={card + " grid gap-3"}
-                aria-label="Master dedupe decision"
+                aria-label="Same store?"
               >
                 <h4 className="font-medium">Review {selectedProspect.name}</h4>
                 <p className="text-sm">
-                  {review.candidates.length} scoped candidate(s). Recheck
-                  storefront, location and KYC before deciding.
+                  {review.candidates.length} similar store(s). Check photo,
+                  place and details.
                 </p>
                 <label>
-                  Existing master
+                  Existing store
                   <select
                     value={existing}
                     onChange={(e) => setExisting(e.target.value)}
                   >
-                    <option value="">No existing master selected</option>
+                    <option value="">No store chosen</option>
                     {review.candidates.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.name} · {p.code}
@@ -763,7 +758,7 @@ export function WorkforceWorkspace() {
                   {(
                     [
                       ["approve_distinct", "Approve distinct store"],
-                      ["link_existing", "Link existing master"],
+                      ["link_existing", "Link existing store"],
                       ["reject", "Reject proposal"],
                     ] as const
                   ).map(([decision, title]) => (
@@ -789,7 +784,7 @@ export function WorkforceWorkspace() {
                             confirmDistinct: distinct,
                             reason: decisionReason,
                           },
-                          "Master review recorded. Approved distinct stores are available for territory assignment and a new PJP version.",
+                          "Saved. New stores can now be assigned.",
                         )
                       }
                     >
@@ -803,13 +798,9 @@ export function WorkforceWorkspace() {
       )}
       {section === "policy" && (
         <section className="grid gap-3" aria-label="Field form settings">
-          <h3 className="font-medium">
-            Effective KYC and attendance capture rules
-          </h3>
+          <h3 className="font-medium">Customer and attendance rules</h3>
           <p className="text-sm text-muted">
-            These are non-call capture windows. Visit day-close and consented
-            tracking remain separate. Changes are immutable and prospective;
-            sample defaults are not Sunpride agreement.
+            Sample rules. Changes apply from now on.
           </p>
           {policies.data.canConfigure && (
             <form
@@ -828,10 +819,10 @@ export function WorkforceWorkspace() {
                       fromDate: from,
                       configuration: JSON.parse(configuration),
                     },
-                    "Effective field form policy saved.",
+                    "Form rules saved.",
                   );
                 } catch {
-                  setError("Check the policy JSON.");
+                  setError("Check the rules file.");
                 }
               }}
             >
@@ -881,7 +872,7 @@ export function WorkforceWorkspace() {
                 />
               </label>
               <label>
-                Effective Manila day
+                Start date
                 <input
                   required
                   type="date"
@@ -895,7 +886,7 @@ export function WorkforceWorkspace() {
               />
               <p className="text-xs text-muted">Edit customer details</p>
               <button className={button} disabled={busy}>
-                Save effective policy
+                Save rules
               </button>
             </form>
           )}

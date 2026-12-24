@@ -78,7 +78,7 @@ const POLICY_FIELDS = [
   ["understockDays", "Understock threshold (days)"],
   ["overstockDays", "Overstock threshold (days)"],
   ["creditMaxAgeSeconds", "Maximum credit age (seconds)"],
-  ["reconciliationToleranceBase", "Reconciliation tolerance (pieces)"],
+  ["reconciliationToleranceBase", "Allowed difference (pieces)"],
   ["secondaryTargetCentavos", "28-day secondary target (centavos)"],
 ] as const;
 export function Setup({ id, command }: { id: string; command: Command }) {
@@ -118,11 +118,11 @@ function SetupForms({
         detail="Sample settings · Awaiting Sunpride confirmation"
       >
         <p className="text-sm">
-          Master{" "}
+          SAP lists{" "}
           {s.master
-            ? `version ${s.master.version} · ${s.master.source === "sample" ? "Mock SAP" : "SAP"} · received ${when(s.master.received_at)}`
-            : "needs synchronization"}
-          . Policy {s.policy ? `version ${s.policy.version}` : "needs setup"}.
+            ? `copy ${s.master.version} · ${s.master.source === "sample" ? "Test SAP" : "SAP"} · received ${when(s.master.received_at)}`
+            : "needs update"}
+          . Rules {s.policy ? `copy ${s.policy.version}` : "need setup"}.
         </p>
       </Panel>
       <div className="grid items-start gap-4 lg:grid-cols-2">
@@ -227,7 +227,7 @@ function SetupForms({
                   : "Active",
               true,
             ],
-            ["Effective", (u) => u.effective_from, "date"],
+            ["Starts", (u) => u.effective_from, "date"],
             ["Ends", (u) => u.effective_to, "date"],
             ["Next step", () => "Review partner access"],
           ]}
@@ -251,7 +251,7 @@ function SetupForms({
       </Panel>
       <ActionForm
         title="Stock, credit and scorecard policy"
-        submitLabel="Save new effective policy"
+        submitLabel="Save new policy"
         onSubmit={(f) => {
           const settings: Record<string, unknown> = {};
           for (const [key] of POLICY_FIELDS) settings[key] = number(f, key);
@@ -419,13 +419,13 @@ function SetupForms({
       </ActionForm>
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <ActionForm
-          title="Import a SAP master snapshot"
-          submitLabel="Validate and apply snapshot"
+          title="Import SAP lists"
+          submitLabel="Check and apply"
           detail="Load products, areas and terms from SAP."
           onSubmit={async (f) => {
             const file = fileInput(f);
             if (file.size > 700000)
-              throw new Error("Snapshot must be below 700 KB.");
+              throw new Error("File too big. Choose a smaller one.");
             const body = JSON.parse(await file.text()) as Record<
               string,
               unknown
@@ -433,7 +433,7 @@ function SetupForms({
             await command("master/sync", body);
           }}
         >
-          <Field label="SAP master JSON file">
+          <Field label="SAP list file">
             <input
               type="file"
               name="file"
@@ -442,14 +442,11 @@ function SetupForms({
               className={fieldClass}
             />
           </Field>
-          <p className="text-xs text-muted">
-            Use the connector contract in the lane design notes. Real-source
-            snapshots never simulate credit approval or SAP acknowledgements.
-          </p>
+          <p className="text-xs text-muted">Use the file from SAP.</p>
         </ActionForm>
         <ActionForm
           title="Import SAP statement and primary movements"
-          submitLabel="Apply source replicas"
+          submitLabel="Apply SAP copies"
           detail="SAP invoices and stock records · Read-only"
           onSubmit={async (f) => {
             const file = fileInput(f);
@@ -463,7 +460,7 @@ function SetupForms({
             );
           }}
         >
-          <Field label="SAP financial JSON file">
+          <Field label="SAP money file">
             <input
               type="file"
               name="file"
@@ -475,8 +472,8 @@ function SetupForms({
         </ActionForm>
       </div>
       <ActionForm
-        title="Capability audit"
-        submitLabel="Record capability audit"
+        title="System check"
+        submitLabel="Record system check"
         onSubmit={(f) =>
           command("audit", {
             auditDate: value(f, "date"),
@@ -543,7 +540,7 @@ export function AuditHistory({
 }) {
   return (
     <Panel
-      title="Capability audits"
+      title="System checks"
       detail={
         truncated
           ? "Showing the latest 50 audits."
@@ -552,7 +549,7 @@ export function AuditHistory({
     >
       <SetupRecords
         id="distributor-capability-audits"
-        noun="Capability audits"
+        noun="System checks"
         rows={audits}
         rowKey={(a) => a.id}
         load={async (signal) => {

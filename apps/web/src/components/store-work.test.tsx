@@ -73,7 +73,7 @@ it("office can maintain the list and examples are explicitly not supplied client
   expect(html.match(/data-testid="list-add"/g)).toHaveLength(2);
   expect(html).toContain("Weekly follow-up");
   expect(html).toContain("Collection, Countering");
-  expect(html).toContain("examples, not a supplied master list");
+  expect(html).toContain("only examples");
   expect(html).toContain("does not replace a collection receipt");
 });
 it("read-only roles see the list without editing controls; an empty list explains the next step", () => {

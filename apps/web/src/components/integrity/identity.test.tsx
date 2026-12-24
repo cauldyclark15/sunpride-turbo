@@ -77,7 +77,7 @@ it("F-024 exposes separate assessment and expiring-exception forms without claim
     "Record assessment",
     "Approve expiring exception",
     "Expires within 24 hours",
-    "not hardware attestation",
+    "not hardware proof",
     "cannot erase an adverse phone report",
   ])
     expect(html).toContain(text);

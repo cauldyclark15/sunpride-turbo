@@ -235,7 +235,7 @@ export function PhoneControls({ profileId }: { profileId: string }) {
                 (p) => (p.app === "van-android" ? "Van POS" : "Field app"),
                 true,
               ],
-              ["App version", (p) => p.appVersion, true],
+              ["App release", (p) => p.appVersion, true],
               ["Status", (p) => p.status, true],
               [
                 "Sign-in",

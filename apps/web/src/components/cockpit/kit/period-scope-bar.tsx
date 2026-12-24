@@ -201,7 +201,7 @@ function BarControls({
   return (
     <div
       role="toolbar"
-      aria-label="Period and scope"
+      aria-label="Dates and area"
       className={
         sheet
           ? "ck-noprint flex flex-col gap-3"

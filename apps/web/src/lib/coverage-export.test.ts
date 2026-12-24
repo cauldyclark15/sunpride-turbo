@@ -37,7 +37,7 @@ describe("coverage export", () => {
     expect(csv).toContain("'-ROUTE");
     expect(csv).toContain("'+X");
     expect(csv).toContain('"\'=SUM(1,2)\n""quoted"""');
-    expect(csv).toContain("Signed hash prefix,abcdef012345");
+    expect(csv).toContain("Check code,abcdef012345");
     expect(
       scheduleCsv(
         { ...header, status: "UNAPPROVED", signedHashPrefix: undefined },

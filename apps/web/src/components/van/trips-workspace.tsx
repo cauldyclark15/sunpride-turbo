@@ -405,7 +405,7 @@ export function VanTripsView({
         />
       </section>
       <p className="text-xs text-muted">
-        Server-authorized snapshot ·{" "}
+        Saved ·{" "}
         {new Intl.DateTimeFormat("en-PH", {
           timeZone: "Asia/Manila",
           dateStyle: "medium",

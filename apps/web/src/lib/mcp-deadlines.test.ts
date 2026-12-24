@@ -100,6 +100,6 @@ describe("MCP deadline labels", () => {
     expect(deadlineDate("2026-10-31")).toBe("31 Oct 2026");
     expect(capacityLabel("backup")).toBe("Backup approver (supervisor away)");
     expect(capacityLabel("supervisor")).toBe("Direct supervisor");
-    expect(capacityLabel("scope_approver")).toContain("no supervisor recorded");
+    expect(capacityLabel("scope_approver")).toContain("no supervisor");
   });
 });

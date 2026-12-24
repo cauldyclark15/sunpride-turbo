@@ -280,7 +280,7 @@ export function FiscalWorkspace({
         <label className="grid gap-1 text-sm">
           Branch
           <select value={branch} onChange={(e) => setBranch(e.target.value)}>
-            <option value="">All branches in my scope</option>
+            <option value="">All my branches</option>
             {branches.map((b) => (
               <option key={b.id} value={b.id}>
                 {b.label}
@@ -328,17 +328,13 @@ export function FiscalWorkspace({
         </p>
       ) : null}
       {data.truncated ? (
-        <p role="alert">
-          This view has more than 500 records. This is a partial list, not a
-          complete reconciliation. Choose a branch and service date to narrow
-          it.
-        </p>
+        <p role="alert">This is a partial list. Choose a branch and date.</p>
       ) : null}
       {approvalGrant ? <ApprovalGrant grant={approvalGrant} /> : null}
       {!moneyOnly ? (
         <Panel
           title="Overrides to decide"
-          question="Which transaction needs a second person's authority?"
+          question="Which sale needs a second approval?"
         >
           <SetupRecords
             id="fiscal-overrides"
@@ -555,7 +551,7 @@ export function FiscalWorkspace({
               }
               facts={[
                 ["Branch", (r) => r.branch_name, true],
-                ["Entity", (r) => r.entity_name, true],
+                ["Business", (r) => r.entity_name, true],
                 ["Document", (r) => word(r.document_type), true],
                 ["Status", (r) => word(r.status), true],
                 [
@@ -689,10 +685,10 @@ export function FiscalWorkspace({
                   fields={[
                     {
                       name: "orgUnitId",
-                      label: "Branch scope",
+                      label: "Branch",
                       options: branches,
                     },
-                    { name: "entityName", label: "Registered entity name" },
+                    { name: "entityName", label: "Registered business name" },
                     { name: "branchName", label: "Registered branch name" },
                     { name: "tin", label: "TIN" },
                     { name: "address", label: "Registered address" },
@@ -773,7 +769,7 @@ export function FiscalWorkspace({
                 ["Branch", (r) => r.branch_name, true],
                 ["Tender", (r) => word(r.method), true],
                 ["Status", (r) => (r.enabled ? "Active" : "Inactive"), true],
-                ["Effective", (r) => r.effective_from, "date"],
+                ["Starts", (r) => r.effective_from, "date"],
                 ["Ends", (r) => r.effective_to, "date"],
                 ["Next step", () => "Review tender authorization"],
               ]}
@@ -817,7 +813,7 @@ export function FiscalWorkspace({
                     },
                     {
                       name: "effectiveFrom",
-                      label: "Effective from (Manila service date)",
+                      label: "Start date",
                       type: "date",
                     },
                   ]}
@@ -833,7 +829,7 @@ export function FiscalWorkspace({
             ) : null}
           </Panel>
           <Panel
-            title="Series and offline reconciliation"
+            title="Receipt numbers"
             question="Every reserved number stays assigned to its handheld, including unused, voided and spoiled numbers."
           >
             <SetupRecords
@@ -851,7 +847,7 @@ export function FiscalWorkspace({
                 ["First serial", (s) => Number(s.first_serial)],
                 ["Last serial", (s) => Number(s.last_serial)],
                 ["Next allocation", (s) => Number(s.next_allocate)],
-                ["Effective", (s) => String(s.effective_from), "date"],
+                ["Starts", (s) => String(s.effective_from), "date"],
                 ["Next step", () => "Review reserved numbers"],
               ]}
             />
@@ -888,20 +884,17 @@ export function FiscalWorkspace({
                 ["Reserved", (a) => String(a.created_at), "date"],
                 [
                   "Next step",
-                  (a) =>
-                    a.closure
-                      ? "Review reconciliation"
-                      : "Reconcile unused numbers",
+                  (a) => (a.closure ? "Check numbers" : "Check unused numbers"),
                 ],
               ]}
             />
             {data.canManage ? (
               <details className="mt-4">
                 <summary className="cursor-pointer text-sm font-medium">
-                  Reconcile numbers or add a series
+                  Check numbers or add more
                 </summary>
                 <CommandForm
-                  title="Reconcile a retired phone’s unused numbers"
+                  title="Check an old phone’s numbers"
                   fields={[
                     {
                       name: "allocationId",
@@ -919,11 +912,11 @@ export function FiscalWorkspace({
                     },
                     {
                       name: "outcome",
-                      label: "Reconciliation outcome",
+                      label: "Result",
                       options: [
                         {
                           id: "unused_reconciled",
-                          label: "Unused tail independently reconciled",
+                          label: "Unused numbers checked",
                         },
                         {
                           id: "lost_unreconciled",
@@ -934,7 +927,7 @@ export function FiscalWorkspace({
                     { name: "reason", label: "Reason" },
                     {
                       name: "evidenceReference",
-                      label: "Reconciliation evidence reference",
+                      label: "Proof reference",
                     },
                   ]}
                   onSubmit={(b) => command("allocations/retire", b)}
@@ -1062,12 +1055,12 @@ export function FiscalWorkspace({
             </SetupRecords>
           </Panel>
           <Panel
-            title="Price and discount authority"
+            title="Discount approval"
             question="A reason is always required. Above the value band, a different authorized person must approve."
           >
             <SetupRecords
               id="fiscal-authority"
-              noun="Authority bands"
+              noun="Approval limits"
               rows={data.rules}
               rowKey={(r) => String(r.id)}
               scope={`${branch}:${day}`}
@@ -1099,8 +1092,8 @@ export function FiscalWorkspace({
                   false,
                   (r) => String(r.self_limit_centavos),
                 ],
-                ["Effective", (r) => String(r.effective_from), "date"],
-                ["Next step", () => "Review authority"],
+                ["Starts", (r) => String(r.effective_from), "date"],
+                ["Next step", () => "Check approval"],
               ]}
               actions={
                 data.canManage
@@ -1125,7 +1118,7 @@ export function FiscalWorkspace({
                 <summary className="cursor-pointer text-sm font-medium">
                   {editingRule
                     ? "Schedule policy replacement"
-                    : "Add effective authority band"}
+                    : "Add approval limit"}
                 </summary>
                 {editingRule ? (
                   <p className="my-2 text-sm">
@@ -1144,7 +1137,7 @@ export function FiscalWorkspace({
                   fields={[
                     {
                       name: "orgUnitId",
-                      label: "Branch scope",
+                      label: "Branch",
                       options: branches,
                       value: String(editingRule?.org_unit_id ?? ""),
                     },
@@ -1239,12 +1232,12 @@ export function FiscalWorkspace({
                     },
                     {
                       name: "effectiveFrom",
-                      label: "Effective from",
+                      label: "Start date",
                       type: "datetime-local",
                     },
                     {
                       name: "effectiveTo",
-                      label: "Effective until",
+                      label: "End date",
                       type: "datetime-local",
                       optional: true,
                     },

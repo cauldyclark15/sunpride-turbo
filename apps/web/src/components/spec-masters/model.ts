@@ -130,7 +130,6 @@ export function masterDataFromForm(
 export function masterEffectiveDate(input: string): number | null {
   if (!input) return null;
   const at = Date.parse(`${input}+08:00`);
-  if (!Number.isFinite(at))
-    throw new Error("Choose a valid Manila effective date.");
+  if (!Number.isFinite(at)) throw new Error("Choose a valid start date.");
   return at;
 }

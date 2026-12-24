@@ -177,7 +177,7 @@ export function TalkSheetRegisterView({
       render: (row) =>
         row.rootCauseDue ? (
           <StatusPill tone="danger">
-            {`${daysLabel(row.daysOpen)} · root cause`}
+            {`${daysLabel(row.daysOpen)} · cause`}
           </StatusPill>
         ) : (
           daysLabel(row.daysOpen)
@@ -208,7 +208,7 @@ export function TalkSheetRegisterView({
           detail="past their timeline"
         />
         <MetricCard
-          label="Root-cause review"
+          label="Cause review"
           value={String(rootCause)}
           detail="open over a month"
         />
@@ -445,7 +445,7 @@ export function TalkSheetEditorView({
                     {ITEM_STATUS_LABELS[status]}
                   </StatusPill>
                   {view?.rootCauseDue && (
-                    <StatusPill tone="danger">Root-cause review</StatusPill>
+                    <StatusPill tone="danger">Cause review</StatusPill>
                   )}
                   {!disabled && !carried && (
                     <Button
@@ -538,7 +538,7 @@ export function TalkSheetEditorView({
                 </div>
                 {(view?.rootCauseDue || row.rootCause) && (
                   <Field
-                    label={`Line ${index + 1} root-cause review`}
+                    label={`Line ${index + 1} cause review`}
                     value={row.rootCause ?? ""}
                     disabled={disabled}
                     multiline

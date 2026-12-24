@@ -38,7 +38,7 @@ export function AgingBar({ aging }: { aging: MoneyResponse["aging"] }) {
   if (!total)
     return (
       <EmptyState variant="zero" title="Nothing owed">
-        Every account in scope is paid up.
+        All accounts are paid.
       </EmptyState>
     );
   return (

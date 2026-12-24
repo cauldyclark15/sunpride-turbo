@@ -90,11 +90,11 @@ export function boundaryRings(g?: Geometry | null): [number, number][][] {
 export function boundaryMessage(plan?: Plan, status?: string | null) {
   if (!plan?.boundaries?.length) return null;
   if (plan.boundaryStatus === "applied")
-    return "Boundary shapes applied on the effective day.";
+    return "Boundaries changed on the start date.";
   if (status === "failed")
-    return "Boundary update needs reconciliation. Existing shapes remain; save a corrected scenario.";
+    return "Boundaries not changed. Existing shapes remain; save a fixed scenario.";
   return plan.boundaryStatus === "scheduled"
-    ? "Boundary shapes are scheduled for the effective day. People assignments do not move automatically."
+    ? "Boundaries change on the start date. People assignments do not move automatically."
     : `${plan.boundaries.length} boundary shapes await independent review.`;
 }
 /** F-224: small pin sketch for one territory after the moves; moved stores are drawn hollow. */
@@ -538,12 +538,7 @@ export function TerritoryScenarios() {
               Propose geographic boundary changes
             </summary>
             <p className="text-xs text-muted">
-              Select a destination territory above. Paste its proposed
-              Polygon/MultiPolygon GeoJSON, in longitude/latitude. Include each
-              affected territory's replacement shape. Verified pins determine
-              store moves; ambiguous or unpinned stores need explicit
-              destinations. A second person approves; shapes are applied on the
-              effective day, never early.
+              Paste the new map shapes. Another person approves.
             </p>
             <label className="grid gap-1 text-sm">
               Proposed boundary
@@ -580,9 +575,7 @@ export function TerritoryScenarios() {
                   setSim(null);
                   setError("");
                 } catch {
-                  setError(
-                    "Paste valid GeoJSON. The server also validates closed rings and coordinate bounds.",
-                  );
+                  setError("Map shape not valid. Paste it again.");
                 }
               }}
             >

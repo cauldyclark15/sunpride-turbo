@@ -388,7 +388,7 @@ export function IssuesPage() {
           onChange={(value) => filter("proof", value)}
         />
         <select
-          aria-label="Issue scope"
+          aria-label="Issue group"
           value={filters.archived ? "archived" : "active"}
           onChange={(event) => {
             const archived = event.target.value === "archived";

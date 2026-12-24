@@ -775,7 +775,7 @@ function PeopleTable() {
           ["Branch", (e) => unitOf(e.orgUnitId), true],
           ["Position", (e) => positionOf(e.positionId), true],
           ["Supervisor", (e) => nameOf(e.supervisorId), true],
-          ["Effective", (e) => e.effectiveFrom, "date"],
+          ["Starts", (e) => e.effectiveFrom, "date"],
           ["Ends", (e) => e.effectiveTo, "date"],
           ["Reason", (e) => e.reason],
           ["Next step", () => "Review assignment"],

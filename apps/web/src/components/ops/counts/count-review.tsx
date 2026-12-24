@@ -413,7 +413,7 @@ export function CountReviewScreen({
         <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-3">
           <span className="text-base">
             {final
-              ? "This count is posted."
+              ? "This count is saved."
               : (hint ?? "Every line is decided. Approve to update the stock.")}
           </span>
           <PrimaryButton

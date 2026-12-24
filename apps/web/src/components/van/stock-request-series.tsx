@@ -16,9 +16,9 @@ export function StockRequestSeries() {
   return (
     <Card label="Stock request series">
       <div className="grid gap-3">
-        <FormField label="Numbering scope">
+        <FormField label="Numbers for">
           <select
-            aria-label="Numbering scope"
+            aria-label="Numbers for"
             disabled={busy}
             value={settings.data.seriesScope}
             onChange={async (e) => {

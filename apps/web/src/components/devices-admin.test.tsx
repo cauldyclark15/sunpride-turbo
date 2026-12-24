@@ -291,7 +291,7 @@ it("SP-0398 downloads every filtered phone page as separate fields with no parti
     "Operating system",
     "Branch",
     "App",
-    "App version",
+    "App release",
     "Last contact",
     "Waiting items",
     "Waiting count checked",

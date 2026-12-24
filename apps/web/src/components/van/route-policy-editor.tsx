@@ -332,7 +332,7 @@ function PolicyForm({ trip, kind }: { trip: TripSettlement; kind: string }) {
         </>
       )}
       <label>
-        Effective from
+        Start date
         <input name="from" type="datetime-local" required />
       </label>
       <label>

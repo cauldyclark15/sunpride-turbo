@@ -29,12 +29,7 @@ export function FiscalTaxSummary({
       </p>
     );
   if (tax === null || typeof tax !== "object" || Array.isArray(tax))
-    return (
-      <p>
-        Tax snapshot is unavailable. Review the original document before
-        printing.
-      </p>
-    );
+    return <p>Tax details unavailable. Check the original first.</p>;
   const t = tax as Record<string, unknown>;
   const labels = [
     ["VATable sales", "vatableSalesMinor"],

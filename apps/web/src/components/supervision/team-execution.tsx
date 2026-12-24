@@ -35,7 +35,7 @@ function flags(person: Person) {
     person.lateSync
       ? {
           key: "sync",
-          label: `${person.lateSync} late sync`,
+          label: `${person.lateSync} sent late`,
           tone: "warning" as const,
         }
       : null,

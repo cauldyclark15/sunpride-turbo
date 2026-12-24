@@ -92,7 +92,7 @@ export const partnerRemittanceColumns: RecordColumn<
 export const partnerDocumentColumns: RecordColumn<PartnerDocument>[] = [
   fact("title", "Document", (r) => r.title, { primary: true }),
   fact("kind", "Type", (r) => words(r.kind), { filter: "select" }),
-  fact("version", "Version", (r) => r.version),
+  fact("version", "Copy", (r) => r.version),
   dateFact("date", "Date", (r) => r.created_at),
   fact("read", "Status", (r) => (r.read ? "Read" : "Unread"), {
     filter: "select",

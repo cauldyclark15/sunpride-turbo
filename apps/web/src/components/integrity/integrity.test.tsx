@@ -190,7 +190,7 @@ describe("F-007/F-021 fleet", () => {
       },
     ];
     const html = renderToStaticMarkup(createElement(IntegrityFleet));
-    expect(html).toContain("1 queued item held in recovery");
+    expect(html).toContain("1 unsent item held");
     expect(html).toContain("Download held evidence");
     expect(html).not.toContain("Request remote erase");
   });

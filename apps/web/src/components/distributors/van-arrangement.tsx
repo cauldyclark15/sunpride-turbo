@@ -71,7 +71,7 @@ export function VanArrangement({
                 : formatStatus(a.source),
             true,
           ],
-          ["Effective", (a) => a.effective_from, "date"],
+          ["Starts", (a) => a.effective_from, "date"],
           ["Ends", (a) => a.effective_to, "date"],
           ["Next step", () => "Review van arrangement"],
         ]}

@@ -146,7 +146,7 @@ export function CustomerPortal() {
                 {dateText(i.dueOn)} ·{" "}
                 {i.source === "sample"
                   ? "Sample SAP invoice"
-                  : "SAP invoice replica"}
+                  : "SAP invoice copy"}
               </p>
             </article>
           ))}

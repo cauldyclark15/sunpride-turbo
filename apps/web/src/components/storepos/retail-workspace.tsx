@@ -433,9 +433,7 @@ export function RetailWorkspace() {
                   "shrink",
                   "Shrink",
                   (r) =>
-                    r.shrink == null
-                      ? "Approver only"
-                      : `${r.shrink} base units`,
+                    r.shrink == null ? "Approver only" : `${r.shrink} pieces`,
                   (r) => r.shrink,
                 ),
                 fact("next", "Next step", (r) => r.nextAction),
@@ -677,7 +675,7 @@ export function RetailOperations({
         { invalidate: [key, reportKey, ["storepos", "workspace"]] },
       );
       setPin("");
-      setNotice("Saved. Sync the POS to receive updated setup.");
+      setNotice("Saved. Tap Refresh on the POS.");
     } catch (e) {
       setNotice(
         e instanceof Error
@@ -853,12 +851,12 @@ export function RetailOperations({
                     )}
                   />
                   <Field
-                    label="Reorder below (base units)"
+                    label="Reorder below (pieces)"
                     value={minimum}
                     set={setMinimum}
                   />
                   <Field
-                    label="Replenish to (base units)"
+                    label="Refill to (pieces)"
                     value={stockTarget}
                     set={setStockTarget}
                   />
@@ -880,7 +878,7 @@ export function RetailOperations({
                       })
                     }
                   >
-                    Save effective reorder rule
+                    Save reorder rule
                   </button>
                 </div>
               </details>
@@ -941,7 +939,7 @@ export function RetailOperations({
                       })
                     }
                   >
-                    Save effective register policy
+                    Save register rule
                   </button>
                 </div>
                 <p className="mt-2 text-xs text-muted">

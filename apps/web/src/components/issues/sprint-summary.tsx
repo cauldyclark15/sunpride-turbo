@@ -58,7 +58,7 @@ export function SprintSummary({
         </p>
         {detail.sprint.description ? (
           <div className="grid gap-1">
-            <h3 className="text-sm font-medium">Sprint scope</h3>
+            <h3 className="text-sm font-medium">Sprint work</h3>
             <p className="whitespace-pre-wrap break-words text-sm">
               {detail.sprint.description}
             </p>
@@ -239,7 +239,7 @@ export function SprintEditor({
           />
         </label>
         <label className="grid gap-1 text-sm sm:col-span-2">
-          Sprint scope
+          Sprint work
           <textarea
             rows={4}
             maxLength={MAX_TEXT_LENGTH}

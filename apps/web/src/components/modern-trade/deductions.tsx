@@ -53,7 +53,7 @@ export function DeductionWorkspace({
             <p className="mt-2 text-xs text-muted">
               {k === "Past SLA"
                 ? "Target: no overdue cases. Assign an owner and follow up."
-                : "Current work queue · open a case below for the next action."}
+                : "Open a case below."}
             </p>
           </div>
         ))}

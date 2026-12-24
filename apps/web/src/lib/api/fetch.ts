@@ -170,7 +170,7 @@ async function readJson(response: Response, maxBytes: number) {
     if (!response.ok) return undefined;
     throw new ApiError({
       code: "invalid_response",
-      message: "The server sent a response the app could not read.",
+      message: "Could not load. Try again.",
       status: response.status,
     });
   }
@@ -179,7 +179,7 @@ async function readJson(response: Response, maxBytes: number) {
 function tooLarge(status: number) {
   return new ApiError({
     code: "response_too_large",
-    message: "The server response was too large.",
+    message: "Too much to load. Narrow your choice.",
     status,
   });
 }

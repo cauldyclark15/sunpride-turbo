@@ -237,7 +237,7 @@ export function AvailabilityPanel({ query }: { query: AnalyticsQuery }) {
       <label className="text-sm">
         Shelf view by person{" "}
         <select value={profile} onChange={(e) => setProfile(e.target.value)}>
-          <option value="">Everyone in selected scope</option>
+          <option value="">Everyone in this area</option>
           {result.data?.people.map((person) => (
             <option key={person.id} value={person.id}>
               {person.label}
@@ -953,7 +953,7 @@ export function PolicyPanel({ unitId }: { unitId: string | null }) {
             onChange={(e) => setTeam(e.target.value)}
           >
             {unitId && !teams.some((r) => r.org_unit_id === unitId) ? (
-              <option value={unitId}>Selected scope root</option>
+              <option value={unitId}>Top of this area</option>
             ) : null}
             {teams.map((r) => (
               <option key={r.org_unit_id} value={r.org_unit_id}>

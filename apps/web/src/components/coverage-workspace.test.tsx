@@ -268,7 +268,7 @@ describe("sales force coverage module", () => {
     const html = render();
     expect(html).toContain("Mounted planner");
     expect(html).not.toContain('aria-label="Coverage month"');
-    expect(html).not.toContain('aria-label="Scoped coverage plan"');
+    expect(html).not.toContain('aria-label="Coverage plan"');
     expect(state.calls.some((c) => c.name === "coverage/discovery:list")).toBe(
       false,
     );
@@ -375,7 +375,7 @@ describe("sales force coverage module", () => {
     const html = render();
     expect(html).toContain(">Standards</button>");
     expect(html).not.toContain('aria-label="Coverage month"');
-    expect(html).not.toContain('aria-label="Scoped coverage plan"');
+    expect(html).not.toContain('aria-label="Coverage plan"');
     expect(state.calls.some((c) => c.name === "coverage/discovery:list")).toBe(
       false,
     );
@@ -415,7 +415,7 @@ describe("sales force coverage module", () => {
       ])
         if (other !== mounted) expect(html).not.toContain(other);
       expect(html).not.toContain('aria-label="Coverage month"');
-      expect(html).not.toContain('aria-label="Scoped coverage plan"');
+      expect(html).not.toContain('aria-label="Coverage plan"');
       expect(
         state.calls.some((c) => c.name === "coverage/discovery:list"),
       ).toBe(false);
@@ -435,14 +435,14 @@ describe("sales force coverage module", () => {
     state.tab = "workload";
     const workload = render();
     expect(workload).toContain('aria-label="Coverage month"');
-    expect(workload).not.toContain('aria-label="Scoped coverage plan"');
+    expect(workload).not.toContain('aria-label="Coverage plan"');
     expect(state.calls.some((c) => c.name === "coverage/discovery:list")).toBe(
       false,
     );
     state.tab = "calendar";
     const calendar = render();
     expect(calendar).toContain('aria-label="Coverage month"');
-    expect(calendar).toContain('aria-label="Scoped coverage plan"');
+    expect(calendar).toContain('aria-label="Coverage plan"');
     expect(calendar.indexOf('aria-label="Coverage views"')).toBeLessThan(
       calendar.indexOf('aria-label="Coverage month"'),
     );
@@ -473,7 +473,7 @@ describe("sales force coverage module", () => {
     const html = render();
     expect(html).toContain(">Deadlines<");
     expect(html).toContain('aria-label="Coverage month"');
-    expect(html).not.toContain('aria-label="Scoped coverage plan"');
+    expect(html).not.toContain('aria-label="Coverage plan"');
     expect(state.calls.some((c) => c.name === "coverage/discovery:list")).toBe(
       false,
     );
@@ -560,7 +560,10 @@ describe("SP-0224 review queue", () => {
       assigneeName: "Ana",
     });
     expect(
-      singleWaitingPlan([ana, { ...ana, profileId: "b", approvalPlanId: "p2" }]),
+      singleWaitingPlan([
+        ana,
+        { ...ana, profileId: "b", approvalPlanId: "p2" },
+      ]),
     ).toBeNull();
     expect(singleWaitingPlan([])).toBeNull();
   });

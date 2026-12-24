@@ -99,12 +99,7 @@ function LegacyMastersWorkspace() {
   );
   useLive(["masters"], [["masters"]]);
   if (!canManage)
-    return (
-      <Notice
-        title="Master-data setup requires administration access"
-        tone="warning"
-      />
-    );
+    return <Notice title="Ask the office for access" tone="warning" />;
   if (setup.error || options.error)
     return (
       <Notice
@@ -115,13 +110,13 @@ function LegacyMastersWorkspace() {
       />
     );
   if (!setup.data || !options.data)
-    return <Card label="Field masters">Loading…</Card>;
+    return <Card label="Field lists">Loading…</Card>;
   const sections = setup.data.sections,
     rows = sections[kind],
     current = rows.find((r) => r.id === selected);
   return (
     <div className="grid gap-4">
-      <div className="flex flex-wrap gap-2" aria-label="Field master sections">
+      <div className="flex flex-wrap gap-2" aria-label="Field list sections">
         {MASTER_SECTIONS.map(([id, label]) => (
           <button
             key={id}
@@ -136,7 +131,7 @@ function LegacyMastersWorkspace() {
       </div>
       <div className="grid min-w-0 gap-4">
         <Card
-          label={MASTER_SECTIONS.find((s) => s[0] === kind)?.[1] ?? "Masters"}
+          label={MASTER_SECTIONS.find((s) => s[0] === kind)?.[1] ?? "Lists"}
         >
           <SetupTable<Master>
             id={`definitions-${kind}`}
@@ -195,7 +190,7 @@ function LegacyMastersWorkspace() {
                     ),
                   ]
                 : []),
-              setupColumn("effective", "Effective", (r) => r.effectiveFrom, {
+              setupColumn("effective", "Starts", (r) => r.effectiveFrom, {
                 filter: "date",
               }),
               setupColumn("version", "Revision", (r) => r.version),
@@ -353,7 +348,7 @@ function MasterEditor({
           {!["channel", "subchannel", "class_policy", "msl"].includes(kind)
             ? select(
                 "orgUnitId",
-                "Organizational owner",
+                "Owning area",
                 options.units,
                 current?.orgUnitId,
               )
@@ -640,7 +635,7 @@ function MasterEditor({
             </p>
           </>
         ) : null}
-        <Field label="Effective from (Manila; blank means now)">
+        <Field label="Start date (blank means now)">
           <input
             className={control}
             name="effectiveFrom"
@@ -663,7 +658,7 @@ function MasterEditor({
             <h3 className="text-sm font-semibold">Decision history</h3>
             <SetupRecords
               id="master-version-history"
-              noun="Master versions"
+              noun="Saved copies"
               rows={history.data.rows}
               rowKey={(r) => r.versionId}
               scope={current?.id ?? "new"}
@@ -679,16 +674,16 @@ function MasterEditor({
               facts={[
                 ["Name", (r) => r.label],
                 ["Code", (r) => r.code],
-                ["Version", (r) => r.version],
+                ["Copy", (r) => r.version],
                 [
                   "Status",
                   (r) => (r.status === "active" ? "Active" : "Inactive"),
                   true,
                 ],
-                ["Effective", (r) => r.effectiveFrom, "date"],
+                ["Starts", (r) => r.effectiveFrom, "date"],
                 ["Changed by", (r) => r.actorName, true],
                 ["Reason", (r) => r.reason],
-                ["Next step", () => "Review saved version"],
+                ["Next step", () => "Review saved copy"],
               ]}
             />
           </section>

@@ -93,7 +93,7 @@ it("previews exact source money, quantity and protected original-image links wit
   );
   expect(html).toContain("Source value: ₱12.34");
   expect(html).toContain("10");
-  expect(html).toContain("base units per EA");
+  expect(html).toContain("pieces per EA");
   expect(html).toContain("does not certify a monetary value");
   expect(html).toContain(
     "/api/v1/tpm/claims/photo?id=hidden-claim&amp;sourceId=hidden-photo",
@@ -113,7 +113,7 @@ it("shows the governed execution exception and immutable correction controls in 
   expect(html).toContain("Independently approve execution exception");
   expect(html).toContain("Alternative evidence reference");
   expect(html).toContain("Save correction and require revalidation");
-  expect(html).toContain("Refresh secondary sale source version");
+  expect(html).toContain("Refresh secondary sale source copy");
   expect(html).toContain("Claimed source quantity:");
 });
 it("hides retained source facts and all actions after an explicit access denial", () => {

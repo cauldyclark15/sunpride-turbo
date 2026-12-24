@@ -174,7 +174,7 @@ export function SprintReviewPage({
       </div>
       {detail.sprint.description ? (
         <div className="grid gap-1">
-          <h3 className="text-sm font-medium">Sprint scope</h3>
+          <h3 className="text-sm font-medium">Sprint work</h3>
           <p className="whitespace-pre-wrap break-words text-sm">
             {detail.sprint.description}
           </p>
@@ -230,7 +230,7 @@ export function SprintReviewPage({
         <p>{detail.sprint.goal}</p>
         {detail.sprint.description ? (
           <>
-            <h2>Sprint scope</h2>
+            <h2>Sprint work</h2>
             <p className="whitespace-pre-wrap">{detail.sprint.description}</p>
           </>
         ) : null}

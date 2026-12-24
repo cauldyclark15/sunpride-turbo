@@ -609,9 +609,7 @@ function SelectedPlan({
           canApprove &&
           (plan.status === "approved" || plan.status === "active") && (
             <div>
-              {!effective && (
-                <p role="status">Activation starts on the effective date.</p>
-              )}
+              {!effective && <p role="status">Starts on the start date.</p>}
               <button
                 className={secondaryAction}
                 type="button"
@@ -625,7 +623,7 @@ function SelectedPlan({
                         visitIds: Id<"plannedVisits">[];
                       },
                     );
-                  }, "Planned visits reconciled.")
+                  }, "Planned visits updated.")
                 }
               >
                 Generate visits
@@ -772,7 +770,7 @@ export function CoverageReview({
       {mode !== "visits" && (
         <>
           <h3 className="font-semibold">
-            {mode === "history" ? "Plan versions" : "Submitted plans"}
+            {mode === "history" ? "Past plans" : "Submitted plans"}
           </h3>
           <div className="flex flex-wrap gap-2">
             {visible.map((p) => (

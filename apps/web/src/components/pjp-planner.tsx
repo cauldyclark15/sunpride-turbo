@@ -412,9 +412,7 @@ export function PjpPlanner({ capabilities }: { capabilities: string[] }) {
                   ]),
                 ),
               );
-              setNotice(
-                "Template copied to the editable form below. Choose a prospective start date and save a new version.",
-              );
+              setNotice("Copied below. Choose a new date and save.");
             }}
           >
             Copy template
@@ -439,10 +437,7 @@ export function PjpPlanner({ capabilities }: { capabilities: string[] }) {
                   disabled={busy}
                   onClick={async () => {
                     const r = await send("publish", { planId: p.planId });
-                    if (r)
-                      setNotice(
-                        "Journey plan published with its signed schedule and effective dates. Due plans activate automatically.",
-                      );
+                    if (r) setNotice("Journey plan published.");
                   }}
                 >
                   Approve and publish
@@ -478,9 +473,7 @@ export function PjpPlanner({ capabilities }: { capabilities: string[] }) {
             if (t) {
               setSelected(t._id);
               setSimulation(null);
-              setNotice(
-                "New template version saved. Simulate it before generating.",
-              );
+              setNotice("Template saved. Preview it first.");
             }
           }}
         >
@@ -514,7 +507,7 @@ export function PjpPlanner({ capabilities }: { capabilities: string[] }) {
               </select>
             </label>
             <label className={field}>
-              Effective from
+              Start date
               <input
                 required
                 type="date"
@@ -523,7 +516,7 @@ export function PjpPlanner({ capabilities }: { capabilities: string[] }) {
               />
             </label>
             <label className={field}>
-              Effective until (exclusive)
+              Stop date
               <input
                 required
                 type="date"
@@ -552,7 +545,7 @@ export function PjpPlanner({ capabilities }: { capabilities: string[] }) {
               />
             </label>
             <label className={field}>
-              Provisional travel per stop (minutes)
+              Travel per stop (minutes)
               <input
                 required
                 type="number"
@@ -686,9 +679,7 @@ export function PjpPlanner({ capabilities }: { capabilities: string[] }) {
         </form>
       )}
       <section className="grid gap-3 rounded-xl border border-border p-4">
-        <h3 className="font-medium">
-          Effective outlet-class frequency policies
-        </h3>
+        <h3 className="font-medium">Visit frequency by store class</h3>
         {data.policies.map((p) => (
           <p key={p._id} className="text-sm">
             {p.label} · class {p.classKey} · every {p.intervalWeeks} week(s) ·{" "}
@@ -704,7 +695,7 @@ export function PjpPlanner({ capabilities }: { capabilities: string[] }) {
             onSubmit={async (e) => {
               e.preventDefault();
               if (!unit) {
-                setError("Choose the rep above to set the policy scope.");
+                setError("Choose a rep above.");
                 return;
               }
               const p = await send("policy", {
@@ -721,7 +712,7 @@ export function PjpPlanner({ capabilities }: { capabilities: string[] }) {
                 sourceRef: source,
                 ...(replace ? { replacesPolicyId: replace } : {}),
               });
-              if (p) setNotice("Effective class frequency policy saved.");
+              if (p) setNotice("Visit frequency saved.");
             }}
           >
             <label className={field}>
@@ -793,8 +784,7 @@ export function PjpPlanner({ capabilities }: { capabilities: string[] }) {
               </select>
             </label>
             <p className="text-sm text-muted">
-              Starts on the Effective from date above. A replacement closes the
-              old policy on that date, never rewrites past frequency.
+              Starts on the Start date above.
             </p>
             <button className={action} disabled={busy || !unit}>
               Save class policy

@@ -65,14 +65,14 @@ export function ReferenceMasters({ other }: { other: React.ReactNode }) {
   useLive(["masters", "org"], [["masters"], ["setup"]]);
   return (
     <div className="grid gap-4">
-      <nav className="flex flex-wrap gap-2" aria-label="Field master sections">
+      <nav className="flex flex-wrap gap-2" aria-label="Field list sections">
         {[
           ["customer-groups", "Customer groups"],
           ["channels", "Channels"],
           ["places", "Places"],
           ["stock-reasons", "Stock reasons"],
           ["log", "Change log"],
-          ["other", "Other field masters"],
+          ["other", "Other field lists"],
         ].map(([key, label]) => (
           <button
             key={key}

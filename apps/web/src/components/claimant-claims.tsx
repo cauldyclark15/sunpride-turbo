@@ -55,7 +55,7 @@ export function claimBatch(text: string, types: ClaimantData["types"]) {
     rows.length > 25 ||
     rows.some((r) => !r || typeof r !== "object" || Array.isArray(r))
   )
-    throw new Error("Upload a JSON array of 1–25 claims.");
+    throw new Error("Choose a file with 1–25 claims.");
   return rows.map((r) => ({
     ...r,
     typeId: types.find((t) => t.code === r.typeCode)?.id ?? r.typeId,
@@ -296,9 +296,7 @@ export function ClaimantClaims({
           Bulk intake — up to 25 claims, all or none
         </summary>
         <p className="my-2 text-xs text-muted">
-          Upload or paste a JSON array. Each row needs reference, typeCode,
-          periodFrom, periodTo, amountPhp and sources (kind and sourceId). The
-          claimant is fixed to this portal.
+          Add up to 25 claims from your claims file.
         </p>
         <input
           aria-label="Upload claim batch"
@@ -308,11 +306,11 @@ export function ClaimantClaims({
           onChange={(e) => {
             const f = e.target.files?.[0];
             if (f && f.size <= 64000) void f.text().then(setBatch);
-            else setMessage("Choose a JSON file under 64 KB.");
+            else setMessage("File too big. Choose a smaller one.");
           }}
         />
         <textarea
-          aria-label="Claim batch JSON"
+          aria-label="Claims file"
           className={`${field} mt-3 min-h-32 w-full font-mono`}
           value={batch}
           onChange={(e) => setBatch(e.target.value)}

@@ -247,7 +247,7 @@ function IssueComment({
         <div>
           <p className="text-[13px] font-medium">{comment.authorName}</p>
           <p className="text-xs text-muted">
-            <IssueTimestamp value={comment.createdAt} label="Comment posted" />
+            <IssueTimestamp value={comment.createdAt} label="Comment added" />
             {comment.updatedAt ? (
               <>
                 {" "}

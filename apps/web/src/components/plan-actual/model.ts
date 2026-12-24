@@ -89,11 +89,16 @@ const REASON_LABELS: Record<string, string> = {
 export const reasonLabel = (code: string | null) =>
   !code
     ? ""
-    : REASON_LABELS[code] ??
-      (/^[a-z]+(_[a-z]+)+$/.test(code) ? formatStatus(code) : code);
+    : (REASON_LABELS[code] ??
+      (/^[a-z]+(_[a-z]+)+$/.test(code) ? formatStatus(code) : code));
 /** Territory type / stop status codes in plain words. */
 export const codeLabel = (code: string | null) =>
-  code ? formatStatus(code, { location: "Location", customer_group: "Customer group" }) : "";
+  code
+    ? formatStatus(code, {
+        location: "Location",
+        customer_group: "Customer group",
+      })
+    : "";
 export const actualLabel = (v: ActualVisit) =>
   `${formatStatus(v.state)}${v.review ? ` · ${formatStatus(v.review)}` : ""}`;
 export const visitActivitiesLabel = (kinds: readonly string[]) =>
@@ -116,7 +121,7 @@ export function planActualCsv(data: PlanActual) {
       "Store code",
       "Store",
       "Planned",
-      "Plan version",
+      "Plan copy",
       "Status",
       "Completed visits",
       "Planned activities",
@@ -163,7 +168,10 @@ export function planActualCsv(data: PlanActual) {
           .map((a) => a.name)
           .join("; "),
         s.visits.map(actualLabel).join("; "),
-        s.visits.flatMap((v) => v.activities).map(activityLabel).join("; "),
+        s.visits
+          .flatMap((v) => v.activities)
+          .map(activityLabel)
+          .join("; "),
         s.visits.map((v) => time(v.checkedInAt)).join("; "),
         s.visits.map((v) => time(v.checkedOutAt)).join("; "),
         s.visits

@@ -52,7 +52,7 @@ export function CompanyIdentity() {
       await mutate(`/api/v1/integrity/identity/${path}`, body, {
         invalidate: [["integrity"]],
       });
-      setMessage("Saved. Earlier versions remain in history.");
+      setMessage("Saved. Older copies stay in history.");
     } catch (e) {
       setMessage(
         e instanceof Error
@@ -131,7 +131,7 @@ export function CompanyIdentity() {
           />
         </label>
         <label>
-          Effective from
+          Start date
           <input
             name="effectiveFrom"
             type="datetime-local"
@@ -188,7 +188,7 @@ export function CompanyIdentity() {
           </select>
         </label>
         <label>
-          Effective from
+          Start date
           <input
             name="effectiveFrom"
             type="datetime-local"
@@ -226,7 +226,7 @@ export function CompanyIdentity() {
             ["Code", (p) => p.code],
             ["Issuer", (p) => p.issuer, true],
             ["Status", (p) => (p.effective_to ? "Inactive" : "Active"), true],
-            ["Effective", (p) => p.effective_from, "date"],
+            ["Starts", (p) => p.effective_from, "date"],
             ["Ends", (p) => p.effective_to, "date"],
             ["Source", (p) => p.source_ref],
             ["Next step", () => "Review company sign-in"],
@@ -252,7 +252,7 @@ export function CompanyIdentity() {
             ["Provider subject", (l) => l.subject],
             ["Issuer", (l) => l.issuer, true],
             ["Status", (l) => (l.effective_to ? "Inactive" : "Active"), true],
-            ["Effective", (l) => l.effective_from, "date"],
+            ["Starts", (l) => l.effective_from, "date"],
             ["Ends", (l) => l.effective_to, "date"],
             ["Source", (l) => l.source_ref],
             ["Next step", () => "Review identity"],

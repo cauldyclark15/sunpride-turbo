@@ -255,7 +255,7 @@ export function OrgAdmin() {
     },
     {
       key: "effective",
-      label: "Effective",
+      label: "Starts",
       render: (row) => (
         <span className="whitespace-nowrap text-xs text-muted">
           {formatManilaDate(row.effectiveFrom)}
@@ -390,7 +390,7 @@ export function OrgAdmin() {
             setupColumn("status", "Status", (r) => formatStatus(r.status), {
               filter: true,
             }),
-            setupColumn("from", "Effective", (r) => r.effectiveFrom, {
+            setupColumn("from", "Starts", (r) => r.effectiveFrom, {
               filter: "date",
             }),
             setupColumn("to", "Ends", (r) => r.effectiveTo, { filter: "date" }),
@@ -481,7 +481,7 @@ export function OrgAdmin() {
               />
             ) : null}
             {choice.action !== "edit" ? (
-              <FormField label="Effective date">
+              <FormField label="Start date">
                 <input type="date" name="effectiveDate" required />
               </FormField>
             ) : null}

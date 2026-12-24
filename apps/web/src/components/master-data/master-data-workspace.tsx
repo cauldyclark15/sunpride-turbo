@@ -362,7 +362,7 @@ export function MasterDataWorkspace({
         </Link>
       ) : null}
       <UnderlineTabs
-        label="Master data sections"
+        label="Setup list sections"
         items={tabs}
         activeId={kind}
         onChange={(value) => {
@@ -622,7 +622,7 @@ export function MasterDataWorkspace({
                     Add or change choices in Setup
                   </Link>
                 </FormField>
-                <FormField label="Base unit">
+                <FormField label="Smallest unit">
                   <BaseUnitSelect
                     units={units}
                     value={selected?.product?.baseUomId}

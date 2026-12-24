@@ -772,7 +772,7 @@ export function PlanEditor({
   const inWindow = (date: string) => {
     const ms = manilaDateToUtcMs(date);
     if (ms < plan.effectiveFrom || ms >= plan.effectiveTo)
-      throw new Error(`${date} is outside this plan's effective period`);
+      throw new Error(`${date} is outside this plan's dates`);
   };
   return (
     <section

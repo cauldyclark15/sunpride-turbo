@@ -176,8 +176,8 @@ it("F-111 tender policies are editable by branch and a Manila service date, with
   const html = renderToStaticMarkup(createElement(FiscalWorkspace));
   expect(html).toContain("Branch Maya");
   expect(html).toContain("Schedule a tender policy");
-  expect(html).toContain("Effective from (Manila service date)");
-  expect(html).toContain("All branches in my scope");
+  expect(html).toContain("Start date");
+  expect(html).toContain("All my branches");
   expect(html).not.toContain("textarea");
 });
 it("F-511 wildcard authority is named All channels and credit is not mislabeled as a tender", () => {

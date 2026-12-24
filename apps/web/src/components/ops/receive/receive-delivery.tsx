@@ -243,11 +243,7 @@ export function ReceiveDeliveryView({
         </ul>
       ) : null}
       {error ? (
-        <Notice
-          tone="danger"
-          title="The delivery was not posted."
-          meta={error}
-        />
+        <Notice tone="danger" title="Delivery not saved." meta={error} />
       ) : null}
       <div className="fixed inset-x-0 bottom-0 z-10 flex items-center justify-between gap-3 border-t border-border bg-surface p-3">
         <p className="text-sm">
@@ -280,11 +276,11 @@ export function DeliveryPostedView({
   onDone?: () => void;
 }) {
   return (
-    <Card label="Delivery posted">
+    <Card label="Delivery saved">
       <div className="grid gap-3">
         <Notice
           tone="success"
-          title={`Posted as ${number}`}
+          title={`Saved as ${number}`}
           meta="Accepted quantities are in stock; rejected quantities are recorded with their reason."
         />
         <div className="flex flex-wrap gap-2">

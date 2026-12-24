@@ -157,7 +157,7 @@ describe("talk sheet screens", () => {
     const partner = rowFacts(html, "s1");
     expect(partner).toContain("|Next contact: 8 Sep|");
     expect(partner).toContain("|Contact status: Missed|");
-    expect(html).toContain("36 days · root cause");
+    expect(html).toContain("36 days · cause");
     expect(html).toContain("10 days");
     expect(html).toContain("Buying Accounts");
     expect(html).toContain("Overdue");
@@ -166,7 +166,7 @@ describe("talk sheet screens", () => {
     expect(html).toContain('aria-label="Select Ace Trading"');
   });
 
-  it("locks a carried line's issue, offers no removal and asks for its root cause", () => {
+  it("locks a carried line's issue, offers no removal and asks for its cause", () => {
     const html = renderToStaticMarkup(
       <TalkSheetEditorView
         detail={detail as never}
@@ -180,8 +180,8 @@ describe("talk sheet screens", () => {
     expect(html).toContain("Carried from 25 Aug");
     expect(html).toContain("Still needed to sign off");
     expect(html).toContain("Carried · raised 25 Aug · open 36 days");
-    expect(html).toContain("Root-cause review");
-    expect(html).toContain('aria-label="Line 1 root-cause review"');
+    expect(html).toContain("Cause review");
+    expect(html).toContain('aria-label="Line 1 cause review"');
     expect(html).not.toContain('aria-label="Remove line 1"');
     expect(html).toContain('aria-label="Remove line 2"');
     expect(html).not.toContain('aria-label="Line 2 root-cause review"');

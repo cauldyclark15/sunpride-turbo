@@ -858,7 +858,7 @@ export function InventoryWorkspace({ setupMessage }: { setupMessage: string }) {
                             },
                           ],
                         },
-                        "Receipt posted",
+                        "Receipt saved",
                       ),
                   )
                 }
@@ -1042,7 +1042,7 @@ export function InventoryWorkspace({ setupMessage }: { setupMessage: string }) {
                         sessionId: countId,
                         reasonCode: "verified_stock_count",
                       },
-                      "Count posted",
+                      "Count saved",
                     )
                   }
                 >
@@ -1357,7 +1357,7 @@ export function InventoryWorkspace({ setupMessage }: { setupMessage: string }) {
                         void run(
                           "adjustments/decide",
                           { adjustmentId: d.id, decision: "approved" },
-                          "Adjustment posted",
+                          "Change saved",
                         )
                       }
                     >

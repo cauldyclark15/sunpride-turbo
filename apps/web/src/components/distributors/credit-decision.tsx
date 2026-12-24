@@ -33,7 +33,7 @@ export function CreditDecision({ request }: { request: CreditException }) {
           ? "Finance approved · waiting for SAP"
           : request.phase === "rejected"
             ? "Credit exception refused"
-            : "Refresh current authority with the office";
+            : "Ask the office to refresh approval";
   return (
     <div
       className="grid gap-2 rounded-lg border border-border p-4 text-sm"

@@ -54,14 +54,14 @@ type Data = {
 };
 const field = "rounded-md border border-border bg-surface p-2 text-sm";
 const orderInputs = [
-  ["historyDailyBase", "Prior purchase daily base units"],
+  ["historyDailyBase", "Past daily pieces bought"],
   ["offtakeDailyBase", "Observed daily offtake"],
   ["seasonSin", "Season sine"],
   ["seasonCos", "Season cosine"],
   ["promotionUpliftPct", "Governed promotion uplift %"],
-  ["stockBase", "Observed stock base units"],
+  ["stockBase", "Stock seen (pieces)"],
   ["coverDays", "Days to cover"],
-  ["nextOrderBase", "Actual next order base units"],
+  ["nextOrderBase", "Next order (pieces)"],
 ] as const;
 export function ModelWorkbench() {
   const access = usePermissions(),
@@ -107,7 +107,7 @@ export function ModelWorkbench() {
             )
           : JSON.parse(String(d.get("annotations")));
     } catch {
-      setMessage("Enter valid detection JSON.");
+      setMessage("Check the file, then try again.");
       return;
     }
     void action("dataset", {
@@ -151,7 +151,7 @@ export function ModelWorkbench() {
             <p className="text-sm text-muted">
               {m.purpose === "shelf"
                 ? "Accuracy is not certified; validate representative images."
-                : `Held-out error ${m.metrics.mae?.toFixed(2) ?? "Unknown"} versus rule ${m.metrics.baselineMae?.toFixed(2) ?? "Unknown"} base units.`}
+                : `Held-out error ${m.metrics.mae?.toFixed(2) ?? "Unknown"} versus rule ${m.metrics.baselineMae?.toFixed(2) ?? "Unknown"} pieces.`}
             </p>
             {canEdit && m.status === "candidate" ? (
               <button
@@ -400,7 +400,7 @@ export function ModelWorkbench() {
           <p>
             {r.result.reason ??
               (r.result.quantityBase != null
-                ? `Proposed ${r.result.quantityBase} base units; rule ${r.result.ruleQuantityBase ?? "Unknown"}.`
+                ? `Proposed ${r.result.quantityBase} pieces; rule ${r.result.ruleQuantityBase ?? "Unknown"}.`
                 : "Review each recognized facing.")}
           </p>
           {r.reviews?.map((review, i) => (

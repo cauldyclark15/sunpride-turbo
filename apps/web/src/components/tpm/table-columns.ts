@@ -75,7 +75,7 @@ export const liabilityColumns: RecordColumn<Liability>[] = [
     filter: "select",
   }),
   fact("next", "Next step", (r) =>
-    r.pendingSap ? "Retry SAP posting" : "Review reconciliation with SAP",
+    r.pendingSap ? "Try SAP again" : "Check against SAP",
   ),
 ];
 export const statementColumns: RecordColumn<

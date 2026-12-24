@@ -35,15 +35,10 @@ export function TaxonomyMigration() {
   if (data.error)
     return <Notice title={data.error.userMessage} tone="warning" />;
   if (!data.data)
-    return <Card label="Legacy channel cutover">Loading mapping review…</Card>;
+    return <Card label="Move old channels">Loading mapping review…</Card>;
   const p = data.data;
   if (!p.allowed)
-    return (
-      <Notice
-        title="National office handles legacy channel cutover"
-        tone="warning"
-      />
-    );
+    return <Notice title="National office moves old channels" tone="warning" />;
   const unknown = p.unknown ?? [];
   async function apply(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -76,7 +71,7 @@ export function TaxonomyMigration() {
     }
   }
   return (
-    <Card label="Legacy channel cutover">
+    <Card label="Move old channels">
       <div className="grid gap-4">
         <p className="text-sm text-muted">
           Move existing source keys to the one governed channel and sub-channel
@@ -94,7 +89,7 @@ export function TaxonomyMigration() {
             className="flex flex-wrap items-end gap-3"
           >
             <label className="grid flex-1 gap-1 text-sm">
-              Cutover review reason
+              Reason for move
               <input name="reason" maxLength={500} className={input} />
             </label>
             <Button type="submit" isDisabled={busy}>

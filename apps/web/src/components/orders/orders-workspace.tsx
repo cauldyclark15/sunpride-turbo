@@ -196,7 +196,7 @@ export function OrdersWorkspace({
           ? "userMessage" in e
             ? String(e.userMessage)
             : e.message
-          : "Retry was not queued",
+          : "Could not try again",
       );
     } finally {
       setRetryBusy(null);
@@ -804,7 +804,7 @@ export function OrderDrawer({
             </section>
             {d.canDecide && d.status === "pending_approval" && (
               <section className="space-y-2 rounded-xl border border-border p-4">
-                <h3>Price and discount authority</h3>
+                <h3>Discount approval</h3>
                 <p className="text-sm text-muted">
                   Above your limit? Send to Finance.
                 </p>

@@ -537,7 +537,7 @@ export function RetailWorkspace() {
                     c.facts.batch,
                     c.facts.expiryDate,
                     c.facts.quantityBase
-                      ? `${c.facts.quantityBase} base units`
+                      ? `${c.facts.quantityBase} pieces`
                       : null,
                     c.facts.note,
                     c.facts.breaches?.map(label).join(", "),
@@ -674,7 +674,7 @@ export function RetailWorkspace() {
           )}
           {tab === "Equipment" && (
             <section className={panel}>
-              <h3>Service & fixed-asset reconciliation history</h3>
+              <h3>Service and asset history</h3>
               {d.services.map((s) => (
                 <p key={s.id}>
                   {s.label} · {label(s.kind)} · {s.reference} · {s.note}
@@ -711,9 +711,7 @@ export function RetailWorkspace() {
                     <select className={input} name="kind">
                       <option value="service">Service</option>
                       <option value="repair">Repair</option>
-                      <option value="reconcile">
-                        Reconcile to SAP extract
-                      </option>
+                      <option value="reconcile">Match with SAP file</option>
                     </select>
                   </Field>
                   <input
@@ -941,7 +939,7 @@ export function BatchTrace({ trace }: { trace: Trace }) {
       <h3>
         {trace.lot.batch} · {trace.lot.product}
       </h3>
-      <p>{trace.affectedOutlets} affected outlets in your scope</p>
+      <p>{trace.affectedOutlets} stores affected</p>
       {trace.stockHeld ? (
         <p>
           Recall stock hold is active. Affected batches cannot be sold, reserved
@@ -1128,7 +1126,7 @@ function MasterEditor({
           "outletClass",
           selected?.outlet_class ?? "*",
         )}
-        <Field title="Effective from · Manila time">
+        <Field title="Start date and time">
           <input
             className={input}
             type="datetime-local"

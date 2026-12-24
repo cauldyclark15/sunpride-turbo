@@ -151,7 +151,7 @@ export const stage = (value: string) =>
     rejected: "Rejected",
     voided: "Voided",
     fulfilled: "Fulfilled",
-    posted: "Posted",
+    posted: "Saved",
     sent_to_sap: "Sent to SAP",
     review_required: "Needs review",
   })[value] ?? "Needs review";

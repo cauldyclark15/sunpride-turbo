@@ -249,7 +249,7 @@ export function RouteAdmin() {
                 setupColumn("status", "Status", (r) => formatStatus(r.status), {
                   filter: true,
                 }),
-                setupColumn("effective", "Effective", (r) => r.effectiveFrom, {
+                setupColumn("effective", "Starts", (r) => r.effectiveFrom, {
                   filter: "date",
                 }),
                 setupColumn("next", "Next step", (r) =>
@@ -296,7 +296,7 @@ export function RouteAdmin() {
                   )?.name ?? "Territory unavailable"}
                 </p>
                 <p>
-                  Effective {formatManilaDate(detail.route.effectiveFrom)}
+                  Starts {formatManilaDate(detail.route.effectiveFrom)}
                   {detail.route.effectiveTo
                     ? ` – ${formatManilaDate(detail.route.effectiveTo)}`
                     : " onward"}
@@ -327,7 +327,7 @@ export function RouteAdmin() {
                       (r) => r.territoryName ?? "Territory unavailable",
                       true,
                     ],
-                    ["Effective", (r) => r.effectiveFrom, "date"],
+                    ["Starts", (r) => r.effectiveFrom, "date"],
                     ["Ends", (r) => r.effectiveTo, "date"],
                     ["Reason", (r) => r.reason],
                     ["Next step", () => "Review association"],
@@ -363,7 +363,7 @@ export function RouteAdmin() {
                       (r) => (r.primary ? "Primary" : "Secondary"),
                       true,
                     ],
-                    ["Effective", (r) => r.effectiveFrom, "date"],
+                    ["Starts", (r) => r.effectiveFrom, "date"],
                     ["Ends", (r) => r.effectiveTo, "date"],
                     ["Next step", () => "Review assignment"],
                   ]}
@@ -553,7 +553,7 @@ export function RouteAdmin() {
                       </div>
                     )}
                     {action !== "edit" && (
-                      <FormField label="Effective date">
+                      <FormField label="Start date">
                         <input type="date" name="effectiveDate" required />
                       </FormField>
                     )}

@@ -34,7 +34,7 @@ const TABS = [
   { id: "orders", label: "Primary orders", grant: "order" },
   { id: "stock", label: "Stock", grant: "stock" },
   { id: "secondary", label: "Secondary sales", grant: "secondary" },
-  { id: "reconciliation", label: "Reconciliation", grant: "read" },
+  { id: "reconciliation", label: "Matching", grant: "read" },
   { id: "claims", label: "Claims", grant: "claim" },
   { id: "money", label: "Money", grant: "finance" },
   { id: "documents", label: "Documents", grant: "documents" },
@@ -500,7 +500,7 @@ function FieldConfig({
           {(c) => (
             <Panel
               title="Distributor reps use the shared call flow"
-              detail="Invite a dedicated field representative in Setup, assign their PJP and stores, then sign in to the existing Android field app. Portal credentials remain separate; no distributor app is needed."
+              detail="Invite a rep in Setup. They use the Field app."
             >
               <p className="text-sm">
                 Assigned shared outlets: {c.outlets.length}

@@ -247,7 +247,7 @@ export function TeamsAdmin() {
             setupColumn("status", "Status", (r) => formatStatus(r.status), {
               filter: true,
             }),
-            setupColumn("effective", "Effective", (r) => r.effectiveFrom, {
+            setupColumn("effective", "Starts", (r) => r.effectiveFrom, {
               filter: "date",
             }),
             setupColumn("next", "Next step", (r) =>
@@ -285,7 +285,7 @@ export function TeamsAdmin() {
           <Card label={`${detail.team.name} · ${detail.team.code}`}>
             <aside aria-label="Team detail" className="grid gap-4">
               <p className="text-[13px] text-muted">
-                Effective {formatManilaDate(detail.team.effectiveFrom)}
+                Starts {formatManilaDate(detail.team.effectiveFrom)}
                 {detail.team.effectiveTo
                   ? ` – ${formatManilaDate(detail.team.effectiveTo)}`
                   : " onward"}
@@ -389,7 +389,7 @@ export function TeamsAdmin() {
                       true,
                     ],
                     ["Changed by", (e) => e.actorName ?? "Former user", true],
-                    ["Effective", (e) => e.effectiveFrom, "date"],
+                    ["Starts", (e) => e.effectiveFrom, "date"],
                     ["Ends", (e) => e.effectiveTo, "date"],
                     ["Reason", (e) => e.reason],
                     ["Next step", () => "Review reporting history"],
@@ -443,7 +443,7 @@ export function TeamsAdmin() {
                   }
                   facts={[
                     ["Reason", (e) => e.reason],
-                    ["Effective", (e) => e.effectiveFrom, "date"],
+                    ["Starts", (e) => e.effectiveFrom, "date"],
                     ["Ends", (e) => e.effectiveTo, "date"],
                     ["Next step", () => "Review membership"],
                   ]}
@@ -521,7 +521,7 @@ export function TeamsAdmin() {
                 </p>
               </>
             ) : null}
-            <FormField label="Effective date">
+            <FormField label="Start date">
               <input type="date" name="effectiveDate" required />
             </FormField>
             <FormField label="Reason">

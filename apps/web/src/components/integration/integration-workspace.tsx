@@ -136,7 +136,7 @@ export function IntegrationQueue({
             render: (row) =>
               row.documentNumber ??
               row.error ??
-              (row.direction === "inbound" ? "Master records" : "To send"),
+              (row.direction === "inbound" ? "SAP lists" : "To send"),
           },
           {
             key: "state",
@@ -268,11 +268,7 @@ export function IntegrationWorkspace() {
         },
         { invalidate: [["integration"]] },
       );
-      setNotice(
-        kind === "retry"
-          ? "Queued for retry. The original document reference is unchanged."
-          : "Resolution saved.",
-      );
+      setNotice(kind === "retry" ? "Will try again." : "Resolution saved.");
       setReason("");
     } catch (e) {
       setNotice(
@@ -434,7 +430,7 @@ export function IntegrationWorkspace() {
       ) : null}
       <details className="rounded-lg border border-border bg-surface p-4">
         <summary className="cursor-pointer text-sm font-medium">
-          SAP master replicas and depot / van mappings
+          SAP lists and depot / van links
         </summary>
         <div className="mt-4 grid gap-4">
           <p className="text-sm text-muted">
@@ -483,7 +479,7 @@ export function IntegrationWorkspace() {
               ]}
             />
           )}
-          <FormField label="SAP master family">
+          <FormField label="SAP list type">
             <select
               className="min-w-48 rounded border border-border bg-surface py-2 pl-3 pr-8"
               value={masterKind}
@@ -494,7 +490,7 @@ export function IntegrationWorkspace() {
               <option value="customer">Customers</option>
               <option value="ar">AR open items</option>
               <option value="location">Plants and storage locations</option>
-              <option value="stock">Stock value snapshots</option>
+              <option value="stock">Stock values</option>
             </select>
           </FormField>
           {replicas.error ? (
@@ -535,7 +531,7 @@ export function IntegrationWorkspace() {
                   },
                   {
                     key: "effective",
-                    label: "Effective from",
+                    label: "Start date",
                     sortValue: (r) => r.effectiveFrom,
                     render: (r) => formatDate(r.effectiveFrom),
                   },
@@ -557,14 +553,13 @@ export function IntegrationWorkspace() {
                             ? `₱${(Number(r.data.valueCentavos) / 100).toFixed(2)} at ${r.data.locationCode}`
                             : masterKind === "ar"
                               ? `₱${(Number(r.data.amountCentavos) / 100).toFixed(2)}; due ${formatDate(Number(r.data.dueAt))}`
-                              : "SAP-owned master",
+                              : "SAP list",
                   },
                 ]}
               />
               {replicas.data?.truncated ? (
                 <p className="mt-2 text-xs text-muted">
-                  Showing the first 50 source records; more records are retained
-                  in the replica.
+                  Showing the first 50. More are saved.
                 </p>
               ) : null}
             </div>

@@ -609,9 +609,9 @@ export function ProjectIssuesPage() {
                   {data.features.filter((f) => f.waveId === wave.id).length})
                 </summary>
                 <p className="my-3 text-xs text-muted">
-                  Source scope, not a claim that these features are finished.
-                  Newer meeting decisions take priority; SAP connections and
-                  later coverage work do not block route sales.
+                  Planned features, not all finished. Newer meeting decisions
+                  take priority; SAP connections and later coverage work do not
+                  block route sales.
                 </p>
                 <ul className="grid gap-2 text-sm sm:grid-cols-2">
                   {data.features

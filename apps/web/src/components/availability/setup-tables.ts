@@ -98,7 +98,7 @@ export const releaseColumns: SetupColumn<RetailRelease>[] = [
     filter: true,
   }),
   setupColumn("kind", "Policy", (r) => kindName(r.kind), { filter: true }),
-  setupColumn("version", "Version", (r) => r.version),
+  setupColumn("version", "Copy", (r) => r.version),
   setupColumn("channel", "Channel", (r) => r.payload.channel, { filter: true }),
   setupColumn("subchannel", "Sub-channel", (r) => r.payload.subchannel, {
     filter: true,

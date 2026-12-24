@@ -100,10 +100,7 @@ export function ProductivePolicyList({
           </article>
         ))
       ) : (
-        <p>
-          No published definition yet. Calls retain a clearly provisional beta
-          definition until an office agreement is published.
-        </p>
+        <p>Using the sample rule until one is published.</p>
       )}
     </section>
   );
@@ -282,7 +279,7 @@ export function ProductivePolicies() {
             </select>
           </label>
           <label className="grid gap-1 text-sm">
-            Effective from
+            Start date
             <input
               required
               type="date"
@@ -292,7 +289,7 @@ export function ProductivePolicies() {
             />
           </label>
           <label className="grid gap-1 text-sm">
-            Effective until (exclusive, optional)
+            Stop date (optional)
             <input
               type="date"
               value={to}

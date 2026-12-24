@@ -241,6 +241,14 @@ function plainRefusal(text: string, code: string): string | undefined {
     .replace(/\bversion\b/gi, "copy")
     .replace(/\bcanonical\b/gi, "saved")
     .replace(/\bledger\b/gi, "stock records")
+    .replace(/\bbase units\b/gi, "pieces")
+    .replace(/\bbase unit\b/gi, "piece")
+    .replace(/\bmaster data\b/gi, "setup lists")
+    .replace(/\breconciliation\b/gi, "check")
+    .replace(/\breconciled\b/gi, "checked")
+    .replace(/\breconcile\b/gi, "check")
+    .replace(/\beffective date\b/gi, "start date")
+    .replace(/\bselected scope\b/gi, "selected area")
     .replace(/\bsync\w*\b/gi, "refresh")
     .replace(/\borganizational scope\b|\borg scope\b|\bscope\b/gi, "area")
     .replace(/\bdevice\b/gi, "phone");
@@ -343,7 +351,7 @@ export function normalizeError(error: unknown): ApiError {
   if (error instanceof TypeError)
     return new ApiError({
       code: "network_error",
-      message: "Could not reach the server. Check your connection.",
+      message: "No connection. Check your signal.",
       retryable: true,
     });
   return new ApiError({

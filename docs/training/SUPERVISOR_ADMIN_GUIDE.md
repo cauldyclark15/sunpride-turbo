@@ -308,8 +308,8 @@ date. If needed you can do it by hand:
 
 1. Open Field › Coverage › **Review** and select the approved plan.
 2. Click **Generate visits** (available from the start date; before that it says
-   **Activation starts on the effective date.**).
-3. You see **Planned visits reconciled.** and the plan becomes **Active**. Clicking again
+   **Starts on the start date.**).
+3. You see **Planned visits updated.** and the plan becomes **Active**. Clicking again
    never creates duplicates.
 4. Check the **Visits** tab for the planned visits.
 
@@ -642,7 +642,7 @@ See Field › Coverage › **Standards** for the exact list and targets.
 | **Incomplete**  | The day closed with planned stops not done.                            |
 | **No calls**    | The day closed without any check-in.                                   |
 
-**Flags** shows counts of **to review** (location to decide), **out of order**, **late sync**
+**Flags** shows counts of **to review** (location to decide), **out of order**, **sent late**
 (sent after the 10:00 PM close, or long after capture) and **unplanned**.
 
 The expected start (9:00 AM) and idle time (90 minutes) are provisional settings, not
@@ -729,7 +729,7 @@ Inside a Work-With session, under **Trainer forms**:
 ### 16.3 Talk Sheet
 
 1. Open Field › Supervision › **Talk Sheet**.
-2. Read **Partners**, **Open items**, **Overdue** and **Root-cause review**.
+2. Read **Partners**, **Open items**, **Overdue** and **Cause review**.
 3. Under **My Talk Sheets** choose the **Partner** and **Meeting date**, click
    **Add talk sheet**.
 4. Click **Add gap or issue** for each item: the gap, agreement, corrective action, who is

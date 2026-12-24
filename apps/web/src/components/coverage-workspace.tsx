@@ -107,7 +107,7 @@ function ScopedPlanPicker({
     <div className="grid gap-3">
       <FormField label="Plan">
         <select
-          aria-label="Scoped coverage plan"
+          aria-label="Coverage plan"
           className="h-10 w-full"
           value={selected?.id ?? ""}
           onChange={(event) => {
@@ -393,7 +393,7 @@ export function SalesForcePanels() {
               </div>
               {needsPlan && (
                 <div className="w-[320px] max-w-full">
-                  <PanelErrorBoundary key={month} label="Scoped plan picker">
+                  <PanelErrorBoundary key={month} label="Choose plan">
                     <ScopedPlanPicker
                       key={month}
                       month={month}

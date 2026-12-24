@@ -44,9 +44,9 @@ export function ClaimEvidencePreview({
           </p>
           {e.snapshot?.quantityBase != null ? (
             <p className="text-sm">
-              {e.snapshot.quantityBase} source base units
+              {e.snapshot.quantityBase} pieces
               {e.snapshot.unitsPerUom
-                ? ` · ${e.snapshot.unitsPerUom} base units per ${e.snapshot.uom}`
+                ? ` · ${e.snapshot.unitsPerUom} pieces per ${e.snapshot.uom}`
                 : ""}
             </p>
           ) : null}

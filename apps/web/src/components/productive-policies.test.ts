@@ -55,6 +55,6 @@ describe("F-208 published productive-call policy registry", () => {
     const empty = renderToStaticMarkup(
       createElement(ProductivePolicyList, { policies: [] }),
     );
-    expect(empty).toContain("provisional beta definition");
+    expect(empty).toContain("Using the sample rule");
   });
 });

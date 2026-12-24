@@ -144,7 +144,7 @@ export function CoverageExport({ planId }: { planId: Id<"coveragePlans"> }) {
             Prepare print
           </Button>
         </div>
-        {busy && <p>Loading all scoped pages…</p>}
+        {busy && <p>Loading all pages…</p>}
         {error && <p role="alert">{error}</p>}
         {printData && <CoveragePrint {...printData} />}
       </div>

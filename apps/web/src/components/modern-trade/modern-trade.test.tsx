@@ -331,7 +331,7 @@ describe("WEB-143 account setup saves say what changed", () => {
     expect(
       savedVersionText("SAMPLE-CHAIN-B export mapping", "2026-11-20"),
     ).toBe(
-      "Saved. The new SAMPLE-CHAIN-B export mapping applies from Nov 20, 2026; the previous version ends then.",
+      "Saved. The new SAMPLE-CHAIN-B export mapping applies from Nov 20, 2026; the old one ends then.",
     );
   });
 });

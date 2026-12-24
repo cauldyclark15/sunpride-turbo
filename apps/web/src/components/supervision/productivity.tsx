@@ -344,9 +344,8 @@ export function ProductivityView({
         any one listed activity was recorded. Conversion counts calls where an
         order was written for that store the same day. Missed calls are planned
         stops not visited by the 10 PM close. Exceptions are visits outside the
-        store radius, out of route order or unplanned. These definitions are
-        provisional until Sunpride signs them off; do not use them for pay or
-        discipline.
+        store radius, out of route order or unplanned. Draft rules: do not use
+        for pay or discipline.
       </p>
     </div>
   );

@@ -433,7 +433,7 @@ export function DormancyPanel({
               ["Fallback days", (p) => p.fallbackCycleDays],
               ["Source", (p) => p.sourceRef],
               ["Prepared by", (p) => p.author, true],
-              ["Effective", (p) => p.from, "date"],
+              ["Starts", (p) => p.from, "date"],
               ["Ends", (p) => p.to, "date"],
               ["Next step", () => "Review configured rule"],
             ]}
@@ -503,7 +503,7 @@ export function DormancyPanel({
                 />
               </label>
               <label className="grid gap-1 text-sm">
-                Effective from
+                Start date
                 <input
                   type="date"
                   required

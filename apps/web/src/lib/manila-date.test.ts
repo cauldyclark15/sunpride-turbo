@@ -36,7 +36,7 @@ describe("Asia/Manila date-only conversion", () => {
         manilaDateToUtcMs(today),
       );
       expect(() => todayOrFutureManilaDateToUtcMs(yesterday)).toThrow(
-        "Choose today or a future effective date.",
+        "Choose today or a later date.",
       );
       expect(todayOrFutureManilaDateToUtcMs("2099-01-01")).toBe(
         manilaDateToUtcMs("2099-01-01"),
@@ -54,11 +54,11 @@ describe("Asia/Manila date-only conversion", () => {
       manilaDateToUtcMs("2026-11-19"),
     );
     expect(() => futureManilaDateToUtcMs("2026-11-18")).toThrow(
-      "Choose today or a future effective date.",
+      "Choose today or a later date.",
     );
     vi.restoreAllMocks();
     expect(() => futureManilaDateToUtcMs("2020-01-01")).toThrow(
-      "Choose today or a future effective date.",
+      "Choose today or a later date.",
     );
     expect(futureManilaDateToUtcMs("2099-01-01")).toBe(
       manilaDateToUtcMs("2099-01-01"),

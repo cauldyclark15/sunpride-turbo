@@ -119,7 +119,7 @@ export function TeamFields({ team, units }: { team?: Team; units: Unit[] }) {
         )}
         <p className="text-sm text-muted">
           Active people in the team's branch. The supervisor sees its members in
-          My team only from the effective date.
+          My team only from the start date.
         </p>
       </div>
     </>

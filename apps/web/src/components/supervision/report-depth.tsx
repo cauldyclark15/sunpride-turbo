@@ -226,7 +226,7 @@ export function MyTeamView({
         </p>
       </div>
       {report.rows.length === 0 ? (
-        <p>No active people in this scope. Assign a team in Setup.</p>
+        <p>No one here yet. Assign a team in Setup.</p>
       ) : (
         <DataTable
           id="team-priorities"

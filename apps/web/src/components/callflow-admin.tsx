@@ -250,7 +250,7 @@ export function CallFlowAdmin() {
             />
           </label>
           <label>
-            Effective from (local time)
+            Start date and time
             <input
               type="datetime-local"
               name="effectiveFrom"
@@ -516,7 +516,7 @@ export function CallFlowAdmin() {
             />
           </label>
           <label>
-            Effective from
+            Start date
             <input
               name="effectiveFrom"
               type="datetime-local"
@@ -633,7 +633,7 @@ export function CallFlowAdmin() {
             </label>
           ))}
           <label>
-            Effective from
+            Start date
             <input
               className={input}
               name="effectiveFrom"
@@ -703,7 +703,7 @@ export function CallFlowAdmin() {
             <input name="label" className={input} required maxLength={100} />
           </label>
           <label>
-            Effective from
+            Start date
             <input
               name="effectiveFrom"
               className={input}
@@ -774,7 +774,7 @@ export function CallFlowReport() {
                       {call.state === "open"
                         ? "In progress"
                         : call.state === "interrupted"
-                          ? "Missing checkout — reconcile"
+                          ? "No check-out — check"
                           : "Closed"}
                       {call.reason ? ` · ${call.reason}` : ""}
                       {call.zeroSaleReason
@@ -806,7 +806,7 @@ export function CallFlowReport() {
 }
 
 /** FLD-176: a call left open on the server (its End was refused) blocks the person's next Start. A supervisor
- * closes it with a reason; the server marks it "Missing checkout — reconcile", never inventing an End, and audits it. */
+ * closes it with a reason; the server marks it "No check-out — check", never inventing an End, and audits it. */
 function CloseStuckCall({
   callId,
   onClosed,
@@ -925,7 +925,7 @@ export function CallFlowReviews() {
       {!result.data ? (
         <p>Loading call exceptions…</p>
       ) : result.data.items.length === 0 ? (
-        <p>No pending call exceptions in your current scope.</p>
+        <p>No calls waiting.</p>
       ) : (
         result.data.items.map((row) => (
           <article

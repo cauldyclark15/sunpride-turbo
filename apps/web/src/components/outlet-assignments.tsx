@@ -338,7 +338,7 @@ export function OutletAssignments() {
                       (r) => (r.effectiveTo ? "Ended" : "Current"),
                       true,
                     ],
-                    ["Effective", (r) => r.effectiveFrom, "date"],
+                    ["Starts", (r) => r.effectiveFrom, "date"],
                     ["Ends", (r) => r.effectiveTo, "date"],
                     ["Changed by", (r) => r.actorName ?? "Office user", true],
                     ["Reason", (r) => r.reason],
@@ -369,7 +369,7 @@ export function OutletAssignments() {
                     ["Store", (r) => r.outletName ?? "Store unavailable"],
                     ["Route", (r) => r.routeName, true],
                     ["Sequence", (r) => r.sequence],
-                    ["Effective", (r) => r.effectiveFrom, "date"],
+                    ["Starts", (r) => r.effectiveFrom, "date"],
                     ["Next step", () => "Review store assignment"],
                   ]}
                 />
@@ -483,7 +483,7 @@ export function OutletAssignments() {
                   <FormField label="Starting sequence">
                     <input name="sequence" type="number" min="1" />
                   </FormField>
-                  <FormField label="Effective date">
+                  <FormField label="Start date">
                     <input name="effectiveDate" type="date" required />
                   </FormField>
                   <FormField label="Reason">

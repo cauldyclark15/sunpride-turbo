@@ -37,7 +37,7 @@ export function capacityLabel(capacity: ApprovalCapacity) {
     ? "Direct supervisor"
     : capacity === "backup"
       ? "Backup approver (supervisor away)"
-      : "Scoped approver (no supervisor recorded)";
+      : "Area approver (no supervisor)";
 }
 
 const MONTHS = [

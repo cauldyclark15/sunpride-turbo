@@ -30,8 +30,7 @@ export function reorderEnrollment(
   if (field) copy.splice(to, 0, field);
   return copy;
 }
-export const ENROLLMENT_SAVED =
-  "Enrollment form saved. On the Field app, sync once to download the changes.";
+export const ENROLLMENT_SAVED = "Saved. On the Field app, tap Refresh.";
 export function EnrollmentFormAdmin() {
   const { can } = usePermissions();
   // SP-0229: the saved message lives here, so the editor reloading with the new revision keeps it.

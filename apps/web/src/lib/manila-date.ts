@@ -30,8 +30,7 @@ export function todayOrFutureManilaDateToUtcMs(value: string): number {
   const today = manilaDateToUtcMs(
     new Date(Date.now() + MANILA_OFFSET_MS).toISOString().slice(0, 10),
   );
-  if (instant < today)
-    throw new Error("Choose today or a future effective date.");
+  if (instant < today) throw new Error("Choose today or a later date.");
   return instant;
 }
 

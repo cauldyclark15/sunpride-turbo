@@ -154,7 +154,7 @@ export function TradeTerms({
                     ))}
                   </select>
                 </Field>
-                <Field label="Effective from · Manila">
+                <Field label="Start date">
                   <input
                     type="date"
                     name="from"
@@ -162,7 +162,7 @@ export function TradeTerms({
                     required
                   />
                 </Field>
-                <Field label="Effective until · optional">
+                <Field label="End date · optional">
                   <input type="date" name="to" className={inputClass} />
                 </Field>
                 <Field label="Contract source document · optional, up to 450 KB">
@@ -494,7 +494,7 @@ export function TradeTerms({
                       });
                     }}
                   >
-                    <Field label="Effective until · future Manila date">
+                    <Field label="End date · after today">
                       <input
                         name="end"
                         type="date"

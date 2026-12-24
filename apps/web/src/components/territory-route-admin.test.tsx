@@ -815,7 +815,7 @@ describe("unmounted territory and route administration", () => {
         form({ ...values, effectiveDate: "2026-11-18" }),
         actions,
       ),
-    ).rejects.toThrow("Choose today or a future effective date.");
+    ).rejects.toThrow("Choose today or a later date.");
     await expect(
       performTerritoryAction(
         "create",
@@ -829,7 +829,7 @@ describe("unmounted territory and route administration", () => {
         form({ ...values, endDate: "2026-11-18" }),
         actions,
       ),
-    ).rejects.toThrow("Choose today or a future effective date.");
+    ).rejects.toThrow("Choose today or a later date.");
     expect(actions.create).not.toHaveBeenCalled();
     // Loosened (jc): every territory action may take effect today.
     for (const action of ["transfer", "assign", "end", "deactivate"] as const)
