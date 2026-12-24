@@ -80,6 +80,31 @@ describe("Territories and routes guide matches current setup (SP-0212)", () => {
     );
   });
 
+  it("opens details by name and the edit form by Edit, as the lists do", () => {
+    expect(source).toContain("click its **name** in the list");
+    expect(source).toContain("click **Edit** at the far right of its row");
+    expect(source).not.toMatch(
+      /> Edit > |with \*\*Edit\*\*|\*\*Edit\*\*, then \*\*Add/,
+    );
+    for (const form of [territory, route]) {
+      // Row click only shows the details; the row's Edit button opens the form.
+      expect(form).toMatch(
+        /onRow=\{\(r\) => \{\s*setSelected\(r\._id\);\s*setAction\(null\);/,
+      );
+      expect(form).toMatch(/setSelected\(r\._id\);\s*setAction\("edit"\);/);
+      expect(form).toContain('assign: "Add salesperson"');
+    }
+    for (const label of [
+      "Edit territory",
+      "Remove territory",
+      "Edit route",
+      "Remove route",
+    ]) {
+      expect(source).toContain(`**${label}**`);
+      expect(territory + route).toContain(`"${label}"`);
+    }
+  });
+
   it("retains all requested setup topics and continuous steps with current pictures", () => {
     for (const term of [
       "Owning branch",
@@ -95,9 +120,9 @@ describe("Territories and routes guide matches current setup (SP-0212)", () => {
     ])
       expect(source).toContain(term);
     const steps = [...source.matchAll(/^(\d+)\. /gm)].map((m) => Number(m[1]));
-    expect(steps).toEqual(Array.from({ length: 38 }, (_, i) => i + 1));
+    expect(steps).toEqual(Array.from({ length: 43 }, (_, i) => i + 1));
     const images = [...source.matchAll(/!\[[^\]]+\]\(([^\s)]+)/g)];
-    expect(images).toHaveLength(7);
+    expect(images).toHaveLength(15);
     for (const [, image] of images) {
       const bytes = readFileSync(new URL(`docs/guides/site/md/${image}`, root));
       expect(bytes.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
