@@ -13,6 +13,6 @@ resources:
   - 70-backup.yaml
 images:
   - {name: cauldyclark15/sunpride-api, newTag: "a24fd7582769c6c5ab9d00d276728408982e0f65"}
-  - {name: cauldyclark15/sunpride-web, newTag: "a24fd7582769c6c5ab9d00d276728408982e0f65"}
+  - {name: cauldyclark15/sunpride-web, newTag: "b96a2b2206e52db945b266c0e70d9276b0f61f3b"}
   - {name: cauldyclark15/sunpride-sap-mock, newTag: "1953a5c1fb"}
   - {name: cauldyclark15/sunpride-docs, newTag: "42c3ee65a2"}
