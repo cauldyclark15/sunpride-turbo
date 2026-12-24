@@ -9,6 +9,7 @@ import { SetupTable, setupColumn } from "./list-page/setup-table";
 import { readSetupRows } from "./list-page/setup-reader";
 import { useSetupParam } from "./master-data/location";
 import { setTableLocation } from "./list-page/table-location";
+import { CustomerRecordDrawer } from "./customers/customer-record-drawer";
 
 const button =
   "min-h-11 rounded-lg border border-border px-3 py-2 text-sm disabled:opacity-50";
@@ -44,6 +45,7 @@ export function CustomerGroupsAdmin() {
   const [editing, setEditing] = useState<CustomerGroup>();
   const [showForm, setShowForm] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [openStore, setOpenStore] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [linkReason, setLinkReason] = useState("");
@@ -321,9 +323,7 @@ export function CustomerGroupsAdmin() {
                   columns={storeColumns}
                   load={(signal) => readSetupRows("outlets/list", {}, signal)}
                   scope={JSON.stringify(permissions)}
-                  rowHref={(r) =>
-                    `/customers?edit=${encodeURIComponent(r._id)}`
-                  }
+                  onRow={(r) => setOpenStore(r._id)}
                   bulkActions={
                     canManage && !busy
                       ? [
@@ -360,6 +360,7 @@ export function CustomerGroupsAdmin() {
         )}
         {error && <p role="alert">{error}</p>}
         {notice && <p role="status">{notice}</p>}
+        <CustomerRecordDrawer customerId={openStore} onClose={setOpenStore} />
       </div>
     </Card>
   );

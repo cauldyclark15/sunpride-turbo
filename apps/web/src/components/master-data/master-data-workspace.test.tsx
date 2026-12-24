@@ -119,7 +119,7 @@ describe("master data using the real API hooks", () => {
     expect(html).toContain("25,000.00");
     expect(html.replace(/<[^>]*>/g, "")).not.toContain("private-customer-id");
   });
-  it("shows store scope names, explicit missing credit and a link to its setup", () => {
+  it("shows store scope names, explicit missing credit and an Edit button that stays on the list", () => {
     const store = storeWith("outlets/list", {
       page: [
         {
@@ -139,7 +139,9 @@ describe("master data using the real API hooks", () => {
       <MasterDataWorkspace initialSection="outlets" />,
     );
     expect(html).toContain("South Cebu");
-    expect(html).toContain('href="/customers?edit=store-selection"');
+    // Edit opens over the list, so Close comes back to the same search.
+    expect(html).toContain('aria-label="Edit Sample store"');
+    expect(html).not.toContain("/customers?edit=");
     expect(html).not.toContain("Add store");
     expect(html).not.toContain(">store-selection<");
   });

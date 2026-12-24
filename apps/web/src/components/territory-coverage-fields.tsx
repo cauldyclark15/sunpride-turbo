@@ -5,6 +5,7 @@ import Link from "next/link";
 import { FormField } from "@sunpride/ui";
 import { useQuery } from "./master-data/api";
 import { SetupRecords } from "./list-page/setup-records";
+import { CustomerRecordDrawer } from "./customers/customer-record-drawer";
 import { readSetupRows, readSetupValue } from "./list-page/setup-reader";
 import type { Coverage, CoverageInput, ReadMap } from "./master-data/model";
 
@@ -235,6 +236,7 @@ export function storeListArgs(
 export function TerritoryStores({ territoryId }: { territoryId: string }) {
   const listId = useId();
   const [showStores, setShowStores] = useState(true);
+  const [openStore, setOpenStore] = useState<string | null>(null);
   const stores = useQuery("outlets/list", {
     territoryId,
     status: "active",
@@ -277,10 +279,11 @@ export function TerritoryStores({ territoryId }: { territoryId: string }) {
               ["Address", (r) => r.address],
               ["Next step", () => "Review customer"],
             ]}
-            rowHref={(r) => `/customers?edit=${r._id}`}
+            onRow={(r) => setOpenStore(r._id)}
           />
         </div>
       </div>
+      <CustomerRecordDrawer customerId={openStore} onClose={setOpenStore} />
     </section>
   );
 }

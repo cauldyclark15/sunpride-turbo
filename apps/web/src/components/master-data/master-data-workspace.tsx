@@ -19,6 +19,7 @@ import { collectTablePages } from "../list-page/table-model";
 import { apiFetch } from "../../lib/api";
 import { orgQueryParams } from "./api";
 import { Drawer } from "../cockpit/kit/drawer";
+import { CustomerRecordDrawer } from "../customers/customer-record-drawer";
 
 type Kind = "products" | "customers" | "outlets";
 type Row = {
@@ -95,6 +96,7 @@ export function MasterDataWorkspace({
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [openStore, setOpenStore] = useState<string | null>(null);
   const permissions = useOrgQuery("org/permissions", {});
   const canReviewPrices =
     (permissions?.capabilities.includes("masterdata.manage") ?? false) &&
@@ -323,13 +325,14 @@ export function MasterDataWorkspace({
   const rowEnd =
     kind === "outlets"
       ? (r: Row) => (
-          <Link
+          <button
+            type="button"
             className={editClass}
-            href={`/customers?edit=${encodeURIComponent(r.id)}`}
+            onClick={() => setOpenStore(r.id)}
             aria-label={`Edit ${r.name}`}
           >
             Edit
-          </Link>
+          </button>
         )
       : canEdit
         ? (r: Row) =>
@@ -690,6 +693,7 @@ export function MasterDataWorkspace({
         </p>
       ) : null}
       {message ? <p role="status">{message}</p> : null}
+      <CustomerRecordDrawer customerId={openStore} onClose={setOpenStore} />
     </div>
   );
 }

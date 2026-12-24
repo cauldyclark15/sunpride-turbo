@@ -152,7 +152,8 @@ describe("SP-0222 territory coverage", () => {
     );
     const html = render(store, <TerritoryStores territoryId="t" />);
     expect(html).toContain("SAMPLE Store");
-    expect(html).toContain('href="/customers?edit=s"');
+    // Opens over the list, so Close comes back to the same territory.
+    expect(html).not.toContain("/customers?edit=");
     expect(html).toContain('data-table-id="territory-stores"');
   });
   it("offers the group master with searchable stores and does not confuse it with SAP classifications", () => {
