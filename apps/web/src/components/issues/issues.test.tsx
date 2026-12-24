@@ -542,14 +542,14 @@ describe("issue board and list", () => {
       title: `Row ${index}`,
       number: index + 1,
     }));
-    const html = render(<IssuesList issues={rows} />);
+    const html = render(<IssuesList issues={rows} load={async () => rows} />);
     expect(html).toContain('data-table-id="issues"');
     expect(html).toContain("1–50 of 51");
     expect(html).toContain("Download");
     expect(html).not.toContain("Row 50");
   });
   it("renders an empty list", () => {
-    const html = render(<IssuesList issues={[]} />);
+    const html = render(<IssuesList issues={[]} load={async () => []} />);
     expect(html).toContain("0 issues");
   });
   it("renders filters, summary and the create action", () => {
@@ -683,6 +683,7 @@ describe("issue board and list", () => {
       assigneeId: "unassigned",
       reporterId: "ana",
       milestone: "Launch",
+      every: "true",
     });
   });
   it("notices truncated results and hides the create action for readers", () => {
@@ -1083,7 +1084,7 @@ describe("interaction contracts", () => {
     }));
     state.tableSearch = "";
     state.tableUpdates = [];
-    render(<IssuesList issues={rows} />);
+    render(<IssuesList issues={rows} load={async () => rows} />);
     const next = state.elements.find(
       (element) =>
         element.type === "button" && element.props.children === "Next",
@@ -1091,7 +1092,7 @@ describe("interaction contracts", () => {
     (next.props.onClick as () => void)();
     expect(state.tableUpdates).toEqual([{ issues_page: "2" }]);
     state.tableSearch = "issues_page=2";
-    const html = render(<IssuesList issues={rows} />);
+    const html = render(<IssuesList issues={rows} load={async () => rows} />);
     state.tableSearch = "";
     expect(html).toContain("Row 50");
     expect(html).not.toContain("Row 49");

@@ -266,6 +266,7 @@ function SelectedView({
       >
         <DataTable
           id="per-diem-days"
+          truncated={selected.truncated}
           noun="day"
           rows={days}
           columns={dayColumns}
@@ -284,6 +285,7 @@ function SelectedView({
       >
         <DataTable
           id="per-diem-exceptions"
+          truncated={selected.truncated}
           noun="call"
           rows={exceptions}
           columns={itemColumns}
@@ -413,6 +415,7 @@ export function PerDiemView({
           >
             <DataTable
               id="per-diem-people"
+              truncated={data.truncated}
               noun="person"
               many="people"
               rows={people}

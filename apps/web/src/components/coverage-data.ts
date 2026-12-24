@@ -1,6 +1,7 @@
 "use client";
 import { useRef } from "react";
 import { apiFetch, useApi, useLive, useMutate } from "../lib/api";
+import { collectTablePages } from "./list-page/table-model";
 import type {
   Endpoint,
   FunctionArgs,
@@ -18,6 +19,42 @@ export function useCoverageQuery<T extends Endpoint<unknown, unknown>>(
       apiFetch(ref.path, { query: { input: JSON.stringify(args) }, signal }),
   );
   useLive(skipped ? null : ["coverage"], [["coverage"]]);
+  if (query.error) throw query.error;
+  return query.data;
+}
+/** Every page of a paged coverage read, so the table holds the whole list. */
+export function useCoverageAll<Row>(
+  ref: { name: string; path: string },
+  args: object,
+) {
+  const query = useApi<Row[]>(
+    ["coverage", ref.name, "all", JSON.stringify(args)],
+    ({ signal }) =>
+      collectTablePages(
+        async (cursor) => {
+          const result = await apiFetch<{
+            page: Row[];
+            isDone: boolean;
+            continueCursor: string;
+          }>(ref.path, {
+            query: {
+              input: JSON.stringify({
+                ...args,
+                paginationOpts: { numItems: 100, cursor },
+              }),
+            },
+            signal,
+          });
+          return {
+            rows: result.page,
+            next: result.isDone ? null : result.continueCursor,
+          };
+        },
+        (row) => (row as { outletId: string }).outletId,
+        signal,
+      ),
+  );
+  useLive(["coverage"], [["coverage"]]);
   if (query.error) throw query.error;
   return query.data;
 }

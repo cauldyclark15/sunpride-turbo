@@ -331,6 +331,7 @@ export function ProductivityView({
         >
           <DataTable
             id="productivity"
+            truncated={roster.truncated}
             noun="person"
             many="people"
             rows={sortRows(rows, sort)}

@@ -503,6 +503,7 @@ export function IntegrationWorkspace() {
             <div>
               <DataTable
                 id="sap-source-records"
+                truncated={replicas.data?.truncated}
                 noun="record"
                 rows={(replicas.data?.rows ?? []).map((r, i) => ({
                   ...r,

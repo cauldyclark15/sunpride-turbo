@@ -797,6 +797,14 @@ describe("backup and agent API", () => {
     expect(b.issues.length).toBe(500);
     expect(b.counts.draft).toBe(510);
     expect(b.truncated).toBe(true);
+    // The list and its Download ask for every match, not the board's first 500.
+    const every = (await get("board?milestone=bound-fixture&every=true")).body;
+    expect(every.issues.length).toBe(510);
+    expect(every.truncated).toBe(false);
+    const mine = (await get("board?every=true", "sales")).body.issues;
+    expect(
+      mine.every((/** @type {any} */ i) => i.reporterId === users.sales.id),
+    ).toBe(true);
     expect(
       b.issues.some((/** @type {any} */ i) => i.reporterId === reporter.id),
     ).toBe(false);

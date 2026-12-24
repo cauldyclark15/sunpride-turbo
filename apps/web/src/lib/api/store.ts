@@ -143,7 +143,12 @@ export class ApiStore {
    */
   fetch(
     hash: string,
-    options: { force?: boolean; fetcher?: Fetcher<unknown> } = {},
+    options: {
+      force?: boolean;
+      fetcher?: Fetcher<unknown>;
+      /** Keep `isFetching` as it is, so the page on screen is not swapped out. */
+      quiet?: boolean;
+    } = {},
   ): Promise<void> {
     const entry = this.ensure(hash);
     if (entry.inFlight && !options.force) return entry.inFlight.promise;
@@ -155,7 +160,8 @@ export class ApiStore {
     const epoch = this.epochValue;
     const controller = new AbortController();
     const startedAt = this.now();
-    this.setSnapshot(entry, { ...entry.snapshot, isFetching: true });
+    if (!options.quiet)
+      this.setSnapshot(entry, { ...entry.snapshot, isFetching: true });
 
     const current = () =>
       this.entries.get(hash) === entry &&
@@ -244,6 +250,24 @@ export class ApiStore {
         .filter((hash) => this.entries.get(hash)?.stale)
         .map((hash) => this.fetch(hash, { force: true })),
     ).then(() => undefined);
+  }
+
+  /**
+   * Re-reads everything on screen now, for actions that must not act on a
+   * cached copy. Throws when something shown can no longer be read.
+   */
+  async revalidate(): Promise<void> {
+    const shown = [...this.entries].filter(
+      ([, e]) => e.listeners.size > 0 && e.snapshot.status === "success",
+    );
+    await Promise.all(
+      shown.map(([hash]) => this.fetch(hash, { force: true, quiet: true })),
+    );
+    // A live update may have replaced our request; wait for the newest one.
+    for (const [, entry] of shown)
+      while (entry.inFlight) await entry.inFlight.promise;
+    const failed = shown.find(([, entry]) => entry.snapshot.error);
+    if (failed) throw failed[1].snapshot.error;
   }
 
   /** Writes data for a key directly (seeding, optimistic UI is not supported). */

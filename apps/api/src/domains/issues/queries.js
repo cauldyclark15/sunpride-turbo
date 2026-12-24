@@ -134,8 +134,13 @@ export async function board(db, filters, actor, agent = false) {
     matching.sort(
       (/** @type {any} */ a, /** @type {any} */ b) => a.number - b.number,
     );
-  const limit = agent ? Number(filters.limit ?? 100) : C.ISSUE_BOARD_LIMIT;
-  if (!Number.isInteger(limit) || limit < 1 || limit > 500)
+  const limit = agent
+    ? Number(filters.limit ?? 100)
+    : // The list and its download need every match; only the board is capped.
+      filters.every === "true"
+      ? matching.length
+      : C.ISSUE_BOARD_LIMIT;
+  if (agent && (!Number.isInteger(limit) || limit < 1 || limit > 500))
     throw invalid("Limit must be between 1 and 500");
   const issues = matching.slice(0, limit).map((/** @type {any} */ r) => ({
     ...issueDto(r),

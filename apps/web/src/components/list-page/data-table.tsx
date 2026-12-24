@@ -4,6 +4,8 @@ import { isValidElement, type ReactNode } from "react";
 import type { ReportColumn } from "../../lib/report-csv";
 import type { ListColumn } from "./list-page";
 import { RecordTable, type RecordFilter } from "./record-table";
+import type { ActiveFilter } from "./table-model";
+import { useFreshRows } from "./fresh-rows";
 
 export type DataColumn<Row> = {
   key: string;
@@ -53,20 +55,32 @@ export function DataTable<Row extends { id: string }>({
   rowHref,
   totals,
   downloadColumns,
+  truncated,
+  externalFilters,
+  onClearExternal,
 }: {
   id: string;
   noun: string;
   many?: string;
   columns: DataColumn<Row>[];
   rows: Row[];
-  /** A fresh read for downloads; without one the live list on screen is used. */
-  load?: (signal: AbortSignal) => Promise<Row[]>;
+  /**
+   * A fresh, complete read for downloads. Without one, everything on screen is
+   * read again first, so only pass rows that are the whole list.
+   */
+  load?: (signal: AbortSignal, scope: "all" | "filtered") => Promise<Row[]>;
   onRow?: (row: Row) => void;
   rowHref?: (row: Row) => string;
   totals?: ReactNode;
   /** When a file must carry more than the screen (report date, filters). */
   downloadColumns?: ReportColumn<Row>[];
+  /** The server cut this list short: refuse to download it as if complete. */
+  truncated?: boolean;
+  /** Filters the page applies itself, shown as tags beside the table's own. */
+  externalFilters?: ActiveFilter[];
+  onClearExternal?: () => void;
 }) {
+  const reread = useFreshRows(rows, truncated);
   const adapted: ListColumn<Row>[] = columns.map((column) => {
     if (column.label === "") return { ...column, actions: true };
     return {
@@ -90,7 +104,9 @@ export function DataTable<Row extends { id: string }>({
         columns={adapted}
         rowKey={(row) => row.id}
         filters={filters}
-        load={load ?? (async () => rows)}
+        load={load ?? reread}
+        externalFilters={externalFilters}
+        onClearExternal={onClearExternal}
         onRow={onRow ? (row) => onRow(row) : undefined}
         rowHref={rowHref}
         totals={totals}

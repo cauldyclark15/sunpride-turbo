@@ -3,7 +3,7 @@ import { useUrlTab } from "../../lib/use-url-tab";
 import { formatDate } from "../../lib/format";
 import { Button, Tooltip } from "@heroui/react";
 import { useIssueQuery, useIssueCommand } from "./data";
-import { useLive } from "../../lib/api";
+import { useLive, apiFetch } from "../../lib/api";
 import type { IssueBoard, IssueAssignee, IssueReporter } from "./model";
 import { Notice, WorkspaceIcon } from "@sunpride/ui";
 
@@ -46,25 +46,36 @@ export function IssuesPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const search = useDeferredValue(filters.search.trim());
+  const params = {
+    archived: filters.archived,
+    proof: filters.proof || undefined,
+    attention: filters.attention || undefined,
+    search: search || undefined,
+    area: filters.area || undefined,
+    status: (filters.status || undefined) as IssueStatus | undefined,
+    priority: (filters.priority || undefined) as IssuePriority | undefined,
+    assigneeId: (filters.assignee || undefined) as
+      string | "unassigned" | undefined,
+    reporterId: filters.reporter || undefined,
+    milestone: filters.milestone || undefined,
+  };
+  // The list shows and downloads every match; the board keeps its display cap.
+  const listed = view === "list" || filters.archived;
   const query = useIssueQuery<IssueBoard>(
     "board",
-    canRead
-      ? {
-          archived: filters.archived,
-          proof: filters.proof || undefined,
-          attention: filters.attention || undefined,
-          search: search || undefined,
-          area: filters.area || undefined,
-          status: (filters.status || undefined) as IssueStatus | undefined,
-          priority: (filters.priority || undefined) as
-            IssuePriority | undefined,
-          assigneeId: (filters.assignee || undefined) as
-            string | "unassigned" | undefined,
-          reporterId: filters.reporter || undefined,
-          milestone: filters.milestone || undefined,
-        }
-      : null,
+    canRead ? { ...params, every: listed ? "true" : undefined } : null,
   );
+  /** A fresh, complete and permission-checked read for the list's Download. */
+  async function readIssues(signal: AbortSignal, scope: "all" | "filtered") {
+    const board = await apiFetch<IssueBoard>("/api/v1/issues/board", {
+      query: {
+        ...(scope === "all" ? { archived: filters.archived } : params),
+        every: "true",
+      },
+      signal,
+    });
+    return board.issues;
+  }
   const result = query.data;
   const assigneesQuery = useIssueQuery<IssueAssignee[]>(
     "assignees",
@@ -117,6 +128,37 @@ export function IssuesPage() {
   function filter(key: keyof typeof initialFilters, value: string | boolean) {
     setFilters((current) => ({ ...current, [key]: value }));
   }
+  const person = (
+    list: { _id: string; name: string }[] | undefined,
+    id: string,
+  ) => list?.find((p) => p._id === id)?.name ?? id;
+  const pageFilters = (
+    [
+      ["search", "Search", filters.search.trim()],
+      ["area", "Area", filters.area],
+      [
+        "status",
+        "Status",
+        ISSUE_STATUS_LABELS[filters.status as IssueStatus] ?? filters.status,
+      ],
+      ["priority", "Priority", filters.priority],
+      [
+        "assignee",
+        "Assignee",
+        filters.assignee === "unassigned"
+          ? "Unassigned"
+          : person(assignees, filters.assignee),
+      ],
+      ["reporter", "Reporter", person(reportersQuery.data, filters.reporter)],
+      ["milestone", "Milestone", filters.milestone],
+      ["proof", "How to test", filters.proof && "Chosen"],
+      ["attention", "Needs attention", filters.attention],
+    ] as const
+  ).flatMap(([key, label, value]) =>
+    filters[key]
+      ? [{ key, label: `${label}: ${value}`, clear: () => filter(key, "") }]
+      : [],
+  );
   return (
     <div className="grid min-w-0 gap-4">
       <IssuesHeader
@@ -459,6 +501,11 @@ export function IssuesPage() {
         <IssuesList
           key={JSON.stringify({ ...filters, search })}
           issues={result.issues}
+          load={readIssues}
+          externalFilters={pageFilters}
+          onClearExternal={() =>
+            setFilters({ ...initialFilters, archived: filters.archived })
+          }
         />
       )}
     </div>

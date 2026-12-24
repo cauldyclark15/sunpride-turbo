@@ -1,10 +1,9 @@
 "use client";
 
-import { Button } from "@heroui/react";
 import { Card, StatusPill, WorkspaceIcon } from "@sunpride/ui";
 import { api } from "./coverage-model";
 import type { Id } from "./coverage-model";
-import { useCoverageQuery } from "./coverage-data";
+import { useCoverageAll } from "./coverage-data";
 import { useEffect, useRef, useState } from "react";
 import { DataTable } from "./list-page/data-table";
 import "leaflet/dist/leaflet.css";
@@ -99,18 +98,16 @@ function TileMap({ rows }: { rows: PinRow[] }) {
   );
 }
 export function CoverageMapView({ planId }: { planId: Id<"coveragePlans"> }) {
-  const [cursor, setCursor] = useState<string | null>(null);
   const [territoryId, setTerritoryId] = useState<
     Id<"territories"> | undefined
   >();
   const [routeId, setRouteId] = useState<Id<"routes"> | undefined>();
-  const result = useCoverageQuery(api.coverage.map.forPlan, {
+  const result = useCoverageAll<PinRow>(api.coverage.map.forPlan, {
     planId,
     territoryId,
     routeId,
-    paginationOpts: { numItems: 20, cursor },
   });
-  const rows = result?.page ?? [];
+  const rows = result ?? [];
   const options = useCoverageScopeOptions(planId);
   return (
     <Card label="Map" count={rows.length} icon={<WorkspaceIcon name="field" />}>
@@ -120,19 +117,15 @@ export function CoverageMapView({ planId }: { planId: Id<"coveragePlans"> }) {
             label="Territory"
             options={options?.territories ?? []}
             selected={territoryId ?? ""}
-            onSelect={(id) => {
-              setTerritoryId((id as Id<"territories">) || undefined);
-              setCursor(null);
-            }}
+            onSelect={(id) =>
+              setTerritoryId((id as Id<"territories">) || undefined)
+            }
           />
           <CoverageScopeSelect
             label="Route"
             options={options?.routes ?? []}
             selected={routeId ?? ""}
-            onSelect={(id) => {
-              setRouteId((id as Id<"routes">) || undefined);
-              setCursor(null);
-            }}
+            onSelect={(id) => setRouteId((id as Id<"routes">) || undefined)}
           />
         </div>
         {result === undefined ? (
@@ -205,15 +198,6 @@ export function CoverageMapView({ planId }: { planId: Id<"coveragePlans"> }) {
               />
             </div>
             {!rows.length && <p>No outlets here</p>}
-            {!result.isDone && (
-              <Button
-                variant="outline"
-                className="h-10"
-                onPress={() => setCursor(result.continueCursor)}
-              >
-                Next page
-              </Button>
-            )}
           </>
         )}
       </div>

@@ -1,5 +1,6 @@
 "use client";
 import { DataTable } from "../list-page/data-table";
+import type { ActiveFilter } from "../list-page/table-model";
 import { formatDateTime } from "../../lib/format";
 import { ISSUE_STATUS_LABELS } from "../../lib/issues";
 import type { IssueCard } from "./issue-access";
@@ -7,7 +8,22 @@ import { IssuePriorityPill, IssueStatusPill } from "./issue-pills";
 import { IssueTimestamp } from "./issue-timestamp";
 import { IssueTestSigns } from "./issue-test-signs";
 
-export function IssuesList({ issues }: { issues: IssueCard[] }) {
+export function IssuesList({
+  issues,
+  load,
+  externalFilters,
+  onClearExternal,
+}: {
+  issues: IssueCard[];
+  /** Fresh, complete read: every issue, or every issue matching the page filters. */
+  load: (
+    signal: AbortSignal,
+    scope: "all" | "filtered",
+  ) => Promise<IssueCard[]>;
+  externalFilters?: ActiveFilter[];
+  onClearExternal?: () => void;
+}) {
+  const withId = (issue: IssueCard) => ({ ...issue, id: issue._id });
   return (
     <section
       aria-label="Issue list"
@@ -16,7 +32,10 @@ export function IssuesList({ issues }: { issues: IssueCard[] }) {
       <DataTable
         id="issues"
         noun="issue"
-        rows={issues.map((issue) => ({ ...issue, id: issue._id }))}
+        rows={issues.map(withId)}
+        load={async (signal, scope) => (await load(signal, scope)).map(withId)}
+        externalFilters={externalFilters}
+        onClearExternal={onClearExternal}
         rowHref={(issue) => `/issues/${issue.number}`}
         columns={[
           {

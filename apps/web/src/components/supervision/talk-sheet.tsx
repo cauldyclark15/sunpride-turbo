@@ -225,6 +225,7 @@ export function TalkSheetRegisterView({
         {chains.length ? (
           <DataTable
             id="talk-partners"
+            truncated={data.truncated}
             noun="partner"
             rows={chains}
             columns={chainColumns}
@@ -243,6 +244,7 @@ export function TalkSheetRegisterView({
         {items.length ? (
           <DataTable
             id="talk-items"
+            truncated={data.truncated}
             noun="item"
             rows={items}
             columns={itemColumns}

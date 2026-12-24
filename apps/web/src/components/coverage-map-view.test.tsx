@@ -1,6 +1,27 @@
 import { expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 vi.mock("./coverage-data", () => ({
+  useCoverageAll: () => [
+    {
+      outletId: "o1",
+      outletCode: "O1",
+      outletName: "Pinned",
+      pinStatus: "verified",
+      latitude: 14.6,
+      longitude: 121,
+      inPlan: true,
+      assigned: true,
+      sequence: 1,
+    },
+    {
+      outletId: "o2",
+      outletCode: "O2",
+      outletName: "Pending",
+      pinStatus: "unmapped",
+      inPlan: false,
+      assigned: false,
+    },
+  ],
   useCoverageQuery: () => ({
     territories: [
       {
@@ -10,27 +31,6 @@ vi.mock("./coverage-data", () => ({
       },
     ],
     routes: [{ id: "raw-route-id", code: "DEMO-R1", name: "Demo City Route" }],
-    page: [
-      {
-        outletId: "o1",
-        outletCode: "O1",
-        outletName: "Pinned",
-        pinStatus: "verified",
-        latitude: 14.6,
-        longitude: 121,
-        inPlan: true,
-        assigned: true,
-        sequence: 1,
-      },
-      {
-        outletId: "o2",
-        outletCode: "O2",
-        outletName: "Pending",
-        pinStatus: "unmapped",
-        inPlan: false,
-        assigned: false,
-      },
-    ],
     isDone: true,
     continueCursor: "",
   }),

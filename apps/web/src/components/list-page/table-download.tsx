@@ -3,6 +3,9 @@ import { actionErrorMessage } from "../../lib/api/errors";
 import { useEffect, useRef, useState } from "react";
 import { reportCsv, type ReportColumn } from "../../lib/report-csv";
 
+/** A plain reason the person can act on; shown as written. */
+export class DownloadRefusal extends Error {}
+
 export type TableDownload<T> = {
   /** Re-read through the existing authorized endpoint. All keeps the page's report period/tab. */
   load: (scope: "all" | "filtered", signal: AbortSignal) => Promise<T[]>;
@@ -119,10 +122,13 @@ export function TableDownloadButton<T>({
         setState((old) => ({
           ...old,
           busy: false,
-          error: actionErrorMessage(
-            error,
-            "Could not prepare the download. Close Download and try again. No file was downloaded.",
-          ),
+          error:
+            error instanceof DownloadRefusal
+              ? `${error.message} No file was downloaded.`
+              : actionErrorMessage(
+                  error,
+                  "Could not prepare the download. Close Download and try again. No file was downloaded.",
+                ),
         }));
     } finally {
       if (request.current === controller) request.current = null;

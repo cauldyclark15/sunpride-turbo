@@ -223,6 +223,7 @@ export function TeamExecutionView({
       ) : (
         <DataTable
           id="team-day"
+          truncated={data.truncated}
           noun="person"
           many="people"
           rows={people}

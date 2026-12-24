@@ -598,6 +598,7 @@ export function CompletenessView({
       >
         <DataTable
           id="report-grid"
+          truncated={grid.truncated}
           noun="person"
           many="people"
           rows={people}

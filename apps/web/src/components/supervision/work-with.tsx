@@ -237,6 +237,7 @@ export function WorkWithCadenceView({
         {trainers.length ? (
           <DataTable
             id="work-with-cadence"
+            truncated={data.truncated}
             noun="trainer"
             rows={trainers}
             columns={columns}
@@ -256,6 +257,7 @@ export function WorkWithCadenceView({
         {sessions.length ? (
           <DataTable
             id="work-with-sessions"
+            truncated={data.truncated}
             noun="session"
             rows={sessions}
             columns={sessionColumns()}

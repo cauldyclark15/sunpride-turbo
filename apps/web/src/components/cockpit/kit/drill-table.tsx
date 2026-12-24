@@ -6,6 +6,7 @@ import { apiFetch } from "../../../lib/api";
 import { humanize } from "../format";
 import { StatusChip } from "./status";
 import { ReportTable, type ReportFilter } from "../../list-page/report-table";
+import { useFreshRows } from "../../list-page/fresh-rows";
 
 export type DrillColumn<T> = {
   key: string;
@@ -139,6 +140,7 @@ export function SharedDrillTable<T>({
   filters?: ReportFilter<T>[];
   scope?: string;
 }) {
+  const reread = useFreshRows(rows);
   const adapted = columns.map((c) => ({
     ...c,
     sortValue: c.sort,
@@ -169,9 +171,7 @@ export function SharedDrillTable<T>({
         }
         loadRows={
           loadRows ??
-          (csvHref
-            ? (signal) => readReportRows<T>(csvHref, signal)
-            : async () => rows)
+          (csvHref ? (signal) => readReportRows<T>(csvHref, signal) : reread)
         }
         scope={scope ?? csvHref}
         filters={choices}
