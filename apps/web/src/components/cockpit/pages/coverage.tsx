@@ -456,6 +456,8 @@ const KIND_TEXT: Record<TimelineKind, string> = {
   check_out: "Checked out",
   order: "Order",
   collection: "Collection",
+  sale: "Sale",
+  refund: "Refund",
   activity: "Activity",
   gap: "Gap",
   day_start: "Day started",
@@ -593,7 +595,7 @@ export function AgentDayView({
       <div className="grid items-start gap-4 lg:grid-cols-3">
         <Panel
           title="The day, step by step"
-          question="Every check-in, order, collection and gap."
+          question="Every check-in, sale, order, collection, refund and gap."
           className="lg:col-span-2"
         >
           {data.timeline.length ? (
@@ -609,7 +611,7 @@ export function AgentDayView({
                     className={`absolute -left-[21px] top-3 size-2.5 rounded-full border-2 border-surface ${
                       event.kind === "gap"
                         ? "bg-[#d97706]"
-                        : event.kind === "order"
+                        : event.kind === "order" || event.kind === "sale"
                           ? "bg-[#18181b]"
                           : event.kind === "collection"
                             ? "bg-[#2e9d59]"

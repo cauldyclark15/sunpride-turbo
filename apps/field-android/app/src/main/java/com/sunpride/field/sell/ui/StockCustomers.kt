@@ -211,8 +211,12 @@ import com.sunpride.field.sell.data.*
     val continuing = customer != null && c.sale?.customer?.outletId == customer.outletId
     val canSell = c.callFlow == null || c.currentCall?.optString("outletId") == customer?.outletId
     var noSale by remember(customer?.outletId) { mutableStateOf(false) }
-    ScreenFrame("Store",c::back,action = if (noSale) null else if (continuing) "Continue sale" else "Sell",actionTag = "start-sale",
-        enabled = !c.busy && customer != null && canSell && VanRules.canSell(c.trip),onAction = { customer?.let(c::startSale) },message = c.message) {
+    val elsewhere = c.openElsewhere
+    ScreenFrame("Store",c::back,
+        action = if (elsewhere != null) "Open that visit" else if (noSale) null else if (continuing) "Continue sale" else "Sell",
+        actionTag = if (elsewhere != null) "open-blocking-visit" else "start-sale",
+        enabled = !c.busy && (elsewhere != null || customer != null && canSell && VanRules.canSell(c.trip)),
+        onAction = { if (elsewhere != null) c.select(elsewhere) else customer?.let(c::startSale) },message = c.message) {
         customer?.let {
             SectionCard("Store") {
                 Text(it.name,style = MaterialTheme.typography.titleLarge)

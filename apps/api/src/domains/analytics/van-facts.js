@@ -26,8 +26,8 @@ export const SALES_COLUMNS = `service_date,profile_id,agent_name,agent_unit_id,s
 export async function readVanCollections(db, p, s) {
   const ids = s.ids.length ? s.ids : [null];
   return db`with people as materialized(select id,current_unit_id from analytics_people),
-    stores as materialized(select id,owner_unit_id,channel,customer_id from analytics_store_scope)
-    select v.id,v.trip_id,sa.outlet_id,sa.customer_code,o.customer_id,t.salesperson_profile_id assignee_profile_id,
+    stores as materialized(select id,owner_unit_id,channel,customer_id,name from analytics_store_scope)
+    select v.id,v.trip_id,v.kind as payment_kind,o.name as store_name,sa.outlet_id,sa.customer_code,o.customer_id,t.salesperson_profile_id assignee_profile_id,
       v.method,v.created_at device_time,
       case when v.kind in ('refund','void_refund') then -v.amount_centavos else v.amount_centavos end amount_minor
     from van_payments v join van_trips t on t.id=v.trip_id join van_sales sa on sa.id=v.sale_id

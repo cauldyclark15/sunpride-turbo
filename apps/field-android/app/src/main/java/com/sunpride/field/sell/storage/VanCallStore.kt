@@ -7,6 +7,10 @@ import com.sunpride.field.sell.callflow.RouteCallRules
 import org.json.JSONObject
 import java.util.UUID
 
+/** SP-0435: a refusal names the store whose visit is still open. */
+fun openVisitMessage(storeName: String?): String =
+    if (storeName.isNullOrBlank()) "Finish your open visit first." else "Visit still open at $storeName. End it first."
+
 /** F-006 F-107: existing SQLCipher outbox is the local event journal; no second queue or stock writer. */
 class VanCallStore(private val store: RoomVanStore) {
     private val db = store.db
@@ -15,6 +19,8 @@ class VanCallStore(private val store: RoomVanStore) {
     private val d = store.scope.deviceId
     private val usable = setOf("pending","sending","done")
     private fun payload(row: OutboxRow) = JSONObject(row.operationJson).getJSONObject("payload")
+    private suspend fun openVisitRefusal(start: JSONObject) = openVisitMessage(
+        dao.customerRows(s,d).firstOrNull { it.outletId == start.getString("outletId") }?.name)
     private suspend fun trip() = checkNotNull(dao.trip(s,d)) { "Tap Start day." }
     suspend fun deliveries(): List<JSONObject> {
         val journal=rows()
@@ -81,7 +87,7 @@ class VanCallStore(private val store: RoomVanStore) {
     suspend fun bindAdapter(payload: JSONObject, outletId: String, adapters: List<String>) {
         if (config(outletId) == null) return
         val start = current() ?: throw CallFlowRefused("Tap Start visit first.")
-        if (start.getString("outletId") != outletId) throw CallFlowRefused("Finish this visit first.")
+        if (start.getString("outletId") != outletId) throw CallFlowRefused(openVisitRefusal(start))
         val config = start.getJSONObject("callFlowSnapshot"); val done = done(start)
         adapters.forEach { adapter -> CallFlowEngine.keyFor(config,adapter)?.let { key ->
             CallFlowEngine.advance(config,done,adapter,adapters.contains("order_build") || hasOrder(start)); done.add(key)
@@ -99,7 +105,7 @@ class VanCallStore(private val store: RoomVanStore) {
         options.keys().asSequence().forEach { key -> if (key in setOf("sequenceReason","unplannedReason","zeroSaleReason","shortCallReason","adapter","observation","note","geofenceApprovalId","photoSha256","dropId","signature","receiverName","lines","watermark","stage","reason")) payload.put(key,options.get(key)) }
         when(kind) {
             "call.start" -> {
-                if (current() != null) throw CallFlowRefused("Finish this visit first.")
+                current()?.let { throw CallFlowRefused(openVisitRefusal(it)) }
                 val config = config(outletId) ?: throw CallFlowRefused("Connect and try again.")
                 val approval = CallFlowEngine.approval(config,"geofence_start",at,rows().map { payload(it).optString("geofenceApprovalId") }.toSet())
                 if(RouteCallRules.location(config,fix,at,approval != null))

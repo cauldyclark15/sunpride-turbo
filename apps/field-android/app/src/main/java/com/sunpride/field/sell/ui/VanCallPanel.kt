@@ -41,7 +41,8 @@ import org.json.JSONObject
     SectionCard("Visit") {
         when {
             !openHere && current == null -> SecondaryButton("Start visit",{record("call.start")},Modifier.testTag("callflow-start"),!c.busy)
-            !openHere -> Text("Finish your open visit first.",Modifier.testTag("callflow-state"))
+            // SP-0435: the Store screen's big button opens the named store.
+            !openHere -> Text(com.sunpride.field.sell.storage.openVisitMessage(c.openElsewhere?.name),Modifier.testTag("callflow-state"))
             else -> {
                 if (flow.getJSONObject("definition").optString("channelProfile") == "driver_delivery") DriverDeliveryPanel(c)
                 if (CallFlowEngine.keyFor(flow,"stock_check") != null) {

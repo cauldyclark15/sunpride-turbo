@@ -817,12 +817,19 @@ export async function agentDayPage(ctx, p, s) {
   }
   for (const c of collections) {
     const v = facts.visits.find((/** @type {any} */ v) => v.id === c.visit_id);
+    // SP-0435: money taken on the truck is a sale or a refund, not a collection.
+    const [kind, detail] =
+      c.payment_kind === "sale"
+        ? ["sale", "Sale recorded"]
+        : ["refund", "void_refund"].includes(c.payment_kind)
+          ? ["refund", "Refund recorded"]
+          : ["collection", "Collection recorded"];
     timeline.push({
       at: ms(c.device_time),
-      kind: "collection",
+      kind,
       storeId: c.outlet_id,
-      storeLabel: v?.store_name ?? "Store",
-      detail: "Collection recorded",
+      storeLabel: c.store_name,
+      detail,
       amountCentavos: Number(c.amount_minor),
       onPlan: v?.onPlan ?? false,
     });

@@ -48,10 +48,18 @@ import kotlinx.coroutines.launch
     }
     val result = remember(draft,c.customers,c.products,c.returnFacts,c.trip,c.session,note) { c.returnResult(note) }
     val quote = result?.quote
-    ScreenFrame("Returns",c::back,action = if (c.busy) "Saving…" else "Save return",actionTag = "save-return",
-        enabled = !c.busy && !photoBusy && result?.ok == true && (!needsEvidence || signature!=null && (routeSales || photo!=null) && draft?.lines?.all {!it.lotNumber.isNullOrBlank()}==true),onAction = { c.saveReturn(note,signature,photo) },
+    // SP-0435: another store's visit is still open, so say which one before the seller fills in the return.
+    val elsewhere = c.openElsewhere
+    ScreenFrame("Returns",c::back,
+        action = if (elsewhere != null) "Open that visit" else if (c.busy) "Saving…" else "Save return",
+        actionTag = if (elsewhere != null) "open-blocking-visit" else "save-return",
+        enabled = !c.busy && !photoBusy && (elsewhere != null || result?.ok == true && (!needsEvidence || signature!=null && (routeSales || photo!=null) && draft?.lines?.all {!it.lotNumber.isNullOrBlank()}==true)),
+        onAction = { if (elsewhere != null) c.select(elsewhere) else c.saveReturn(note,signature,photo) },
         // SP-0433: a refused save is explained beside the button, not at the top of the page.
-        bottomContent = c.message?.let { text -> { Text(text,style = MaterialTheme.typography.bodyLarge,color = MaterialTheme.colorScheme.error,modifier = Modifier.testTag("message")) } },
+        bottomContent = (elsewhere?.let { com.sunpride.field.sell.storage.openVisitMessage(it.name) } ?: c.message)?.let { text -> {
+            Text(text,style = MaterialTheme.typography.bodyLarge,color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.testTag(if (elsewhere != null) "open-visit-notice" else "message"))
+        } },
         footer = when {
             draft == null || draft.lines.isEmpty() -> "Add a product"
             quote?.approvalRequired == true -> "Needs office approval"

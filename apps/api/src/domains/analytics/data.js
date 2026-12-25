@@ -214,8 +214,8 @@ export async function readCollections(db, p, s) {
   // view lets the planner rescan every outlet for every collection row.
   const field =
     await db`with people as materialized(select id,current_unit_id from analytics_people),
-    stores as materialized(select id,owner_unit_id,channel from analytics_store_scope)
-    select c.* from field_collections c join people pe on pe.id=c.assignee_profile_id join stores o on o.id=c.outlet_id
+    stores as materialized(select id,owner_unit_id,channel,name from analytics_store_scope)
+    select c.*,o.name as store_name from field_collections c join people pe on pe.id=c.assignee_profile_id join stores o on o.id=c.outlet_id
     where c.deleted_at is null and c.status!='rejected' and (c.device_time at time zone 'Asia/Manila')::date between ${p.from} and ${p.to}
     and c.org_unit_id in ${db(s.ids.length ? s.ids : [null])} and pe.current_unit_id in ${db(s.ids.length ? s.ids : [null])} and o.owner_unit_id in ${db(s.ids.length ? s.ids : [null])}
     and (${s.ownProfileId}::uuid is null or pe.id=${s.ownProfileId}) and (${p.channel}::text is null or o.channel=${p.channel})`;
