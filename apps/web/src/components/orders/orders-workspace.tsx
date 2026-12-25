@@ -458,6 +458,8 @@ export function OrdersWorkspace({
                     "fulfilled",
                     "rejected",
                     "voided",
+                    "partially_voided",
+                    "returned",
                     "sent_to_sap",
                     "review_required",
                   ].map((s) => (
@@ -530,7 +532,7 @@ export function OrdersWorkspace({
                       period target
                     </p>
                   )}
-                <Link href="/sales-targets" className="text-xs underline">
+                <Link href="/sales?tab=targets" className="text-xs underline">
                   {target === null ? "Set target" : "Review target"}
                 </Link>
               </div>

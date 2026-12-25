@@ -96,6 +96,15 @@ Call sheet and target entry sheets, coverage calendar grid, daily sales report, 
 discount switch, territory before/after comparison, printed coverage sheet.
 `apps/web/src/components/list-page/one-table.test.ts` fails when a page adds a new table of its own.
 
+## Third round (25 December)
+
+Fixed: two links on Decide and one each on Orders and Van day opened no page; "Open" on a shared item
+in Messages led nowhere; returned and partly voided orders read "Needs review"; the Issues list had two
+search boxes and two sets of filters; closing a store opened from Setup or Master data now returns
+there. A link crawl from the main pages found no dead link for admin (137), manager (119), supervisor
+(119) and van seller (67). `apps/web/src/config/page-links.test.ts` fails when a written link has no
+page.
+
 ## Still different
 
 - Project issue lists (backlog, sprint, waves) keep their own layout with drag and drop.

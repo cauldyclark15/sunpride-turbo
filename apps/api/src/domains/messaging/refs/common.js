@@ -20,85 +20,104 @@ export const types = Object.freeze([
   "route",
   "van_trip",
 ]);
-/** Static SQL identifiers only; never supplied by the client. @type {Record<string,{table:string,title:string,subtitle:string,cap:string,path:string}>} */
+/** Static SQL identifiers only; never supplied by the client. @type {Record<string,{table:string,title:string,subtitle:string,cap:string}>} */
 const config = {
   user: {
     table: "users",
     title: "id",
     subtitle: "id",
     cap: "messaging.use",
-    path: "/people",
   },
   outlet: {
     table: "outlets",
     title: "name",
     subtitle: "code",
     cap: "outlet.read",
-    path: "/stores",
   },
   product: {
     table: "products",
     title: "name",
     subtitle: "code",
     cap: "outlet.read",
-    path: "/products",
   },
   customer: {
     table: "customers",
     title: "name",
     subtitle: "code",
     cap: "report.read",
-    path: "/customers",
   },
   issue: {
     table: "issues",
     title: "title",
     subtitle: "number",
     cap: "issues.read",
-    path: "/issues",
   },
   order: {
     table: "orders",
     title: "order_number",
     subtitle: "status",
     cap: "report.read",
-    path: "/orders",
   },
   visit: {
     table: "visit_executions",
     title: "service_date",
     subtitle: "state",
     cap: "visit.read",
-    path: "/visits",
   },
   territory: {
     table: "territories",
     title: "name",
     subtitle: "code",
     cap: "territory.read",
-    path: "/territories",
   },
   route: {
     table: "routes",
     title: "name",
     subtitle: "code",
     cap: "route.read",
-    path: "/routes",
   },
   van_trip: {
     table: "van_trips",
     title: "trip_number",
     subtitle: "status",
     cap: "van.read",
-    path: "/van/trips",
   },
 };
+/** The office page that shows a referenced record. Null when the person has no page for it,
+ * so no "Open" link is offered that would lead nowhere.
+ * @param {any} a @param {string} type @param {any} r @param {string} id */
+export function pageFor(a, type, r, id) {
+  const setup = (/** @type {string} */ path) =>
+    a.capabilities.has("admin.manage") ? path : null;
+  const find = (/** @type {unknown} */ value) =>
+    encodeURIComponent(String(value ?? ""));
+  switch (type) {
+    case "user":
+      return setup(`/admin?section=people&q=${find(r.name)}`);
+    case "outlet":
+      return `/customers/customer?storeId=${id}`;
+    case "product":
+      return setup(`/master-data?products_q=${find(r.code)}`);
+    case "customer":
+      return `/customers?q=${find(r.code)}`;
+    case "issue":
+      return `/issues/${r.number}`;
+    case "order":
+      return `/orders?orderId=${id}`;
+    case "visit":
+      return `/supervision?tab=exceptions&visit=${id}`;
+    case "territory":
+      return setup(`/admin?section=territories&territories.q=${find(r.code)}`);
+    case "route":
+      return setup(`/admin?section=routes&routes.q=${find(r.code)}`);
+    case "van_trip":
+      return `/van-trips?tripId=${id}`;
+  }
+  return null;
+}
 /** @param {any} db @param {any} a @param {string|null} unit */
 async function unitOK(db, a, unit) {
-  return (
-    isCompanyWide(a.role) ||
-    !!(unit && (await unitInScope(db, a, unit)))
-  );
+  return isCompanyWide(a.role) || !!(unit && (await unitInScope(db, a, unit)));
 }
 /** @param {any} db @param {any} a @param {string} type @param {any} r */
 async function access(db, a, type, r) {
@@ -244,7 +263,7 @@ export async function resolveType(db, actor, ids, type) {
         : catalogue
           ? `/api/v1/masters/catalogue-images/${catalogue.id}`
           : null,
-      href: type === "issue" ? `/issues/${r.number}` : `${c.path}/${id}`,
+      href: pageFor(actor, type, r, id),
       access: "ok",
     });
   }

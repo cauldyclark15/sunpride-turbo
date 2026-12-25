@@ -383,7 +383,12 @@ export function StoresPage() {
         open={!!editing}
         title="Customer"
         wide
-        onClose={() => set({ edit: null })}
+        // Opened from another list (Setup, Records): Close returns there, filters and all.
+        onClose={() =>
+          params.get("back") === "1"
+            ? window.history.back()
+            : set({ edit: null })
+        }
       >
         {editing ? <CustomerEditor key={editing} customerId={editing} /> : null}
       </Drawer>

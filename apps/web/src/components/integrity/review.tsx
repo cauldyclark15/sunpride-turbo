@@ -86,7 +86,11 @@ export function IntegrityReview() {
     }
   }
   return (
-    <section className={panel} aria-label="Field integrity review">
+    <section
+      id="phone-checks"
+      className={panel}
+      aria-label="Field integrity review"
+    >
       <div>
         <h2 className="text-lg font-semibold">Phone checks</h2>
         <p className="text-sm text-muted">

@@ -48,6 +48,7 @@ export function RecordTable<T>({
   initialParams,
   externalFilters = [],
   onClearExternal,
+  search,
   downloadNote,
   downloadColumns,
 }: {
@@ -75,6 +76,12 @@ export function RecordTable<T>({
   initialParams?: { get(name: string): string | null };
   externalFilters?: ActiveFilter[];
   onClearExternal?: () => void;
+  /** The page's own search, when the server does the matching. */
+  search?: {
+    value: string;
+    onSearch: (value: string) => void;
+    placeholder: string;
+  };
   downloadNote?: string;
   downloadColumns?: ReportColumn<T>[];
 }) {
@@ -88,7 +95,7 @@ export function RecordTable<T>({
     typeof window === "undefined"
       ? (initialParams?.get(keyFor(key)) ?? location.get(keyFor(key)))
       : location.get(keyFor(key));
-  const q = get("q") ?? "";
+  const q = search?.value ?? get("q") ?? "";
   const requested = Number(get("page") ?? 1);
   const set = (values: Record<string, string | null>) =>
     setTableLocation(
@@ -111,6 +118,7 @@ export function RecordTable<T>({
     filterTableRows(
       source.filter(
         (row) =>
+          !!search ||
           !q.trim() ||
           columns.some((c) =>
             c
@@ -153,8 +161,11 @@ export function RecordTable<T>({
         sortPrefix={prefix}
         pageQueryKey={keyFor("page")}
         q={q}
-        onSearch={(value) => set({ q: value || null, page: null })}
-        searchPlaceholder={`Search ${noun.many}`}
+        onSearch={(value) => {
+          search?.onSearch(value);
+          set({ q: search ? null : value || null, page: null });
+        }}
+        searchPlaceholder={search?.placeholder ?? `Search ${noun.many}`}
         columns={columns}
         exportColumns={downloadColumns}
         rowKey={rowKey}

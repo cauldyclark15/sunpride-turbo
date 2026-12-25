@@ -126,7 +126,7 @@ export async function fraudPage(ctx, p, s) {
               version: new Date(source.policy_effective_from).toISOString(),
               evidence: item.evidence,
               sample: source.sample,
-              reviewHref: "/field-integrity",
+              reviewHref: "/decide#phone-checks",
             });
         }
         if (canonicalSignals.length > 500)
