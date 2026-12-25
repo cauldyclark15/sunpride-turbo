@@ -1,10 +1,11 @@
+import { reportCsv } from "../../lib/report-csv";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, it, vi } from "vitest";
 import {
   progress,
   daysLeft,
-  reviewCsv,
+  reviewColumns,
   issueShortcut,
   type Planning,
   type SprintDetail,
@@ -360,7 +361,7 @@ it("review renders Pass/Fail, steps, video and pictures with a full export and p
     "Nothing is approved automatically",
     "Count differs",
     "proof.png",
-    "Export full review",
+    "Download",
     "Print summary",
   ])
     expect(html).toContain(label);
@@ -417,7 +418,7 @@ it("full review export includes every row, protects formulas and preserves multi
       },
     ],
   };
-  const csv = reviewCsv(d);
+  const csv = reportCsv(reviewColumns(d), d.issues);
   expect(csv.startsWith("\uFEFF")).toBe(true);
   expect(csv).toContain("'=DANGEROUS");
   expect(csv).toContain('second ""quoted""');

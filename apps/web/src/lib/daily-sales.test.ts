@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { splitCsv } from "./csv";
 import {
   callStatusText,
-  dailySalesCsv,
   dailyTargetNote,
   manilaToday,
   percentText,
@@ -162,30 +160,5 @@ describe("daily sales report helpers", () => {
     );
     expect(callStatusText("not_visited")).toBe("Not visited");
     expect(callStatusText(null)).toBe("No visit");
-  });
-
-  it("exports Annex B as a guarded CSV", () => {
-    const csv = dailySalesCsv(sampleReport);
-    expect(csv.startsWith("\uFEFF")).toBe(true);
-    const rows = splitCsv(csv.trimEnd());
-    expect(rows[0]).toEqual(["Daily Sales Report (Annex B)", "2026-09-28"]);
-    expect(rows).toContainEqual(["SI number", "SI-001 SI-003"]);
-    expect(rows).toContainEqual(["Today's sale", "1600.50"]);
-    expect(rows).toContainEqual(["MTD balance to sell", "96599.50"]);
-    expect(rows).toContainEqual([
-      "O1",
-      "C1",
-      "Outlet 1",
-      "Yes",
-      "Productive",
-      "1400.50",
-      "2900.50",
-      "SI-001",
-      "PO, Collection · Competitor display, at entrance",
-    ]);
-    // Formula injection guard on a cell starting with "=".
-    expect(rows.some((row) => row[2] === "'=Outlet 2")).toBe(true);
-    expect(rows).toContainEqual(["Canned", "900.50", "1", "1200.50", "4"]);
-    expect(rows).toContainEqual(["PROMO-SEPT", "1", "0", "0"]);
   });
 });

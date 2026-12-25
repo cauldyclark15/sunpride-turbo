@@ -4,10 +4,12 @@ import { frequencyGapSummary } from "./coverage-planner";
 import {
   actualLabel,
   codeLabel,
-  planActualCsv,
+  planActualColumns,
+  planActualRows,
   reasonLabel,
   visitActivitiesLabel,
 } from "./plan-actual/model";
+import { reportCsv } from "../lib/report-csv";
 
 describe("QA retest polish (plain words, no raw codes)", () => {
   it("counts read naturally", () => {
@@ -41,37 +43,40 @@ describe("QA retest polish (plain words, no raw codes)", () => {
     ).toBe("Completed · To review");
   });
   it("the plan vs actual CSV has no raw codes", () => {
-    const csv = planActualCsv({
-      from: "2026-11-01",
-      to: "2026-11-02",
-      totals: {},
-      summary: { followedPct: null },
-      days: [
-        {
-          totals: {},
-          stops: [
-            {
-              person: "Ana",
-              date: "2026-11-01",
-              territoryType: "location",
-              status: "completed",
-              planned: true,
-              activities: [],
-              visits: [
-                {
-                  state: "completed",
-                  review: null,
-                  activities: ["order_intent"],
-                  reason: "no_sales_due_to_inventory",
-                  checkedInAt: null,
-                  checkedOutAt: null,
-                },
-              ],
-            },
-          ],
-        },
-      ],
-    } as never);
+    const csv = reportCsv(
+      planActualColumns,
+      planActualRows({
+        from: "2026-11-01",
+        to: "2026-11-02",
+        totals: {},
+        summary: { followedPct: null },
+        days: [
+          {
+            totals: {},
+            stops: [
+              {
+                person: "Ana",
+                date: "2026-11-01",
+                territoryType: "location",
+                status: "completed",
+                planned: true,
+                activities: [],
+                visits: [
+                  {
+                    state: "completed",
+                    review: null,
+                    activities: ["order_intent"],
+                    reason: "no_sales_due_to_inventory",
+                    checkedInAt: null,
+                    checkedOutAt: null,
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      } as never),
+    );
     expect(csv).not.toMatch(
       /order_intent|no_sales_due_to_inventory|"location"|"completed"/,
     );

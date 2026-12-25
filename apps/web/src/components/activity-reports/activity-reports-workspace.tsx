@@ -14,13 +14,15 @@ import {
   WorkspaceIcon,
 } from "@sunpride/ui";
 import { DataTable, type DataColumn } from "../list-page/data-table";
+import { ReportFilters } from "../list-page/report-filters";
 import {
   useReportCommand,
   useReport,
   useReportSearch,
   replaceReportSearch,
 } from "../supervision/report-api";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import type { ActiveFilter } from "../list-page/table-model";
 import {
   activitySummary,
   callStatusMeta,
@@ -447,6 +449,9 @@ export function SubmitPanel({
   );
 }
 
+const dayCount = (person: GridPerson, ...statuses: string[]) =>
+  person.days.filter((day) => statuses.includes(day.status)).length;
+
 /** Per-person, per-day submission grid with totals. */
 export function CompletenessView({
   grid,
@@ -480,6 +485,38 @@ export function CompletenessView({
       label: "Position",
       filter: true,
       render: (person) => person.positionLabel ?? "Not set",
+    },
+    {
+      key: "code",
+      label: "Employee code",
+      render: (person) => person.employeeCode ?? "Not set",
+    },
+    {
+      key: "filed",
+      label: "Filed",
+      sortValue: (person) => dayCount(person, "submitted", "late"),
+      render: (person) => dayCount(person, "submitted", "late"),
+    },
+    {
+      key: "late",
+      label: "Late",
+      sortValue: (person) => dayCount(person, "late"),
+      render: (person) => dayCount(person, "late"),
+    },
+    {
+      key: "missing",
+      label: "Missing",
+      sortValue: (person) => dayCount(person, "missing"),
+      render: (person) => dayCount(person, "missing"),
+    },
+    {
+      key: "next",
+      label: "Next step",
+      filter: true,
+      render: (person) =>
+        dayCount(person, "missing")
+          ? "Follow up missing reports"
+          : "Nothing missing",
     },
     ...grid.dates.map((serviceDate, index): DataColumn<GridPerson> => ({
       key: serviceDate,
@@ -657,7 +694,15 @@ function PersonReport({
   return <ReportView report={report} />;
 }
 
-function TeamReports({ endDate }: { endDate: string }) {
+function TeamReports({
+  endDate,
+  dateField,
+  dateTags,
+}: {
+  endDate: string;
+  dateField: ReactNode;
+  dateTags: ActiveFilter[];
+}) {
   const [orgUnitId, setOrgUnitId] = useState<Id<"orgUnits"> | "">("");
   const [kind, setKind] = useState<ReportKind | "">("");
   const [selected, setSelected] = useState<{
@@ -672,7 +717,35 @@ function TeamReports({ endDate }: { endDate: string }) {
   });
   return (
     <div className="grid gap-4">
-      <div className="flex flex-wrap items-end gap-3 print:hidden">
+      <ReportFilters
+        active={[
+          ...dateTags,
+          ...(orgUnitId
+            ? [
+                {
+                  key: "unit",
+                  label: `Branch: ${grid?.units.find((u) => u.id === orgUnitId)?.name ?? "Chosen"}`,
+                  clear: () => setOrgUnitId(""),
+                },
+              ]
+            : []),
+          ...(kind
+            ? [
+                {
+                  key: "kind",
+                  label: `Report: ${REPORT_SHORT[kind]} only`,
+                  clear: () => setKind(""),
+                },
+              ]
+            : []),
+        ]}
+        onClear={() => {
+          dateTags.forEach((tag) => tag.clear());
+          setOrgUnitId("");
+          setKind("");
+        }}
+      >
+        {dateField}
         {grid && grid.units.length > 1 && (
           <div className="w-[220px] max-w-full">
             <FormField label="Branch">
@@ -710,7 +783,7 @@ function TeamReports({ endDate }: { endDate: string }) {
             </select>
           </FormField>
         </div>
-      </div>
+      </ReportFilters>
       {grid === undefined ? (
         <p className="text-[13px] text-muted">Loading submissions…</p>
       ) : (
@@ -771,6 +844,36 @@ export function ActivityReportsWorkspace() {
   const tab = tabs.some(([id]) => id === picked) ? picked! : tabs[0]?.[0];
   if (kind === undefined || permissions === undefined)
     return <p className="text-[13px] text-muted">Loading…</p>;
+  const pickDate = (value: string) => {
+    setServiceDate(value);
+    replaceReportSearch({ date: value });
+  };
+  const dateTags =
+    serviceDate !== manilaToday(now)
+      ? [
+          {
+            key: "date",
+            label: `Date: ${longDate(serviceDate)}`,
+            clear: () => pickDate(manilaToday(now)),
+          },
+        ]
+      : [];
+  const dateField = (
+    <div className="w-[180px] max-w-full">
+      <FormField label={tab === "team" ? "Week ending" : "Date"}>
+        <input
+          type="date"
+          aria-label="Service date"
+          className="h-10 w-full"
+          value={serviceDate}
+          max={manilaToday(now)}
+          onChange={(event) => {
+            if (event.target.value) pickDate(event.target.value);
+          }}
+        />
+      </FormField>
+    </div>
+  );
   return (
     <div className="visual-report grid gap-4 text-foreground">
       {tabs.length > 1 && tab && (
@@ -784,27 +887,13 @@ export function ActivityReportsWorkspace() {
           label="Activity report views"
         />
       )}
-      <div className="flex flex-wrap items-end gap-3 print:hidden">
-        <div className="w-[180px] max-w-full">
-          <FormField label={tab === "team" ? "Week ending" : "Date"}>
-            <input
-              type="date"
-              aria-label="Service date"
-              className="h-10 w-full"
-              value={serviceDate}
-              max={manilaToday(now)}
-              onChange={(event) => {
-                if (event.target.value) {
-                  setServiceDate(event.target.value);
-                  replaceReportSearch({ date: event.target.value });
-                }
-              }}
-            />
-          </FormField>
-        </div>
+      <div className="flex flex-wrap items-start gap-3 print:hidden">
+        {(tab !== "team" || linkedPerson) && (
+          <ReportFilters active={dateTags}>{dateField}</ReportFilters>
+        )}
         <Button
           variant="outline"
-          className="h-10"
+          className="h-12"
           onPress={() => window.print()}
         >
           Print / Save PDF
@@ -818,7 +907,11 @@ export function ActivityReportsWorkspace() {
           {linkedPerson && canSupervise ? (
             <PersonReport profileId={linkedPerson} serviceDate={serviceDate} />
           ) : tab === "team" ? (
-            <TeamReports endDate={serviceDate} />
+            <TeamReports
+              endDate={serviceDate}
+              dateField={dateField}
+              dateTags={dateTags}
+            />
           ) : (
             <MyReport serviceDate={serviceDate} />
           )}

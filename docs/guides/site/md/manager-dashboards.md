@@ -58,9 +58,9 @@ Start with the exception, open the person, store or trip behind it, and agree th
 ## 6. Reports: did the salesman follow the plan?
 
 19. Open **Reports**.
-20. Set **From**, **To**, **Salesman**, **Branch**, **Territory**, **Territory type** and **Customer group** as needed, then click **Show report**.
+20. Click **Filters**, set **From**, **To**, **Salesman**, **Branch**, **Territory**, **Territory type** and **Customer group** as needed, then click **Show report**.
 21. Read **Plan followed**, **Visits completed**, **Needs follow-up** and **Outside the plan**. Use **By salesman** to find who needs attention and inspect the detail.
-22. Use **Refresh** after new work arrives. Click **Export CSV** to share the selected report; check the same filters before comparing it with another screen.
+22. Use **Refresh** after new work arrives. Click **Download**, choose **All records** or **Only filtered**, then **Excel** or **CSV** to share the report; check the same filters before comparing it with another screen.
 
 ![Reports: filters and sample plan-versus-actual results.](../img/process-92-monitoring-reports.png "web")
 

@@ -11,7 +11,7 @@ import { useRouter } from "next/navigation";
 import { useDeferredValue, useState } from "react";
 import {
   errorMessage,
-  issuesCsv,
+  ISSUE_FILE_COLUMNS,
   ISSUE_AREAS,
   ISSUE_BOARD_LIMIT,
   ISSUE_PRIORITIES,
@@ -24,6 +24,8 @@ import { IssueAccessState, IssuesHeader, useIssueAccess } from "./issue-access";
 import { IssuesBoard, type IssueMove } from "./issues-board";
 import { IssuesList } from "./issues-list";
 import { TestHelpFilter } from "./test-help-filter";
+import { TableDownloadButton } from "../list-page/table-download";
+import { ReportFilters } from "../list-page/report-filters";
 const initialFilters = {
   search: "",
   area: "",
@@ -390,10 +392,7 @@ export function IssuesPage() {
         </section>
       ) : null}
       {listed ? null : (
-        <section
-          aria-label="Issue filters"
-          className="grid gap-3 rounded-2xl border border-border bg-surface p-3 sm:grid-cols-2 xl:grid-cols-4"
-        >
+        <section aria-label="Issue filters" className="grid gap-3">
           <div className="relative">
             <WorkspaceIcon
               name="search"
@@ -408,7 +407,14 @@ export function IssuesPage() {
               onChange={(event) => filter("search", event.target.value)}
             />
           </div>
-          {selects}
+          <ReportFilters
+            active={pageFilters.filter((f) => f.key !== "search")}
+            onClear={() =>
+              setFilters({ ...initialFilters, search: filters.search })
+            }
+          >
+            {selects}
+          </ReportFilters>
         </section>
       )}
       {reportersQuery.error ? (
@@ -437,26 +443,18 @@ export function IssuesPage() {
         className="flex w-fit gap-1 rounded-xl bg-surface-secondary p-1"
       >
         {view === "board" && !filters.archived ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            isDisabled={!result || result.truncated}
-            onPress={() => {
-              if (!result || result.truncated) return;
-              const url = URL.createObjectURL(
-                new Blob([issuesCsv(result.issues)], {
-                  type: "text/csv;charset=utf-8",
-                }),
-              );
-              const link = document.createElement("a");
-              link.href = url;
-              link.download = "sunpride-issues.csv";
-              link.click();
-              URL.revokeObjectURL(url);
+          <TableDownloadButton
+            config={{
+              load: (scope, signal) => readIssues(signal, scope),
+              filtered: pageFilters.length > 0,
+              scope: JSON.stringify(params),
             }}
-          >
-            Export CSV
-          </Button>
+            columns={ISSUE_FILE_COLUMNS}
+            chosen={[]}
+            rowKey={(issue) => issue._id}
+            name="sunpride-issues"
+            disabled={!result}
+          />
         ) : null}
         <Button variant="ghost" size="sm" onPress={() => window.print()}>
           Print

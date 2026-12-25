@@ -12,6 +12,7 @@ import {
   WorkspaceIcon,
 } from "@sunpride/ui";
 import { DataTable, type DataColumn } from "../list-page/data-table";
+import { ReportFilters } from "../list-page/report-filters";
 import { useReport } from "./report-api";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -112,6 +113,24 @@ const columns: DataColumn<Row>[] = [
     label: "Reports to you",
     filter: true,
     render: (row) => (row.person.direct ? "Direct" : "No"),
+  },
+  {
+    key: "channel",
+    label: "Channel",
+    filter: true,
+    render: (row) => row.person.channel,
+  },
+  {
+    key: "next",
+    label: "Next step",
+    filter: true,
+    render: (row) =>
+      !row.data
+        ? "…"
+        : productivityFlags(row.data.figures, row.data.productiveCallTargetPct)
+              .length
+          ? "Check the flags"
+          : "Nothing flagged",
   },
   figure("calls", "Calls made", (d) => d.figures.calls),
   figure("planned", "Calls planned", (d) => d.figures.planned),
@@ -229,45 +248,47 @@ export function ProductivityView({
   const team = combineFigures(loaded.map((row) => row.figures));
   const rates = ratesOf(team);
   const pending = rows.length - loaded.length;
+  const choices = (
+    <div>
+      <div className="w-[180px] max-w-full">
+        <FormField label="Period">
+          <select
+            aria-label="Period"
+            className="h-10 w-full"
+            value={preset}
+            onChange={(event) => onPreset(event.target.value as PeriodPreset)}
+          >
+            {PERIOD_PRESETS.map(([id, label]) => (
+              <option key={id} value={id}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </FormField>
+      </div>
+      <div className="w-[200px] max-w-full">
+        <FormField label="Sort by">
+          <select
+            aria-label="Sort by"
+            className="h-10 w-full"
+            value={sort}
+            onChange={(event) => onSort(event.target.value as SortKey)}
+          >
+            {SORTS.map(([id, label]) => (
+              <option key={id} value={id}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </FormField>
+      </div>
+    </div>
+  );
   return (
     <div className="grid gap-4">
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="w-[180px] max-w-full">
-          <FormField label="Period">
-            <select
-              aria-label="Period"
-              className="h-10 w-full"
-              value={preset}
-              onChange={(event) => onPreset(event.target.value as PeriodPreset)}
-            >
-              {PERIOD_PRESETS.map(([id, label]) => (
-                <option key={id} value={id}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </FormField>
-        </div>
-        <div className="w-[200px] max-w-full">
-          <FormField label="Sort by">
-            <select
-              aria-label="Sort by"
-              className="h-10 w-full"
-              value={sort}
-              onChange={(event) => onSort(event.target.value as SortKey)}
-            >
-              {SORTS.map(([id, label]) => (
-                <option key={id} value={id}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </FormField>
-        </div>
-        <span className="flex h-10 items-center font-mono text-[13px] text-muted">
-          {formatPeriod(period.from, period.to)}
-        </span>
-      </div>
+      <span className="font-mono text-[13px] text-muted">
+        {formatPeriod(period.from, period.to)}
+      </span>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <MetricCard
           label="Actual / planned calls"
@@ -310,13 +331,16 @@ export function ProductivityView({
         </p>
       )}
       {rows.length === 0 ? (
-        <Card label="Productivity" icon={<WorkspaceIcon name="user" />}>
-          <p className="text-[13px] text-muted">
-            {directOnly
-              ? "No direct reports here. Turn off My team only to see everyone in your area."
-              : "No field people here"}
-          </p>
-        </Card>
+        <>
+          <ReportFilters>{choices}</ReportFilters>
+          <Card label="Productivity" icon={<WorkspaceIcon name="user" />}>
+            <p className="text-[13px] text-muted">
+              {directOnly
+                ? "No direct reports here. Turn off My team only to see everyone in your area."
+                : "No field people here"}
+            </p>
+          </Card>
+        </>
       ) : (
         <Card
           label={directOnly ? "Direct reports" : "Field people"}
@@ -336,6 +360,19 @@ export function ProductivityView({
             many="people"
             rows={sortRows(rows, sort)}
             columns={columns}
+            filterPanel={{ node: choices, active: preset !== "7" ? 1 : 0 }}
+            externalFilters={
+              preset !== "7"
+                ? [
+                    {
+                      key: "period",
+                      label: `Period: ${PERIOD_PRESETS.find(([id]) => id === preset)?.[1]}`,
+                      clear: () => onPreset("7"),
+                    },
+                  ]
+                : []
+            }
+            onClearExternal={() => onPreset("7")}
           />
         </Card>
       )}

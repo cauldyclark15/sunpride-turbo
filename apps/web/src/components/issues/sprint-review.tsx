@@ -4,7 +4,11 @@ import { IssueReviewActions } from "./issue-review-actions";
 import { Button } from "@heroui/react";
 import type { IssueAccess } from "./model";
 import type { SprintDetail, SprintIssue } from "./planning-model";
-import { reviewCsv } from "./planning-model";
+import { reviewColumns } from "./planning-model";
+import { DataTable } from "../list-page/data-table";
+import { useFreshRows } from "../list-page/fresh-rows";
+import { formatDateTime } from "../../lib/format";
+import { ISSUE_STATUS_LABELS } from "../../lib/issues";
 import { AttachmentRenderer } from "./attachment-renderer";
 import { IssueStatusPill } from "./issue-pills";
 import { IssueTimestamp } from "./issue-timestamp";
@@ -14,16 +18,6 @@ import { TestHelpFilter } from "./test-help-filter";
 import { matchesTestHelp, testHelpCounts } from "./test-help";
 import { useState } from "react";
 
-export function downloadCsv(text: string, name: string) {
-  const url = URL.createObjectURL(
-    new Blob([text], { type: "text/csv;charset=utf-8" }),
-  );
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  URL.revokeObjectURL(url);
-}
 export function ReviewIssue({
   issue,
   sprintId,
@@ -144,10 +138,15 @@ export function SprintReviewPage({
   onOpen: (number: number) => void;
 }) {
   const [proofFilter, setProofFilter] = useState("");
+  const [chosen, setChosen] = useState("");
   const visible = detail.issues.filter((i) => matchesTestHelp(i, proofFilter));
   const pass = detail.issues.filter((i) => i.reviews[0]?.result === "pass");
   const fail = detail.issues.filter((i) => i.reviews[0]?.result === "fail");
   const unchecked = detail.issues.length - pass.length - fail.length;
+  const open = visible.find((i) => i._id === chosen) ?? visible[0];
+  const withId = (i: SprintIssue) => ({ ...i, id: i._id });
+  const freshAll = useFreshRows(detail.issues.map(withId));
+  const freshShown = useFreshRows(visible.map(withId));
   return (
     <section aria-label="Sprint review" className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -159,14 +158,6 @@ export function SprintReviewPage({
           </p>
         </div>
         <div className="flex gap-2">
-          <Button
-            variant="outline"
-            onPress={() =>
-              downloadCsv(reviewCsv(detail), `${detail.sprint.name}-review.csv`)
-            }
-          >
-            Export full review
-          </Button>
           <Button variant="primary" onPress={() => window.print()}>
             Print summary
           </Button>
@@ -184,29 +175,118 @@ export function SprintReviewPage({
         Follow the test from the start. Write the steps and what happened,
         attach a screen recording or picture, then choose Pass or Fail.
       </p>
-      <TestHelpFilter
-        value={proofFilter}
-        counts={testHelpCounts(detail.issues)}
-        onChange={setProofFilter}
-      />
-      {visible.length ? (
-        visible.map((issue) => (
-          <ReviewIssue
-            key={issue._id}
-            issue={issue}
-            sprintId={detail.sprint.id}
-            access={access}
-            onSaved={onSaved}
-            onOpen={onOpen}
+      {detail.issues.length ? (
+        <div className="min-w-0 rounded-2xl border border-border bg-surface">
+          <DataTable
+            id="sprint-review"
+            noun="issue"
+            rows={visible.map(withId)}
+            load={(signal, scope) =>
+              scope === "all" ? freshAll(signal) : freshShown(signal)
+            }
+            downloadColumns={reviewColumns(detail)}
+            onRow={(issue) => setChosen(issue._id)}
+            filterPanel={{
+              node: (
+                <TestHelpFilter
+                  value={proofFilter}
+                  counts={testHelpCounts(detail.issues)}
+                  onChange={setProofFilter}
+                />
+              ),
+              active: proofFilter ? 1 : 0,
+            }}
+            externalFilters={
+              proofFilter
+                ? [
+                    {
+                      key: "proof",
+                      label: "How to test: Chosen",
+                      clear: () => setProofFilter(""),
+                    },
+                  ]
+                : []
+            }
+            onClearExternal={() => setProofFilter("")}
+            columns={[
+              {
+                key: "title",
+                label: "Issue",
+                primary: true,
+                render: (i) => i.title,
+              },
+              { key: "key", label: "Number", render: (i) => i.key },
+              {
+                key: "status",
+                label: "Status",
+                filter: true,
+                render: (i) => ISSUE_STATUS_LABELS[i.status],
+              },
+              {
+                key: "result",
+                label: "Result",
+                filter: true,
+                render: (i) =>
+                  i.reviews[0]
+                    ? i.reviews[0].result === "pass"
+                      ? "Pass"
+                      : "Fail"
+                    : "Not checked",
+              },
+              {
+                key: "assignee",
+                label: "Assignee",
+                filter: true,
+                render: (i) => i.assigneeName ?? "Unassigned",
+              },
+              {
+                key: "area",
+                label: "Area",
+                filter: true,
+                render: (i) => i.area,
+              },
+              {
+                key: "checkedBy",
+                label: "Checked by",
+                render: (i) => i.reviews[0]?.author ?? "Not checked",
+              },
+              {
+                key: "checkedOn",
+                label: "Checked on",
+                sortValue: (i) => i.reviews[0]?.createdAt ?? null,
+                render: (i) =>
+                  i.reviews[0]
+                    ? formatDateTime(i.reviews[0].createdAt)
+                    : "Not checked",
+              },
+              {
+                key: "next",
+                label: "Next step",
+                render: (i) =>
+                  !i.reviews[0]
+                    ? "Check it"
+                    : i.reviews[0].result === "fail"
+                      ? "Fix and check again"
+                      : "Nothing to do",
+              },
+            ]}
           />
-        ))
+        </div>
       ) : (
         <p className="py-10 text-center text-muted">
-          {detail.issues.length
-            ? "No issues match this filter. Choose All test help to see the sprint."
-            : "No issues in this sprint yet. Add some from the backlog."}
+          No issues in this sprint yet. Add some from the backlog.
         </p>
       )}
+      {open ? (
+        <ReviewIssue
+          key={open._id}
+          issue={open}
+          sprintId={detail.sprint.id}
+          access={access}
+          onSaved={onSaved}
+          onOpen={onOpen}
+        />
+      ) : null}
       <div className="issue-review-print hidden">
         {detail.issues.map((issue) => (
           <section className="issue-how-to-test" key={issue._id}>
@@ -269,8 +349,7 @@ export function SprintReviewPage({
         </p>
         <p>
           Full notes, every issue and proof links: Issues → Sprint review →
-          Export full review. Proof opens only for signed-in people who can see
-          the issue.
+          Download. Proof opens only for signed-in people who can see the issue.
         </p>
       </div>
     </section>

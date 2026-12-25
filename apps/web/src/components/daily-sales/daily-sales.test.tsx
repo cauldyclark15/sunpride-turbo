@@ -135,8 +135,13 @@ describe("daily sales report screens", () => {
     expect(out).toContain('aria-label="Daily calls against plan"');
     expect(out).toContain('aria-label="Category sales today"');
     expect(out).toContain('aria-label="Program checks"');
-    expect(out).toMatch(/<details><summary[^>]*>Open<\/summary>/);
+    // Row evidence is shown outright: nothing to open before reading it.
+    expect(out).not.toMatch(/<summary[^>]*>Open<\/summary>/);
+    expect(out).toContain("SI · SI-001");
     expect(out).toContain("Competitor display at entrance");
+    // The shared table carries every detail; paper keeps the signed sheet.
+    for (const id of ["dsr-customers", "dsr-categories", "dsr-programs"])
+      expect(out).toContain(`data-record-table="${id}"`);
   });
   it("renders the Annex B sheet: header, targets, coverage, blocks and signatures", () => {
     // The New products placeholder is on the beta hidden list; switch it on here.
@@ -214,7 +219,7 @@ describe("daily sales report screens", () => {
     const html = renderToStaticMarkup(<DailySalesWorkspace />);
     expect(html).not.toContain("Choose a salesman");
     expect(html).toContain("Daily Sales Report · Ana Cruz");
-    expect(html).toContain("Export CSV");
+    expect(html).toContain(">Download<");
   });
 
   it("asks a supervisor to choose a salesman", () => {

@@ -211,53 +211,33 @@ export function activityText(event: {
   };
   return labels[event.kind] ?? event.kind.replaceAll("_", " ");
 }
-/** Export only a complete, authorized board response; caller refuses a truncated one. */
-export function issuesCsv(
-  issues: {
-    key: string;
-    title: string;
-    status: IssueStatus;
-    priority: IssuePriority;
-    area: string;
-    assigneeName?: string;
-    reporterName: string;
-    milestone?: string;
-    externalRef?: string;
-  }[],
-): string {
-  const cell = (value: unknown) => {
-    const s = String(value ?? "");
-    const safe = /^[\s]*[=+@-]/.test(s) ? `'${s}` : s;
-    return `"${safe.replaceAll('"', '""')}"`;
-  };
-  const rows = [
-    [
-      "Issue",
-      "Title",
-      "Status",
-      "Priority",
-      "Area",
-      "Assignee",
-      "Reporter",
-      "Milestone",
-      "Reference",
-    ],
-    ...issues.map((i) => [
-      i.key,
-      i.title,
-      ISSUE_STATUS_LABELS[i.status],
-      i.priority,
-      i.area,
-      i.assigneeName ?? "Unassigned",
-      i.reporterName,
-      i.milestone,
-      i.externalRef,
-    ]),
-  ];
-  return (
-    "\uFEFF" + rows.map((row) => row.map(cell).join(",")).join("\r\n") + "\r\n"
-  );
-}
+type IssueFileRow = {
+  key: string;
+  title: string;
+  status: IssueStatus;
+  priority: IssuePriority;
+  area: string;
+  assigneeName?: string;
+  reporterName: string;
+  milestone?: string;
+  externalRef?: string;
+};
+const issueColumn = (
+  label: string,
+  text: (issue: IssueFileRow) => string | undefined,
+) => ({ label, text });
+/** One detail per column in every Issues file. */
+export const ISSUE_FILE_COLUMNS = [
+  issueColumn("Issue", (i) => i.key),
+  issueColumn("Title", (i) => i.title),
+  issueColumn("Status", (i) => ISSUE_STATUS_LABELS[i.status]),
+  issueColumn("Priority", (i) => i.priority),
+  issueColumn("Area", (i) => i.area),
+  issueColumn("Assignee", (i) => i.assigneeName ?? "Unassigned"),
+  issueColumn("Reporter", (i) => i.reporterName),
+  issueColumn("Milestone", (i) => i.milestone),
+  issueColumn("Reference", (i) => i.externalRef),
+];
 /** before = card above; after = card below, per the backend move contract. */
 export function dropNeighbors<T extends { _id: string }>(
   cards: T[],

@@ -6,6 +6,8 @@ import { useReport, useReportSearch, replaceReportSearch } from "./report-api";
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 import { PanelErrorBoundary } from "../panel-error-boundary";
+import { formatDate } from "../../lib/format";
+import { ReportFilters } from "../list-page/report-filters";
 import { ExceptionQueue } from "./exception-queue";
 import { PerDiem } from "./per-diem";
 import { Productivity } from "./productivity";
@@ -105,7 +107,50 @@ export function SupervisionWorkspace() {
         }}
         label="Supervision views"
       />
-      <div className="flex flex-wrap items-end gap-3">
+      <ReportFilters
+        active={[
+          serviceDate !== manilaToday(now)
+            ? {
+                key: "date",
+                label: `Date: ${formatDate(serviceDate)}`,
+                clear: () => {
+                  setServiceDate(manilaToday(now));
+                  replaceReportSearch({ date: null });
+                },
+              }
+            : null,
+          tab !== "signins" && orgUnitId
+            ? {
+                key: "unit",
+                label: `Branch: ${options?.units.find((u) => u.id === orgUnitId)?.name ?? "Chosen"}`,
+                clear: () => setOrgUnitId(""),
+              }
+            : null,
+          tab !== "signins" && channel
+            ? {
+                key: "channel",
+                label: `Channel: ${channel}`,
+                clear: () => setChannel(""),
+              }
+            : null,
+          tab !== "signins" && directOnly
+            ? {
+                key: "direct",
+                label: "My team only",
+                clear: () => setDirectOnly(false),
+              }
+            : null,
+        ].filter((tag) => tag !== null)}
+        onClear={() => {
+          setServiceDate(manilaToday(now));
+          replaceReportSearch({
+            date: null,
+            unit: null,
+            channel: null,
+            direct: null,
+          });
+        }}
+      >
         <div className="w-[180px] max-w-full">
           <FormField label="Date">
             <input
@@ -173,7 +218,7 @@ export function SupervisionWorkspace() {
             My team only
           </label>
         )}
-      </div>
+      </ReportFilters>
       <div role="tabpanel">
         <PanelErrorBoundary key={key} label={`Supervision ${tab}`}>
           {tab === "signins" ? (

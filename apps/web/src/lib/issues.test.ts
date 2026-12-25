@@ -1,3 +1,4 @@
+import { reportCsv } from "./report-csv";
 import { describe, expect, it } from "vitest";
 import * as backend from "../../../api/src/domains/issues/constants.js";
 import * as client from "./issues";
@@ -122,7 +123,7 @@ describe("issue helpers", () => {
 });
 describe("issue CSV", () => {
   it("preserves commas, quotes and newlines and protects spreadsheet formulas", () => {
-    const csv = client.issuesCsv([
+    const csv = reportCsv(client.ISSUE_FILE_COLUMNS, [
       {
         key: "SP-0001",
         title: '=danger,"quote"\nnext',

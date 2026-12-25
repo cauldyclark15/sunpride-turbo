@@ -68,45 +68,25 @@ export function daysLeft(sprint: Sprint, today: string) {
     Math.round((Date.parse(sprint.endDate) - Date.parse(today)) / 86400000) + 1,
   );
 }
-export function reviewCsv(detail: SprintDetail) {
-  const cell = (value: unknown) => {
-    const s = String(value ?? "");
-    return `"${(/^[\s]*[=+@-]/.test(s) ? "'" + s : s).replaceAll('"', '""')}"`;
-  };
-  return (
-    "\uFEFF" +
-    [
-      [
-        "Sprint",
-        "Issue",
-        "Title",
-        "Result",
-        "Steps followed and result",
-        "Checked by",
-        "Proof",
-        "Outcome",
-      ],
-      ...detail.issues.map((i) => {
-        const r = i.reviews[0];
-        return [
-          detail.sprint.name,
-          i.key,
-          i.title,
-          r?.result ?? "Not checked",
-          r?.comment ?? "",
-          r?.author ?? "",
-          r?.attachments
-            .map((a) => a.url ?? `${a.fileName} (unavailable)`)
-            .join("; ") ?? "",
-          i.outcome,
-        ];
-      }),
-    ]
-      .map((row) => row.map(cell).join(","))
-      .join("\r\n") +
-    "\r\n"
-  );
-}
+const reviewColumn = (
+  label: string,
+  text: (issue: SprintIssue) => string | null | undefined,
+) => ({ label, text });
+/** Every row of a sprint review, one detail per column. */
+export const reviewColumns = (detail: SprintDetail) => [
+  reviewColumn("Sprint", () => detail.sprint.name),
+  reviewColumn("Issue", (i) => i.key),
+  reviewColumn("Title", (i) => i.title),
+  reviewColumn("Result", (i) => i.reviews[0]?.result ?? "Not checked"),
+  reviewColumn("Steps followed and result", (i) => i.reviews[0]?.comment),
+  reviewColumn("Checked by", (i) => i.reviews[0]?.author),
+  reviewColumn("Proof", (i) =>
+    i.reviews[0]?.attachments
+      .map((a) => a.url ?? `${a.fileName} (unavailable)`)
+      .join("; "),
+  ),
+  reviewColumn("Outcome", (i) => i.outcome),
+];
 export function issueShortcut(
   event: {
     key: string;

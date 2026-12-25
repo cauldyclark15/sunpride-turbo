@@ -145,6 +145,14 @@ describe("call sheet screens", () => {
     expect(out).toContain("Account details");
     expect(out).toContain("4800000000017");
   });
+  it("puts every product, week and measure in the shared table", () => {
+    const out = renderToStaticMarkup(
+      <CallSheetMonthView report={report as never} />,
+    );
+    expect(out).toContain('data-record-table="call-sheet"');
+    expect(out).toContain("Week 4 Off-take");
+    expect(out).toContain(">Download<");
+  });
   it("lists accounts in scope and asks for a selection", () => {
     const html = renderToStaticMarkup(<CallSheetsWorkspace />);
     expect(html).toContain("PG-001 · 2 products");

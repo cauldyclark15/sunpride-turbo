@@ -4,10 +4,11 @@ import type { ReactElement, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, it, vi } from "vitest";
 import { splitCsv } from "../../lib/csv";
+import { reportCsv } from "../../lib/report-csv";
 import {
   actualLabel,
-  downloadPlanActual,
-  planActualCsv,
+  planActualColumns,
+  planActualRows,
   type PlanActual,
 } from "./model";
 
@@ -185,7 +186,7 @@ it("renders totals, prior comparison and daily exceptions; choosing a day row se
     "Prior equal period",
     "By salesman",
     "Daily trend",
-    "Export CSV",
+    ">Download<",
     "% followed before",
     "Down 25 points",
   ])
@@ -206,8 +207,8 @@ it("exports all days, including missed stops, regardless of expansion, and prote
   const data = structuredClone(sample);
   data.days[0]!.stops[0]!.person = "=HYPERLINK(1)";
   data.days[0]!.stops[0]!.visits[0]!.reason = " \t@malicious\nsecond line";
-  const csv = planActualCsv(data),
-    rows = splitCsv(csv);
+  const csv = reportCsv(planActualColumns, planActualRows(data)),
+    rows = splitCsv(csv).slice(1);
   expect(csv.startsWith("\uFEFF")).toBe(true);
   expect(csv).toContain("\r\n");
   expect(rows).toHaveLength(3);
@@ -217,27 +218,6 @@ it("exports all days, including missed stops, regardless of expansion, and prote
   expect(rows[2]![13]).toBe("Missed");
   expect(rows[1]![15]).toContain("Countering");
   expect(rows[1]![17]).toBe("Countering");
-});
-it("downloads the CSV bytes under the selected date range", async () => {
-  const create = vi.fn(() => "blob:sample"),
-    revoke = vi.fn(),
-    click = vi.fn();
-  const anchor = { href: "", download: "", click };
-  vi.stubGlobal("document", { createElement: () => anchor });
-  vi.stubGlobal("URL", { createObjectURL: create, revokeObjectURL: revoke });
-  try {
-    downloadPlanActual(sample);
-    expect(anchor.download).toBe("plan-vs-actual-2026-11-20-2026-11-21.csv");
-    expect(click).toHaveBeenCalledOnce();
-    expect(
-      new Uint8Array(
-        await (create.mock.calls[0] as unknown as [Blob])[0].arrayBuffer(),
-      ),
-    ).toEqual(new TextEncoder().encode(planActualCsv(sample)));
-    expect(revoke).toHaveBeenCalledWith("blob:sample");
-  } finally {
-    vi.unstubAllGlobals();
-  }
 });
 it("has all requested filters, submits a keyed request and subscribes to visit/plan changes", async () => {
   const html = renderToStaticMarkup(<PlanActualWorkspace />);
@@ -275,11 +255,11 @@ it("does not export stale results on an error/loading state and distinguishes em
   state.error = { message: "Choose a shorter date range" };
   const error = renderToStaticMarkup(<PlanActualWorkspace />);
   expect(error).toContain('role="alert"');
-  expect(error).not.toContain("Export CSV");
+  expect(error).not.toContain(">Download<");
   state.error = undefined;
   state.fetching = true;
   expect(renderToStaticMarkup(<PlanActualWorkspace />)).not.toContain(
-    "Export CSV",
+    ">Download<",
   );
   const empty = renderToStaticMarkup(
     <PlanActualView
@@ -350,6 +330,8 @@ it.runIf(!!process.env.SP_PLAN_ACTUAL_PROOF)(
     );
     expect(detail).toContain("Done — Collection");
     expect(detail).toContain("Not done — Countering");
-    expect(splitCsv(planActualCsv(data))).toHaveLength(3);
+    expect(
+      splitCsv(reportCsv(planActualColumns, planActualRows(data))).slice(1),
+    ).toHaveLength(3);
   },
 );

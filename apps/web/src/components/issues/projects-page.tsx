@@ -16,7 +16,7 @@ import {
   ISSUE_PRIORITIES,
   ISSUE_STATUS_LABELS,
   ISSUE_STATUSES,
-  issuesCsv,
+  ISSUE_FILE_COLUMNS,
   type IssueStatus,
 } from "../../lib/issues";
 import { IssueAccessState, IssuesHeader, useIssueAccess } from "./issue-access";
@@ -25,7 +25,10 @@ import type { IssueCard } from "./model";
 import type { Planning, Sprint, SprintDetail, Wave } from "./planning-model";
 import { issueShortcut, progress } from "./planning-model";
 import { SprintEditor, SprintSummary, WaveEditor } from "./sprint-summary";
-import { downloadCsv, SprintReviewPage } from "./sprint-review";
+import { SprintReviewPage } from "./sprint-review";
+import { TableDownloadButton } from "../list-page/table-download";
+import { ReportFilters } from "../list-page/report-filters";
+import { useFreshRows } from "../list-page/fresh-rows";
 import { IssuesBoard } from "./issues-board";
 import { IssuesPage } from "./issues-page";
 import { IssueDetailPage } from "./issue-detail-page";
@@ -332,35 +335,39 @@ export function ProjectIssuesPage() {
   const backlog = filtered(
     (data?.issues ?? []).filter((i) => !i.sprintId && i.status !== "completed"),
   );
-  let rows: IssueCard[] = [];
-  if (section === "backlog") rows = backlog;
-  else if (section === "waves")
-    rows = filtered((data?.issues ?? []).filter((i) => i.waveId === wave?.id));
-  else if (["current", "upcoming", "past"].includes(section))
-    rows = filtered(
-      (sprintQuery.data?.issues ?? [])
-        .filter((i) => section === "past" || i.outcome !== "removed")
-        .map((i) =>
-          section === "past" && sprint?.closedAt
-            ? { ...i, status: i.exitStatus ?? i.status }
-            : i,
-        ),
+  // What this section holds before any search or filter.
+  let everything: IssueCard[] = [];
+  if (section === "backlog")
+    everything = (data?.issues ?? []).filter(
+      (i) => !i.sprintId && i.status !== "completed",
     );
-  else
-    rows = filtered(
-      (data?.issues ?? []).filter(
-        (i) =>
-          !sprintParam ||
-          i.sprintId === sprintParam ||
-          Boolean(
-            data?.memberships.some(
-              (m) => m.sprint_id === sprintParam && m.issue_id === i._id,
-            ),
+  else if (section === "waves")
+    everything = (data?.issues ?? []).filter((i) => i.waveId === wave?.id);
+  else if (["current", "upcoming", "past"].includes(section))
+    everything = (sprintQuery.data?.issues ?? [])
+      .filter((i) => section === "past" || i.outcome !== "removed")
+      .map((i) =>
+        section === "past" && sprint?.closedAt
+          ? { ...i, status: i.exitStatus ?? i.status }
+          : i,
+      );
+  else everything = data?.issues ?? [];
+  let rows = filtered(everything);
+  if (section === "all")
+    rows = rows.filter(
+      (i) =>
+        !sprintParam ||
+        i.sprintId === sprintParam ||
+        Boolean(
+          data?.memberships.some(
+            (m) => m.sprint_id === sprintParam && m.issue_id === i._id,
           ),
-      ),
+        ),
     );
   const proofCounts = testHelpCounts(rows);
   rows = rows.filter((i) => matchesTestHelp(i, proofFilter));
+  const freshAll = useFreshRows(everything);
+  const freshShown = useFreshRows(rows);
   const counts = Object.fromEntries(
     ISSUE_STATUSES.map((s) => [s, rows.filter((i) => i.status === s).length]),
   ) as Record<IssueStatus, number>;
@@ -659,94 +666,59 @@ export function ProjectIssuesPage() {
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                 />
-                {section !== "waves" ? (
-                  <select
-                    aria-label="Filter wave"
-                    value={waveParam ?? ""}
-                    onChange={(e) => setWave(e.target.value || null)}
-                  >
-                    <option value="">All waves</option>
-                    {data.waves.map((w) => (
-                      <option key={w.id} value={w.id}>
-                        {w.name}
-                      </option>
-                    ))}
-                  </select>
-                ) : null}
-                {section === "all" ? (
-                  <select
-                    aria-label="Filter sprint"
-                    value={sprintParam ?? ""}
-                    onChange={(e) => setSprint(e.target.value || null)}
-                  >
-                    <option value="">All sprints</option>
-                    {data.sprints.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name}
-                      </option>
-                    ))}
-                  </select>
-                ) : null}
-                <select
-                  aria-label="Filter area"
-                  value={area}
-                  onChange={(e) => setArea(e.target.value)}
-                >
-                  <option value="">All areas</option>
-                  {ISSUE_AREAS.map((a) => (
-                    <option key={a}>{a}</option>
-                  ))}
-                </select>
-                <select
-                  aria-label="Filter priority"
-                  value={priority}
-                  onChange={(e) => setPriority(e.target.value)}
-                >
-                  <option value="">All priorities</option>
-                  {ISSUE_PRIORITIES.map((p) => (
-                    <option key={p}>{p}</option>
-                  ))}
-                </select>
-                <select
-                  aria-label="Filter reporter"
-                  value={reporter}
-                  onChange={(e) => setReporter(e.target.value)}
-                >
-                  <option value="">All reporters</option>
-                  {[
-                    ...new Map(
-                      data.issues
-                        .filter((i) => i.reporterId)
-                        .map((i) => [i.reporterId!, i.reporterName]),
-                    ).entries(),
-                  ]
-                    .sort((a, b) => a[1].localeCompare(b[1]))
-                    .map(([id, name]) => (
-                      <option key={id} value={id}>
-                        {name}
-                      </option>
-                    ))}
-                </select>
-                <TestHelpFilter
-                  value={proofFilter}
-                  counts={proofCounts}
-                  onChange={setProofFilter}
-                />
-                <select
-                  aria-label="Filter status"
-                  value={status}
-                  onChange={(e) => setStatus(e.target.value)}
-                >
-                  <option value="">All statuses</option>
-                  {ISSUE_STATUSES.map((s) => (
-                    <option key={s} value={s}>
-                      {ISSUE_STATUS_LABELS[s]}
-                    </option>
-                  ))}
-                </select>
-                <Button
-                  variant="ghost"
-                  onPress={() => {
+                <ReportFilters
+                  active={[
+                    section !== "waves" && waveParam
+                      ? {
+                          key: "wave",
+                          label: `Wave: ${wave?.name ?? "Chosen"}`,
+                          clear: () => setWave(null),
+                        }
+                      : null,
+                    section === "all" && sprintParam
+                      ? {
+                          key: "sprint",
+                          label: `Sprint: ${data.sprints.find((s) => s.id === sprintParam)?.name ?? "Chosen"}`,
+                          clear: () => setSprint(null),
+                        }
+                      : null,
+                    area
+                      ? {
+                          key: "area",
+                          label: `Area: ${area}`,
+                          clear: () => setArea(""),
+                        }
+                      : null,
+                    priority
+                      ? {
+                          key: "priority",
+                          label: `Priority: ${priority}`,
+                          clear: () => setPriority(""),
+                        }
+                      : null,
+                    reporter
+                      ? {
+                          key: "reporter",
+                          label: `Reporter: ${data.issues.find((i) => i.reporterId === reporter)?.reporterName ?? "Chosen"}`,
+                          clear: () => setReporter(""),
+                        }
+                      : null,
+                    proofFilter
+                      ? {
+                          key: "proof",
+                          label: "How to test: Chosen",
+                          clear: () => setProofFilter(""),
+                        }
+                      : null,
+                    status
+                      ? {
+                          key: "status",
+                          label: `Status: ${ISSUE_STATUS_LABELS[status as IssueStatus]}`,
+                          clear: () => setStatus(""),
+                        }
+                      : null,
+                  ].filter((tag) => tag !== null)}
+                  onClear={() => {
                     setSearch("");
                     setArea("");
                     setPriority("");
@@ -757,8 +729,92 @@ export function ProjectIssuesPage() {
                     if (section === "all") setSprint(null);
                   }}
                 >
-                  Reset
-                </Button>
+                  {section !== "waves" ? (
+                    <select
+                      aria-label="Filter wave"
+                      value={waveParam ?? ""}
+                      onChange={(e) => setWave(e.target.value || null)}
+                    >
+                      <option value="">All waves</option>
+                      {data.waves.map((w) => (
+                        <option key={w.id} value={w.id}>
+                          {w.name}
+                        </option>
+                      ))}
+                    </select>
+                  ) : null}
+                  {section === "all" ? (
+                    <select
+                      aria-label="Filter sprint"
+                      value={sprintParam ?? ""}
+                      onChange={(e) => setSprint(e.target.value || null)}
+                    >
+                      <option value="">All sprints</option>
+                      {data.sprints.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name}
+                        </option>
+                      ))}
+                    </select>
+                  ) : null}
+                  <select
+                    aria-label="Filter area"
+                    value={area}
+                    onChange={(e) => setArea(e.target.value)}
+                  >
+                    <option value="">All areas</option>
+                    {ISSUE_AREAS.map((a) => (
+                      <option key={a}>{a}</option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="Filter priority"
+                    value={priority}
+                    onChange={(e) => setPriority(e.target.value)}
+                  >
+                    <option value="">All priorities</option>
+                    {ISSUE_PRIORITIES.map((p) => (
+                      <option key={p}>{p}</option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="Filter reporter"
+                    value={reporter}
+                    onChange={(e) => setReporter(e.target.value)}
+                  >
+                    <option value="">All reporters</option>
+                    {[
+                      ...new Map(
+                        data.issues
+                          .filter((i) => i.reporterId)
+                          .map((i) => [i.reporterId!, i.reporterName]),
+                      ).entries(),
+                    ]
+                      .sort((a, b) => a[1].localeCompare(b[1]))
+                      .map(([id, name]) => (
+                        <option key={id} value={id}>
+                          {name}
+                        </option>
+                      ))}
+                  </select>
+                  <TestHelpFilter
+                    value={proofFilter}
+                    counts={proofCounts}
+                    onChange={setProofFilter}
+                  />
+                  <select
+                    aria-label="Filter status"
+                    value={status}
+                    onChange={(e) => setStatus(e.target.value)}
+                  >
+                    <option value="">All statuses</option>
+                    {ISSUE_STATUSES.map((s) => (
+                      <option key={s} value={s}>
+                        {ISSUE_STATUS_LABELS[s]}
+                      </option>
+                    ))}
+                  </select>
+                </ReportFilters>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
                 <p aria-live="polite">
@@ -768,15 +824,23 @@ export function ProjectIssuesPage() {
                     : ""}
                 </p>
                 <div className="flex gap-1">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onPress={() =>
-                      downloadCsv(issuesCsv(rows), "sunpride-issues.csv")
-                    }
-                  >
-                    Export CSV
-                  </Button>
+                  <TableDownloadButton
+                    config={{
+                      load: async (scope, signal) =>
+                        scope === "all" ? freshAll(signal) : freshShown(signal),
+                      filtered: rows.length !== everything.length,
+                      scope: JSON.stringify([
+                        section,
+                        sprint?.id,
+                        wave?.id,
+                        rows.map((i) => i._id),
+                      ]),
+                    }}
+                    columns={ISSUE_FILE_COLUMNS}
+                    chosen={[]}
+                    rowKey={(issue) => issue._id}
+                    name="sunpride-issues"
+                  />
                   {views.map((v) => (
                     <Button
                       key={v}

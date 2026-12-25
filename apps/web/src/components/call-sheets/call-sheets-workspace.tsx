@@ -17,7 +17,6 @@ import { useUrlState } from "../cockpit/use-url-state";
 import {
   CALL_SHEET_HEADER_LABELS,
   CALL_SHEET_MEASURES,
-  callSheetCsv,
   manilaMonth,
   monthLabel,
   quantityText,
@@ -26,6 +25,8 @@ import {
   type CallSheetReport,
 } from "../../lib/call-sheet";
 import { PanelErrorBoundary } from "../panel-error-boundary";
+import { DataTable, type DataColumn } from "../list-page/data-table";
+import { ReportFilters } from "../list-page/report-filters";
 import { CountSummary, ReportDetails, SummaryStrip } from "../visual-summary";
 import "./call-sheet-print.css";
 
@@ -228,7 +229,20 @@ function CallSheetMonth({ outletId }: { outletId: Id<"outlets"> }) {
   });
   return (
     <div className="grid gap-4">
-      <div className="flex flex-wrap items-end gap-3">
+      <ReportFilters
+        active={
+          localMonth !== manilaMonth()
+            ? [
+                {
+                  key: "month",
+                  label: `Month: ${monthLabel(localMonth)}`,
+                  clear: () => setLocalMonth(manilaMonth()),
+                },
+              ]
+            : []
+        }
+        onClear={() => setLocalMonth(manilaMonth())}
+      >
         <div className="w-[180px] max-w-full">
           <FormField label="Month">
             <input
@@ -242,25 +256,18 @@ function CallSheetMonth({ outletId }: { outletId: Id<"outlets"> }) {
             />
           </FormField>
         </div>
-        {report && (
-          <>
-            <Button
-              variant="outline"
-              className="h-10"
-              onPress={() => download(report)}
-            >
-              Export CSV
-            </Button>
-            <Button
-              variant="outline"
-              className="h-10"
-              onPress={() => window.print()}
-            >
-              Print / Save PDF
-            </Button>
-          </>
-        )}
-      </div>
+      </ReportFilters>
+      {report && (
+        <div>
+          <Button
+            variant="outline"
+            className="h-10"
+            onPress={() => window.print()}
+          >
+            Print / Save PDF
+          </Button>
+        </div>
+      )}
       {report === undefined ? (
         <p className="text-sm text-muted">Loading…</p>
       ) : (
@@ -270,16 +277,49 @@ function CallSheetMonth({ outletId }: { outletId: Id<"outlets"> }) {
   );
 }
 
-function download(report: CallSheetReport) {
-  const blob = new Blob([callSheetCsv(report)], {
-    type: "text/csv;charset=utf-8",
-  });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = `call-sheet-${report.outlet.code}-${report.localMonth}.csv`;
-  anchor.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+type SheetRow = CallSheetReport["rows"][number] & { id: string };
+
+function CallSheetRows({ report }: { report: CallSheetReport }) {
+  const columns: DataColumn<SheetRow>[] = [
+    { key: "name", label: "Product", primary: true, render: (r) => r.name },
+    { key: "code", label: "Code", render: (r) => r.code },
+    { key: "barcode", label: "Barcode", render: (r) => r.barcode ?? "Not set" },
+    {
+      key: "account",
+      label: "Account",
+      render: () => report.header.accountName,
+    },
+    { key: "outlet", label: "Account code", render: () => report.outlet.code },
+    {
+      key: "month",
+      label: "Month",
+      render: () => monthLabel(report.localMonth),
+    },
+    { key: "uom", label: "Unit", render: (r) => r.uom },
+    { key: "pricing", label: "Pricing", render: (r) => r.pricing ?? "Not set" },
+    {
+      key: "onSheet",
+      label: "On sheet",
+      filter: true,
+      render: (r) => (r.onSheet ? "On sheet" : "Not on sheet"),
+    },
+    ...[0, 1, 2, 3].flatMap((index) =>
+      CALL_SHEET_MEASURES.map(([measure, label]): DataColumn<SheetRow> => ({
+        key: `${index}-${measure}`,
+        label: `Week ${index + 1} ${label}`,
+        sortValue: (r) => r.weeks[index]?.[measure] ?? null,
+        render: (r) => quantityText(r.weeks[index]?.[measure] ?? null) || "—",
+      })),
+    ),
+  ];
+  return (
+    <DataTable
+      id="call-sheet"
+      noun="product"
+      rows={report.rows.map((r) => ({ ...r, id: r.productId }))}
+      columns={columns}
+    />
+  );
 }
 
 /** The Annex C sheet itself; also the print view. */
@@ -361,7 +401,12 @@ export function CallSheetMonthView({ report }: { report: CallSheetReport }) {
         </dl>
       </ReportDetails>
       {report.rows.length > 0 && (
-        <div className="overflow-x-auto rounded-xl border border-border">
+        <div className="min-w-0 rounded-xl border border-border print:hidden">
+          <CallSheetRows report={report} />
+        </div>
+      )}
+      {report.rows.length > 0 && (
+        <div className="hidden overflow-x-auto rounded-xl border border-border print:block">
           <table className="call-sheet-grid min-w-max text-[13px] tabular-nums [&_th]:whitespace-nowrap [&_td]:whitespace-nowrap [&_td]:py-2.5">
             <thead>
               <tr>

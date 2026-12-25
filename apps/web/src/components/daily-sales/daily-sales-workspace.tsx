@@ -9,7 +9,6 @@ import { useReport } from "../supervision/report-api";
 import { useState } from "react";
 import {
   callStatusText,
-  dailySalesCsv,
   dailyTargetNote,
   dateLabel,
   manilaToday,
@@ -20,6 +19,8 @@ import {
 } from "../../lib/daily-sales";
 import { isBetaFeatureOn } from "../../config/beta";
 import { PanelErrorBoundary } from "../panel-error-boundary";
+import { DataTable } from "../list-page/data-table";
+import { ReportFilters } from "../list-page/report-filters";
 import "./daily-sales-print.css";
 import { TeamSales } from "../supervision/report-depth";
 import { CountSummary, ReportDetails, SummaryStrip } from "../visual-summary";
@@ -39,7 +40,32 @@ export function DailySalesWorkspace() {
         : null;
   return (
     <div className="visual-report grid gap-4 text-foreground">
-      <div className="flex flex-wrap items-end gap-3">
+      <ReportFilters
+        active={[
+          ...(serviceDate !== manilaToday()
+            ? [
+                {
+                  key: "date",
+                  label: `Date: ${dateLabel(serviceDate)}`,
+                  clear: () => setServiceDate(manilaToday()),
+                },
+              ]
+            : []),
+          ...(chosen && profileId && !teamMode
+            ? [
+                {
+                  key: "salesman",
+                  label: `Salesman: ${people.find((p) => p.profileId === profileId)?.name}`,
+                  clear: () => setChosen(null),
+                },
+              ]
+            : []),
+        ]}
+        onClear={() => {
+          setServiceDate(manilaToday());
+          setChosen(null);
+        }}
+      >
         <div className="w-[180px] max-w-full">
           <FormField label="Date">
             <input
@@ -80,7 +106,7 @@ export function DailySalesWorkspace() {
             </FormField>
           </div>
         )}
-      </div>
+      </ReportFilters>
       {options && !options.self && (
         <div className="flex gap-3" aria-label="Report mode">
           <button
@@ -155,13 +181,6 @@ function DailySalesSheet({
         <Button
           variant="outline"
           className="h-10"
-          onPress={() => download(report)}
-        >
-          Export CSV
-        </Button>
-        <Button
-          variant="outline"
-          className="h-10"
           onPress={() => window.print()}
         >
           Print / Save PDF
@@ -170,18 +189,6 @@ function DailySalesSheet({
       <DailySalesView report={report} />
     </div>
   );
-}
-
-function download(report: DsrReport) {
-  const blob = new Blob([dailySalesCsv(report)], {
-    type: "text/csv;charset=utf-8",
-  });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = `dsr-${report.salesman.name.replace(/[^A-Za-z0-9]+/g, "-")}-${report.serviceDate}.csv`;
-  anchor.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function Figure({
@@ -201,6 +208,86 @@ function Figure({
       <span className="text-base font-semibold tabular-nums">{value}</span>
       {note && <span className="text-[12px] text-muted">{note}</span>}
     </div>
+  );
+}
+
+function CustomerSales({ report }: { report: DsrReport }) {
+  const { totals } = report;
+  return (
+    <DataTable
+      id="dsr-customers"
+      noun="customer"
+      rows={report.customers.map((row) => ({ ...row, id: row.key }))}
+      totals={
+        <p className="text-sm font-medium">
+          Total (all customers): today {pesoText(totals.todaySales)} · MTD{" "}
+          {pesoText(totals.mtdSales)}
+        </p>
+      }
+      columns={[
+        {
+          key: "name",
+          label: "Customer",
+          primary: true,
+          render: (row) => row.name,
+        },
+        {
+          key: "outletCode",
+          label: "Outlet code",
+          render: (row) => row.outletCode ?? "Not set",
+        },
+        {
+          key: "customerCode",
+          label: "Customer code",
+          render: (row) => row.customerCode ?? "Not set",
+        },
+        {
+          key: "date",
+          label: "Date",
+          render: () => dateLabel(report.serviceDate),
+        },
+        {
+          key: "salesman",
+          label: "Salesman",
+          render: () => report.salesman.name,
+        },
+        {
+          key: "plan",
+          label: "Route plan",
+          filter: true,
+          render: (row) =>
+            row.inRoutePlan ? "In route plan" : "Not in route plan",
+        },
+        {
+          key: "call",
+          label: "Call",
+          filter: true,
+          render: (row) => callStatusText(row.callStatus),
+        },
+        {
+          key: "today",
+          label: "Today's sale",
+          sortValue: (row) => row.todaySales,
+          render: (row) => pesoText(row.todaySales),
+        },
+        {
+          key: "mtd",
+          label: "MTD sale",
+          sortValue: (row) => row.mtdSales,
+          render: (row) => pesoText(row.mtdSales),
+        },
+        {
+          key: "invoices",
+          label: "SI number",
+          render: (row) => row.invoiceNumbers.join(", ") || "—",
+        },
+        {
+          key: "remarks",
+          label: "Remarks",
+          render: (row) => remarksText(row) || "—",
+        },
+      ]}
+    />
   );
 }
 
@@ -335,68 +422,70 @@ export function DailySalesView({ report }: { report: DsrReport }) {
             No route-plan stores, visits or sales on this day.
           </p>
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-border">
-            <table className="min-w-full text-[13px] tabular-nums">
-              <thead className="text-left text-muted">
-                <tr>
-                  <th className="px-2 py-1 font-normal">Customer</th>
-                  <th className="px-2 py-1 font-normal">Call</th>
-                  <th className="px-2 py-1 text-right font-normal">
-                    Today&apos;s sale
-                  </th>
-                  <th className="px-2 py-1 text-right font-normal">MTD sale</th>
-                  <th className="px-2 py-1 font-normal">Details</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-separator">
-                {report.customers.map((row) => (
-                  <tr key={row.key}>
-                    <td className="px-2 py-1">
-                      <span className="font-medium">{row.name}</span>
-                      <span className="block text-[12px] text-muted">
-                        {[row.outletCode, row.customerCode]
-                          .filter(Boolean)
-                          .join(" · ")}
-                        {row.inRoutePlan ? "" : " · not in route plan"}
-                      </span>
-                    </td>
-                    <td className="px-2 py-1">
-                      {callStatusText(row.callStatus)}
-                    </td>
-                    <td className="px-2 py-1 text-right">
-                      {pesoText(row.todaySales)}
-                    </td>
-                    <td className="px-2 py-1 text-right">
-                      {pesoText(row.mtdSales)}
-                    </td>
-                    <td className="px-2 py-1">
-                      <details>
-                        <summary className="cursor-pointer text-foreground">
-                          Open
-                        </summary>
+          <>
+            <div className="min-w-0 rounded-xl border border-border print:hidden">
+              <CustomerSales report={report} />
+            </div>
+            <div className="hidden overflow-x-auto rounded-xl border border-border print:block">
+              <table className="min-w-full text-[13px] tabular-nums">
+                <thead className="text-left text-muted">
+                  <tr>
+                    <th className="px-2 py-1 font-normal">Customer</th>
+                    <th className="px-2 py-1 font-normal">Call</th>
+                    <th className="px-2 py-1 text-right font-normal">
+                      Today&apos;s sale
+                    </th>
+                    <th className="px-2 py-1 text-right font-normal">
+                      MTD sale
+                    </th>
+                    <th className="px-2 py-1 font-normal">Details</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-separator">
+                  {report.customers.map((row) => (
+                    <tr key={row.key}>
+                      <td className="px-2 py-1">
+                        <span className="font-medium">{row.name}</span>
+                        <span className="block text-[12px] text-muted">
+                          {[row.outletCode, row.customerCode]
+                            .filter(Boolean)
+                            .join(" · ")}
+                          {row.inRoutePlan ? "" : " · not in route plan"}
+                        </span>
+                      </td>
+                      <td className="px-2 py-1">
+                        {callStatusText(row.callStatus)}
+                      </td>
+                      <td className="px-2 py-1 text-right">
+                        {pesoText(row.todaySales)}
+                      </td>
+                      <td className="px-2 py-1 text-right">
+                        {pesoText(row.mtdSales)}
+                      </td>
+                      <td className="px-2 py-1">
                         <p>SI · {row.invoiceNumbers.join(", ") || "—"}</p>
                         <p>{remarksText(row)}</p>
-                      </details>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr className="border-t border-border font-medium">
+                    <td className="px-2 py-1" colSpan={2}>
+                      Total (all customers)
                     </td>
+                    <td className="px-2 py-1 text-right">
+                      {pesoText(totals.todaySales)}
+                    </td>
+                    <td className="px-2 py-1 text-right">
+                      {pesoText(totals.mtdSales)}
+                    </td>
+                    <td />
                   </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr className="border-t border-border font-medium">
-                  <td className="px-2 py-1" colSpan={2}>
-                    Total (all customers)
-                  </td>
-                  <td className="px-2 py-1 text-right">
-                    {pesoText(totals.todaySales)}
-                  </td>
-                  <td className="px-2 py-1 text-right">
-                    {pesoText(totals.mtdSales)}
-                  </td>
-                  <td />
-                </tr>
-              </tfoot>
-            </table>
-          </div>
+                </tfoot>
+              </table>
+            </div>
+          </>
         )}
       </div>
 
@@ -413,7 +502,50 @@ export function DailySalesView({ report }: { report: DsrReport }) {
               displayValue: pesoText(row.todaySales),
             }))}
           />
-          <table className="min-w-full text-[13px] tabular-nums">
+          <div className="min-w-0 print:hidden">
+            <DataTable
+              id="dsr-categories"
+              noun="category"
+              many="categories"
+              rows={report.categories.map((row) => ({
+                ...row,
+                id: row.category,
+              }))}
+              columns={[
+                {
+                  key: "category",
+                  label: "Category",
+                  primary: true,
+                  render: (row) => row.category,
+                },
+                {
+                  key: "today",
+                  label: "Today",
+                  sortValue: (row) => row.todaySales,
+                  render: (row) => pesoText(row.todaySales),
+                },
+                {
+                  key: "todayQuantity",
+                  label: "Today qty",
+                  sortValue: (row) => row.todayQuantity,
+                  render: (row) => row.todayQuantity,
+                },
+                {
+                  key: "mtd",
+                  label: "MTD",
+                  sortValue: (row) => row.mtdSales,
+                  render: (row) => pesoText(row.mtdSales),
+                },
+                {
+                  key: "mtdQuantity",
+                  label: "MTD qty",
+                  sortValue: (row) => row.mtdQuantity,
+                  render: (row) => row.mtdQuantity,
+                },
+              ]}
+            />
+          </div>
+          <table className="hidden min-w-full text-[13px] tabular-nums print:table">
             <thead className="text-left text-muted">
               <tr>
                 <th className="px-2 py-1 font-normal">Category</th>
@@ -473,24 +605,60 @@ export function DailySalesView({ report }: { report: DsrReport }) {
           {report.programs.length === 0 ? (
             <p className="text-sm text-muted">No programs checked today.</p>
           ) : (
-            <table className="min-w-full text-[13px] tabular-nums">
-              <thead className="text-left text-muted">
-                <tr>
-                  <th className="px-2 py-1 font-normal">Program</th>
-                  <th className="px-2 py-1 text-right font-normal">Done</th>
-                  <th className="px-2 py-1 text-right font-normal">Not done</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-separator">
-                {report.programs.map((row) => (
-                  <tr key={row.programRef}>
-                    <td className="px-2 py-1">{row.programRef}</td>
-                    <td className="px-2 py-1 text-right">{row.executed}</td>
-                    <td className="px-2 py-1 text-right">{row.notExecuted}</td>
+            <>
+              <div className="min-w-0 print:hidden">
+                <DataTable
+                  id="dsr-programs"
+                  noun="program"
+                  rows={report.programs.map((row) => ({
+                    ...row,
+                    id: row.programRef,
+                  }))}
+                  columns={[
+                    {
+                      key: "program",
+                      label: "Program",
+                      primary: true,
+                      render: (row) => row.programRef,
+                    },
+                    {
+                      key: "done",
+                      label: "Done",
+                      sortValue: (row) => row.executed,
+                      render: (row) => row.executed,
+                    },
+                    {
+                      key: "notDone",
+                      label: "Not done",
+                      sortValue: (row) => row.notExecuted,
+                      render: (row) => row.notExecuted,
+                    },
+                  ]}
+                />
+              </div>
+              <table className="hidden min-w-full text-[13px] tabular-nums print:table">
+                <thead className="text-left text-muted">
+                  <tr>
+                    <th className="px-2 py-1 font-normal">Program</th>
+                    <th className="px-2 py-1 text-right font-normal">Done</th>
+                    <th className="px-2 py-1 text-right font-normal">
+                      Not done
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-separator">
+                  {report.programs.map((row) => (
+                    <tr key={row.programRef}>
+                      <td className="px-2 py-1">{row.programRef}</td>
+                      <td className="px-2 py-1 text-right">{row.executed}</td>
+                      <td className="px-2 py-1 text-right">
+                        {row.notExecuted}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
           )}
         </div>
       </div>

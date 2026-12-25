@@ -8,6 +8,8 @@ import { formatDate, formatPeriod, formatTime } from "../../lib/format";
 import { CountSummary, ReportDetails, SummaryStrip } from "../visual-summary";
 import { TrendChart } from "../cockpit/kit/trend-chart";
 import { DataTable, type DataColumn } from "../list-page/data-table";
+import { TableDownloadButton } from "../list-page/table-download";
+import { ReportFilters } from "../list-page/report-filters";
 import {
   actualLabel,
   changeText,
@@ -15,7 +17,8 @@ import {
   pointChange,
   reasonLabel,
   visitActivitiesLabel,
-  downloadPlanActual,
+  planActualColumns,
+  planActualRows,
   percent,
   type Day,
   type Option,
@@ -196,6 +199,17 @@ export function DayDetail({ day }: { day: Day }) {
   );
 }
 type Query = Record<string, string>;
+const PICKS = [
+  ["profileId", "Salesman", "people"],
+  ["unitId", "Branch", "branches"],
+  ["territoryId", "Territory", "territories"],
+  ["territoryType", "Territory type", null],
+  ["groupId", "Customer group", "groups"],
+] as const;
+const TERRITORY_TYPES = [
+  { id: "location", name: "Location" },
+  { id: "customer_group", name: "Customer group" },
+];
 /** The range view carries day totals only; one day's stores are fetched when opened (SP-0226). */
 function RemoteDay({ query, dayKey }: { query: Query; dayKey: string }) {
   const r = useApi<PlanActual>(
@@ -218,22 +232,22 @@ export function PlanActualView({
   query?: Query;
 }) {
   const [selected, setSelected] = useState<string | null>(null);
-  const [exporting, setExporting] = useState(false);
   const inline = data.days.find((d) => d.key === selected);
   const remote =
     !!selected && !!query && data.detail !== "all" && data.detail !== selected;
-  const exportCsv = async () => {
-    if (data.detail === "all" || !query) return downloadPlanActual(data);
-    setExporting(true);
-    try {
-      downloadPlanActual(
-        await apiFetch<PlanActual>("/api/v1/coverage/plan-actual", {
-          query: { ...query, detail: "all" },
-        }),
-      );
-    } finally {
-      setExporting(false);
-    }
+  const narrowed = !!query && PICKS.some(([key]) => !!query[key]);
+  const readRows = async (scope: "all" | "filtered", signal: AbortSignal) => {
+    if (!query) return planActualRows(data);
+    const { from, to } = query;
+    return planActualRows(
+      await apiFetch<PlanActual>("/api/v1/coverage/plan-actual", {
+        query: {
+          ...(scope === "all" ? { from: from!, to: to! } : query),
+          detail: "all",
+        },
+        signal,
+      }),
+    );
   };
   const dates = [...new Set(data.days.map((d) => d.date))].sort();
   const s = data.summary;
@@ -244,13 +258,18 @@ export function PlanActualView({
           {formatPeriod(data.from, data.to)} · {data.days.length} salesman-days
           with planned or recorded work
         </p>
-        <button
-          className="rounded-lg border border-border px-3 py-2 text-sm"
-          onClick={() => void exportCsv()}
-          disabled={!data.days.length || exporting}
-        >
-          {exporting ? "Preparing CSV…" : "Export CSV"}
-        </button>
+        <TableDownloadButton
+          config={{
+            load: readRows,
+            filtered: narrowed,
+            scope: JSON.stringify(query ?? [data.from, data.to]),
+          }}
+          columns={planActualColumns}
+          chosen={[]}
+          rowKey={(row) => row.key}
+          name={`plan-vs-actual-${data.from}-${data.to}`}
+          disabled={!data.days.length}
+        />
       </div>
       <SummaryStrip
         label="Plan at a glance"
@@ -416,16 +435,23 @@ export function PlanActualView({
 }
 export function PlanActualWorkspace() {
   const today = currentManilaDate();
-  const [query, setQuery] = useState({
-    from: today.slice(0, 8) + "01",
+  const monthStart = today.slice(0, 8) + "01";
+  const reset = {
+    from: monthStart,
     to: today,
     profileId: "",
     unitId: "",
     territoryId: "",
     territoryType: "",
     groupId: "",
-  });
+  };
+  const [query, setQuery] = useState(reset);
   const [filters, setFilters] = useState(query);
+  const apply = (change: Partial<typeof reset>) => {
+    const next = { ...query, ...change };
+    setFilters(next);
+    setQuery(next);
+  };
   const result = useApi<PlanActual>(
     ["coverage", "plan-actual", query],
     ({ signal }) => apiFetch("/api/v1/coverage/plan-actual", { query, signal }),
@@ -467,80 +493,85 @@ export function PlanActualWorkspace() {
           </p>
         </header>
       </ReportDetails>
-      <form
-        data-telemetry-id="plan_actual"
-        className="flex flex-wrap items-end gap-3"
-        onSubmit={(e) => {
-          e.preventDefault();
-          setQuery(filters);
-        }}
+      <ReportFilters
+        active={[
+          ...(query.from !== monthStart || query.to !== today
+            ? [
+                {
+                  key: "dates",
+                  label: `Dates: ${formatPeriod(query.from, query.to)}`,
+                  clear: () => apply({ from: monthStart, to: today }),
+                },
+              ]
+            : []),
+          ...PICKS.flatMap(([key, label, source]) => {
+            if (!query[key]) return [];
+            const choices = source ? options?.[source] : TERRITORY_TYPES;
+            const name = choices?.find((o) => o.id === query[key])?.name;
+            return [
+              {
+                key,
+                label: `${label}: ${name ?? "Chosen"}`,
+                clear: () => apply({ [key]: "" }),
+              },
+            ];
+          }),
+        ]}
+        onClear={() => apply(reset)}
       >
-        <label className="grid gap-1 text-sm">
-          From
-          <input
-            aria-label="From"
-            type="date"
-            className="h-10"
-            required
-            max={today}
-            value={filters.from}
-            onChange={(e) => setFilters({ ...filters, from: e.target.value })}
-          />
-        </label>
-        <label className="grid gap-1 text-sm">
-          To
-          <input
-            aria-label="To"
-            type="date"
-            className="h-10"
-            required
-            min={filters.from}
-            max={today}
-            value={filters.to}
-            onChange={(e) => setFilters({ ...filters, to: e.target.value })}
-          />
-        </label>
-        {select("profileId", "Salesman", options?.people)}
-        {select("unitId", "Branch", options?.branches)}
-        {select("territoryId", "Territory", options?.territories)}
-        {select("territoryType", "Territory type", [
-          { id: "location", name: "Location" },
-          { id: "customer_group", name: "Customer group" },
-        ])}
-        {select("groupId", "Customer group", options?.groups)}
-        <button
-          type="button"
-          className="h-11 rounded-lg border border-border px-4 text-sm"
-          onClick={() => {
-            const reset = {
-              from: today.slice(0, 8) + "01",
-              to: today,
-              profileId: "",
-              unitId: "",
-              territoryId: "",
-              territoryType: "",
-              groupId: "",
-            };
-            setFilters(reset);
-            setQuery(reset);
+        <form
+          data-telemetry-id="plan_actual"
+          className="flex flex-wrap items-end gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setQuery(filters);
           }}
         >
-          Reset filters
-        </button>
-        <button
-          className="h-11 rounded-lg bg-foreground px-5 font-medium text-background"
-          type="submit"
-        >
-          Show report
-        </button>
-        <button
-          className="h-10 px-3 underline"
-          type="button"
-          onClick={() => void result.refetch()}
-        >
-          Refresh
-        </button>
-      </form>
+          <label className="grid gap-1 text-sm">
+            From
+            <input
+              aria-label="From"
+              type="date"
+              className="h-10"
+              required
+              max={today}
+              value={filters.from}
+              onChange={(e) => setFilters({ ...filters, from: e.target.value })}
+            />
+          </label>
+          <label className="grid gap-1 text-sm">
+            To
+            <input
+              aria-label="To"
+              type="date"
+              className="h-10"
+              required
+              min={filters.from}
+              max={today}
+              value={filters.to}
+              onChange={(e) => setFilters({ ...filters, to: e.target.value })}
+            />
+          </label>
+          {select("profileId", "Salesman", options?.people)}
+          {select("unitId", "Branch", options?.branches)}
+          {select("territoryId", "Territory", options?.territories)}
+          {select("territoryType", "Territory type", TERRITORY_TYPES)}
+          {select("groupId", "Customer group", options?.groups)}
+          <button
+            className="h-11 rounded-lg bg-foreground px-5 font-medium text-background"
+            type="submit"
+          >
+            Show report
+          </button>
+          <button
+            className="h-10 px-3 underline"
+            type="button"
+            onClick={() => void result.refetch()}
+          >
+            Refresh
+          </button>
+        </form>
+      </ReportFilters>
       <ReportDetails label="Reading this report">
         <p className="text-xs text-muted">Up to 93 days · Received work only</p>
       </ReportDetails>

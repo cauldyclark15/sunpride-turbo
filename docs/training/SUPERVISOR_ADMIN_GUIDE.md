@@ -357,8 +357,8 @@ Notes:
 ### 7.1 Export and print
 
 1. Open **Export** and select the plan.
-2. Optionally filter **Territory**, **Route** and **Visit status**.
-3. Click **Export CSV** to download the whole filtered plan.
+2. Optionally click **Filters** and choose **Territory**, **Route** and **Visit status**.
+3. Click **Download**, choose **All records** or **Only filtered**, then **Excel** or **CSV**.
 4. Or click **Prepare print**, check the header (approver and **Signed:** code, or
    **Not approved**), then click **Print / Save PDF**.
 
@@ -743,12 +743,12 @@ review.
 
 ## 17. Reports a supervisor reads
 
-- Field › **Daily sales report**: choose the **Date** and **Salesman**. Shows
+- Field › **Daily sales report**: click **Filters** and choose the **Date** and **Salesman**. Shows
   **Today's sale**, **MTD performance**, **MTD balance to sell**, **Productive calls**,
   **Actual coverage**, **Categories** and **Programs**. Made from recorded orders and
-  visits; nobody types it. **Export CSV** or **Print / Save PDF**.
+  visits; nobody types it. **Download** or **Print / Save PDF**.
 - Field › **Call sheets**: find the account (or enter the **Outlet code**), click **Open**,
-  then **Month sheet** and the **Month**. **Export CSV** or **Print / Save PDF**.
+  then **Month sheet** and the **Month** under **Filters**. **Download** or **Print / Save PDF**.
 - Field › **DAR / ROAR**: click **Team submissions**, choose **Week ending**, **Branch** and
   **Report**. **Filed**, **Late** and **Missing this week** summarise the week; click a
   person's day to see their calls and what they filed. Reports are due daily by 10:00 PM

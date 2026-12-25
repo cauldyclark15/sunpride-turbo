@@ -460,7 +460,7 @@ describe("Guides page (SP-0201)", () => {
         "Team submissions",
         "Print / Save PDF",
         "Show report",
-        "Export CSV",
+        "Download",
         "Decide",
         "Stale",
         "not zero",

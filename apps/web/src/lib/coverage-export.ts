@@ -1,5 +1,3 @@
-import { coverageStatusLabel, slotKindLabel } from "./coverage-view-model";
-
 export function manilaMinute(value?: number): string {
   if (value === undefined) return "";
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -89,80 +87,4 @@ export async function collectSchedule(
     cursor = result.continueCursor;
   }
   throw new Error("Export page limit exceeded");
-}
-
-function cell(value: string | number | undefined): string {
-  const text = String(value ?? "");
-  const safe = /^[\s\uFEFF]*[=+\-@]/u.test(text) ? `'${text}` : text;
-  return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
-}
-export function scheduleCsv(
-  header: ScheduleHeader,
-  rows: ScheduleRow[],
-  filters: ScheduleFilters,
-): string {
-  const lines: (string | number | undefined)[][] = [
-    [
-      "Plan",
-      `${header.assigneeName} · ${header.localMonth} · v${header.version}`,
-      "Status",
-      header.status,
-      "Copy",
-      header.version,
-    ],
-    ["Manila month", header.localMonth, "Assignee", header.assigneeName],
-    [
-      "Prepared by",
-      header.preparedByName,
-      "Prepared at",
-      manilaMinute(header.preparedAt),
-    ],
-    [
-      "Submitted by",
-      header.submittedByName,
-      "Submitted at",
-      manilaMinute(header.submittedAt),
-    ],
-    [
-      "Approved by",
-      header.approvedByName,
-      "Approved at",
-      manilaMinute(header.approvedAt),
-      "Check code",
-      header.signedHashPrefix,
-    ],
-    [
-      "Territory filter",
-      filters.territoryId
-        ? (filters.territoryLabel ?? "Selected territory")
-        : "All",
-      "Route filter",
-      filters.routeId ? (filters.routeLabel ?? "Selected route") : "All",
-      "Visit status filter",
-      filters.visitStatus ? coverageStatusLabel(filters.visitStatus) : "All",
-    ],
-    [
-      "Service date",
-      "Stop",
-      "Kind",
-      "Outlet code",
-      "Outlet / activity",
-      "Territory",
-      "Route",
-      "Visit status",
-      "Duration (min)",
-    ],
-    ...rows.map((row) => [
-      row.serviceDate,
-      row.sequence,
-      slotKindLabel(row.kind),
-      row.outletCode,
-      row.name,
-      row.territoryCode,
-      row.routeCode,
-      row.visitStatus ? coverageStatusLabel(row.visitStatus) : "",
-      row.durationMinutes,
-    ]),
-  ];
-  return `\uFEFF${lines.map((row) => row.map(cell).join(",")).join("\r\n")}\r\n`;
 }
