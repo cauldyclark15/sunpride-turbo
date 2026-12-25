@@ -322,7 +322,7 @@ export function CustomerGroupsAdmin() {
                   load={(signal) => readSetupRows("outlets/list", {}, signal)}
                   scope={JSON.stringify(permissions)}
                   rowHref={(r) =>
-                    `/customers?edit=${encodeURIComponent(r._id)}`
+                    `/customers?edit=${encodeURIComponent(r._id)}&back=1`
                   }
                   bulkActions={
                     canManage && !busy

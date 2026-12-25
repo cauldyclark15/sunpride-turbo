@@ -277,7 +277,7 @@ export function TerritoryStores({ territoryId }: { territoryId: string }) {
               ["Address", (r) => r.address],
               ["Next step", () => "Review customer"],
             ]}
-            rowHref={(r) => `/customers?edit=${r._id}`}
+            rowHref={(r) => `/customers?edit=${r._id}&back=1`}
           />
         </div>
       </div>

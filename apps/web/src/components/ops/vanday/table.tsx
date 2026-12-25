@@ -69,7 +69,7 @@ export function VanDayRecords({
       rowHref={(r) =>
         r.tripId
           ? `/van-trips?date=${board.date}&trip=${encodeURIComponent(r.tripId)}`
-          : `/roster?date=${board.date}`
+          : `/operations/van-day/roster?date=${board.date}`
       }
       load={async (signal) =>
         (

@@ -76,7 +76,9 @@ export function IssuesPage() {
     });
     return board.issues;
   }
-  const result = query.data;
+  // Keep the list on screen while a new search loads, so typing is not interrupted.
+  const [kept, setKept] = useState<IssueBoard>();
+  const result = query.data ?? (query.error ? undefined : kept);
   const assigneesQuery = useIssueQuery<IssueAssignee[]>(
     "assignees",
     canRead ? {} : null,
@@ -126,6 +128,7 @@ export function IssuesPage() {
       : result.counts.completed
     : undefined;
   function filter(key: keyof typeof initialFilters, value: string | boolean) {
+    setKept(result);
     setFilters((current) => ({ ...current, [key]: value }));
   }
   const person = (
@@ -158,6 +161,102 @@ export function IssuesPage() {
     filters[key]
       ? [{ key, label: `${label}: ${value}`, clear: () => filter(key, "") }]
       : [],
+  );
+  // One set of choices: above the board, or behind the list's Filters button.
+  const selects = (
+    <>
+      <select
+        aria-label="Filter area"
+        value={filters.area}
+        onChange={(event) => filter("area", event.target.value)}
+      >
+        <option value="">All areas</option>
+        {ISSUE_AREAS.map((area) => (
+          <option key={area}>{area}</option>
+        ))}
+      </select>
+      <select
+        aria-label="Filter status"
+        value={filters.status}
+        onChange={(event) => filter("status", event.target.value)}
+      >
+        <option value="">All statuses</option>
+        {ISSUE_STATUSES.map((status) => (
+          <option key={status} value={status}>
+            {ISSUE_STATUS_LABELS[status]}
+          </option>
+        ))}
+      </select>
+      <select
+        aria-label="Filter priority"
+        value={filters.priority}
+        onChange={(event) => filter("priority", event.target.value)}
+      >
+        <option value="">All priorities</option>
+        {ISSUE_PRIORITIES.map((priority) => (
+          <option key={priority} value={priority}>
+            {priority.charAt(0).toUpperCase() + priority.slice(1)}
+          </option>
+        ))}
+      </select>
+      <select
+        aria-label="Filter assignee"
+        value={filters.assignee}
+        onChange={(event) => filter("assignee", event.target.value)}
+      >
+        <option value="">All assignees</option>
+        <option value="unassigned">Unassigned</option>
+        {assignees?.map((person) => (
+          <option key={person._id} value={person._id}>
+            {person.name}
+          </option>
+        ))}
+      </select>
+      <select
+        aria-label="Filter reporter"
+        value={filters.reporter}
+        onChange={(event) => filter("reporter", event.target.value)}
+      >
+        <option value="">All reporters</option>
+        {reportersQuery.data?.map((person) => (
+          <option key={person._id} value={person._id}>
+            {person.name}
+          </option>
+        ))}
+      </select>
+      <select
+        aria-label="Filter milestone"
+        value={filters.milestone}
+        onChange={(event) => filter("milestone", event.target.value)}
+      >
+        <option value="">All milestones</option>
+        {[
+          ...new Set([
+            ...(result?.milestones ?? []),
+            ...(filters.milestone ? [filters.milestone] : []),
+          ]),
+        ].map((milestone) => (
+          <option key={milestone}>{milestone}</option>
+        ))}
+      </select>
+      <TestHelpFilter
+        value={filters.proof}
+        counts={result?.proofCounts}
+        onChange={(value) => filter("proof", value)}
+      />
+      <select
+        aria-label="Issue scope"
+        value={filters.archived ? "archived" : "active"}
+        onChange={(event) => {
+          const archived = event.target.value === "archived";
+          filter("archived", archived);
+          if (archived) setView("list");
+        }}
+      >
+        <option value="active">Active issues</option>
+        <option value="archived">Archived issues</option>
+      </select>
+    </>
   );
   return (
     <div className="grid min-w-0 gap-4">
@@ -290,116 +389,28 @@ export function IssuesPage() {
           ) : null}
         </section>
       ) : null}
-      <section
-        aria-label="Issue filters"
-        className="grid gap-3 rounded-2xl border border-border bg-surface p-3 sm:grid-cols-2 xl:grid-cols-4"
-      >
-        <div className="relative">
-          <WorkspaceIcon
-            name="search"
-            className="pointer-events-none absolute left-3 top-3 size-4 text-muted"
-          />
-          <input
-            type="search"
-            aria-label="Search issues"
-            placeholder="Search number or text"
-            value={filters.search}
-            className="w-full pl-9"
-            onChange={(event) => filter("search", event.target.value)}
-          />
-        </div>
-        <select
-          aria-label="Filter area"
-          value={filters.area}
-          onChange={(event) => filter("area", event.target.value)}
+      {listed ? null : (
+        <section
+          aria-label="Issue filters"
+          className="grid gap-3 rounded-2xl border border-border bg-surface p-3 sm:grid-cols-2 xl:grid-cols-4"
         >
-          <option value="">All areas</option>
-          {ISSUE_AREAS.map((area) => (
-            <option key={area}>{area}</option>
-          ))}
-        </select>
-        <select
-          aria-label="Filter status"
-          value={filters.status}
-          onChange={(event) => filter("status", event.target.value)}
-        >
-          <option value="">All statuses</option>
-          {ISSUE_STATUSES.map((status) => (
-            <option key={status} value={status}>
-              {ISSUE_STATUS_LABELS[status]}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label="Filter priority"
-          value={filters.priority}
-          onChange={(event) => filter("priority", event.target.value)}
-        >
-          <option value="">All priorities</option>
-          {ISSUE_PRIORITIES.map((priority) => (
-            <option key={priority} value={priority}>
-              {priority.charAt(0).toUpperCase() + priority.slice(1)}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label="Filter assignee"
-          value={filters.assignee}
-          onChange={(event) => filter("assignee", event.target.value)}
-        >
-          <option value="">All assignees</option>
-          <option value="unassigned">Unassigned</option>
-          {assignees?.map((person) => (
-            <option key={person._id} value={person._id}>
-              {person.name}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label="Filter reporter"
-          value={filters.reporter}
-          onChange={(event) => filter("reporter", event.target.value)}
-        >
-          <option value="">All reporters</option>
-          {reportersQuery.data?.map((person) => (
-            <option key={person._id} value={person._id}>
-              {person.name}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label="Filter milestone"
-          value={filters.milestone}
-          onChange={(event) => filter("milestone", event.target.value)}
-        >
-          <option value="">All milestones</option>
-          {[
-            ...new Set([
-              ...(result?.milestones ?? []),
-              ...(filters.milestone ? [filters.milestone] : []),
-            ]),
-          ].map((milestone) => (
-            <option key={milestone}>{milestone}</option>
-          ))}
-        </select>
-        <TestHelpFilter
-          value={filters.proof}
-          counts={result?.proofCounts}
-          onChange={(value) => filter("proof", value)}
-        />
-        <select
-          aria-label="Issue scope"
-          value={filters.archived ? "archived" : "active"}
-          onChange={(event) => {
-            const archived = event.target.value === "archived";
-            filter("archived", archived);
-            if (archived) setView("list");
-          }}
-        >
-          <option value="active">Active issues</option>
-          <option value="archived">Archived issues</option>
-        </select>
-      </section>
+          <div className="relative">
+            <WorkspaceIcon
+              name="search"
+              className="pointer-events-none absolute left-3 top-3 size-4 text-muted"
+            />
+            <input
+              type="search"
+              aria-label="Search issues"
+              placeholder="Search number or text"
+              value={filters.search}
+              className="w-full pl-9"
+              onChange={(event) => filter("search", event.target.value)}
+            />
+          </div>
+          {selects}
+        </section>
+      )}
       {reportersQuery.error ? (
         <p role="alert" className="text-[13px] text-danger">
           {reportersQuery.error.userMessage ||
@@ -499,10 +510,18 @@ export function IssuesPage() {
         />
       ) : (
         <IssuesList
-          key={JSON.stringify({ ...filters, search })}
+          search={{
+            value: filters.search,
+            onSearch: (value) => filter("search", value),
+            placeholder: "Search number or text",
+          }}
+          filterPanel={{
+            node: <div>{selects}</div>,
+            active: pageFilters.length,
+          }}
           issues={result.issues}
           load={readIssues}
-          externalFilters={pageFilters}
+          externalFilters={pageFilters.filter((f) => f.key !== "search")}
           onClearExternal={() =>
             setFilters({ ...initialFilters, archived: filters.archived })
           }

@@ -58,6 +58,8 @@ export function DataTable<Row extends { id: string }>({
   truncated,
   externalFilters,
   onClearExternal,
+  search,
+  filterPanel,
 }: {
   id: string;
   noun: string;
@@ -79,6 +81,12 @@ export function DataTable<Row extends { id: string }>({
   /** Filters the page applies itself, shown as tags beside the table's own. */
   externalFilters?: ActiveFilter[];
   onClearExternal?: () => void;
+  search?: {
+    value: string;
+    onSearch: (value: string) => void;
+    placeholder: string;
+  };
+  filterPanel?: { node: ReactNode; active: number };
 }) {
   const reread = useFreshRows(rows, truncated);
   const adapted: ListColumn<Row>[] = columns.map((column) => {
@@ -107,6 +115,8 @@ export function DataTable<Row extends { id: string }>({
         load={load ?? reread}
         externalFilters={externalFilters}
         onClearExternal={onClearExternal}
+        search={search}
+        filterPanel={filterPanel}
         onRow={onRow ? (row) => onRow(row) : undefined}
         rowHref={rowHref}
         totals={totals}

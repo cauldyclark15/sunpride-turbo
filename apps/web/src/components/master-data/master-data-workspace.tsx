@@ -325,7 +325,7 @@ export function MasterDataWorkspace({
       ? (r: Row) => (
           <Link
             className={editClass}
-            href={`/customers?edit=${encodeURIComponent(r.id)}`}
+            href={`/customers?edit=${encodeURIComponent(r.id)}&back=1`}
             aria-label={`Edit ${r.name}`}
           >
             Edit

@@ -379,7 +379,7 @@ export function OutletEditor({
                   )}
                 </p>
                 <Link
-                  href={`/customers?edit=${encodeURIComponent(outletId)}`}
+                  href={`/customers?edit=${encodeURIComponent(outletId)}&back=1`}
                   className="text-sm underline"
                 >
                   Set visit frequency on the customer screen

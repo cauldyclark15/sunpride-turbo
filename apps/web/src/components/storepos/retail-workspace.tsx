@@ -710,7 +710,7 @@ export function RetailOperations({
         question="Resolve exceptions, then receive stock and trade."
       >
         <p className="text-sm">
-          <Link className="underline" href="/setup">
+          <Link className="underline" href="/admin?section=devices">
             Cashiers, device mode and location setup
           </Link>{" "}
           ·{" "}

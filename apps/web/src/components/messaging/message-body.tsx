@@ -2,9 +2,18 @@
 
 import { useState } from "react";
 import { useEscape } from "../../lib/messaging/escape";
-import { parseBody, refTitle, type NameLookup } from "../../lib/messaging/tokens";
+import {
+  parseBody,
+  refTitle,
+  type NameLookup,
+} from "../../lib/messaging/tokens";
 import type { RefEntry, RefType } from "../../lib/messaging/types";
-import { IconButton, REF_TYPE_LABELS, REF_TYPE_SINGULAR, RefTypeIcon } from "./primitives";
+import {
+  IconButton,
+  REF_TYPE_LABELS,
+  REF_TYPE_SINGULAR,
+  RefTypeIcon,
+} from "./primitives";
 
 /** The card a ref chip opens: title, subtitle and a link to the item. */
 export function RefCard({
@@ -28,7 +37,9 @@ export function RefCard({
       <span className="flex items-start gap-3">
         <RefThumb entry={entry} type={type} large />
         <span className="min-w-0 flex-1">
-          <span className="block truncate font-semibold">{refTitle(entry)}</span>
+          <span className="block truncate font-semibold">
+            {refTitle(entry)}
+          </span>
           <span className="block text-xs text-muted">
             {open
               ? (entry.subtitle ?? REF_TYPE_LABELS[type])
@@ -39,7 +50,7 @@ export function RefCard({
         </span>
         <IconButton label="Close item card" icon="close" onClick={onClose} />
       </span>
-      {open ? (
+      {open && entry.href ? (
         <a
           href={entry.href}
           className="self-start rounded-md border border-border px-2 py-1 text-xs font-medium hover:bg-default-soft"
@@ -65,7 +76,12 @@ function RefThumb({
   if (entry?.access === "ok" && entry.thumb_url && !broken)
     return (
       // eslint-disable-next-line @next/next/no-img-element -- authenticated media URLs.
-      <img src={entry.thumb_url} alt="" onError={() => setBroken(true)} className={`${box} shrink-0 object-cover`} />
+      <img
+        src={entry.thumb_url}
+        alt=""
+        onError={() => setBroken(true)}
+        className={`${box} shrink-0 object-cover`}
+      />
     );
   return (
     <span
@@ -145,7 +161,10 @@ export function MessageBody({
           }
           case "channel":
             return (
-              <span key={index} className="rounded bg-default-soft px-0.5 font-semibold text-foreground">
+              <span
+                key={index}
+                className="rounded bg-default-soft px-0.5 font-semibold text-foreground"
+              >
                 @channel
               </span>
             );

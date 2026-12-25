@@ -154,6 +154,8 @@ export const stage = (value: string) =>
     posted: "Posted",
     sent_to_sap: "Sent to SAP",
     review_required: "Needs review",
+    partially_voided: "Partly voided",
+    returned: "Returned",
   })[value] ?? "Needs review";
 /**
  * WEB-102: the stored credit exposure is the customer's open balance *before*
