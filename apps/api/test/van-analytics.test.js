@@ -147,6 +147,29 @@ test("void removes sale value and reverses collection, never double counts cashi
     ).voids,
   ).toBe(1);
 });
+test("SP-0435: the day view says Sale or Refund and names the store", async () => {
+  const [{ name }] = await h.db`select name from outlets where id=${f.store}`;
+  const day = await (
+    await f.get(
+      `/api/v1/analytics/agent-day?profileId=${f.agent}&date=${f.today}`,
+    )
+  ).json();
+  const money = day.timeline.filter(
+    (/** @type {any} */ t) => t.kind === "sale" || t.kind === "refund",
+  );
+  expect(
+    money.map((/** @type {any} */ t) => [
+      t.kind,
+      t.storeLabel,
+      t.amountCentavos,
+    ]),
+  ).toEqual(
+    expect.arrayContaining([
+      ["sale", name, 10025],
+      ["refund", name, -10025],
+    ]),
+  );
+});
 test("native collection reduces its own credit invoice, not unrelated office debt", async () => {
   await h.db`insert into van_payments(id,trip_id,sale_id,kind,method,amount_centavos,facts)
     values(${id()},${trip.id},${creditSale},'collection','cash','123',${{}})`;

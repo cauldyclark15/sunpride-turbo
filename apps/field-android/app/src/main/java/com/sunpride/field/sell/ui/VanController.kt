@@ -277,6 +277,12 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
     }
     var callFlow by mutableStateOf<org.json.JSONObject?>(null); private set
     var currentCall by mutableStateOf<org.json.JSONObject?>(null); private set
+    /** SP-0435: the other store whose visit is still open on this phone, when the shown store has to wait for it. */
+    val openElsewhere: Customer? get() {
+        val id = currentCall?.optString("outletId") ?: return null
+        if (callFlow == null || id == selectedCustomer?.outletId) return null
+        return customers.firstOrNull { it.outletId == id }
+    }
     private suspend fun refreshCall() {
         val selected = selectedCustomer ?: return
         val config = repository.callConfig(selected.outletId)

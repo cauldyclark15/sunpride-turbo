@@ -216,6 +216,8 @@ export type TimelineKind =
   | "check_out"
   | "order"
   | "collection"
+  | "sale"
+  | "refund"
   | "activity"
   | "gap"
   | "day_start"
