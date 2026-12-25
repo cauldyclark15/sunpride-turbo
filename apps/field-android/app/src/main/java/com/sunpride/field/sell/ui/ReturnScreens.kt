@@ -54,7 +54,7 @@ import kotlinx.coroutines.launch
         action = if (elsewhere != null) "Open that visit" else if (c.busy) "Saving…" else "Save return",
         actionTag = if (elsewhere != null) "open-blocking-visit" else "save-return",
         enabled = !c.busy && !photoBusy && (elsewhere != null || result?.ok == true && (!needsEvidence || signature!=null && (routeSales || photo!=null) && draft?.lines?.all {!it.lotNumber.isNullOrBlank()}==true)),
-        onAction = { if (elsewhere != null) c.select(elsewhere) else c.saveReturn(note,signature,photo) },
+        onAction = { if (elsewhere != null) elsewhere.open() else c.saveReturn(note,signature,photo) },
         // SP-0433: a refused save is explained beside the button, not at the top of the page.
         bottomContent = (elsewhere?.let { com.sunpride.field.sell.storage.openVisitMessage(it.name) } ?: c.message)?.let { text -> {
             Text(text,style = MaterialTheme.typography.bodyLarge,color = MaterialTheme.colorScheme.error,

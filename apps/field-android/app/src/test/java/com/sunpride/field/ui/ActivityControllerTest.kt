@@ -293,4 +293,25 @@ class ActivityControllerTest {
         assertEquals(VisitRuleFailure.Code.ALREADY_ENDED, c.diagnosticFailure)
         assertEquals(3, store.history().size)
     }
+
+    /** SP-0408: Truck selling asks for the open visit the office tracks as a call. */
+    @Test fun onlyAnOpenVisitWithACallSetupIsNamedToTruckSelling() = runBlocking {
+        var configured = false
+        val (c, _) = controller { store -> object : Backend(store) {
+            override fun visitStates() = super.visitStates().map { (row, state) ->
+                if (!configured) row to state else {
+                    val op = JSONObject(row.serializedOperation)
+                    op.getJSONObject("payload").put("callFlowSnapshot", JSONObject().put("definition", JSONObject()))
+                    row.copy(serializedOperation = op.toString()) to state
+                }
+            }
+        } }
+        c.openDiagnostic(planned).join()
+        assertNull(c.openTrackedVisit())
+        c.queueDiagnostic("visit.checkIn", null, null, null, null).join()
+        assertNull(c.openTrackedVisit())
+        configured = true
+        val open = c.openTrackedVisit()!!
+        assertEquals("outlet-1", open.outletId); assertEquals("planned-1", open.plannedVisitId)
+    }
 }

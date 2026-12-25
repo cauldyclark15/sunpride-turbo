@@ -277,20 +277,27 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
     }
     var callFlow by mutableStateOf<org.json.JSONObject?>(null); private set
     var currentCall by mutableStateOf<org.json.JSONObject?>(null); private set
-    /** SP-0435: the other store whose visit is still open on this phone, when the shown store has to wait for it. */
-    val openElsewhere: Customer? get() {
-        val id = currentCall?.optString("outletId") ?: return null
-        if (callFlow == null || id == selectedCustomer?.outletId) return null
-        return customers.firstOrNull { it.outletId == id }
+    /** A visit that must end before the shown store can have one: its store's name and how to open it. */
+    data class OtherVisit(val name: String, val open: () -> Unit)
+    /** SP-0408: asks Field visits for its open visit; the office allows one open visit across both. */
+    var fieldVisit: (suspend () -> OtherVisit?)? = null
+    private var openFieldVisit by mutableStateOf<OtherVisit?>(null)
+    /** SP-0435: the other visit still open on this phone, when the shown store has to wait for it. */
+    val openElsewhere: OtherVisit? get() {
+        if (callFlow == null) return null
+        val id = currentCall?.optString("outletId") ?: return openFieldVisit
+        if (id == selectedCustomer?.outletId) return null
+        return customers.firstOrNull { it.outletId == id }?.let { other -> OtherVisit(other.name) { select(other) } }
     }
-    private suspend fun refreshCall() {
+    suspend fun refreshCall() {
         val selected = selectedCustomer ?: return
         val config = repository.callConfig(selected.outletId)
         val current = repository.openCall()
-        if (selectedCustomer?.outletId == selected.outletId) { callFlow = config; currentCall = current }
+        val field = if (config != null && current == null) fieldVisit?.invoke() else null
+        if (selectedCustomer?.outletId == selected.outletId) { callFlow = config; currentCall = current; openFieldVisit = field }
     }
     fun select(customer: Customer) {
-        selectedCustomer = customer; callFlow = null; currentCall = null; open(Page.CUSTOMER)
+        selectedCustomer = customer; callFlow = null; currentCall = null; openFieldVisit = null; open(Page.CUSTOMER)
         scope?.launch { runCatching { refreshCall() } }
     }
     fun recordCallFlow(kind: String, context: android.content.Context, options: org.json.JSONObject) {
@@ -299,6 +306,8 @@ class VanController(val repository: VanRepository, val environment: AppEnvironme
         scope?.launch {
             busy=true; message=null
             try {
+                // SP-0408: a visit opened in Field visits since this store was shown; the panel then names it.
+                if (kind == "call.start" && fieldVisit?.invoke() != null) { refreshCall(); return@launch }
                 val fix=if (callLocationSource != null) callLocationSource.invoke() else com.sunpride.field.sell.location.VanCallLocation.capture(context)
                 repository.recordCall(kind,selected.outletId,fix,options)
                 refreshCall(); message="Visit saved"

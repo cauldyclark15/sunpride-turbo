@@ -64,6 +64,8 @@ class SellHost private constructor(val repository: VanRepository, val controller
 @Composable fun SellArea(host: SellHost, onLeave: () -> Unit, modifier: Modifier = Modifier) {
     val c = host.controller
     val scanner = host.scanner
+    // SP-0408: a Field visits visit may have started or ended while another tab was open.
+    LaunchedEffect(c, c.initialized) { if (c.initialized) runCatching { c.refreshCall() } }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(scanner, lifecycle) {
         val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_START) scanner.start() else if (event == Lifecycle.Event.ON_STOP) scanner.stop() }

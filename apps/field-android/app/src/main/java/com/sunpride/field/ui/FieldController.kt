@@ -2202,9 +2202,20 @@ class FieldController(
     private fun continuingCall(visit: VisitDisplay) = relatedCall(visit).filterNot { com.sunpride.field.storage.OutboxState.refused(it.second) }
     fun startFailure(visit: VisitDisplay) = VisitCallRules.startFailure(visit.plannedVisitId, visit.outletId,
         serviceDay(), plans(), diagnosticRows)
+    /** SP-0408: the open visit the office tracks as a call (it has a downloaded call setup), read from the phone's
+     * store. While it is open the office refuses a Truck selling Start visit. */
+    suspend fun openTrackedVisit(): VisitDisplay? {
+        val rows = withContext(io) { backend.visitStates() }
+        val (call, visit) = openCall(rows) ?: return null
+        val tracked = VisitCallRules.related(call.plannedVisitId, call.outletId, serviceDay(), rows)
+            .any { com.sunpride.field.storage.ConfiguredFieldCalls.config(rows, it.first.clientVisitId) != null } ||
+            !call.onThisPhone && withContext(io) { backend.callFlow(call.outletId) } != null
+        return visit.takeIf { tracked }
+    }
     /** SP-0432: the visit that blocks Start, as a row that can be opened with its store's name. */
-    fun openCall(): Pair<com.sunpride.field.storage.OpenCall, VisitDisplay>? {
-        val call = VisitCallRules.openCall(serviceDay(), plans(), diagnosticRows) ?: return null
+    fun openCall(rows: List<Pair<com.sunpride.field.storage.IntentRow, String>> = diagnosticRows):
+        Pair<com.sunpride.field.storage.OpenCall, VisitDisplay>? {
+        val call = VisitCallRules.openCall(serviceDay(), plans(), rows) ?: return null
         val planned = today.visits.firstOrNull { it.plannedVisitId == call.plannedVisitId && it.outletId == call.outletId }
         if (call.plannedVisitId != null && planned != null) return call to planned
         val name = (today.visits + today.unplannedOutlets).firstOrNull { it.outletId == call.outletId }?.outlet

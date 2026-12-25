@@ -416,6 +416,14 @@ fun FieldApp(
     }
     androidx.compose.runtime.DisposableEffect(sellHost) {
         controller.sellSync = sellHost?.let { host -> { host.repository.syncNow() } }
+        // SP-0408: Truck selling names an open Field visits visit and can open it.
+        sellHost?.controller?.fieldVisit = {
+            controller.openTrackedVisit()?.let { visit ->
+                com.sunpride.field.sell.ui.VanController.OtherVisit(visit.outlet) {
+                    page = "home"; origin = "home"; controller.openDiagnostic(visit)
+                }
+            }
+        }
         onDispose { if (sellHost != null) controller.sellSync = null; sellHost?.close() }
     }
     if (sellHost != null && backgroundReady) com.sunpride.field.sell.SellRuntime(sellHost)
