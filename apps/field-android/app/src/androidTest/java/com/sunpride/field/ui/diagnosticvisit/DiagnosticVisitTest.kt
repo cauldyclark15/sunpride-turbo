@@ -522,7 +522,7 @@ class DiagnosticVisitTest {
         rule.waitUntil(10_000) { rule.onAllNodesWithTag("order-check-ok").fetchSemanticsNodes().size == 5 }
         rule.onNodeWithTag("order-review-title").assertTextContains("Review order")
         rule.onNodeWithTag("order-totals").assertTextContains("2 products · 24 PC · 12 CAN")
-        rule.onNodeWithTag("order-amount").assertTextContains("₱0.00")
+        rule.onNodeWithTag("order-amount").assertTextContains("Priced by the office")
         rule.onNodeWithTag("order-office-lines").assertTextContains("+ 2 lines priced by the office")
         rule.onNodeWithTag("order-status").assertTextContains("Draft · not sent")
         rule.waitForIdle(); Thread.sleep(350)

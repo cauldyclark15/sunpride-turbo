@@ -90,7 +90,7 @@ class LocalCustomerProjectionTest {
         assertEquals("Phone sample store", JSONObject(pending.json).getString("name"))
     }
 
-    private suspend fun orderStore(): Pair<FieldStore, IntentRow> {
+    private suspend fun orderStore(unquoted: Boolean = false): Pair<FieldStore, IntentRow> {
         val cache = store()
         val check = VisitIntentFactory.create(scope, "visit.checkIn", null, null, null, null, alias,
             listOf("sell"), "Sample new customer", null, null, null, null, 1000)
@@ -98,8 +98,11 @@ class LocalCustomerProjectionTest {
             .put("channelKey", "sample").put("accountLinked", true).put("products", org.json.JSONArray())
             .put("prices", org.json.JSONArray().put(JSONObject().put("productId", "sample-product").put("uom", "PC").put("unitPriceCentavos", 1250)))
             .put("promotions", org.json.JSONArray()).put("authority", org.json.JSONArray())
-        val terms = OrderTerms(server, OrderPriceList("sample-prices", "SAMPLE", "Sample prices", "PHP", true),
-            listOf(OrderUnit("sample-product", "PC", 1250)), context.toString())
+        // SP-0408: with no call sheet or assortment the office quotes nothing at all.
+        if (unquoted) context.put("prices", org.json.JSONArray())
+        val terms = if (unquoted) OrderTerms(server, null, emptyList(), context.toString())
+            else OrderTerms(server, OrderPriceList("sample-prices", "SAMPLE", "Sample prices", "PHP", true),
+                listOf(OrderUnit("sample-product", "PC", 1250)), context.toString())
         val source = canonical().let { it.copy(json = JSONObject(it.json).put("orderTerms", OrderTermsCodec.encode(terms)).toString()) }
         val packet = checkNotNull(javaClass.getResourceAsStream("/bootstrap-call-sheet-response.json")).bufferedReader().use { it.readText() }
         val sheet = BootstrapCodec.snapshot(listOf(BootstrapCodec.page(packet))).callSheets.first().copy(outletId = server,
@@ -145,5 +148,19 @@ class LocalCustomerProjectionTest {
         for (forged in listOf(draft.copy(serverOutletId = null), draft.copy(serverOutletId = "other-outlet"))) {
             assertTrue(runCatching { OrderDraftRules.validate(cache, forged, null) }.isFailure)
         }
+    }
+
+    @Test fun approvedCaptureWithNothingQuotedStillSavesAnUnpricedOrder(): Unit = runBlocking {
+        val (cache, check) = orderStore(unquoted = true)
+        val draft = OrderDraftRules.build(cache, null, check.clientVisitId, check.requestId, listOf("sample-product" to 2), 1100)
+        assertNull(draft.lines.single().unitPriceMinor)
+        assertEquals("PC", draft.lines.single().uom)
+        val restored = OrderDraftCodec.decode(OrderDraftCodec.encode(draft))
+        OrderDraftRules.validate(cache, restored, null)
+        val totals = OrderSubmission.totals(restored)
+        assertNull(totals.schemeProblem)
+        assertEquals("Priced by the office", totals.amountText)
+        val wire = JSONObject(OrderSubmission.intent(scope, restored, check.requestId, 1200).serializedOperation)
+        assertEquals("PC", wire.getJSONObject("payload").getJSONObject("activity").getJSONArray("lines").getJSONObject(0).getString("uom"))
     }
 }

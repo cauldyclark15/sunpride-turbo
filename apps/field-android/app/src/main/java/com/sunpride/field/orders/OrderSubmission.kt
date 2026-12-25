@@ -22,7 +22,9 @@ import java.util.UUID
 data class OrderTotals(val products: Int, val units: List<Pair<String, Int>>, val totalMinor: Long?, val unpricedLines: Int,
     val discountMinor: Long = 0, val earnedMinor: Long = 0, val schemeBenefits: List<String> = emptyList(),
     val approvalRequired: Boolean = false, val lineTotals: List<Long?> = emptyList(), val schemeProblem: String? = null) {
-    val amountText: String get() = schemeProblem ?: totalMinor?.let(OrderSubmission::money) ?: "Amount too large to preview"
+    /** SP-0408: with no price on any line the total is unknown, not zero. */
+    val amountText: String get() = schemeProblem ?: if (products > 0 && unpricedLines == products) "Priced by the office"
+        else totalMinor?.let(OrderSubmission::money) ?: "Amount too large to preview"
     val officeText: String? get() = if (unpricedLines > 0)
         "+ $unpricedLines ${if (unpricedLines == 1) "line" else "lines"} priced by the office" else null
     /** "3 products · 24 PC · 12 CAN" */

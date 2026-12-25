@@ -16,6 +16,7 @@ import {
 import { install as org } from "../src/domains/org/index.js";
 import { install as masters } from "../src/domains/masters/index.js";
 import { install as visits } from "../src/domains/visits/index.js";
+import { drainFieldOrders } from "../src/domains/orders/field-queue.js";
 import { readCustomer } from "../src/domains/masters/customers.js";
 import { actorFor } from "../src/core/context.js";
 import { keepRefusal, recoverStoreLocationRefusal } from "../src/core/sync.js";
@@ -2069,6 +2070,123 @@ test("SP-0241 signed upload links a new Draft customer's visit, order and full c
       })
     ).status,
   ).toBe("rejected");
+});
+
+test("SP-0408 an approved new customer with no selling list still takes an unpriced order for the office", async () => {
+  const password = "sp408-reviewer-test-only-password";
+  const email = `cdm-${crypto.randomUUID()}@example.com`;
+  const userId = await createUser(h, email, password);
+  const unitId = rowId("org_units", "territory-0");
+  const [manager] =
+    await h.db`insert into profiles(user_id,auth_subject,name,email,role,status,org_unit_id)
+    values(${userId},${userId},'Sample CDM',${email},'manager','active',${unitId}) returning id`;
+  await h.db`insert into employee_assignments(profile_id,org_unit_id,role,effective_from,actor_subject,reason)
+    values(${manager.id},${unitId},'manager',${new Date(0)},${userId},'SP-0408 reviewer fixture')`;
+  const signIn = await h.fetch("/api/auth/sign-in", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email, password }),
+  });
+  const cookie = signIn.headers.get("set-cookie")?.split(";")[0] ?? "";
+  const own = await fieldRep();
+  const enrolled = capture({ name: "Sample approved new store" });
+  const sent = await own.push(enrolled);
+  expect(sent.status, JSON.stringify(sent)).toBe("applied");
+  const outletId = sent.ack.entityId;
+  const approved = await h.fetch(`/api/v1/customers/${outletId}/approve`, {
+    method: "POST",
+    headers: {
+      cookie,
+      "content-type": "application/json",
+      "idempotency-key": crypto.randomUUID(),
+    },
+    body: JSON.stringify({ reason: "Sample approval" }),
+  });
+  expect(approved.status).toBe(200);
+  expect(
+    (
+      await h.db`select 1 from call_sheet_accounts where outlet_id=${outletId} and deleted_at is null`
+    ).length,
+  ).toBe(0);
+  const catalog = (await own.get("/api/v1/masters/census-config")).body
+    .newCustomerProducts;
+  // Start needs a verified pin; give the store one the way an office check would leave it.
+  await h.db`update outlet_pins set status='verified',effective_from=${new Date(Date.now() - 60000)} where outlet_id=${outletId}`;
+  // The phone sends the call setup it downloaded for this store.
+  const [flow] =
+    await h.db`select id from call_flow_definitions where channel_profile='field_selling' and effective_from<=now()
+    and (effective_to is null or effective_to>now()) order by version desc limit 1`;
+  /** @param {any} person */
+  const orderAt = async (person) => {
+    const at = Date.now() - 1000;
+    const start = {
+      clientOpId: crypto.randomUUID(),
+      opType: "visit.checkIn",
+      clientTime: at,
+      dependsOn: [],
+      payload: {
+        clientVisitId: crypto.randomUUID(),
+        plannedVisitId: null,
+        outletId,
+        serviceDate: todayManila(),
+        deviceTime: at,
+        flowDefinitionId: flow?.id,
+        location: { ...enrolled.location, fixTime: at },
+        intents: ["sell"],
+        unplannedReason: "Approved new customer",
+      },
+    };
+    const started = await person.pushOperation(start);
+    expect(started.status, JSON.stringify(started)).toBe("applied");
+    const operation = (/** @type {any[]} */ lines) => ({
+      clientOpId: crypto.randomUUID(),
+      opType: "visit.activity",
+      clientTime: at + 1,
+      dependsOn: [start.clientOpId],
+      payload: {
+        visitId: started.ack.entityId,
+        deviceTime: at + 1,
+        activity: {
+          kind: "order_intent",
+          clientOrderId: crypto.randomUUID(),
+          lines,
+        },
+      },
+    });
+    return { visitId: started.ack.entityId, operation };
+  };
+  const line = { productId: catalog[0].id, uom: catalog[0].uom, quantity: 2 };
+  const mine = await orderAt(own);
+  // A unit the product is not sold in stays refused.
+  expect(
+    (await own.pushOperation(mine.operation([{ ...line, uom: "NOT-A-UNIT" }])))
+      .status,
+  ).toBe("rejected");
+  const order = mine.operation([line]);
+  const first = await own.pushOperation(order);
+  expect(first.status, JSON.stringify(first)).toBe("applied");
+  expect((await own.pushOperation(order)).status).toBe("duplicate");
+  const [activity] =
+    await h.db`select id,activity from visit_activities where visit_id=${mine.visitId} and activity_kind='order_intent'`;
+  expect(activity.activity.lines).toEqual([line]);
+  // The office gets it to check: nothing is priced or booked for a store with no accounting customer.
+  await drainFieldOrders({ db: h.db, publish: async () => {} });
+  const [queued] =
+    await h.db`select status,review_code from order_intent_queue where activity_id=${activity.id}`;
+  expect(queued.status).toBe("review");
+  expect(queued.review_code).toBeTruthy();
+  for (const table of ["field_order_captures", "field_order_pricings"])
+    expect(
+      (
+        await h.db`select 1 from ${h.db(table)} where activity_id=${activity.id}`
+      ).length,
+    ).toBe(0);
+  // Someone else's new customer is not opened up to other people.
+  const other = await fieldRep();
+  const theirs = await orderAt(other);
+  expect((await other.pushOperation(theirs.operation([line]))).status).toBe(
+    "rejected",
+  );
 });
 
 for (const followUpGps of [false, true]) {

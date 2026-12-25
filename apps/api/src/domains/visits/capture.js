@@ -59,8 +59,15 @@ export async function validateAccountCapture(ctx, visit, activity) {
   if (retail.length > 500) reject();
   for (const snapshot of retail)
     for (const line of snapshot.body.lines ?? []) allowed.add(line.productId);
+  // SP-0408: approval does not set up a selling list. The new customer's order is still kept, unpriced,
+  // and the office checks it before anything is booked (field order review).
+  let unlisted = false;
+  if (!account && !allowed.size) {
+    const { ownApprovedCustomer } = await import("../masters/draft-access.js");
+    unlisted = await ownApprovedCustomer(ctx, visit.outlet_id);
+  }
   for (const line of activity.lines) {
-    if (!allowed.has(line.productId)) reject();
+    if (!unlisted && !allowed.has(line.productId)) reject();
     const sku = await product(ctx.db, line.productId);
     if (line.uom === sku.uom) continue;
     const units =

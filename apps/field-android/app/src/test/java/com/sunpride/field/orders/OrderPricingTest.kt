@@ -188,4 +188,46 @@ class OrderPricingTest {
             assertFalse(check.blocking); assertFalse(check.warning)
         }
     }
+    /** SP-0408: what the office sends for a store with no call sheet or assortment. */
+    private val noTerms = OrderTerms("outlet-1", null, emptyList())
+
+    @Test fun emptyTermsKeepTheSetupUnitUnpricedThroughSaveReopenReviewAndSend() = runBlocking {
+        val (s, start) = ready(noTerms)
+        val saved = saveOrderDraftIn(s, null, start.clientVisitId, start.requestId, listOf("product-1" to 2), 200)
+        assertEquals("PC", saved.lines.single().uom)
+        assertNull(saved.lines.single().unitPriceMinor); assertNull(saved.priceList)
+        val reopened = OrderDraftCodec.decode(OrderDraftCodec.encode(s.orderDrafts().single()))
+        assertEquals(saved, reopened)
+        assertTrue(OrderDraftRules.staleLines(reopened, s.callSheet("outlet-1"), s.orderTerms("outlet-1")).isEmpty())
+        val checks = OrderSubmission.checks(s, reopened, 300)
+        assertTrue(checks.filter { it.blocking }.all { it.ok })
+        assertEquals("Prices: set by the office", checks.first { it.label == "Prices" }.note)
+        val totals = OrderSubmission.totals(reopened)
+        assertEquals("Priced by the office", totals.amountText)
+        assertEquals("+ 1 line priced by the office", totals.officeText)
+        val sent = submitOrderDraftIn(s, scope, saved.draftId, start.requestId, 500)
+        assertNotNull(sent.submittedRequestId)
+        val wire = JSONObject(s.history().last().first.serializedOperation).getJSONObject("payload").getJSONObject("activity")
+        assertEquals("{\"productId\":\"product-1\",\"uom\":\"PC\",\"quantity\":2}".let(::JSONObject).toString(),
+            wire.getJSONArray("lines").getJSONObject(0).toString())
+        assertFalse(wire.toString().contains("price"))
+    }
+    @Test fun aProductWithNoQuoteBesideQuotedProductsIsUnpricedAndTheOthersKeepTheirUnits() = runBlocking {
+        val (s, _) = ready(OrderTerms("outlet-1", list, listOf(OrderUnit("product-1", "PC", 4525), OrderUnit("product-1", "CS", 105325))))
+        val catalog = OrderCatalog.of(s.callSheet("outlet-1"), s.orderTerms("outlet-1")).associateBy { it.productId }
+        assertEquals(listOf("PC" to 4525L, "CS" to 105325L), catalog.getValue("product-1").units.map { it.uom to it.unitPriceMinor })
+        val other = catalog.values.first { it.productId != "product-1" }
+        assertEquals(listOf(other.uom to null), other.units.map { it.uom to it.unitPriceMinor })
+    }
+    @Test fun aSavedPriceThatIsNoLongerQuotedStaysStaleInsteadOfBecomingZero() = runBlocking {
+        val (s, start) = ready()
+        val saved = saveOrderDraftIn(s, null, start.clientVisitId, start.requestId, listOf("product-1" to 2), 200)
+        s.swap(s.stage(snapshot(noTerms)), "next", Long.MAX_VALUE, Long.MAX_VALUE)
+        assertPricesChanged(s, saved)
+        val again = saveOrderDraftIn(s, saved.draftId, start.clientVisitId, start.requestId, listOf("product-1" to 2), 300)
+        assertNull(again.lines.single().unitPriceMinor)
+    }
+    @Test fun aKnownZeroPriceIsStillShownAsMoney() = runBlocking {
+        assertEquals("₱0.00", OrderSubmission.totals(draft(0)).amountText)
+    }
 }

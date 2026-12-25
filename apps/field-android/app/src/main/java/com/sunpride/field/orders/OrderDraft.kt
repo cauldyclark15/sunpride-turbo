@@ -23,6 +23,9 @@ import java.util.UUID
  * SP-0088 terms carry selling units and whole-centavo price snapshots. Older servers omit them,
  * retaining setup-UOM quantities without prices. Free-text pricing notes are never computed.
  *
+ * SP-0408: terms can list no unit for a product (a store with no call sheet or assortment, such as a
+ * newly approved customer, gets an empty list). That product also keeps its setup unit, unpriced.
+ *
  * Drafts are local only (encrypted Room) until reviewed and submitted (SP-0060, OrderSubmission).
  */
 data class CatalogItem(val productId: String, val code: String, val name: String, val uom: String,
@@ -33,7 +36,7 @@ data class CatalogItem(val productId: String, val code: String, val name: String
 
 object OrderCatalog {
     fun of(sheet: CallSheet?, terms: OrderTerms? = null): List<CatalogItem> = sheet?.lines.orEmpty().map {
-        val units = terms?.lines?.filter { unit -> unit.productId == it.productId }
+        val units = terms?.lines?.filter { unit -> unit.productId == it.productId }?.takeIf { quoted -> quoted.isNotEmpty() }
             ?: listOf(OrderUnit(it.productId, it.uom, null))
         CatalogItem(it.productId, it.code, it.name, units.firstOrNull()?.uom ?: it.uom, it.barcode, it.pricing, units)
     }
