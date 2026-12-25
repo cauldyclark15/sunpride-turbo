@@ -40,9 +40,7 @@ export function AvailabilityCoverage({ data }: { data: RetailAvailability }) {
               {data.universe.sample ? "Sample data · " : ""}
               {data.universe.label} · {data.universe.members} stores ·{" "}
               {formatDate(data.universe.date)}
-              {!data.universe.fresh
-                ? " · Old store list. Update it first"
-                : ""}
+              {!data.universe.fresh ? " · Old store list. Update it first" : ""}
             </p>
             <p className="mb-3 text-sm text-muted">
               {formatCount(data.checked)} of {formatCount(data.required)}{" "}

@@ -41,9 +41,7 @@ export function AvailabilityEditor() {
   const [classification, setClassification] = useState("");
   const [territory, setTerritory] = useState("");
   const [weights, setWeights] = useState<Record<string, string>>({});
-  const [universeLabel, setUniverseLabel] = useState(
-    "SAMPLE · store list",
-  );
+  const [universeLabel, setUniverseLabel] = useState("SAMPLE · store list");
   const [universeSource, setUniverseSource] = useState(
     "SAMPLE · Trade Marketing census approval",
   );
