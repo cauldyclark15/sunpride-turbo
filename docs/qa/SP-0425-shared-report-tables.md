@@ -2,6 +2,12 @@
 
 ## Status: PARTIAL
 
+## Download files correction, 25 December 2026
+
+- Call sheet files keep the sheet heading (store name, address, buyer, contacts, distributor, FOC, account pricing), one per column. Unrecorded week cells are blank.
+- Daily sales customer files keep position, area, SI numbers, day and month sale, target and percent, balance to sell and call counts. Category and program files carry date and salesman; programs include Not applicable.
+- `report-downloads.test.tsx` presses Download then CSV on Call sheet, Daily sales, Plan vs visits and the coverage schedule and reads the bytes back.
+
 ## Second update, 25 December 2026
 
 - Download (All records / Only filtered / Only selected, Excel and CSV) replaces the old CSV buttons on Daily sales, Plan vs visits, Call sheets, the coverage schedule, the Issues board and project lists, and Sprint review.

@@ -25,7 +25,11 @@ import {
   type CallSheetReport,
 } from "../../lib/call-sheet";
 import { PanelErrorBoundary } from "../panel-error-boundary";
-import { DataTable, type DataColumn } from "../list-page/data-table";
+import {
+  DataTable,
+  withReportFacts,
+  type DataColumn,
+} from "../list-page/data-table";
 import { ReportFilters } from "../list-page/report-filters";
 import { CountSummary, ReportDetails, SummaryStrip } from "../visual-summary";
 import "./call-sheet-print.css";
@@ -308,6 +312,8 @@ function CallSheetRows({ report }: { report: CallSheetReport }) {
         key: `${index}-${measure}`,
         label: `Week ${index + 1} ${label}`,
         sortValue: (r) => r.weeks[index]?.[measure] ?? null,
+        // An unrecorded measure stays blank in the file, not a dash.
+        text: (r) => quantityText(r.weeks[index]?.[measure] ?? null),
         render: (r) => quantityText(r.weeks[index]?.[measure] ?? null) || "—",
       })),
     ),
@@ -318,6 +324,17 @@ function CallSheetRows({ report }: { report: CallSheetReport }) {
       noun="product"
       rows={report.rows.map((r) => ({ ...r, id: r.productId }))}
       columns={columns}
+      // The file keeps the whole sheet heading, one detail per column.
+      downloadColumns={withReportFacts(columns, [
+        ["Store name", report.outlet.name],
+        ...CALL_SHEET_HEADER_LABELS.slice(1).map(
+          ([field, label]): [string, string | null] => [
+            field === "pricing" ? "Account pricing" : label,
+            report.header[field],
+          ],
+        ),
+      ])}
+      fileName={`call-sheet-${report.outlet.code}-${report.localMonth}`}
     />
   );
 }

@@ -19,7 +19,11 @@ import {
 } from "../../lib/daily-sales";
 import { isBetaFeatureOn } from "../../config/beta";
 import { PanelErrorBoundary } from "../panel-error-boundary";
-import { DataTable } from "../list-page/data-table";
+import {
+  DataTable,
+  withReportFacts,
+  type DataColumn,
+} from "../list-page/data-table";
 import { ReportFilters } from "../list-page/report-filters";
 import "./daily-sales-print.css";
 import { TeamSales } from "../supervision/report-depth";
@@ -211,8 +215,168 @@ function Figure({
   );
 }
 
+const reportFileName = (report: DsrReport, part: string) =>
+  `daily-sales-${part}-${report.salesman.name.replace(/[^\p{L}\p{N}]+/gu, "-")}-${report.serviceDate}`;
+
+/** Report facts the salesman's file carries, one per column. */
+function reportFacts(
+  report: DsrReport,
+): [string, string | number | null | undefined][] {
+  const { totals, targets, calls } = report;
+  return [
+    ["Position", report.salesman.position],
+    ["Area covered", report.areaCovered.join(", ")],
+    ["All SI numbers", report.invoiceNumbers.join(", ")],
+    ["Day sale (all customers)", pesoText(totals.todaySales)],
+    ["Day target", pesoText(targets.daily)],
+    ["Day % of target", percentText(totals.todayPct)],
+    ["Month sale (all customers)", pesoText(totals.mtdSales)],
+    ["Month target", pesoText(targets.monthly)],
+    ["Month % of target", percentText(totals.mtdPct)],
+    ["Month balance to sell", pesoText(totals.balanceToSell)],
+    ["Prior month to date", pesoText(report.priorMtd ?? null)],
+    ["Planned calls", calls.planned],
+    ["Calls", calls.calls],
+    ["Productive calls", calls.productiveCalls],
+    ["Productive %", percentText(calls.productivePct)],
+  ];
+}
+
+const sheetFacts = (report: DsrReport): [string, string][] => [
+  ["Date", dateLabel(report.serviceDate)],
+  ["Salesman", report.salesman.name],
+];
+
+const CATEGORY_COLUMNS: DataColumn<
+  DsrReport["categories"][number] & { id: string }
+>[] = [
+  {
+    key: "category",
+    label: "Category",
+    primary: true,
+    render: (row) => row.category,
+  },
+  {
+    key: "today",
+    label: "Today",
+    sortValue: (row) => row.todaySales,
+    render: (row) => pesoText(row.todaySales),
+  },
+  {
+    key: "todayQuantity",
+    label: "Today qty",
+    sortValue: (row) => row.todayQuantity,
+    render: (row) => row.todayQuantity,
+  },
+  {
+    key: "mtd",
+    label: "MTD",
+    sortValue: (row) => row.mtdSales,
+    render: (row) => pesoText(row.mtdSales),
+  },
+  {
+    key: "mtdQuantity",
+    label: "MTD qty",
+    sortValue: (row) => row.mtdQuantity,
+    render: (row) => row.mtdQuantity,
+  },
+];
+
+const PROGRAM_COLUMNS: DataColumn<
+  DsrReport["programs"][number] & { id: string }
+>[] = [
+  {
+    key: "program",
+    label: "Program",
+    primary: true,
+    render: (row) => row.programRef,
+  },
+  {
+    key: "done",
+    label: "Done",
+    sortValue: (row) => row.executed,
+    render: (row) => row.executed,
+  },
+  {
+    key: "notDone",
+    label: "Not done",
+    sortValue: (row) => row.notExecuted,
+    render: (row) => row.notExecuted,
+  },
+  {
+    key: "notApplicable",
+    label: "Not applicable",
+    sortValue: (row) => row.notApplicable,
+    render: (row) => row.notApplicable,
+  },
+];
+
 function CustomerSales({ report }: { report: DsrReport }) {
   const { totals } = report;
+  const columns: DataColumn<DsrReport["customers"][number] & { id: string }>[] =
+    [
+      {
+        key: "name",
+        label: "Customer",
+        primary: true,
+        render: (row) => row.name,
+      },
+      {
+        key: "outletCode",
+        label: "Outlet code",
+        render: (row) => row.outletCode ?? "Not set",
+      },
+      {
+        key: "customerCode",
+        label: "Customer code",
+        render: (row) => row.customerCode ?? "Not set",
+      },
+      {
+        key: "date",
+        label: "Date",
+        render: () => dateLabel(report.serviceDate),
+      },
+      {
+        key: "salesman",
+        label: "Salesman",
+        render: () => report.salesman.name,
+      },
+      {
+        key: "plan",
+        label: "Route plan",
+        filter: true,
+        render: (row) =>
+          row.inRoutePlan ? "In route plan" : "Not in route plan",
+      },
+      {
+        key: "call",
+        label: "Call",
+        filter: true,
+        render: (row) => callStatusText(row.callStatus),
+      },
+      {
+        key: "today",
+        label: "Today's sale",
+        sortValue: (row) => row.todaySales,
+        render: (row) => pesoText(row.todaySales),
+      },
+      {
+        key: "mtd",
+        label: "MTD sale",
+        sortValue: (row) => row.mtdSales,
+        render: (row) => pesoText(row.mtdSales),
+      },
+      {
+        key: "invoices",
+        label: "SI number",
+        render: (row) => row.invoiceNumbers.join(", ") || "—",
+      },
+      {
+        key: "remarks",
+        label: "Remarks",
+        render: (row) => remarksText(row) || "—",
+      },
+    ];
   return (
     <DataTable
       id="dsr-customers"
@@ -224,69 +388,10 @@ function CustomerSales({ report }: { report: DsrReport }) {
           {pesoText(totals.mtdSales)}
         </p>
       }
-      columns={[
-        {
-          key: "name",
-          label: "Customer",
-          primary: true,
-          render: (row) => row.name,
-        },
-        {
-          key: "outletCode",
-          label: "Outlet code",
-          render: (row) => row.outletCode ?? "Not set",
-        },
-        {
-          key: "customerCode",
-          label: "Customer code",
-          render: (row) => row.customerCode ?? "Not set",
-        },
-        {
-          key: "date",
-          label: "Date",
-          render: () => dateLabel(report.serviceDate),
-        },
-        {
-          key: "salesman",
-          label: "Salesman",
-          render: () => report.salesman.name,
-        },
-        {
-          key: "plan",
-          label: "Route plan",
-          filter: true,
-          render: (row) =>
-            row.inRoutePlan ? "In route plan" : "Not in route plan",
-        },
-        {
-          key: "call",
-          label: "Call",
-          filter: true,
-          render: (row) => callStatusText(row.callStatus),
-        },
-        {
-          key: "today",
-          label: "Today's sale",
-          sortValue: (row) => row.todaySales,
-          render: (row) => pesoText(row.todaySales),
-        },
-        {
-          key: "mtd",
-          label: "MTD sale",
-          sortValue: (row) => row.mtdSales,
-          render: (row) => pesoText(row.mtdSales),
-        },
-        {
-          key: "invoices",
-          label: "SI number",
-          render: (row) => row.invoiceNumbers.join(", ") || "—",
-        },
-        {
-          key: "remarks",
-          label: "Remarks",
-          render: (row) => remarksText(row) || "—",
-        },
-      ]}
+      columns={columns}
+      // The file keeps the report's targets and calls.
+      downloadColumns={withReportFacts(columns, reportFacts(report))}
+      fileName={reportFileName(report, "customers")}
     />
   );
 }
@@ -511,38 +616,12 @@ export function DailySalesView({ report }: { report: DsrReport }) {
                 ...row,
                 id: row.category,
               }))}
-              columns={[
-                {
-                  key: "category",
-                  label: "Category",
-                  primary: true,
-                  render: (row) => row.category,
-                },
-                {
-                  key: "today",
-                  label: "Today",
-                  sortValue: (row) => row.todaySales,
-                  render: (row) => pesoText(row.todaySales),
-                },
-                {
-                  key: "todayQuantity",
-                  label: "Today qty",
-                  sortValue: (row) => row.todayQuantity,
-                  render: (row) => row.todayQuantity,
-                },
-                {
-                  key: "mtd",
-                  label: "MTD",
-                  sortValue: (row) => row.mtdSales,
-                  render: (row) => pesoText(row.mtdSales),
-                },
-                {
-                  key: "mtdQuantity",
-                  label: "MTD qty",
-                  sortValue: (row) => row.mtdQuantity,
-                  render: (row) => row.mtdQuantity,
-                },
-              ]}
+              columns={CATEGORY_COLUMNS}
+              downloadColumns={withReportFacts(
+                CATEGORY_COLUMNS,
+                sheetFacts(report),
+              )}
+              fileName={reportFileName(report, "categories")}
             />
           </div>
           <table className="hidden min-w-full text-[13px] tabular-nums print:table">
@@ -614,26 +693,12 @@ export function DailySalesView({ report }: { report: DsrReport }) {
                     ...row,
                     id: row.programRef,
                   }))}
-                  columns={[
-                    {
-                      key: "program",
-                      label: "Program",
-                      primary: true,
-                      render: (row) => row.programRef,
-                    },
-                    {
-                      key: "done",
-                      label: "Done",
-                      sortValue: (row) => row.executed,
-                      render: (row) => row.executed,
-                    },
-                    {
-                      key: "notDone",
-                      label: "Not done",
-                      sortValue: (row) => row.notExecuted,
-                      render: (row) => row.notExecuted,
-                    },
-                  ]}
+                  columns={PROGRAM_COLUMNS}
+                  downloadColumns={withReportFacts(
+                    PROGRAM_COLUMNS,
+                    sheetFacts(report),
+                  )}
+                  fileName={reportFileName(report, "programs")}
                 />
               </div>
               <table className="hidden min-w-full text-[13px] tabular-nums print:table">

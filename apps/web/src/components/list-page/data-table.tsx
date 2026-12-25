@@ -43,6 +43,23 @@ export function cellText(node: ReactNode): string {
 
 const EMPTY = "Not set";
 
+const words = <Row,>(column: DataColumn<Row>) =>
+  column.text ?? ((row: Row) => cellText(column.render(row)).trim() || EMPTY);
+
+/** Every screen column, then facts that belong to the whole report. */
+export function withReportFacts<Row>(
+  columns: DataColumn<Row>[],
+  facts: [label: string, value: string | number | null | undefined][],
+): ReportColumn<Row>[] {
+  return [
+    ...columns.map((column) => ({
+      label: column.label,
+      text: words(column),
+    })),
+    ...facts.map(([label, value]) => ({ label, text: () => value })),
+  ];
+}
+
 /** One fact per column, shown in the shared table (SP-0426). */
 export function DataTable<Row extends { id: string }>({
   id,
@@ -55,6 +72,7 @@ export function DataTable<Row extends { id: string }>({
   rowHref,
   totals,
   downloadColumns,
+  fileName,
   truncated,
   externalFilters,
   onClearExternal,
@@ -76,6 +94,7 @@ export function DataTable<Row extends { id: string }>({
   totals?: ReactNode;
   /** When a file must carry more than the screen (report date, filters). */
   downloadColumns?: ReportColumn<Row>[];
+  fileName?: string;
   /** The server cut this list short: refuse to download it as if complete. */
   truncated?: boolean;
   /** Filters the page applies itself, shown as tags beside the table's own. */
@@ -93,9 +112,7 @@ export function DataTable<Row extends { id: string }>({
     if (column.label === "") return { ...column, actions: true };
     return {
       ...column,
-      text:
-        column.text ??
-        ((row: Row) => cellText(column.render(row)).trim() || EMPTY),
+      text: words(column),
     };
   });
   const filters: RecordFilter<Row>[] = adapted.flatMap((column, index) =>
@@ -121,6 +138,7 @@ export function DataTable<Row extends { id: string }>({
         rowHref={rowHref}
         totals={totals}
         downloadColumns={downloadColumns}
+        fileName={fileName}
       />
     </div>
   );

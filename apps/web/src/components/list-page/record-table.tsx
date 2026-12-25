@@ -51,6 +51,7 @@ export function RecordTable<T>({
   search,
   downloadNote,
   downloadColumns,
+  fileName,
 }: {
   id: string;
   noun: { one: string; many: string };
@@ -84,6 +85,8 @@ export function RecordTable<T>({
   };
   downloadNote?: string;
   downloadColumns?: ReportColumn<T>[];
+  /** Names the file when the table id alone would not say whose it is. */
+  fileName?: string;
 }) {
   const location = useTableLocation();
   const [accessError, setAccessError] = useState("");
@@ -215,7 +218,7 @@ export function RecordTable<T>({
             }
           },
         }}
-        exportName={id}
+        exportName={fileName ?? id}
         error={tableError}
         onRetry={accessError ? () => window.location.reload() : onRetry}
         loading={loading ?? (rows === null && !tableError)}
