@@ -88,7 +88,7 @@ describe("F-214 F-215 F-220 availability inside the existing Coverage cockpit", 
     };
     const html = render(data);
     expect(html).toContain("Sample data");
-    expect(html).toContain("Stale universe");
+    expect(html).toContain("Old store list");
     expect(html).toContain("3 of 4");
     expect(html).toContain("75.0%");
     expect(html).toContain("Corned beef");
