@@ -211,7 +211,7 @@ export function AvailabilityView({
         columns={[
           { key: "label", label: "Product" },
           { key: "stocking", label: "Stocking outlets" },
-          { key: "universe", label: "Universe" },
+          { key: "universe", label: "Stores" },
           { key: "unmeasured", label: "Unmeasured" },
           {
             key: "numericDistributionPct",
@@ -1025,7 +1025,7 @@ export function PolicyPanel({ unitId }: { unitId: string | null }) {
         {message}
       </p>
       <Link href="/customers" className="text-sm underline">
-        Open outlet universe
+        Open store list
       </Link>
     </Panel>
   );

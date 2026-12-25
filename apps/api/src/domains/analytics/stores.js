@@ -166,7 +166,7 @@ export async function storesPage(ctx, p, s) {
     kpis: [
       kpi(
         "universe",
-        "Store universe",
+        "All stores",
         rows.length,
         "count",
         null,

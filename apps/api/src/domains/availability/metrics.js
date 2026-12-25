@@ -333,30 +333,30 @@ export async function coverageAvailability(ctx, p, s) {
   const cards = [
     kpi(
       "validatedUniverse",
-      "Validated universe",
+      "Stores on list",
       now.universe?.members ?? null,
       "count",
       null,
       prior.universe?.members ?? null,
-      "Validated physical outlets in the single published universe, filtered by current ownership.",
+      "Checked stores on the published list.",
     ),
     kpi(
       "coveredUniverse",
-      "Covered universe",
+      "Stores covered",
       now.universe ? now.covered : null,
       "count",
       now.universe?.members ?? null,
       prior.universe ? prior.covered : null,
-      "Distinct universe outlets with completed calls in the period.",
+      "Listed stores with a finished visit.",
     ),
     kpi(
       "billedUniverse",
-      "SAP-billed universe",
+      "Stores billed",
       null,
       "count",
       null,
       null,
-      "Distinct universe outlets with SAP invoice evidence. Unknown until the billing seam is connected.",
+      "Listed stores with a SAP invoice. Unknown until SAP is connected.",
     ),
     kpi(
       "frequencyAchieved",
@@ -365,7 +365,7 @@ export async function coverageAvailability(ctx, p, s) {
       "pct",
       100,
       prior.frequencyAchieved,
-      "Universe outlets meeting their approved-period planned visit frequency, divided by universe outlets with at least one planned visit. Actual field calls and non-void van checkouts count; adherence remains the existing plan-specific MCP measure. SEAM(COVERAGE).",
+      "Listed stores visited as often as planned. Actual field calls and non-void van checkouts count; adherence remains the existing plan-specific MCP measure. SEAM(COVERAGE).",
     ),
     kpi(
       "numericDistribution",
@@ -374,7 +374,7 @@ export async function coverageAvailability(ctx, p, s) {
       "pct",
       null,
       prior.nd,
-      "Mean SKU stocking-outlet share of the same validated universe. Unknown while stocking observations are missing or stale.",
+      "Mean SKU stocking-outlet share of the same store list. Unknown while stocking observations are missing or stale.",
     ),
     kpi(
       "weightedDistribution",
@@ -383,7 +383,7 @@ export async function coverageAvailability(ctx, p, s) {
       "pct",
       null,
       prior.wd,
-      "Mean SKU share of universe turnover weights at stocking outlets. Unknown with missing observations or weights.",
+      "Average share of store sales from stores that stock it. Unknown with missing observations or weights.",
     ),
     kpi(
       "osa",

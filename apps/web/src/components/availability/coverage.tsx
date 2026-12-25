@@ -26,7 +26,7 @@ export function AvailabilityCoverage({ data }: { data: RetailAvailability }) {
         {!data.universe ? (
           <EmptyState
             variant="setup"
-            title="Publish a validated outlet universe"
+            title="Publish the store list"
             action={{
               label: "Open Trade Marketing setup",
               href: "/admin?section=availability",
@@ -41,7 +41,7 @@ export function AvailabilityCoverage({ data }: { data: RetailAvailability }) {
               {data.universe.label} · {data.universe.members} stores ·{" "}
               {formatDate(data.universe.date)}
               {!data.universe.fresh
-                ? " · Stale universe — refresh before using ND or WD"
+                ? " · Old store list. Update it first"
                 : ""}
             </p>
             <p className="mb-3 text-sm text-muted">
@@ -78,7 +78,7 @@ export function AvailabilityCoverage({ data }: { data: RetailAvailability }) {
                 },
                 {
                   key: "universe",
-                  label: "Stores in universe",
+                  label: "Stores listed",
                   align: "right",
                   render: (r) => String(r.universe),
                   sort: (r) => r.universe,

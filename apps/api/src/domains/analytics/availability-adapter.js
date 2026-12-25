@@ -183,7 +183,7 @@ async function load(db, p, s) {
     setupRequired: canonical.setupRequired,
     definitionVersion: "commercial/v1",
     definition:
-      "ND: fresh observed stocking outlets / checked store list; WD: same stocking weighted by store sales. OSA: available assigned MSL lines / all assigned MSL lines, unknown until fully measured.",
+      "ND: listed stores that stock it. WD: weighted by store sales. OSA: must-stock items on shelf.",
   };
 }
 /** F-602 one national → territory → rep → outlet dataset, reusing canonical visits/sales.
@@ -274,21 +274,21 @@ export async function coverageAvailabilityPage(ctx, p, s) {
     kpis: [
       kpi(
         "universe",
-        "Validated outlet universe",
+        "Stores on list",
         rows.length,
         "count",
         null,
         prior.rows.length,
-        "Active currently authorized outlets; accounting customers are not outlets.",
+        "Active stores you can see.",
       ),
       kpi(
         "coverage",
-        "Covered universe",
+        "Stores covered",
         pct(covered, rows.length),
         "pct",
         100,
         pct(priorCovered, prior.rows.length),
-        "Distinct outlets with completed calls / validated outlet universe.",
+        "Share of listed stores with a finished visit.",
       ),
       kpi(
         "osa",
@@ -306,7 +306,7 @@ export async function coverageAvailabilityPage(ctx, p, s) {
         "pct",
         100,
         prior.completenessPct,
-        "Fresh assigned MSL checks / all assigned MSL lines. Missing checks are unknown availability.",
+        "Must-stock items checked recently. Unchecked ones are unknown.",
       ),
     ],
     trend,

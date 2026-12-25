@@ -42,7 +42,7 @@ export function AvailabilityEditor() {
   const [territory, setTerritory] = useState("");
   const [weights, setWeights] = useState<Record<string, string>>({});
   const [universeLabel, setUniverseLabel] = useState(
-    "SAMPLE · validated outlet universe",
+    "SAMPLE · store list",
   );
   const [universeSource, setUniverseSource] = useState(
     "SAMPLE · Trade Marketing census approval",
@@ -260,7 +260,7 @@ export function AvailabilityEditor() {
               {[
                 ["cover", "Cover days", 8],
                 ["freshness", "Shelf observation freshness, days", 7],
-                ["universeFreshness", "Universe freshness, days", 7],
+                ["universeFreshness", "Store list valid, days", 7],
               ].map(([name, label, value]) => (
                 <label key={name}>
                   {label}
