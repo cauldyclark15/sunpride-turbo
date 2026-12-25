@@ -36,6 +36,7 @@ export function IssuesList({
         load={async (signal, scope) => (await load(signal, scope)).map(withId)}
         externalFilters={externalFilters}
         onClearExternal={onClearExternal}
+        pageOwnsSearch
         rowHref={(issue) => `/issues/${issue.number}`}
         columns={[
           {
@@ -62,20 +63,17 @@ export function IssuesList({
           {
             key: "area",
             label: "Area",
-            filter: true,
             render: (issue) => issue.area,
           },
           {
             key: "status",
             label: "Status",
-            filter: true,
             text: (issue) => ISSUE_STATUS_LABELS[issue.status],
             render: (issue) => <IssueStatusPill status={issue.status} />,
           },
           {
             key: "priority",
             label: "Priority",
-            filter: true,
             text: (issue) =>
               issue.priority.charAt(0).toUpperCase() + issue.priority.slice(1),
             render: (issue) => <IssuePriorityPill priority={issue.priority} />,
@@ -83,7 +81,6 @@ export function IssuesList({
           {
             key: "assignee",
             label: "Assignee",
-            filter: true,
             render: (issue) => issue.assigneeName ?? "Unassigned",
           },
           {

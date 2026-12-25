@@ -76,12 +76,28 @@ export type PlanActual = {
   };
   summary: Totals;
   prior: Totals;
-  salesmen: { profileId: string; person: string; totals: Totals }[];
+  salesmen: {
+    profileId: string;
+    person: string;
+    totals: Totals;
+    /** The same salesman over the equal period just before. */
+    prior: Totals;
+  }[];
   /** "all" when every day carries its stops, else the one day key returned in full. */
   detail?: string | null;
   days: Day[];
 };
 export const percent = (n: number | null) => (n === null ? "No plan" : `${n}%`);
+/** Change in percentage points; null when either period had no plan. */
+export const pointChange = (now: number | null, before: number | null) =>
+  now === null || before === null ? null : Math.round((now - before) * 10) / 10;
+/** Words, not signs: a leading "+" is escaped in spreadsheet files. */
+export const changeText = (points: number | null) =>
+  points === null
+    ? "No comparison"
+    : points === 0
+      ? "No change"
+      : `${points > 0 ? "Up" : "Down"} ${Math.abs(points)} points`;
 const REASON_LABELS: Record<string, string> = {
   no_sales_due_to_inventory: "No sale: store has enough stock",
 };
@@ -89,11 +105,16 @@ const REASON_LABELS: Record<string, string> = {
 export const reasonLabel = (code: string | null) =>
   !code
     ? ""
-    : REASON_LABELS[code] ??
-      (/^[a-z]+(_[a-z]+)+$/.test(code) ? formatStatus(code) : code);
+    : (REASON_LABELS[code] ??
+      (/^[a-z]+(_[a-z]+)+$/.test(code) ? formatStatus(code) : code));
 /** Territory type / stop status codes in plain words. */
 export const codeLabel = (code: string | null) =>
-  code ? formatStatus(code, { location: "Location", customer_group: "Customer group" }) : "";
+  code
+    ? formatStatus(code, {
+        location: "Location",
+        customer_group: "Customer group",
+      })
+    : "";
 export const actualLabel = (v: ActualVisit) =>
   `${formatStatus(v.state)}${v.review ? ` · ${formatStatus(v.review)}` : ""}`;
 export const visitActivitiesLabel = (kinds: readonly string[]) =>
@@ -163,7 +184,10 @@ export function planActualCsv(data: PlanActual) {
           .map((a) => a.name)
           .join("; "),
         s.visits.map(actualLabel).join("; "),
-        s.visits.flatMap((v) => v.activities).map(activityLabel).join("; "),
+        s.visits
+          .flatMap((v) => v.activities)
+          .map(activityLabel)
+          .join("; "),
         s.visits.map((v) => time(v.checkedInAt)).join("; "),
         s.visits.map((v) => time(v.checkedOutAt)).join("; "),
         s.visits

@@ -58,6 +58,7 @@ export function DataTable<Row extends { id: string }>({
   truncated,
   externalFilters,
   onClearExternal,
+  pageOwnsSearch,
 }: {
   id: string;
   noun: string;
@@ -79,6 +80,8 @@ export function DataTable<Row extends { id: string }>({
   /** Filters the page applies itself, shown as tags beside the table's own. */
   externalFilters?: ActiveFilter[];
   onClearExternal?: () => void;
+  /** The page already has the search box and filters. */
+  pageOwnsSearch?: boolean;
 }) {
   const reread = useFreshRows(rows, truncated);
   const adapted: ListColumn<Row>[] = columns.map((column) => {
@@ -111,6 +114,7 @@ export function DataTable<Row extends { id: string }>({
         rowHref={rowHref}
         totals={totals}
         downloadColumns={downloadColumns}
+        pageOwnsSearch={pageOwnsSearch}
       />
     </div>
   );

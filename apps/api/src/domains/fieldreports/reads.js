@@ -458,6 +458,7 @@ export async function wholeTeam(c, a) {
       dailyTarget: r.targets.daily,
       calls: r.calls.calls,
       productive: r.calls.productiveCalls,
+      orders: r.orderCountToday,
       trend: r.trend,
       prior: r.priorMtd,
     });

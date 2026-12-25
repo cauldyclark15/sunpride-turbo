@@ -302,6 +302,7 @@ export function ListPage<T>({
   totals,
   children,
   legacySelectedExport = true,
+  pageOwnsSearch = false,
   sortPrefix = "",
   pageQueryKey,
 }: {
@@ -367,6 +368,8 @@ export function ListPage<T>({
   totals?: ReactNode;
   /** Summary tiles/charts stay above the toolbar and table. */
   children?: ReactNode;
+  /** The page already has the search box and filters; do not show a second set. */
+  pageOwnsSearch?: boolean;
   /** Legacy page-local CSV is disabled by complete-report adapters. */
   legacySelectedExport?: boolean;
   /** Embedded adapters retain their existing URL keys. stateKey takes priority. */
@@ -513,7 +516,13 @@ export function ListPage<T>({
     >
       {children}
       <div className="grid grid-cols-2 items-center gap-3 sm:flex">
-        <SearchBox q={q} placeholder={searchPlaceholder} onSearch={onSearch} />
+        {pageOwnsSearch ? null : (
+          <SearchBox
+            q={q}
+            placeholder={searchPlaceholder}
+            onSearch={onSearch}
+          />
+        )}
         {hasFilterControls ? (
           <button
             type="button"

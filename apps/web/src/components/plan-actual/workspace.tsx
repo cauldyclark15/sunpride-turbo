@@ -10,7 +10,9 @@ import { TrendChart } from "../cockpit/kit/trend-chart";
 import { DataTable, type DataColumn } from "../list-page/data-table";
 import {
   actualLabel,
+  changeText,
   codeLabel,
+  pointChange,
   reasonLabel,
   visitActivitiesLabel,
   downloadPlanActual,
@@ -21,7 +23,14 @@ import {
   type Totals,
 } from "./model";
 
-const totalColumns: DataColumn<{ id: string; totals: Totals }>[] = [
+/** Target, actual and percent stay side by side. */
+const stopColumns: DataColumn<{ id: string; totals: Totals }>[] = [
+  {
+    key: "planned",
+    label: "Planned stops",
+    sortValue: (r) => r.totals.planned,
+    render: (r) => r.totals.planned,
+  },
   {
     key: "visited",
     label: "Completed stops",
@@ -29,11 +38,13 @@ const totalColumns: DataColumn<{ id: string; totals: Totals }>[] = [
     render: (r) => r.totals.visited,
   },
   {
-    key: "planned",
-    label: "Planned stops",
-    sortValue: (r) => r.totals.planned,
-    render: (r) => r.totals.planned,
+    key: "followed",
+    label: "% followed",
+    sortValue: (r) => r.totals.followedPct,
+    render: (r) => percent(r.totals.followedPct),
   },
+];
+const workColumns: DataColumn<{ id: string; totals: Totals }>[] = [
   {
     key: "activities",
     label: "Activities done",
@@ -58,12 +69,31 @@ const totalColumns: DataColumn<{ id: string; totals: Totals }>[] = [
     sortValue: (r) => r.totals.unplanned,
     render: (r) => r.totals.unplanned,
   },
+];
+const totalColumns = [...stopColumns, ...workColumns];
+type SalesmanRow = PlanActual["salesmen"][number] & { id: string };
+const salesmanColumns: DataColumn<SalesmanRow>[] = [
   {
-    key: "followed",
-    label: "% followed",
-    sortValue: (r) => r.totals.followedPct,
-    render: (r) => percent(r.totals.followedPct),
+    key: "person",
+    label: "Salesman",
+    primary: true,
+    render: (p) => p.person,
   },
+  ...(stopColumns as DataColumn<SalesmanRow>[]),
+  {
+    key: "followedBefore",
+    label: "% followed before",
+    sortValue: (p) => p.prior.followedPct,
+    render: (p) => percent(p.prior.followedPct),
+  },
+  {
+    key: "change",
+    label: "Change",
+    sortValue: (p) => pointChange(p.totals.followedPct, p.prior.followedPct),
+    render: (p) =>
+      changeText(pointChange(p.totals.followedPct, p.prior.followedPct)),
+  },
+  ...(workColumns as DataColumn<SalesmanRow>[]),
 ];
 function Counts({ totals: t }: { totals: Totals }) {
   return (
@@ -313,15 +343,7 @@ export function PlanActualView({
             noun="salesman"
             many="salesmen"
             rows={data.salesmen.map((p) => ({ ...p, id: p.profileId }))}
-            columns={[
-              {
-                key: "person",
-                label: "Salesman",
-                primary: true,
-                render: (p) => p.person,
-              },
-              ...totalColumns,
-            ]}
+            columns={salesmanColumns}
           />
           <h3 className="font-semibold">Daily trend and exceptions</h3>
           <div className="rounded-2xl border border-border bg-surface p-4">

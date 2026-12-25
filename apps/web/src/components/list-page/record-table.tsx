@@ -50,6 +50,7 @@ export function RecordTable<T>({
   onClearExternal,
   downloadNote,
   downloadColumns,
+  pageOwnsSearch,
 }: {
   id: string;
   noun: { one: string; many: string };
@@ -77,6 +78,7 @@ export function RecordTable<T>({
   onClearExternal?: () => void;
   downloadNote?: string;
   downloadColumns?: ReportColumn<T>[];
+  pageOwnsSearch?: boolean;
 }) {
   const location = useTableLocation();
   const [accessError, setAccessError] = useState("");
@@ -145,6 +147,7 @@ export function RecordTable<T>({
     <section data-record-table={id} aria-label={noun.many} className="min-w-0">
       <ListPage
         noun={noun}
+        pageOwnsSearch={pageOwnsSearch}
         rows={filtered}
         total={filtered?.length ?? null}
         paginate

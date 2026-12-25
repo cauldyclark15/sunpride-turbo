@@ -391,6 +391,9 @@ export async function readPlanActual(ctx, b) {
     profileId: id,
     person: personMap.get(id).name,
     totals: planActualTotals(current.filter((s) => s.profileId === id)),
+    prior: planActualTotals(
+      filtered.filter((s) => s.profileId === id && s.date < from),
+    ),
   }));
   return {
     from,

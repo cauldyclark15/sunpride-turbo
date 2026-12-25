@@ -362,8 +362,12 @@ test("per-diem counterexample: completed planned merchandise call with note only
     )[0].valid_calls,
   ).toBe(1);
   // WEB-120: the claims list (no person picked) carries the decision, so it sticks after a reload.
-  const list = ok(await get("supervision.per_diem.validation", { from: d, to: d }));
-  const row = list.people.find((/** @type {any} */ x) => x.profileId === rep.id);
+  const list = ok(
+    await get("supervision.per_diem.validation", { from: d, to: d }),
+  );
+  const row = list.people.find(
+    (/** @type {any} */ x) => x.profileId === rep.id,
+  );
   expect(row.latest).toMatchObject({ decision: "validated" });
   expect(typeof row.latest.decidedAt).toBe("number");
 });
@@ -408,6 +412,8 @@ test("DSR MTD uses the exact analytics sales source: order lines, not header tot
   expect(r.totals.balanceToSell).toBe(1000000 - Number(source.sales));
   const team = ok(await get("dsr.report.team", { serviceDate: d }));
   expect(team.totals.mtdSales).toBe(r.totals.mtdSales);
+  const mine = team.rows.find((/** @type {any} */ x) => x.profileId === rep.id);
+  expect(mine.orders).toBe(r.orderCountToday);
 });
 test("scope and self-only gates refuse foreign reads and analyst writes before any replay", async () => {
   expect(
