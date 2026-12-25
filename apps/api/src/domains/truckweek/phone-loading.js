@@ -21,7 +21,7 @@ export async function fieldLoads(c) {
     throw conflict("Too many loads. Ask the office to narrow your area.");
   const loads = [];
   for (const row of rows) {
-    const w = await visibleWeek(c, row.id, "van.check");
+    const w = await visibleWeek(c, row.id, "van.check", false, true);
     const d = await weekDetail(c.db, w);
     loads.push({
       id: w.id,

@@ -252,13 +252,13 @@ function manilaDayOfDate(d) {
 const WEEK_COLS = `*,to_char(updated_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as version`;
 
 /** Read a week the caller may see. @param {any} c @param {string} id @param {string} cap */
-export async function visibleWeek(c, id, cap, lock = false) {
+export async function visibleWeek(c, id, cap, lock = false, read = false) {
   const [w] = await c.db.unsafe(
     `select ${WEEK_COLS} from truck_weeks where id=$1${lock ? " for update" : ""}`,
     [uuid(id)],
   );
   if (!w) throw forbidden("Stock week not found");
-  await requestAccess(c, w);
+  await requestAccess(c, w, read);
   await requireCapability(c, cap, w.org_unit_id);
   if (c.actor.role === "sales_encoder" && w.request_status !== "approved")
     throw forbidden("Only approved requests are available.");
@@ -369,7 +369,7 @@ export async function listWeeks(c) {
     throw conflict("Too many stock weeks; narrow your scope");
   const rows = [];
   for (const w of weeks) {
-    await visibleWeek(c, w.id, "van.read");
+    await visibleWeek(c, w.id, "van.read", false, true);
     rows.push(await weekDetail(c.db, w));
   }
   const sellers = await c.db.unsafe(
@@ -425,6 +425,8 @@ export async function weekRead(c) {
         cc,
         String(c.url.searchParams.get("id")),
         cc.actor.role === "sales_encoder" ? "stock.request.read" : "van.read",
+        false,
+        true,
       );
       const one = await weekDetail(db, w);
       const report = c.url.searchParams.get("report") ?? "count";
@@ -442,7 +444,7 @@ export async function weekRead(c) {
     const exportRows = [CSV_HEAD];
     if (c.url.searchParams.get("format") === "csv") {
       for (const r of all.rows) {
-        const w = await visibleWeek(cc, r.id, "van.read");
+        const w = await visibleWeek(cc, r.id, "van.read", false, true);
         exportRows.push(...csvRows(await weekDetail(db, w)));
       }
     }

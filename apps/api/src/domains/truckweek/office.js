@@ -108,7 +108,13 @@ export function installOffice(router) {
       const c = { ...ctx, db, actor: await currentActor(db, ctx.actor) };
       return officeDay(
         c,
-        await visibleWeek(c, ctx.url.searchParams.get("id"), "van.read"),
+        await visibleWeek(
+          c,
+          ctx.url.searchParams.get("id"),
+          "van.read",
+          false,
+          true,
+        ),
       );
     }),
   );
@@ -121,7 +127,7 @@ export function installOffice(router) {
       const units = await requestUnits({ db, actor });
       const [r] =
         await db`select count(*)::int as waiting from truck_weeks w where request_facts is not null
-      and (${units === null} or (org_unit_id=any(${db.array(units ?? [], "UUID")}::uuid[]) and salesperson_profile_id in (select id from profiles where status='active' and deleted_at is null and org_unit_id=any(${db.array(units ?? [], "UUID")}::uuid[]))))
+      and (${units === null} or (org_unit_id=any(${db.array(units ?? [], "UUID")}::uuid[]) and salesperson_profile_id in (select id from profiles where org_unit_id=any(${db.array(units ?? [], "UUID")}::uuid[]))))
       and request_status=${actor.role === "sales_encoder" ? "approved" : "submitted"}
       and (${actor.role !== "sales_encoder"} or encoder_facts is null)`;
       return r;
