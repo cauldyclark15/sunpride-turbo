@@ -31,9 +31,16 @@ export function Drawer({
   wide?: boolean;
 }) {
   const closeRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLElement>(null);
   useEffect(() => {
     if (!open) return;
-    const handler = (event: KeyboardEvent) => closeOnEscape(event, onClose);
+    const handler = (event: KeyboardEvent) => {
+      // A record opened from a list inside another panel: Escape closes only
+      // the top one, which comes last in the page.
+      const panels = document.querySelectorAll("[data-drawer]");
+      if (panels[panels.length - 1] !== panelRef.current) return;
+      if (closeOnEscape(event, onClose)) event.preventDefault();
+    };
     window.addEventListener("keydown", handler);
     closeRef.current?.focus();
     return () => window.removeEventListener("keydown", handler);
@@ -49,6 +56,8 @@ export function Drawer({
         onClick={onClose}
       />
       <aside
+        ref={panelRef}
+        data-drawer
         role="dialog"
         aria-modal="true"
         aria-label={title}
