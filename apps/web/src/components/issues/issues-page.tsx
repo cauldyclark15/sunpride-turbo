@@ -440,7 +440,7 @@ export function IssuesPage() {
       <div
         role="group"
         aria-label="Issue view"
-        className="flex w-fit gap-1 rounded-xl bg-surface-secondary p-1"
+        className="ml-auto flex w-fit gap-1 rounded-xl bg-surface-secondary p-1"
       >
         {view === "board" && !filters.archived ? (
           <TableDownloadButton

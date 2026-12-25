@@ -2,6 +2,15 @@
 
 ## Status: PARTIAL
 
+## Second update, 25 December 2026
+
+- Download (All records / Only filtered / Only selected, Excel and CSV) replaces the old CSV buttons on Daily sales, Plan vs visits, Call sheets, the coverage schedule, the Issues board and project lists, and Sprint review.
+- One Filters button on Daily sales, Plan vs visits, Call sheets, coverage export, Activity reports, Supervision and the Issues views.
+- Daily sales, Call sheets and Sprint review lists use the shared table; printed sheets keep their paper layout.
+- Activity submissions add employee code, filed, late, missing and next step; Productivity adds channel and next step.
+
+The sections below describe earlier states.
+
 ## Update, 25 December 2026
 
 Most lists named below moved to the shared table under SP-0426 (see `SP-0426-shared-tables.md`), so the table further down describes the 23 December state. This pass added:
