@@ -56,3 +56,9 @@ Five refused public commands were also exercised on the sample data: outside-own
 - On a production-mode lane web build, signed in and opened **Guides > For the office > Territories and routes**. Open opened the PDF, Download returned the same bytes as the generated file, and Copy link put the absolute lane address on the browser clipboard.
 - An anonymous request returned the same PDF with HTTP 200, `application/pdf` and `Cache-Control: no-cache`.
 - This is lane/sample verification only, **not a live-site release or client acceptance**.
+
+## Edit steps follow the current lists (25 December)
+
+The lists changed: clicking a **name** only shows the details under the list, and **Edit** at the far right of a row opens the edit form. The guide's steps for editing, adding or removing a salesperson, moving and removing now follow that, with a new section for opening and editing territories and routes (43 steps, 15 pictures, nine pages, same address).
+
+All `w-territories-*.png` pictures were recaptured from this worktree (API 5010, web 5011, `sunpride_lane_sp212`, Chrome 1440 wide) using SAMPLE records only. Territory create and edit, salesperson add and remove with replacement, route create, edit, assign, remove, move and stop, and territory stop were each saved through the browser. Guides > For the office: Open link, served bytes, Download and Copy link matched. Move to another branch and Copy route were not run. This replaces the picture provenance above.

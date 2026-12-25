@@ -26,6 +26,9 @@ const state = vi.hoisted(() => ({
     onPress?: () => void;
   }[],
 }));
+vi.mock("./customers/customer-record-drawer", () => ({
+  CustomerRecordDrawer: () => null,
+}));
 vi.mock("./list-page/table-location", () => ({
   useTableLocation: () =>
     new URLSearchParams(
