@@ -634,7 +634,7 @@ export async function weeklySettlements(c, actor) {
     );
   const out = [];
   for (const r of rows) {
-    await visibleWeek(c, r.id, "van.week.lock");
+    await visibleWeek(c, r.id, "van.week.lock", false, true);
     out.push({
       id: `weekly_settlement:${r.id}`,
       ref: r.id,

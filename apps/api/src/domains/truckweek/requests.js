@@ -241,7 +241,7 @@ export function installRequests(
         throw invalid("Choose up to 50 requests per page.");
       const weeks = await db.unsafe(
         `select id,week_start::text as day from truck_weeks where request_facts is not null
-      and ($1::uuid[] is null or (org_unit_id=any($1::uuid[]) and salesperson_profile_id in (select id from profiles where status='active' and deleted_at is null and org_unit_id=any($1::uuid[]))))
+      and ($1::uuid[] is null or (org_unit_id=any($1::uuid[]) and salesperson_profile_id in (select id from profiles where org_unit_id=any($1::uuid[]))))
       and ($2::boolean=false or request_status='approved')
       and ($3::date is null or (week_start,id)<($3::date,$4::uuid))
       order by week_start desc,id desc limit $5::int`,
@@ -259,13 +259,13 @@ export function installRequests(
         rows.push(
           await weekDetail(
             db,
-            await visibleWeek(c, w.id, "stock.request.read"),
+            await visibleWeek(c, w.id, "stock.request.read", false, true),
           ),
         );
       const [totals] = await db.unsafe(
         `select count(*) filter(where request_status='submitted')::int as waiting,
       count(*) filter(where request_status='approved' and encoder_facts is null)::int as preparing from truck_weeks
-      where request_facts is not null and ($1::uuid[] is null or (org_unit_id=any($1::uuid[]) and salesperson_profile_id in (select id from profiles where status='active' and deleted_at is null and org_unit_id=any($1::uuid[]))))
+      where request_facts is not null and ($1::uuid[] is null or (org_unit_id=any($1::uuid[]) and salesperson_profile_id in (select id from profiles where org_unit_id=any($1::uuid[]))))
       and ($2::boolean=false or request_status='approved')`,
         [units, actor.role === "sales_encoder"],
       );

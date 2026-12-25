@@ -16,6 +16,7 @@ export type StockRequest = {
   revision: number;
   rejectionReason: string | null;
   canDecide: boolean;
+  sellerInactive?: boolean;
   lines: {
     productId: string;
     code: string;
@@ -97,6 +98,12 @@ export function StockRequestReview({ request: r }: { request: StockRequest }) {
         {r.number} · {r.vehicle} ·{" "}
         {r.status === "submitted" ? "Waiting" : r.status}
       </p>
+      {r.sellerInactive && (
+        <Notice
+          tone="warning"
+          title="This salesman is no longer active. The request is kept here and cannot be changed."
+        />
+      )}
       {r.rejectionReason && <Notice tone="warning" title={r.rejectionReason} />}
       <RecordsTable<StockRequest["lines"][number]>
         id="request-review-products"

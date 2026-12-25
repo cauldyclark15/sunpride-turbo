@@ -17,8 +17,10 @@ export async function requestUnits(c) {
     return subtree(c.db, c.actor.orgUnitId);
   return (await scopeFilterForActor(c.db, c.actor)).unitIds;
 }
-/** Apply before reads, replay returns and decisions. @param {any} c @param {any} w */
-export async function requestAccess(c, w) {
+/** Apply before reads, replay returns and decisions. A salesman who is no longer active keeps
+ * his saved requests readable (`read`), so office lists still load; nothing on them can change.
+ * @param {any} c @param {any} w @param {boolean} [read] */
+export async function requestAccess(c, w, read = false) {
   if (!w) throw forbidden("Request not found");
   if (c.actor.role === "sales") {
     await requireCapability(c, "van.operate", w.org_unit_id);
@@ -28,18 +30,24 @@ export async function requestAccess(c, w) {
   }
   const units = await requestUnits(c);
   const [seller] =
-    await c.db`select org_unit_id from profiles where id=${w.salesperson_profile_id} and status='active' and deleted_at is null`;
+    await c.db`select org_unit_id,status='active' and deleted_at is null as active from profiles where id=${w.salesperson_profile_id}`;
   if (
     !seller ||
     (units &&
       (!units.includes(w.org_unit_id) || !units.includes(seller.org_unit_id)))
   )
     throw forbidden("Request outside your territory");
+  if (!read && !seller.active)
+    throw forbidden(
+      "This salesman is no longer active, so this request cannot be changed.",
+    );
 }
 /** Wire view of the SAME weekly request/loaded/count record. @param {any} c @param {any} w */
 export async function requestWire(c, w) {
-  await requestAccess(c, w);
+  await requestAccess(c, w, true);
   const d = await weekDetail(c.db, w);
+  const [{ active }] =
+    await c.db`select status='active' and deleted_at is null as active from profiles where id=${w.salesperson_profile_id}`;
   return {
     id: w.id,
     number: w.request_number ?? w.stock_transfer_number ?? "Stock request",
@@ -52,7 +60,9 @@ export async function requestWire(c, w) {
     revision: w.request_revision,
     rejectionReason: w.request_rejection,
     submittedAt: w.request_submission?.at ?? null,
+    ...(!active && c.actor.role !== "sales" ? { sellerInactive: true } : {}),
     canDecide:
+      active &&
       w.request_status === "submitted" &&
       roleHas(c.actor.role, "stock.request.approve") &&
       ![

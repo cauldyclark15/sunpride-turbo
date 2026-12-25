@@ -376,7 +376,7 @@ export async function fieldChecks(c) {
     throw conflict("Too many weeks. Narrow your assigned area.");
   const checks = [];
   for (const row of weeks) {
-    const w = await visibleWeek(c, row.id, "van.check");
+    const w = await visibleWeek(c, row.id, "van.check", false, true);
     checks.push(await readAudit(c, w));
   }
   return checks;
@@ -389,7 +389,13 @@ export function installAudit(router, platform) {
       const c = { ...ctx, db, actor: await currentActor(db, ctx.actor) };
       const data = await readAudit(
         c,
-        await visibleWeek(c, ctx.url.searchParams.get("id"), "van.read"),
+        await visibleWeek(
+          c,
+          ctx.url.searchParams.get("id"),
+          "van.read",
+          false,
+          true,
+        ),
       );
       if (ctx.url.searchParams.get("format") === "print")
         return new Response(printAudit(data), {
