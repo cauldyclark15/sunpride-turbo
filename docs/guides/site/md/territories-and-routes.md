@@ -1,6 +1,6 @@
 # Territories and routes
 
-For the office · Checked 23 December 2026. Pictures show made-up SAMPLE records in our test copy, not live customer records.
+For the office · Checked 25 December 2026. Pictures show made-up SAMPLE records in our test copy, not live customer records.
 
 1. Sign in as an office administrator. These screens are under **Setup > Places**.
 2. Dated changes accept **today or later**, in Philippine time. An end date is the first day no longer covered; it must be after the start.
@@ -14,94 +14,121 @@ For the office · Checked 23 December 2026. Pictures show made-up SAMPLE records
 7. Choose **Owning branch**, then **Effective date**, today or later. Leave **End date** blank if no end is planned.
 8. If known, choose **Assign Salesperson**. It lists only active people in the owning branch and the units under it. If you change the branch or date, choose the person again.
 9. Select **Reason (required)**, then **Save**.
-10. Find it in the list; you can search by name or **Code**. Click **Edit** to check the owner, dates, coverage, **Ownership history** and **Current salespeople**.
+10. Find it in the list; you can search by name or **Code**.
 
 The reference is automatic and cannot be edited. The list shows it under **Code**.
 
 ![Add territory, lower part: Distribution Channel, branch, optional salesperson, dates and required reason.](../img/w-territories-add.png "tall")
 
-<!-- pagebreak -->
 
-## B. Add a territory salesperson later
+## B. Open or edit a territory
 
-11. In **Setup > Territories**, click **Edit** beside the territory, then **Add salesperson**.
-12. Choose **Effective date**, today or later while the territory is active. Use **Search salespeople** and the page buttons, then choose **Salesperson**.
-13. Select **Reason (required)** and click **Save**. End an existing main assignment before adding another, or use the replacement option below.
+There are two ways in, and they do different jobs:
+
+11. To **see** a territory and manage its salespeople, click its **name** in the list, then **scroll down**. Under the list you see its details, **Ownership history** and **Current salespeople**, and at the bottom the buttons **Edit territory**, **Move to another branch**, **Add salesperson** and **Remove territory**.
+12. To **change** a territory, click **Edit** at the far right of its row (slide the list sideways if you do not see it), or **Edit territory** at the bottom of its details.
+13. Wait for the saved details to appear. Change the **Name**, type, places or groups, channel or boundary, choose **Reason (required)** again, then click **Save**. There is no date on this form: the change applies as soon as you save. **Cancel** or **Close** leaves it unchanged.
+
+![The list, slid to the right: Edit is at the end of the row.](../img/w-territories-list.png "full")
+
+![A territory's details, lower part: Remove beside the person, and the four buttons.](../img/w-territories-open.png "wide")
+
+![Edit territory: the top of the form.](../img/w-territories-edit.png "wide")
+
+![Further down: channel, reason and Save.](../img/w-territories-edit-save.png "wide")
+
+
+## C. Add a territory salesperson later
+
+14. In **Setup > Territories**, click the territory's **name**, scroll down and click **Add salesperson**.
+15. Choose **Effective date**, today or later while the territory is active. Use **Search salespeople** and the page buttons, then choose **Salesperson**.
+16. Select **Reason (required)** and click **Save**. End an existing main assignment before adding another, or use the replacement option below.
 
 Only active people in the owning branch and the units under it are listed, using the **Effective date** you choose. People from other branches are not offered, even when you search for their names. If a name is missing, check the date and the person's branch in **Setup > People**.
 
 A future assignment appears under **Current salespeople** only when it starts. Only one main salesperson is allowed at a time; the same person cannot have overlapping assignments on the same territory.
 
-## C. Remove or replace a territory salesperson
+![Add salesperson: date, person and reason.](../img/w-territories-person.png "wide")
 
-14. Open the territory with **Edit**. Under **Current salespeople**, click **Remove** beside the person.
-15. Check **Remove salesperson:** shows the correct name. You do **not** choose the old person again; there is no **Assignment** list.
-16. Choose **Effective date**, today or later, after that assignment started and before it already ends.
-17. Leave **New salesperson (optional)** at **No new salesperson** to end only the old assignment. Or choose a different person from the owning branch or a unit under it, to replace them on that date.
-18. Select **Reason (required)** and click **Save**. Removal and an optional replacement are saved together. This ends the assignment, **not the person's account**.
+## D. Remove or replace a territory salesperson
 
-![Territory removal: Ana is already selected; Ben is an optional replacement in this sample.](../img/w-territories-person-end.png "wide")
+17. Click the territory's **name**. Under **Current salespeople**, click **Remove** at the end of the person's row (slide that small table sideways if you do not see it).
+18. Check **Remove salesperson:** shows the correct name. You do **not** choose the old person again; there is no **Assignment** list.
+19. Choose **Effective date**, after that assignment started and before it already ends.
+20. Leave **New salesperson (optional)** at **No new salesperson** to end only the old assignment. Or choose a different person from the owning branch or a unit under it, to replace them on that date.
+21. Select **Reason (required)** and click **Save**. Removal and an optional replacement are saved together. This ends the assignment, **not the person's account**.
+
+![Remove salesperson: Ana is already named; Carlo is an optional replacement in this sample.](../img/w-territories-person-end.png "wide")
 
 The person remains current until the chosen date. Do not add a future assignment again because it is not yet in today's list.
 
-<!-- pagebreak -->
 
-## D. Add a route and its visit days
+## E. Add a route and its visit days
 
 The territory and its owning branch must cover the route's **whole active period**, with no gap. Leave the end date blank only when there is no planned end. Setup does not create a monthly visit plan; Wave 1 truck selling does not wait for one.
 
-19. Open **Setup > Routes**, then **Add route**. The list's **Territory** filter can narrow the routes shown.
-20. Choose **Territory**, then enter **Code** and **Name**. Unlike territory references, route codes are entered by the office.
-21. Under **Weekday template (Monday=1)**, tick the usual days: **1 = Monday, 2 = Tuesday, 3 = Wednesday, 4 = Thursday, 5 = Friday, 6 = Saturday, 7 = Sunday**.
-22. Use **Cycle days (optional, 1–366)** only for a repeating day cycle. **7** means seven days; leave it blank if unused. These settings do not create a person's visits by themselves.
-23. Choose **Effective date**, today or later, within the territory's active dates. An optional **End date** must be after the start and no later than the territory's end.
-24. Add a note under **Reason (optional)** if helpful, then click **Save**. Find the route and click **Edit** to check **Weekdays**, **Cycle**, dates and **Association history**.
+22. Open **Setup > Routes**, then **Add route**. In the list, **Filters > Territory** can narrow the routes shown.
+23. Choose **Territory**, then enter **Code** and **Name**. Unlike territory references, route codes are entered by the office.
+24. Under **Weekday template (Monday=1)**, tick the usual days: **1 = Monday, 2 = Tuesday, 3 = Wednesday, 4 = Thursday, 5 = Friday, 6 = Saturday, 7 = Sunday**.
+25. Use **Cycle days (optional, 1–366)** only for a repeating day cycle. **7** means seven days; leave it blank if unused. These settings do not create a person's visits by themselves.
+26. Choose **Effective date**, today or later, within the territory's active dates. An optional **End date** must be after the start and no later than the territory's end.
+27. Add a note under **Reason (optional)** if helpful, then click **Save**.
 
 ![Add route: 1, 3 and 5 mean Monday, Wednesday and Friday; the sample cycle is seven days.](../img/w-territories-route-add.png "wide")
 
-<!-- pagebreak -->
+## F. Open or edit a route
 
-## E. Add or remove a route salesperson
+28. Click the route's **name** in the list and scroll down to see its **Weekdays**, **Cycle**, dates, **Association history** and **Salespeople**. The buttons **Edit route**, **Move to another territory**, **Copy route**, **Add salesperson** and **Remove route** are at the bottom.
+29. To change its name, visit days or cycle days, click **Edit** at the far right of its row, or **Edit route** at the bottom. Wait for the saved details, make the change, then **Save**.
 
-25. In **Setup > Routes**, click **Edit** beside the route, then **Add salesperson**.
-26. Choose **Salesperson**; this list is not limited to the territory's owning branch. Keep **Primary owner** ticked for the main person; untick it only for an additional, secondary person.
-27. Choose **Effective date**, today or later while the route is active, then click **Save**. **Reason (optional)** may be left blank.
+![A route's details, lower part: Remove beside the person, and the route buttons.](../img/w-territories-route-open.png "wide")
+
+![Edit route: the saved name and visit days are already filled in.](../img/w-territories-route-edit.png "wide")
+
+
+## G. Add or remove a route salesperson
+
+30. In **Setup > Routes**, click the route's **name**, scroll down and click **Add salesperson**.
+31. Choose **Salesperson**; this list is not limited to the territory's owning branch. Keep **Primary owner** ticked for the main person; untick it only for an additional, secondary person.
+32. Choose **Effective date**, today or later while the route is active, then click **Save**. **Reason (optional)** may be left blank.
 
 One main person is allowed at a time, and the same person cannot have overlapping assignments on this route. A territory assignment does not also assign its routes.
 
 ![Route salesperson: Primary owner is the main salesperson; Reason is optional here.](../img/w-territories-route-person.png "wide")
 
-28. To end it, open the route with **Edit**, then click **Remove** beside the person under **Salespeople**.
-29. Check the name after **Remove salesperson:**. There is no **Assignment** list. Choose the end **Effective date**, after the assignment started and before it already ends, then **Save**. **Reason (optional)** may be blank.
-30. To replace them, use **Add salesperson** afterwards. Start the replacement on the old assignment's end date or later, not before it.
+33. To end it, click the route's **name**, then **Remove** at the end of the person's row under **Salespeople**.
+34. Check the name after **Remove salesperson:**. There is no **Assignment** list. Choose the end **Effective date**, after the assignment started and before it already ends, then **Save**. **Reason (optional)** may be blank.
+35. To replace them, use **Add salesperson** afterwards. Start the replacement on the old assignment's end date or later, not before it.
 
-![Route removal: the person is already selected; enter the date and Save.](../img/w-territories-route-end.png "wide")
+![Route removal: the person is already named; enter the date and Save.](../img/w-territories-route-end.png "wide")
 
-<!-- pagebreak -->
 
-## F. Move a route to another territory
+## H. Move a route to another territory
 
-31. First move every store off the route in **Setup > Assignments**. Choose another route or **No route (territory only)**. Check **Preview date** and **Route stops**, including future store assignments, so none continues past the move date.
-32. Return to **Setup > Routes**, open the empty route with **Edit**, then **Move to another territory**.
-33. Choose **Destination territory** and **Effective date**, today or later while the route is active. The destination and its branch must cover the route's remaining active dates.
-34. Click **Save**; **Reason (optional)** may be blank. Check **Association history** for the new territory and date.
+36. First move every store off the route in **Setup > Assignments**. Choose another route or **No route (territory only)**. Check **Preview date** and **Route stops**, including future store assignments, so none continues past the move date.
+37. Return to **Setup > Routes**, click the empty route's **name**, scroll down and click **Move to another territory**.
+38. Choose **Destination territory** and **Effective date**, today or later while the route is active. The destination and its branch must cover the route's remaining active dates.
+39. Click **Save**; **Reason (optional)** may be blank. Check **Association history** for the new territory and date.
 
 ![Move an empty route; the destination must cover its remaining dates.](../img/w-territories-move.png "wide")
 
-## G. Stop using a route or territory
+## I. Stop using a route or territory
 
 The buttons **Remove route** and **Remove territory** stop future use from the chosen date; they do not erase history.
 
-35. For a route, first move its current and future stores off in **Setup > Assignments**. Open **Setup > Routes > Edit > Remove route**.
-36. Choose **Effective date**, today or later, after its start and before an existing end date. Click **Save**; the route's reason is optional.
-37. For a territory, first move or end its routes and store assignments. No current or future route or store may continue there after its stop date.
-38. Open **Setup > Territories > Edit > Remove territory**, choose **Effective date**, select **Reason (required)** and click **Save**.
+40. For a route, first move its current and future stores off in **Setup > Assignments**. In **Setup > Routes**, click the route's **name**, scroll to the bottom and click **Remove route**.
+41. Choose **Effective date**, after its start and before an existing end date. Click **Save**; the route's reason is optional.
+
+![Remove route: choose the stop date and click Save.](../img/w-territories-route-remove.png "wide")
+
+42. For a territory, first move or end its routes and store assignments. No current or future route or store may continue there after its stop date.
+43. In **Setup > Territories**, click the territory's **name**, scroll to the bottom and click **Remove territory**. Choose **Effective date**, select **Reason (required)** and click **Save**.
 
 ![Remove territory: choose the stop date and a reason from the list.](../img/w-territories-remove.png "wide")
 
 If changing places or groups would take a store out of an approved plan, revise the plan first or use the date in the message. This does not freeze every route or salesperson change.
 
-## H. Common messages and what to do
+## J. Common messages and what to do
 
 **“Select a reason for this territory change.” / “Reason is required” / “Choose a reason from the list. Reload if the choices have changed.”** — Select **Reason (required)**. Use **Reload reasons** if the list did not load.
 
@@ -109,7 +136,7 @@ If changing places or groups would take a store out of an approved plan, revise 
 
 **“Name is required” / “Code is required” / “Invalid code”** — Enter the name. A route code has up to 40 letters, numbers, hyphens or underscores, with no spaces.
 
-**“Select a territory” / “Select a route” / “Selection is invalid” / “Select a salesperson to remove.”** — Open the right row with **Edit**. To remove someone, click **Remove** beside that person.
+**“Select a territory” / “Select a route” / “Selection is invalid” / “Select a salesperson to remove.”** — Click the right name in the list. To remove someone, click **Remove** beside that person.
 
 **“Choose today or a future effective date.” / “Invalid date” / “Invalid effective interval” / “Not active at effective time”** — Use today or later, inside the active dates. An end must be after its start.
 
