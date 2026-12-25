@@ -5,7 +5,7 @@ import { formatDate } from "../../lib/format";
 
 import Link from "next/link";
 
-import { pesoText } from "../../lib/daily-sales";
+import { percentText, pesoText } from "../../lib/daily-sales";
 import { cellText, DataTable, type DataColumn } from "../list-page/data-table";
 import type { ReportColumn } from "../../lib/report-csv";
 import { useReport } from "./report-api";
@@ -259,18 +259,7 @@ export function TeamSales({
 
 type SalesRow = TeamDsr["rows"][number] & { id: string };
 
-export function salesDownload(
-  report: TeamDsr,
-  columns: DataColumn<SalesRow>[],
-): ReportColumn<SalesRow>[] {
-  return [
-    ...columns.map((c) => ({
-      label: c.label,
-      text: c.text ?? ((r: SalesRow) => cellText(c.render(r))),
-    })),
-    { label: "Report date", text: () => report.serviceDate },
-  ];
-}
+const onePlace = (n: number) => Math.round(n * 10) / 10;
 
 export function salesColumns(report: TeamDsr): DataColumn<SalesRow>[] {
   const money = (
@@ -287,23 +276,78 @@ export function salesColumns(report: TeamDsr): DataColumn<SalesRow>[] {
       return amount === null ? "Not set" : pesoText(amount);
     },
   });
+  const count = (
+    key: string,
+    label: string,
+    value: (r: SalesRow) => number,
+  ): DataColumn<SalesRow> => ({
+    key,
+    label,
+    align: "right",
+    sortValue: value,
+    render: value,
+  });
+  const percentColumn = (
+    key: string,
+    label: string,
+    value: (r: SalesRow) => number | null,
+    empty: string,
+    text: (pct: number) => string = percentText,
+  ): DataColumn<SalesRow> => ({
+    key,
+    label,
+    align: "right",
+    sortValue: value,
+    render: (r) => {
+      const pct = value(r);
+      return pct === null ? empty : text(pct);
+    },
+  });
+  const ofTarget = (sales: number, target: number | null) =>
+    target ? onePlace((sales / target) * 100) : null;
   const next = (r: SalesRow) =>
     r.target === null ? "Set target" : "Review calls";
   const columns: DataColumn<SalesRow>[] = [
     { key: "name", label: "Salesman", primary: true, render: (r) => r.name },
-    money("today", "Today", (r) => r.todaySales),
+    {
+      key: "date",
+      label: "Date",
+      sortValue: () => report.serviceDate,
+      render: () => formatDate(report.serviceDate),
+    },
+    count("calls", "Visits", (r) => r.calls),
+    count("productive", "Productive visits", (r) => r.productive),
+    count("orders", "Orders", (r) => r.orders),
+    money("today", "Sales today", (r) => r.todaySales),
     money("dailyTarget", "Daily target", (r) => r.dailyTarget),
+    percentColumn(
+      "todayPercent",
+      "Percent of daily target",
+      (r) => ofTarget(r.todaySales, r.dailyTarget),
+      "Not set",
+    ),
     money("mtd", "Month to date", (r) => r.mtdSales),
     money("target", "Monthly target", (r) => r.target),
-    money("balance", "Balance to sell", (r) => r.balanceToSell),
+    percentColumn(
+      "monthPercent",
+      "Percent of monthly target",
+      (r) => ofTarget(r.mtdSales, r.target),
+      "Not set",
+    ),
     money("prior", "Prior MTD", (r) => r.prior),
-    { key: "calls", label: "Calls", align: "right", render: (r) => r.calls },
-    {
-      key: "productive",
-      label: "Productive calls",
-      align: "right",
-      render: (r) => r.productive,
-    },
+    percentColumn(
+      "change",
+      "Change from prior MTD",
+      (r) =>
+        r.prior > 0 ? onePlace(((r.mtdSales - r.prior) / r.prior) * 100) : null,
+      "No earlier sales",
+      // Words, not signs: a leading "+" is escaped in spreadsheet files.
+      (pct) =>
+        pct === 0
+          ? "No change"
+          : `${pct > 0 ? "Up" : "Down"} ${percentText(Math.abs(pct))}`,
+    ),
+    money("balance", "Balance to sell", (r) => r.balanceToSell),
     {
       key: "trend",
       label: "MTD trend",
@@ -404,7 +448,6 @@ export function TeamSalesView({
           .sort((a, b) => b.mtdSales - a.mtdSales)
           .map((r) => ({ ...r, id: r.profileId }))}
         columns={columns}
-        downloadColumns={salesDownload(report, columns)}
         onRow={(r) => onPerson(r.profileId)}
       />
       <p className="text-xs text-muted">{report.definition}</p>

@@ -67,7 +67,9 @@ export const stockColumns: DrillColumn<StockRow>[] = [
     align: "right",
     render: (r) =>
       r.onHand.display || formatCasesPieces(r.onHand.cases, r.onHand.pieces),
-    sort: (r) => r.onHand.cases,
+    // Cases, then loose pieces: the order the column reads. Pack sizes differ by
+    // product, so total pieces would look unsorted.
+    sort: (r) => r.onHand.cases * 1_000_000 + r.onHand.pieces,
   },
   {
     key: "value",

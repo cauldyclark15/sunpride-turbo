@@ -6,8 +6,8 @@ import {
   Sparkline,
   priorityDownload,
   salesColumns,
-  salesDownload,
 } from "./report-depth";
+import { cellText } from "../list-page/data-table";
 import { rowFacts } from "../list-page/row-facts";
 import { reportCsv } from "../../lib/report-csv";
 import type { TeamCockpit, TeamDsr } from "./depth-model";
@@ -59,6 +59,7 @@ const sales: TeamDsr = {
       balanceToSell: 50000,
       calls: 3,
       productive: 2,
+      orders: 1,
       trend: [{ date: "2026-10-19", sales: 12345, cumulative: 50000 }],
       prior: 40000,
     },
@@ -123,7 +124,13 @@ describe("owner depth", () => {
   });
   it("team downloads keep the report day, every amount and safe cells", () => {
     const row = { ...sales.rows[0]!, id: "ana", name: "=SUM(1,2)" };
-    const csv = reportCsv(salesDownload(sales, salesColumns(sales)), [row]);
+    const csv = reportCsv(
+      salesColumns(sales).map((c) => ({
+        label: c.label,
+        text: c.text ?? ((r: typeof row) => cellText(c.render(r))),
+      })),
+      [row],
+    );
     expect(csv.startsWith("\uFEFF")).toBe(true);
     expect(csv).toContain("\r\n");
     for (const cell of [
@@ -132,8 +139,14 @@ describe("owner depth", () => {
       '"₱500.00"',
       '"₱1,000.00"',
       '"₱400.00"',
-      '"Report date"',
-      '"2026-10-19"',
+      '"Date"',
+      '"Oct 19, 2026"',
+      '"Visits"',
+      '"Productive visits"',
+      '"Orders"',
+      // 50,000 of 100,000 centavos, and 500 against 400 the month before.
+      '"50%"',
+      '"Up 25%"',
     ])
       expect(csv).toContain(cell);
     const rows = team.rows.map((r) => ({ ...r, id: r.profileId }));

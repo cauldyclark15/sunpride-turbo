@@ -688,6 +688,7 @@ test("SP-0226 public plan and signed activity results reconcile by salesman/day 
       .totals,
   ).toEqual(r.data.summary);
   expect(r.data.prior.planned).toBe(0);
+  for (const p of r.data.salesmen) expect(p.prior.planned).toBe(0);
   if (process.env.SP_PLAN_ACTUAL_PROOF)
     await Bun.write(process.env.SP_PLAN_ACTUAL_PROOF, JSON.stringify(r.data));
   expect((await report(seller)).data.summary).toEqual(r.data.summary);

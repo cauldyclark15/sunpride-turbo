@@ -76,12 +76,28 @@ export type PlanActual = {
   };
   summary: Totals;
   prior: Totals;
-  salesmen: { profileId: string; person: string; totals: Totals }[];
+  salesmen: {
+    profileId: string;
+    person: string;
+    totals: Totals;
+    /** The same salesman over the equal period just before. */
+    prior: Totals;
+  }[];
   /** "all" when every day carries its stops, else the one day key returned in full. */
   detail?: string | null;
   days: Day[];
 };
 export const percent = (n: number | null) => (n === null ? "No plan" : `${n}%`);
+/** Change in percentage points; null when either period had no plan. */
+export const pointChange = (now: number | null, before: number | null) =>
+  now === null || before === null ? null : Math.round((now - before) * 10) / 10;
+/** Words, not signs: a leading "+" is escaped in spreadsheet files. */
+export const changeText = (points: number | null) =>
+  points === null
+    ? "No comparison"
+    : points === 0
+      ? "No change"
+      : `${points > 0 ? "Up" : "Down"} ${Math.abs(points)} points`;
 const REASON_LABELS: Record<string, string> = {
   no_sales_due_to_inventory: "No sale: store has enough stock",
 };

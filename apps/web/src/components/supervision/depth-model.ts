@@ -18,6 +18,7 @@ export type TeamDsr = {
     balanceToSell: number | null;
     calls: number;
     productive: number;
+    orders: number;
     trend: SalesTrend[];
     prior: number;
   }>;

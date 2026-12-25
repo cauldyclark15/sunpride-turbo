@@ -737,6 +737,19 @@ describe("IP-INT2: Products & stock reads the stock valuation, cost value first"
     expect(out.includes("Download CSV (pesos)")).toBe(false);
   });
 
+  it("On hand sorts by cases and then loose pieces", () => {
+    const column = stockColumns.find((c) => c.key === "onHand")!;
+    const row = analyticsFixture("stock", MTD, NOW).rows[0]!;
+    const of = (cases: number, pieces: number) =>
+      column.sort!({
+        ...row,
+        onHand: { cases, pieces, display: "" },
+      }) as number;
+    expect(of(1, 6)).toBeGreaterThan(of(1, 0));
+    expect(of(2, 0)).toBeGreaterThan(of(1, 143));
+    expect(of(0, 100)).toBeGreaterThan(of(0, 48));
+  });
+
   it("stock with no cost or price says so instead of showing zero; products in two places are summed", () => {
     const sales = analyticsFixture("stock", MTD, NOW);
     const valuation = valuationFromStock(sales);

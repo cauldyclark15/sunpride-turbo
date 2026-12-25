@@ -32,6 +32,7 @@
             },
             "calls": { "type": "number" },
             "productive": { "type": "number" },
+            "orders": { "type": "number" },
             "trend": {
               "type": "array",
               "items": {
@@ -56,6 +57,7 @@
             "balanceToSell",
             "calls",
             "productive",
+            "orders",
             "trend",
             "prior"
           ]

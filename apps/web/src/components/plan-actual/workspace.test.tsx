@@ -116,7 +116,14 @@ const sample: PlanActual = {
   },
   summary: totals,
   prior: { ...totals, planned: 0, followedPct: null },
-  salesmen: [{ profileId: "seller", person: "Sample salesman", totals }],
+  salesmen: [
+    {
+      profileId: "seller",
+      person: "Sample salesman",
+      totals,
+      prior: { ...totals, followedPct: 25 },
+    },
+  ],
   days: [
     {
       key: "seller:2026-11-20",
@@ -179,6 +186,8 @@ it("renders totals, prior comparison and daily exceptions; choosing a day row se
     "By salesman",
     "Daily trend",
     "Export CSV",
+    "% followed before",
+    "Down 25 points",
   ])
     expect(html).toContain(text);
   const days = elements(PlanActualView({ data: sample })).find(

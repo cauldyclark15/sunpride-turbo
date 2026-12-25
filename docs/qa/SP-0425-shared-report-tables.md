@@ -2,6 +2,17 @@
 
 ## Status: PARTIAL
 
+## Update, 25 December 2026
+
+Most lists named below moved to the shared table under SP-0426 (see `SP-0426-shared-tables.md`), so the table further down describes the 23 December state. This pass added:
+
+- Products & stock: On hand sorts by cases, then loose pieces.
+- Daily sales, Whole team: date, visits, productive visits, orders, sales, target, percent and change from the prior month to date.
+- Plan vs visits, By salesman: planned, completed, percent, percent before and change.
+- Issues list: one search box; the page's filters are the only filters.
+
+Still different: Sprint review and project sprint/backlog lists keep their own layout; some report pages keep their own period controls and whole-report CSV button; the full before/after picture matrix has not been made.
+
 This is a working first group, not completion of SP-0425. The shared SP-0421 renderer is wired into eight lists. The remaining module lists, full detail-column crosswalk, consolidated page/date filters, and complete before/after acceptance package are still unfinished. SP-0420 issue-history code is untouched.
 
 Evidence directory: `/home/jc/cnc/_plans/sunpride-lanes/sp425-evidence/`.
