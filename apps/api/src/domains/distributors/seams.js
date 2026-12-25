@@ -26,7 +26,7 @@ export async function sapCreditCheck(c, d, addCentavos = 0) {
     return {
       status: "unknown",
       source: "sap",
-      reason: "Live SAP credit adapter not connected",
+      reason: "SAP credit not connected yet",
     };
   const limit = integer(credit.limitCentavos),
     sapExposure = integer(credit.exposureCentavos);

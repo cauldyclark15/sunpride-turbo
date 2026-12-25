@@ -108,7 +108,7 @@ export async function snapshotProductivePolicy(
   return {
     policyId: null,
     version: RULE_VERSION,
-    label: "Provisional beta activity definition — not a published agreement",
+    label: "Sample rule — not yet agreed",
     source: "provisional",
     rule: standards[0]?.productive_call_rule ?? DEFAULT_PRODUCTIVE_RULE,
     matchMode: "any",

@@ -267,7 +267,7 @@ export async function targetProgress(context, day) {
           (target === null
             ? "Ask the office to publish your personal allocation"
             : measured === null
-              ? "Complete the governed assessment before claiming progress"
+              ? "Finish the check before counting progress"
               : key.metric === "msl_compliance"
                 ? "Restore missing must-stock lines at the next authorized store"
                 : key.metric === "calls"
@@ -284,7 +284,7 @@ export async function targetProgress(context, day) {
       expiresAt: midnight(day) + 86400000,
       source: "canonical_operational_actuals",
       definition:
-        "Approved orders and accepted van sales before returns; product volume in governed base units. Calls are completed visits / recorded van departures. Missing MSL assessment remains unknown. Pending phone work is not yet an office actual.",
+        "Approved orders and accepted van sales before returns; product volume in pieces. Calls are completed visits / recorded van departures. Missing MSL assessment remains unknown. Pending phone work is not yet an office actual.",
       rows,
     };
   });

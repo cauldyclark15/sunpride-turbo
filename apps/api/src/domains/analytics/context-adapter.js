@@ -41,7 +41,7 @@ export async function outletContext(db, p, s, store, ctx) {
       },
     executionScore: canonical.executionScore ??
       (canonical.hasExecution
-        ? { value: null, reason: "Complete the governed retail scorecard" }
+        ? { value: null, reason: "Complete the store scorecard" }
         : null) ??
       items.find((/** @type {any} */ r) => r.kind === "execution_score") ?? {
         value: null,
@@ -109,8 +109,7 @@ export async function fraudPage(ctx, p, s) {
             canonicalSignals.push({
               id: item.id,
               title: item.rule.replaceAll("_", " "),
-              detail:
-                "Canonical Integrity signal — independent review required",
+              detail: "Unusual activity — another person must check",
               storeId: source.outlet_id,
               store: item.outlet ?? "No outlet",
               person: item.person,

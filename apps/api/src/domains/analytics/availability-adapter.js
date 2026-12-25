@@ -183,7 +183,7 @@ async function load(db, p, s) {
     setupRequired: canonical.setupRequired,
     definitionVersion: "commercial/v1",
     definition:
-      "ND: fresh observed stocking outlets / validated universe; WD: same stocking weighted by governed outlet turnover. OSA: available assigned MSL lines / all assigned MSL lines, unknown until fully measured.",
+      "ND: fresh observed stocking outlets / checked store list; WD: same stocking weighted by store sales. OSA: available assigned MSL lines / all assigned MSL lines, unknown until fully measured.",
   };
 }
 /** F-602 one national → territory → rep → outlet dataset, reusing canonical visits/sales.

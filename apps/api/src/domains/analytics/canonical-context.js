@@ -94,7 +94,7 @@ export async function canonicalOutletContext(db, p, s, store, ctx) {
         value: score.score,
         reason: score.missing.length
           ? `Missing: ${score.missing.join(", ")}`
-          : "Complete governed retail score",
+          : "Complete the store score",
         components: Object.fromEntries(
           score.components.map((/** @type {any} */ c) => [
             c.key,

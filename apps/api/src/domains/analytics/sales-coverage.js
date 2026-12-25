@@ -659,7 +659,7 @@ export async function coveragePage(db, p, s, group) {
         "pct",
         null,
         before.productiveRate,
-        "Each visit uses its frozen definition when available; older visits use provisional historical standards. This is separate from calls with a linked order.",
+        "Each visit uses the rule in place that day. Orders are counted separately.",
       ),
       kpi(
         "strikeRate",

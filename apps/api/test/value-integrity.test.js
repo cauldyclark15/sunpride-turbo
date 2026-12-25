@@ -82,7 +82,7 @@ describe("nightly integrity check", () => {
     const open = await f.h.db`select * from inventory_integrity_alerts where kind='ledger_vs_balance' and status='open'`;
     expect(open).toHaveLength(1);
     expect(open[0].severity).toBe("critical");
-    expect(open[0].message).toMatch(/does not match the movement ledger/);
+    expect(open[0].message).toMatch(/does not match the stock records/);
     // a second night with the same drift updates the alert, it does not pile up new ones
     await runIntegrityCheck(f.h.db);
     expect(await f.h.db`select id from inventory_integrity_alerts where kind='ledger_vs_balance' and status='open'`).toHaveLength(1);

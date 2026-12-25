@@ -96,7 +96,7 @@ export const INTEGRITY_CHECKS = [
   {
     kind: "ledger_vs_balance",
     severity: "critical",
-    title: "Stock on hand does not match the movement ledger",
+    title: "Stock on hand does not match the stock records",
     classification: "unresolved",
     sql: (db) => db.unsafe(`select b.product_id,b.location_id,s.stock_status as ref,coalesce(l.q,0)::bigint as ledger,s.q::bigint as other
       from inventory_balances b cross join lateral (values ${STATUS_VALUES}) as s(stock_status,q)
@@ -119,7 +119,7 @@ export const INTEGRITY_CHECKS = [
   {
     kind: "reserved_vs_ledger",
     severity: "warning",
-    title: "Reserved stock does not match the reservation ledger",
+    title: "Reserved stock does not match the reservations",
     classification: "unresolved",
     sql: (db) => db.unsafe(`select coalesce(b.product_id,l.product_id) as product_id,coalesce(b.location_id,l.location_id) as location_id,'reserved' as ref,coalesce(l.q,0)::bigint as ledger,coalesce(b.reserved_base,0)::bigint as other
       from inventory_balances b full join (select product_id,location_id,sum(reserved_delta_base) as q from inventory_ledger_entries where organization_id=$1 group by 1,2) l
@@ -129,7 +129,7 @@ export const INTEGRITY_CHECKS = [
   {
     kind: "value_vs_ledger",
     severity: "critical",
-    title: "Stock value does not match the value in the ledger",
+    title: "Stock value does not match the stock records",
     classification: "unresolved",
     sql: (db) => db.unsafe(`select coalesce(b.product_id,l.product_id) as product_id,coalesce(b.location_id,l.location_id) as location_id,'value' as ref,coalesce(l.q,0)::bigint as ledger,coalesce(b.inventory_value_minor,0)::bigint as other
       from inventory_balances b full join (select product_id,location_id,sum(value_delta_minor) as q from inventory_ledger_entries where organization_id=$1 group by 1,2) l
@@ -139,7 +139,7 @@ export const INTEGRITY_CHECKS = [
   {
     kind: "lot_vs_ledger",
     severity: "critical",
-    title: "Batch stock does not match the movement ledger",
+    title: "Batch stock does not match the stock records",
     classification: "unresolved",
     sql: (db) => db.unsafe(`select coalesce(b.product_id,l.product_id) as product_id,coalesce(b.location_id,l.location_id) as location_id,coalesce(b.lot_id,l.lot_id)::text||':'||coalesce(b.stock_status,l.stock_status) as ref,coalesce(l.q,0)::bigint as ledger,coalesce(b.physical_base,0)::bigint as other
       from inventory_lot_balances b full join (select product_id,location_id,lot_id,stock_status,sum(quantity_delta_base) as q from inventory_ledger_entries where organization_id=$1 and lot_id is not null group by 1,2,3,4) l

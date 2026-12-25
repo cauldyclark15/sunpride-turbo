@@ -187,7 +187,7 @@ export function tradeRows(facts, days) {
             ? "Resolve quantity units"
             : g.secondaryBase <= 0
               ? "Review no offtake"
-              : "Reconcile shipments and offtake",
+              : "Check deliveries against sales",
   }));
 }
 /** @param {any} ctx @param {any} p @param {any} s */

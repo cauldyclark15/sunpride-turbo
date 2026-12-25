@@ -222,7 +222,7 @@ export function modelSuggestion(model, f, settings) {
     return {
       quantity: capped,
       status: capped ? "suggest" : "enough_stock",
-      reason: `Reviewed model v${model.version}; temporal holdout MAE ${model.metrics.mae.toFixed(2)} base units; confirm before ordering`,
+      reason: `Suggested from past orders; off by about ${model.metrics.mae.toFixed(2)} pieces. Check before ordering`,
       modelStatus: "model",
       modelVersion: model.version,
     };

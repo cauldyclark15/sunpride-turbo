@@ -183,7 +183,7 @@ export async function cockpit(c, a) {
         (a.overdue + a.perDiemWaiting + Number(a.darMissing)),
     ),
     definition:
-      "Completed planned calls, governed productive activities, position standards. Missing data is not zero.",
+      "Completed planned calls, productive activities, position standards. Missing data is not zero.",
   };
 }
 /** @param {any} c @param {any} a */

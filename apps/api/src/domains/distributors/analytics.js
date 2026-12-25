@@ -269,7 +269,7 @@ export async function reconciliation(c, d, params) {
           }
         : null,
       nextAction: !sourcesComplete
-        ? "Synchronize complete primary and secondary feeds"
+        ? "Upload all deliveries and sales"
         : variance === null
           ? "Submit exact opening and closing declarations"
           : Math.abs(variance) > p.reconciliationToleranceBase

@@ -180,7 +180,7 @@ export async function vansPage(db, p, s) {
           unit,
           null,
           knownSum(prior, key === "cashVariance" ? "variance" : key),
-          "Recorded settlement facts; unknown until a governed settlement ledger supplies them.",
+          "Cash counts recorded so far. Missing ones show as unknown.",
         ),
       ),
     ],

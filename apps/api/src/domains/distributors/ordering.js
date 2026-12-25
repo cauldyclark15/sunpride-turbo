@@ -198,7 +198,7 @@ export async function quote(c, d, b) {
         reason:
           a.eligible && b.eligible
             ? "Assigned partner, channel, dates and catalog"
-            : "Outside the governed eligibility dimensions",
+            : "Not covered by this offer",
         applied: benefit.promotionsApplied.some((x) => x.id === p.id),
       };
     }),
